@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Fungsi Produk</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .test-section {
+            border: 2px solid #ddd;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+        }
+        .success { color: green; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+    <div class="container mt-5">
+        <h1>Test Halaman Fungsi Produk</h1>
+        
+        <div class="test-section">
+            <h3>1. Test Modal Bootstrap</h3>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#testModal">
+                Buka Test Modal
+            </button>
+            <p class="mt-2"><small>Jika modal terbuka, Bootstrap bekerja dengan baik.</small></p>
+        </div>
+        
+        <div class="test-section">
+            <h3>2. Test Form Tambah Produk</h3>
+            <button class="btn btn-success" onclick="window.open('modules/products/products.php', '_blank')">
+                Buka Halaman Produk
+            </button>
+            <p class="mt-2"><small>Klik tombol "Tambah Produk" di halaman yang terbuka.</small></p>
+        </div>
+        
+        <div class="test-section">
+            <h3>3. Test Direct Add Product</h3>
+            <form method="post" action="modules/products/add_product.php" onsubmit="return confirm('Yakin tambah produk test?')">
+                <div class="row">
+                    <div class="col-md-4 mb-2">
+                        <input type="text" class="form-control" name="kode" placeholder="Kode (ex: BRTEST)" required>
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <input type="text" class="form-control" name="barcode" placeholder="Barcode (optional)">
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <input type="text" class="form-control" name="nama" placeholder="Nama Produk" required>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <input type="number" class="form-control" name="harga_beli" placeholder="Harga Beli" step="0.01" required>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <input type="number" class="form-control" name="harga_jual" placeholder="Harga Jual" step="0.01" required>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <input type="number" class="form-control" name="stok" placeholder="Stok" required>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <button type="submit" class="btn btn-primary w-100">Submit Test</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+        
+        <div class="test-section">
+            <h3>4. Test Links</h3>
+            <ul>
+                <li><a href="modules/products/products.php" target="_blank">Halaman Produk</a></li>
+                <li><a href="test_products.php" target="_blank">Test Query Produk</a></li>
+                <li><a href="test_bootstrap.html" target="_blank">Test Bootstrap Modal</a></li>
+            </ul>
+        </div>
+        
+        <div class="test-section">
+            <h3>5. Instruksi Test</h3>
+            <ol>
+                <li>Pastikan sudah login sebagai admin</li>
+                <li>Test modal bootstrap (tombol di atas) - harus bisa terbuka</li>
+                <li>Buka halaman produk - klik tombol "Tambah Produk" - modal harus muncul</li>
+                <li>Isi form dan submit - produk harus tersimpan</li>
+                <li>Test tombol Edit - form inline harus muncul</li>
+                <li>Test tombol Hapus - harus ada konfirmasi dan data terhapus</li>
+            </ol>
+        </div>
+    </div>
+    
+    <!-- Test Modal -->
+    <div class="modal fade" id="testModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">✓ Bootstrap Bekerja!</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="success">Jika Anda bisa melihat ini, berarti Bootstrap JS dimuat dengan benar.</p>
+                    <p>Modal di halaman produk seharusnya juga berfungsi.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        console.log('Bootstrap loaded:', typeof bootstrap !== 'undefined');
+        console.log('jQuery required?', typeof $ === 'undefined' ? 'No (Bootstrap 5)' : 'Yes');
+    </script>
+</body>
+</html>

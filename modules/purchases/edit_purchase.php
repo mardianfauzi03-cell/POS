@@ -1,0 +1,71 @@
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/db.php'; ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Pembelian - POS Toko Beras</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-4">
+        <h2>Edit Pembelian</h2>
+        <?php
+        if (isset($_GET['id'])) {
+            $id = (int)$_GET['id'];
+            $sql = "SELECT * FROM pembelian WHERE id = $id";
+            $result = $conn->query($sql);
+            if ($result->num_rows > 0) {
+                $row = $result->fetch_assoc();
+            } else {
+                echo "<script>alert('Pembelian tidak ditemukan'); window.location='purchases.php';</script>";
+                exit;
+            }
+        } else {
+            header("Location: ../purchases/purchases.php");
+            exit;
+        }
+        ?>
+        <form method="post" action="update_purchase.php">
+            <input type="hidden" name="id" value="<?php echo $row['id']; ?>">
+            <div class="mb-3">
+                <label for="supplier" class="form-label">Supplier</label>
+                <select class="form-select" id="supplier" name="pemasok_id" required>
+                    <option value="">Pilih Supplier</option>
+                    <?php
+                    $suppliers = $conn->query("SELECT * FROM suppliers");
+                    while($sup = $suppliers->fetch_assoc()) {
+                        $selected = ($sup['id'] == $row['pemasok_id']) ? 'selected' : '';
+                        echo "<option value='" . $sup["id"] . "' $selected>" . $sup["nama"] . "</option>";
+                    }
+                    ?>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="product" class="form-label">Produk</label>
+                <select class="form-select" id="product" name="produk_id" required>
+                    <option value="">Pilih Produk</option>
+                    <?php
+                    $products = $conn->query("SELECT * FROM produk");
+                    while($prod = $products->fetch_assoc()) {
+                        $selected = ($prod['id'] == $row['produk_id']) ? 'selected' : '';
+                        echo "<option value='" . $prod["id"] . "' $selected>" . $prod["nama"] . "</option>";
+                    }
+                    ?>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="quantity" class="form-label">Jumlah</label>
+                <input type="number" class="form-control" id="quantity" name="jumlah" value="<?php echo $row['jumlah']; ?>" required>
+            </div>
+            <div class="mb-3">
+                <label for="cost" class="form-label">Biaya per Unit</label>
+                <input type="number" class="form-control" id="cost" name="biaya" step="0.01" value="<?php echo $row['biaya']; ?>" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Update</button>
+            <a href="purchases.php" class="btn btn-secondary">Batal</a>
+        </form>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

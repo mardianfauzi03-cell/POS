@@ -1,5 +1,5 @@
 <?php
-session_start();
-session_destroy();
-header("Location: login.php");
+// Wrapper untuk Logout - Redirect ke auth/logout.php
+header('Location: auth/logout.php');
+exit;
 ?>

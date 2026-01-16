@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checklist - Verifikasi Dropdown</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { padding: 20px; background: #f8f9fa; }
+        .test-item {
+            background: white;
+            padding: 15px;
+            margin: 10px 0;
+            border-left: 4px solid #0066cc;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+        }
+        .test-item input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            margin-right: 15px;
+            cursor: pointer;
+        }
+        .test-item.completed {
+            background: #d4edda;
+            border-left-color: #28a745;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .progress-bar {
+            margin: 20px 0;
+        }
+        h2 { color: #333; margin: 20px 0 15px 0; }
+        .alert { margin: 20px 0; }
+        .console-log {
+            background: #1e1e1e;
+            color: #00ff00;
+            padding: 15px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>✅ Checklist Verifikasi Dropdown Sidebar</h1>
+        <p class="text-muted">Buka aplikasi POS di tab/window lain, lalu lakukan test dibawah ini dan check hasilnya.</p>
+        
+        <div class="alert alert-info">
+            <strong>💡 Instruksi:</strong> Buka halaman POS di tab/window baru, lalu test behavior dropdown sesuai checklist di bawah. Buka browser console (F12) untuk melihat log yang membantu debugging.
+        </div>
+
+        <div class="test-section">
+            <h2>🔹 Test 1: Dropdown Hanya Muncul Saat Diklik</h2>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test1-1">
+                <label for="test1-1"><strong>Buka halaman Dashboard</strong> - lihat menu "Manajemen" dan "Laporan" di sidebar. Dropdown TIDAK terlihat (tutup).</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test1-2">
+                <label for="test1-2"><strong>Klik text "Manajemen"</strong> - dropdown harus MUNCUL dengan menu (Produk, Kategori, dll).</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test1-3">
+                <label for="test1-3"><strong>Klik "Manajemen" lagi</strong> - dropdown harus TUTUP (toggle off).</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test1-4">
+                <label for="test1-4"><strong>Klik "Laporan"</strong> - dropdown "Laporan" harus TERBUKA.</label>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h2>🔹 Test 2: Dropdown Tutup Saat Klik Di Luar</h2>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test2-1">
+                <label for="test2-1"><strong>Dropdown "Manajemen" sedang TERBUKA</strong>.</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test2-2">
+                <label for="test2-2"><strong>Klik di area main content</strong> (bukan sidebar, bukan toggle button) - dropdown harus MENUTUP.</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test2-3">
+                <label for="test2-3"><strong>Klik di area header atau content apapun</strong> - dropdown tetap TUTUP (tidak muncul sendiri).</label>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h2>🔹 Test 3: Dropdown Tutup Saat Klik Menu Item</h2>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test3-1">
+                <label for="test3-1"><strong>Buka dropdown "Manajemen"</strong> - terlihat menu item (Produk, Kategori, dll).</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test3-2">
+                <label for="test3-2"><strong>Klik menu item "Produk"</strong> - dropdown harus MENUTUP dan halaman navigate ke Produk.</label>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h2>🔹 Test 4: Auto-Open Dropdown Saat Halaman Aktif</h2>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test4-1">
+                <label for="test4-1"><strong>Buka halaman Produk</strong> (klik menu Manajemen > Produk atau direct link).</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test4-2">
+                <label for="test4-2"><strong>Saat halaman Produk dimuat</strong> - dropdown "Manajemen" harus AUTO-OPEN untuk menunjukkan context.</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test4-3">
+                <label for="test4-3"><strong>Klik menu "Dashboard" atau halaman lain</strong> - dropdown "Manajemen" harus TUTUP.</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test4-4">
+                <label for="test4-4"><strong>Buka halaman Laporan Penjualan</strong> - dropdown "Laporan" harus AUTO-OPEN.</label>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h2>🔹 Test 5: Tidak Ada Multiple Dropdowns Terbuka</h2>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test5-1">
+                <label for="test5-1"><strong>Buka dropdown "Manajemen"</strong>.</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test5-2">
+                <label for="test5-2"><strong>Klik toggle "Laporan"</strong> - "Manajemen" harus TUTUP, "Laporan" harus BUKA. Tidak boleh keduanya terbuka.</label>
+            </div>
+            
+            <div class="test-item">
+                <input type="checkbox" id="test5-3">
+                <label for="test5-3"><strong>Klik toggle "Laporan" lagi</strong> - "Laporan" harus TUTUP. Hanya satu dropdown bisa terbuka.</label>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h2>🔍 Console Log untuk Debugging</h2>
+            <p>Buka browser console (F12) dan lakukan test, Anda akan melihat log seperti:</p>
+            <div class="console-log">
+=== Dropdown Script Loaded ===<br>
+Checking for active page links...<br>
+No active link found<br>
+=== Dropdown Script Ready ===<br>
+<br>
+Dropdown toggle clicked: Manajemen<br>
+Current state: closed<br>
+Opening current dropdown<br>
+<br>
+Click outside sidebar, closing all dropdowns<br>
+            </div>
+            <p class="mt-2"><small><strong>Log ini membantu verify behavior dropdown bekerja dengan baik.</strong></small></p>
+        </div>
+
+        <div class="test-section" style="background: #d4edda; border-left: 4px solid #28a745;">
+            <h2 style="color: #155724;">✅ Hasil Akhir</h2>
+            <p>Jika semua checkbox di atas tercentang (semua test passed), maka dropdown sudah bekerja sempurna sesuai requirement:</p>
+            <ul style="color: #155724;">
+                <li>✓ Dropdown hanya muncul saat diklik</li>
+                <li>✓ Dropdown menutup saat klik di luar</li>
+                <li>✓ Dropdown menutup saat klik menu item</li>
+                <li>✓ Dropdown auto-open jika halaman aktif ada di dalamnya</li>
+                <li>✓ Tidak ada dropdown yang muncul sendiri tanpa alasan</li>
+            </ul>
+        </div>
+
+        <div class="alert alert-warning">
+            <strong>⚠️ Jika Ada Masalah:</strong>
+            <ol>
+                <li>Clear browser cache (Ctrl+Shift+Del)</li>
+                <li>Refresh halaman (Ctrl+R atau F5)</li>
+                <li>Buka Console (F12) dan lihat log untuk debug</li>
+                <li>Periksa error di Console jika ada</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        // Save checkbox state to localStorage
+        const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+        checkboxes.forEach(checkbox => {
+            // Load saved state
+            const saved = localStorage.getItem('test_' + checkbox.id);
+            if (saved === 'true') {
+                checkbox.checked = true;
+                checkbox.closest('.test-item').classList.add('completed');
+            }
+            
+            // Save state on change
+            checkbox.addEventListener('change', function() {
+                localStorage.setItem('test_' + this.id, this.checked);
+                if (this.checked) {
+                    this.closest('.test-item').classList.add('completed');
+                } else {
+                    this.closest('.test-item').classList.remove('completed');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

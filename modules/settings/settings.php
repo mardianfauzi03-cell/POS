@@ -1,0 +1,453 @@
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/db.php'; ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pengaturan - POS Toko Beras</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* Sidebar Styles */
+        .sidebar {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 250px;
+            height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            transition: transform 0.3s ease;
+            z-index: 1000;
+            overflow-y: auto;
+        }
+
+        .sidebar.hidden {
+            transform: translateX(-250px);
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .sidebar-header h4 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .sidebar-menu {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .sidebar-menu li {
+            position: relative;
+        }
+
+        .sidebar-menu a {
+            display: block;
+            padding: 15px 20px;
+            color: white;
+            text-decoration: none;
+            transition: background 0.3s ease;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .sidebar-menu a:hover,
+        .sidebar-menu a.active {
+            background: rgba(255,255,255,0.1);
+        }
+
+        .sidebar-menu .dropdown-toggle::after {
+            content: '\f107';
+            font-family: 'Font Awesome 6 Free';
+            font-weight: 900;
+            float: right;
+            transition: transform 0.3s ease;
+        }
+
+        .sidebar-menu .dropdown.open .dropdown-toggle::after {
+            transform: rotate(180deg);
+        }
+
+        .sidebar-menu .dropdown-menu {
+            list-style: none;
+            padding: 5px 0;
+            margin: 0;
+            background: #5a67d8;
+            max-height: 0;
+            overflow: visible !important;
+            transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.3s ease;
+            opacity: 0;
+            display: block !important;
+            visibility: visible;
+        }
+
+        .sidebar-menu .dropdown.open .dropdown-menu {
+            max-height: 600px;
+            opacity: 1;
+            overflow: visible;
+            padding: 10px 0;
+        }
+
+        .sidebar-menu .dropdown-menu li {
+            position: relative;
+        }
+
+        .sidebar-menu .dropdown-menu a {
+            padding: 10px 20px 10px 40px;
+            font-size: 14px;
+            border-bottom: none;
+        }
+
+        .sidebar-footer {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            padding: 20px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .user-info span {
+            font-weight: 600;
+        }
+
+        .user-info a {
+            color: white;
+            text-decoration: none;
+            margin-left: 10px;
+            transition: color 0.3s ease;
+        }
+
+        .user-info a:hover {
+            color: #ffc107;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: 250px;
+            transition: margin-left 0.3s ease;
+            min-height: 100vh;
+            background: #f8f9fa;
+            padding: 20px;
+        }
+
+        .main-content.full-width {
+            margin-left: 0;
+        }
+
+        /* Top Navbar */
+        .top-navbar {
+            background: white;
+            padding: 15px 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .top-navbar h2 {
+            margin: 0;
+            font-size: 24px;
+            color: #495057;
+        }
+
+        .top-info {
+            font-size: 14px;
+            color: #6c757d;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .top-navbar h2 {
+                font-size: 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
+
+    <!-- Main Content -->
+    <div class="main-content" id="main-content">
+        <!-- Top Bar -->
+        <nav class="top-navbar">
+            <h2>Pengaturan</h2>
+            <div class="top-info">
+                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+            </div>
+        </nav>
+
+        <!-- Alert Messages -->
+        <?php if (isset($_SESSION['alert'])): ?>
+            <div class="container mt-4">
+                <div class="alert alert-<?php echo $_SESSION['alert']['type']; ?> alert-dismissible fade show" role="alert">
+                    <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'exclamation-circle'; ?>"></i>
+                    <?php echo $_SESSION['alert']['message']; ?>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            </div>
+            <?php unset($_SESSION['alert']); ?>
+        <?php endif; ?>
+
+    <div class="container mt-4 mb-4">
+        <div class="row">
+            <div class="col-md-3">
+                <!-- Menu Pengaturan (Sidebar Kiri) -->
+                <div class="list-group">
+                    <button type="button" class="list-group-item list-group-item-action active" data-bs-toggle="list" onclick="showTab('keamanan')">
+                        <i class="fas fa-lock"></i> Keamanan
+                    </button>
+                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('stok')">
+                        <i class="fas fa-boxes"></i> Pengaturan Stok
+                    </button>
+                    <?php if ($_SESSION['role'] === 'admin'): ?>
+                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('aplikasi')">
+                        <i class="fas fa-cog"></i> Pengaturan Aplikasi
+                    </button>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="col-md-9">
+                <!-- Konten Pengaturan -->
+                
+                <!-- Tab: Keamanan -->
+                <div id="keamanan" class="settings-tab active">
+                    <div class="card">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0"><i class="fas fa-lock"></i> Pengaturan Keamanan</h5>
+                        </div>
+                        <div class="card-body">
+                            <form method="post" action="process_settings.php">
+                                <div class="mb-3">
+                                    <label for="current_password" class="form-label">Password Lama</label>
+                                    <input type="password" class="form-control" id="current_password" name="current_password" placeholder="Masukkan password lama" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="new_password" class="form-label">Password Baru</label>
+                                    <input type="password" class="form-control" id="new_password" name="new_password" placeholder="Masukkan password baru (minimal 6 karakter)" required>
+                                    <div class="form-text">Password minimal 6 karakter</div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="confirm_password" class="form-label">Konfirmasi Password Baru</label>
+                                    <input type="password" class="form-control" id="confirm_password" name="confirm_password" placeholder="Ulangi password baru" required>
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-save"></i> Ubah Password
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Pengaturan Stok -->
+                <div id="stok" class="settings-tab" style="display: none;">
+                    <div class="card">
+                        <div class="card-header bg-warning text-dark">
+                            <h5 class="mb-0"><i class="fas fa-boxes"></i> Pengaturan Stok</h5>
+                        </div>
+                        <div class="card-body">
+                            <form method="post" action="process_settings.php">
+                                <div class="mb-3">
+                                    <label for="low_stock_threshold" class="form-label">Batas Stok Rendah</label>
+                                    <input type="number" min="1" class="form-control" id="low_stock_threshold" name="low_stock_threshold" value="<?php echo isset($_SESSION['low_stock_threshold']) ? intval($_SESSION['low_stock_threshold']) : 5; ?>" required>
+                                    <div class="form-text">Tampilkan badge "Sisa: X" jika stok tersisa kurang atau sama dengan nilai ini.</div>
+                                </div>
+                                <button type="submit" class="btn btn-warning">
+                                    <i class="fas fa-save"></i> Simpan Pengaturan Stok
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Pengaturan Aplikasi (Admin Only) -->
+                <?php if ($_SESSION['role'] === 'admin'): 
+                    // Fetch current settings
+                    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+                    $settings_result = $conn->query($settings_query);
+                    $settings = $settings_result->fetch_assoc() ?? [
+                        'nama_toko' => 'PJB PUSAT JAJANAN BOGOR',
+                        'alamat_toko' => 'Jl. Veteran III Tapos Citapen . jembatan citapen',
+                        'no_tlp_toko' => '',
+                        'footer_struk' => 'Terima Kasih Atas Kunjungannya'
+                    ];
+                ?>
+                <div id="aplikasi" class="settings-tab" style="display: none;">
+                    <div class="card">
+                        <div class="card-header bg-info text-white">
+                            <h5 class="mb-0"><i class="fas fa-cog"></i> Pengaturan Aplikasi</h5>
+                        </div>
+                        <div class="card-body">
+                            <!-- Tab Navigation -->
+                            <ul class="nav nav-tabs mb-3" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active" id="toko-tab" data-bs-toggle="tab" data-bs-target="#toko-content" type="button" role="tab" aria-controls="toko-content" aria-selected="true">
+                                        <i class="fas fa-store"></i> Pengaturan Toko
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link" id="backup-tab" data-bs-toggle="tab" data-bs-target="#backup-content" type="button" role="tab" aria-controls="backup-content" aria-selected="false">
+                                        <i class="fas fa-database"></i> Backup & Restore
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link" id="user-tab" data-bs-toggle="tab" data-bs-target="#user-content" type="button" role="tab" aria-controls="user-content" aria-selected="false">
+                                        <i class="fas fa-users"></i> Manajemen Pengguna
+                                    </button>
+                                </li>
+                            </ul>
+
+                            <!-- Tab Content -->
+                            <div class="tab-content">
+                                <!-- Tab: Pengaturan Toko -->
+                                <div class="tab-pane fade show active" id="toko-content" role="tabpanel" aria-labelledby="toko-tab">
+                                    <h6 class="mb-3"><i class="fas fa-edit"></i> Edit Informasi Toko</h6>
+                                    <form method="post" action="process_app_settings.php">
+                                        <div class="mb-3">
+                                            <label for="nama_toko" class="form-label">Nama Toko</label>
+                                            <input type="text" class="form-control" id="nama_toko" name="nama_toko" value="<?php echo htmlspecialchars($settings['nama_toko'] ?? ''); ?>" required>
+                                            <div class="form-text">Nama toko akan ditampilkan di header struk penjualan</div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="alamat_toko" class="form-label">Alamat Toko</label>
+                                            <textarea class="form-control" id="alamat_toko" name="alamat_toko" rows="3"><?php echo htmlspecialchars($settings['alamat_toko'] ?? ''); ?></textarea>
+                                            <div class="form-text">Alamat akan ditampilkan di bawah nama toko pada struk</div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="no_tlp_toko" class="form-label">Nomor Telepon Toko</label>
+                                            <input type="tel" class="form-control" id="no_tlp_toko" name="no_tlp_toko" value="<?php echo htmlspecialchars($settings['no_tlp_toko'] ?? ''); ?>" placeholder="08123456789">
+                                            <div class="form-text">Nomor telepon untuk kontak pelanggan</div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="footer_struk" class="form-label">Footer Struk Penjualan</label>
+                                            <textarea class="form-control" id="footer_struk" name="footer_struk" rows="3"><?php echo htmlspecialchars($settings['footer_struk'] ?? ''); ?></textarea>
+                                            <div class="form-text">Teks yang ditampilkan di bawah total pada struk penjualan</div>
+                                        </div>
+                                        <button type="submit" class="btn btn-info">
+                                            <i class="fas fa-save"></i> Simpan Pengaturan Toko
+                                        </button>
+                                    </form>
+                                </div>
+
+                                <!-- Tab: Backup & Restore -->
+                                <div class="tab-pane fade" id="backup-content" role="tabpanel" aria-labelledby="backup-tab">
+                                    <h6 class="mb-3"><i class="fas fa-database"></i> Backup & Restore Database</h6>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-body">
+                                                    <h6 class="card-title"><i class="fas fa-download"></i> Backup Database</h6>
+                                                    <p class="card-text text-muted small">Download backup database aplikasi ke komputer Anda</p>
+                                                    <a href="../../backup.php" class="btn btn-sm btn-info">
+                                                        <i class="fas fa-download"></i> Backup Database
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-body">
+                                                    <h6 class="card-title"><i class="fas fa-upload"></i> Restore Database</h6>
+                                                    <p class="card-text text-muted small">Kembalikan database dari file backup</p>
+                                                    <p class="text-warning small mb-0"><i class="fas fa-exclamation-triangle"></i> Hati-hati: Proses ini akan menimpa data saat ini</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Tab: Manajemen Pengguna -->
+                                <div class="tab-pane fade" id="user-content" role="tabpanel" aria-labelledby="user-tab">
+                                    <h6 class="mb-3"><i class="fas fa-users"></i> Kelola Pengguna Aplikasi</h6>
+                                    <p class="text-muted small mb-3">Kelola pengguna dan izin akses aplikasi POS</p>
+                                    <a href="../../users.php" class="btn btn-success">
+                                        <i class="fas fa-users"></i> Kelola Pengguna
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+            </div>
+        </div>
+    </div>
+
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function showTab(tabName) {
+            // Hide all tabs
+            const tabs = document.querySelectorAll('.settings-tab');
+            tabs.forEach(tab => tab.style.display = 'none');
+            
+            // Show selected tab
+            const selectedTab = document.getElementById(tabName);
+            if (selectedTab) {
+                selectedTab.style.display = 'block';
+            }
+            
+            // Update active button
+            const buttons = document.querySelectorAll('.list-group-item');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+
+        // Sidebar functionality
+        document.addEventListener('DOMContentLoaded', function() {
+            // Handle dropdown menus
+            const dropdownToggles = document.querySelectorAll('.dropdown-toggle');
+            dropdownToggles.forEach(toggle => {
+                toggle.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const parent = this.closest('.dropdown');
+                    const isOpen = parent.classList.contains('open');
+                    
+                    // Close all other dropdowns
+                    document.querySelectorAll('.dropdown.open').forEach(dropdown => {
+                        if (dropdown !== parent) {
+                            dropdown.classList.remove('open');
+                        }
+                    });
+                    
+                    // Toggle current dropdown
+                    if (isOpen) {
+                        parent.classList.remove('open');
+                    } else {
+                        parent.classList.add('open');
+                    }
+                });
+            });
+
+            // Open dropdown if it contains an active submenu (for highlighting)
+            const activeSubmenus = document.querySelectorAll('.dropdown-menu .active');
+            activeSubmenus.forEach(active => {
+                const dropdown = active.closest('.dropdown');
+                if (dropdown) {
+                    dropdown.classList.add('open');
+                }
+            });
+        });
+    </script>
+    <script src="../../assets/js/script.js"></script>
+</body>
+</html>

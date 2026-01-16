@@ -1,0 +1,129 @@
+/* Styles for Sales Transaction Print Report Page */
+
+/* Base container for the load transactions form */
+.print-selection-card {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    margin-bottom: 2rem;
+    overflow: hidden;
+}
+
+.print-selection-header {
+    background: linear-gradient(135deg, #28a745 0%, #218838 100%);
+    color: white;
+    padding: 1.25rem 1.5rem;
+    font-weight: 600;
+}
+
+.print-selection-body {
+    padding: 1.5rem;
+}
+
+/* Custom Table Styles */
+#transactionsTable {
+    border-radius: 8px;
+    overflow: hidden;
+    border: none;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
+#transactionsTable thead {
+    background-color: #f8f9fa;
+}
+
+#transactionsTable th {
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    color: #495057;
+    border-bottom: 2px solid #dee2e6;
+    padding: 1rem;
+}
+
+#transactionsTable td {
+    padding: 1rem;
+    vertical-align: middle;
+}
+
+/* Print Specific Styles - Optimized for 58mm Thermal Printer */
+@media print {
+    /* Hide everything that's not the receipt */
+    body * {
+        visibility: hidden;
+    }
+    
+    #printArea, #printArea * {
+        visibility: visible;
+    }
+    
+    #printArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .receipt-container {
+        width: 58mm;
+        margin: 0 auto;
+        padding: 5mm;
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 11px;
+        line-height: 1.4;
+        color: #000;
+        background: #fff;
+    }
+
+    .receipt-header {
+        text-align: center;
+        border-bottom: 1px dashed #000;
+        margin-bottom: 5px;
+        padding-bottom: 5px;
+    }
+
+    .receipt-header h5 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: bold;
+    }
+
+    .receipt-info {
+        margin-bottom: 5px;
+    }
+
+    .receipt-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 5px;
+    }
+
+    .receipt-table th {
+        border-bottom: 1px dashed #000;
+        text-align: left;
+    }
+
+    .receipt-table td {
+        padding: 2px 0;
+    }
+
+    .receipt-total {
+        border-top: 1px dashed #000;
+        padding-top: 5px;
+        font-weight: bold;
+    }
+
+    .receipt-footer {
+        text-align: center;
+        margin-top: 10px;
+        border-top: 1px dashed #000;
+        padding-top: 5px;
+    }
+}
