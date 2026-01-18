@@ -57,6 +57,11 @@ body {
     background: rgba(255,255,255,0.1);
 }
 
+.sidebar-menu .dropdown-toggle {
+    cursor: pointer;
+    position: relative;
+}
+
 .sidebar-menu .dropdown-toggle::after {
     content: '\f107';
     font-family: 'Font Awesome 6 Free';
@@ -71,25 +76,15 @@ body {
 
 .sidebar-menu .dropdown-menu {
     list-style: none;
-    padding: 5px 0;
+    padding: 0;
     margin: 0;
-    background: #5a67d8; /* Solid background for dropdown */
-    position: fixed;
-    left: 0;
-    width: 250px;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.3s ease, visibility 0.3s ease;
-    display: block;
-    z-index: 1001;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-    pointer-events: none;
+    background: #5568d3;
+    display: none;
 }
 
 .sidebar-menu .dropdown.open .dropdown-menu {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
+    display: block;
+    background: #4a5bc5;
 }
 
 .sidebar-menu .dropdown-menu li {
@@ -100,6 +95,10 @@ body {
     padding: 10px 20px 10px 40px;
     font-size: 14px;
     border-bottom: none;
+}
+
+.sidebar-menu .dropdown-menu a:hover {
+    background: rgba(255,255,255,0.15);
 }
 
 .sidebar-footer {

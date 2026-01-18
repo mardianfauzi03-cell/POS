@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Test Event Listener - Delete Buttons</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .success { background: #d1e7dd; padding: 20px; margin: 20px 0; border-radius: 8px; }
+        .test-section { margin: 30px 0; padding: 20px; border: 2px solid #0d6efd; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div class="container mt-5">
+        <div class="alert alert-primary">
+            <h2><i class="fas fa-check-circle"></i> Test Event Listener Approach</h2>
+            <p><strong>Perubahan:</strong> Tombol delete sekarang menggunakan <code>data-id</code> attribute dengan event listener JavaScript (bukan onclick inline).</p>
+            <p><strong>Keuntungan:</strong></p>
+            <ul>
+                <li>✅ Tidak ada masalah quote escaping</li>
+                <li>✅ Lebih aman dan maintainable</li>
+                <li>✅ Bisa handle dynamic content (AJAX)</li>
+                <li>✅ Sesuai best practice modern JavaScript</li>
+            </ul>
+        </div>
+
+        <div class="test-section">
+            <h3>Test 1: Button dengan Data Attribute</h3>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nama</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1</td>
+                        <td>Kategori Test 1</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger btn-delete-category" data-id="1" title="Hapus">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>2</td>
+                        <td>Kategori Test 2</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger btn-delete-category" data-id="2" title="Hapus">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>3</td>
+                        <td>Kategori Test 3</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger btn-delete-category" data-id="3" title="Hapus">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="success">
+            <h4><i class="fas fa-lightbulb"></i> Cara Kerja</h4>
+            <ol>
+                <li>Button memiliki class <code>.btn-delete-category</code> dan attribute <code>data-id="..."</code></li>
+                <li>JavaScript menggunakan <code>querySelectorAll('.btn-delete-category')</code> untuk menemukan semua tombol</li>
+                <li>Event listener ditambahkan ke setiap tombol dengan <code>addEventListener('click', ...)</code></li>
+                <li>Ketika diklik, ID diambil dari <code>getAttribute('data-id')</code></li>
+                <li>Function <code>deleteCategory(id)</code> dipanggil dengan ID yang benar</li>
+            </ol>
+            
+            <h5 class="mt-4">Kode yang Digunakan:</h5>
+            <pre class="bg-light p-3" style="font-size: 12px;">
+// PHP (generate button)
+echo "&lt;button class='btn btn-danger btn-delete-category' data-id='" . $id . "'&gt;";
+
+// JavaScript (attach event listener)
+document.querySelectorAll('.btn-delete-category').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const id = this.getAttribute('data-id');
+        deleteCategory(id);
+    });
+});</pre>
+        </div>
+
+        <div class="alert alert-info mt-4">
+            <h4>Status Perbaikan</h4>
+            <ul>
+                <li>✅ <strong>kategori.php</strong> - Event listener added</li>
+                <li>✅ <strong>multisatuan.php</strong> - Event listener added</li>
+                <li>✅ <strong>suppliers.php</strong> - Event listener added</li>
+                <li>✅ <strong>users.php</strong> - Event listener added</li>
+                <li>✅ <strong>get_produk_satuan.php</strong> - Data attributes added</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Function definition
+        function deleteCategory(id) {
+            console.log('✓ deleteCategory called with ID:', id);
+            alert('SUCCESS! Delete bekerja dengan ID: ' + id + '\n\nTombol delete sudah menggunakan event listener!');
+        }
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('=== Event Listener Test ===');
+            
+            // Attach event listeners to delete buttons
+            document.querySelectorAll('.btn-delete-category').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const id = this.getAttribute('data-id');
+                    console.log('Button clicked, ID:', id);
+                    deleteCategory(id);
+                });
+            });
+            
+            const totalButtons = document.querySelectorAll('.btn-delete-category').length;
+            console.log('Total buttons dengan event listener:', totalButtons);
+            console.log('Klik tombol untuk test!');
+        });
+    </script>
+</body>
+</html>

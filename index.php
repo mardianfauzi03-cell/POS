@@ -1,20 +1,47 @@
 <?php 
-session_start();
+session_start(); 
+if (!isset($_SESSION['loggedin'])) { 
+    header("Location: auth/login.php"); 
+    exit; 
+} 
+require_once 'db.php'; 
 
-// Cek apakah user sudah login
-if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
-    // Belum login, redirect ke halaman login
-    header("Location: login.php");
-    exit;
-}
-require_once 'db.php';
-// Mendapatkan nama toko untuk judul
-$nama_toko = 'POS Toko Beras';
+// Fetch nama toko dari database pengaturan
 $nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
 $nama_toko_result = $conn->query($nama_toko_query);
-if ($nama_toko_result && $nama_toko_result->num_rows > 0) {
-    $nama_toko = $nama_toko_result->fetch_assoc()['nama_toko'];
-}
+$nama_toko = ($nama_toko_result && $nama_toko_result->num_rows > 0) 
+    ? $nama_toko_result->fetch_assoc()['nama_toko'] 
+    : 'POS Toko Beras';
+
+// Get dashboard stats dari transaksi_detail (single source of truth)
+$omset_query = "SELECT COALESCE(SUM(subtotal), 0) as omset FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
+$omset_result = $conn->query($omset_query);
+$omset = ($omset_result && $omset_result->num_rows > 0) ? $omset_result->fetch_assoc()['omset'] : 0;
+
+$profit_query = "SELECT COALESCE(SUM(keuntungan), 0) AS keuntungan FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
+$profit_result = $conn->query($profit_query);
+$profit = ($profit_result && $profit_result->num_rows > 0) ? $profit_result->fetch_assoc()['keuntungan'] : 0;
+
+$product_count_query = "SELECT COUNT(*) as count FROM produk";
+$product_count_result = $conn->query($product_count_query);
+$product_count = ($product_count_result && $product_count_result->num_rows > 0) ? $product_count_result->fetch_assoc()['count'] : 0;
+
+// Get barang terlaris (best sellers)
+$best_sellers_query = "SELECT p.id, p.nama, p.kode, SUM(td.jumlah) as total_terjual 
+                       FROM transaksi_detail td 
+                       JOIN produk p ON td.produk_id = p.id 
+                       WHERE DATE(td.tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+                       GROUP BY p.id 
+                       ORDER BY total_terjual DESC 
+                       LIMIT 10";
+$best_sellers_result = $conn->query($best_sellers_query);
+
+// Get barang dengan stok paling sedikit (low stock)
+$low_stock_query = "SELECT id, nama, kode, stok 
+                    FROM produk 
+                    ORDER BY stok ASC 
+                    LIMIT 10";
+$low_stock_result = $conn->query($low_stock_query);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -24,7 +51,6 @@ if ($nama_toko_result && $nama_toko_result->num_rows > 0) {
     <title>Dashboard - <?php echo htmlspecialchars($nama_toko); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <!-- Custom CSS -->
     <link href="assets/css/style.css" rel="stylesheet">
     <style>
         /* Dashboard specific styles */
@@ -98,82 +124,63 @@ if ($nama_toko_result && $nama_toko_result->num_rows > 0) {
     <div class="main-content">
         <!-- Top Navbar -->
         <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
-            <h2 class="h4 mb-0">Dashboard</h2>
+            <h3 class="h4 mb-0">Selamat Datang di SUMBER NEGERI</h3>
             <div class="user-info d-flex align-items-center">
                 <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
+                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
             </div>
         </nav>
 
-        <div class="container-fluid px-4">
+        <!-- Dashboard Content -->
+        <div class="container-fluid">
             <div class="welcome-header">
-                <div>
-                    <h1 class="h3">Selamat Datang di <?php echo htmlspecialchars($nama_toko); ?></h1>
-                    <p class="text-muted">Aplikasi Point of Sales untuk toko beras dengan tampilan responsif.</p>
-                </div>
-                <button type="button" class="btn btn-secondary" onclick="window.print()"><i class="fas fa-print me-2"></i> Cetak</button>
+                <div class="text-muted"><?php echo date('d F Y'); ?></div>
             </div>
 
+            <!-- Stats Cards -->
             <div class="stats-cards">
                 <div class="stat-card success">
-                    <h3>Omset Penjualan</h3>
-                    <p class="value">
-                        <?php
-                        $sql = "SELECT SUM(total) AS omset FROM penjualan";
-                        $result = $conn->query($sql);
-                        $row = $result->fetch_assoc();
-                        echo "Rp " . number_format($row['omset'] ?? 0, 0, ',', '.');
-                        ?>
-                    </p>
+                    <h3>Omset Hari Ini</h3>
+                    <div class="value"><?php echo 'Rp ' . number_format($omset, 0, ',', '.'); ?></div>
+                    <small class="text-muted">Total penjualan hari ini</small>
                 </div>
                 <div class="stat-card info">
-                    <h3>Keuntungan Penjualan</h3>
-                    <p class="value">
-                        <?php
-                        // Keuntungan sederhana: omset - biaya pembelian (asumsi cost dari purchases)
-                        $sql = "SELECT SUM(s.total) - SUM(p.biaya * s.jumlah) AS keuntungan FROM penjualan s JOIN pembelian p ON s.produk_id = p.produk_id";
-                        $result = $conn->query($sql);
-                        $row = $result->fetch_assoc();
-                        echo "Rp " . number_format($row['keuntungan'] ?? 0, 0, ',', '.');
-                        ?>
-                    </p>
+                    <h3>Keuntungan Hari Ini</h3>
+                    <div class="value"><?php echo 'Rp ' . number_format($profit, 0, ',', '.'); ?></div>
+                    <small class="text-muted">Total keuntungan hari ini</small>
                 </div>
                 <div class="stat-card warning">
                     <h3>Total Produk</h3>
-                    <p class="value">
-                        <?php
-                        $sql = "SELECT COUNT(*) AS total_produk FROM produk";
-                        $result = $conn->query($sql);
-                        $row = $result->fetch_assoc();
-                        echo $row['total_produk'];
-                        ?>
-                    </p>
+                    <div class="value"><?php echo $product_count; ?></div>
+                    <small class="text-muted">Jumlah produk terdaftar</small>
                 </div>
             </div>
 
-            <div class="row">
+            <!-- Best Sellers & Low Stock Tables -->
+            <div class="row mt-4">
+                <!-- Barang Terlaris -->
                 <div class="col-md-6">
-                    <div class="card mb-4">
-                        <div class="card-header bg-success text-white">
-                            <h5 class="mb-0">Produk Terlaris</h5>
-                        </div>
-                        <div class="card-body p-0">
-                            <table class="table table-sm mb-0">
-                                <thead>
+                    <div class="chart-container">
+                        <h3><i class="fas fa-fire text-warning"></i> Barang Terlaris (30 Hari Terakhir)</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover">
+                                <thead class="table-light">
                                     <tr>
-                                        <th>Nama Produk</th>
-                                        <th>Terjual</th>
+                                        <th>Nama Barang</th>
+                                        <th class="text-end">Terjual</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php
-                                    $sql = "SELECT p.nama, SUM(s.jumlah) AS terjual FROM penjualan s JOIN produk p ON s.produk_id = p.id GROUP BY s.produk_id ORDER BY terjual DESC LIMIT 10";
-                                    $result = $conn->query($sql);
-                                    if ($result && $result->num_rows > 0) {
-                                        while ($row = $result->fetch_assoc()) {
-                                            echo '<tr><td>' . htmlspecialchars($row['nama']) . '</td><td>' . intval($row['terjual']) . '</td></tr>';
+                                    if ($best_sellers_result && $best_sellers_result->num_rows > 0) {
+                                        while ($row = $best_sellers_result->fetch_assoc()) {
+                                            echo "<tr>
+                                                <td>" . htmlspecialchars($row['nama']) . "</td>
+                                                <td class='text-end'><strong>" . $row['total_terjual'] . "</strong></td>
+                                            </tr>";
                                         }
                                     } else {
-                                        echo '<tr><td colspan="2">Tidak ada data</td></tr>';
+                                        echo "<tr><td colspan='2' class='text-center text-muted'>Belum ada transaksi</td></tr>";
                                     }
                                     ?>
                                 </tbody>
@@ -181,29 +188,31 @@ if ($nama_toko_result && $nama_toko_result->num_rows > 0) {
                         </div>
                     </div>
                 </div>
+
+                <!-- Barang dengan Stok Paling Sedikit -->
                 <div class="col-md-6">
-                    <div class="card mb-4">
-                        <div class="card-header bg-warning text-dark">
-                            <h5 class="mb-0">Stok Produk</h5>
-                        </div>
-                        <div class="card-body p-0">
-                            <table class="table table-sm mb-0">
-                                <thead>
+                    <div class="chart-container">
+                        <h3><i class="fas fa-exclamation-circle text-danger"></i> Barang Stok Paling Sedikit</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover">
+                                <thead class="table-light">
                                     <tr>
-                                        <th>Nama Produk</th>
-                                        <th>Stok</th>
+                                        <th>Nama Barang</th>
+                                        <th class="text-end">Stok</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php
-                                    $sql = "SELECT nama, stok FROM produk ORDER BY stok ASC LIMIT 20";
-                                    $result = $conn->query($sql);
-                                    if ($result && $result->num_rows > 0) {
-                                        while ($row = $result->fetch_assoc()) {
-                                            echo '<tr><td>' . htmlspecialchars($row['nama']) . '</td><td>' . intval($row['stok']) . '</td></tr>';
+                                    if ($low_stock_result && $low_stock_result->num_rows > 0) {
+                                        while ($row = $low_stock_result->fetch_assoc()) {
+                                            $stock_color = $row['stok'] == 0 ? 'danger' : ($row['stok'] < 5 ? 'warning' : 'success');
+                                            echo "<tr>
+                                                <td>" . htmlspecialchars($row['nama']) . "</td>
+                                                <td class='text-end'><span class='badge bg-" . $stock_color . "'>" . $row['stok'] . "</span></td>
+                                            </tr>";
                                         }
                                     } else {
-                                        echo '<tr><td colspan=\"2\">Tidak ada data</td></tr>';
+                                        echo "<tr><td colspan='2' class='text-center text-muted'>Belum ada produk</td></tr>";
                                     }
                                     ?>
                                 </tbody>
@@ -215,68 +224,9 @@ if ($nama_toko_result && $nama_toko_result->num_rows > 0) {
         </div>
     </div>
 
+    <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Custom JS -->
     <script src="assets/js/script.js"></script>
-    
-    <script>
-        // Data untuk grafik
-        <?php
-        $salesData = [];
-        for ($i = 1; $i <= 12; $i++) {
-            $month = str_pad($i, 2, '0', STR_PAD_LEFT);
-            $sql = "SELECT SUM(total) AS total FROM penjualan WHERE MONTH(tanggal_penjualan) = $i AND YEAR(tanggal_penjualan) = YEAR(CURRENT_DATE())";
-            $result = $conn->query($sql);
-            $row = $result->fetch_assoc();
-            $salesData[] = $row['total'] ?? 0;
-        }
-        ?>
-        const ctx = document.getElementById('salesChart').getContext('2d');
-        const salesChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-                datasets: [{
-                    label: 'Omset Penjualan Tahun Ini',
-                    data: <?php echo json_encode($salesData); ?>,
-                    borderColor: 'rgba(40, 167, 69, 1)',
-                    backgroundColor: 'rgba(40, 167, 69, 0.2)',
-                    tension: 0.1,
-                    fill: true
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function(value, index, values) {
-                                return 'Rp ' + new Intl.NumberFormat('id-ID').format(value);
-                            }
-                        }
-                    }
-                },
-                plugins: {
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                let label = context.dataset.label || '';
-                                if (label) {
-                                    label += ': ';
-                                }
-                                if (context.parsed.y !== null) {
-                                    label += new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(context.parsed.y);
-                                }
-                                return label;
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    </script>
 </body>
 </html>
+

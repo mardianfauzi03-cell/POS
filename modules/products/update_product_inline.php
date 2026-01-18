@@ -22,7 +22,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stok = intval($_POST['stok'] ?? 0);
 
     if ($id <= 0 || empty($kode) || empty($nama) || $harga_beli <= 0 || $harga_jual <= 0 || $stok < 0) {
-        echo "<script>alert('Data tidak valid. Pastikan semua field diisi dengan benar.'); window.location='products.php';</script>";
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => '❌ Data tidak valid. Pastikan semua field diisi dengan benar.'
+        ];
+        echo "<script>window.location='products.php';</script>";
+        exit;
+    }
+
+    // Guard: jual tidak boleh lebih kecil dari modal
+    if ($harga_jual < $harga_beli) {
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => '❌ Harga jual tidak boleh lebih kecil dari harga modal. Harga jual (Rp ' . number_format($harga_jual, 0, ',', '.') . ') harus lebih besar atau sama dengan harga modal (Rp ' . number_format($harga_beli, 0, ',', '.') . ')'
+        ];
+        echo "<script>window.location='products.php';</script>";
         exit;
     }
 
@@ -32,7 +46,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pk->execute();
     $pk->store_result();
     if ($pk->num_rows > 0) {
-        echo "<script>alert('Kode produk sudah digunakan.'); window.location='products.php';</script>";
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => '❌ Kode produk sudah digunakan.'
+        ];
+        echo "<script>window.location='products.php';</script>";
         exit;
     }
 
@@ -43,7 +61,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pb->execute();
         $pb->store_result();
         if ($pb->num_rows > 0) {
-            echo "<script>alert('Barcode/kode_bar sudah digunakan.'); window.location='products.php';</script>";
+            $_SESSION['alert'] = [
+                'type' => 'danger',
+                'message' => '❌ Barcode/kode_bar sudah digunakan.'
+            ];
+            echo "<script>window.location='products.php';</script>";
             exit;
         }
     }
@@ -52,9 +74,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmt->bind_param("sssddii", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $id);
 
     if ($stmt->execute()) {
-        echo "<script>alert('Produk berhasil diupdate'); window.location='products.php';</script>";
+        $_SESSION['alert'] = [
+            'type' => 'success',
+            'message' => '✓ Produk berhasil diupdate'
+        ];
+        echo "<script>window.location='products.php';</script>";
     } else {
-        echo "<script>alert('Gagal update: " . addslashes($stmt->error) . "'); window.location='products.php';</script>";
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => '❌ Gagal update: ' . $stmt->error
+        ];
+        echo "<script>window.location='products.php';</script>";
     }
     $stmt->close();
     

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>DEBUG - Popup Tidak Muncul</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h2><i class="fas fa-bug"></i> DEBUG - Popup Tidak Muncul</h2>
+
+        <div class="alert alert-danger mt-4">
+            <h4>⚠️ Troubleshooting Popup</h4>
+            <p>Jika popup tidak muncul, coba test berikut:</p>
+        </div>
+
+        <h3>Test 1: Simple confirm()</h3>
+        <button class="btn btn-danger" onclick="simpleTest()">
+            <i class="fas fa-trash"></i> Test Simple Confirm
+        </button>
+        <div id="test1Result" class="mt-2"></div>
+
+        <hr>
+
+        <h3 class="mt-4">Test 2: Using onclick attribute</h3>
+        <button class="btn btn-danger" onclick="if(confirm('Test dengan onclick')) alert('OK!')">
+            <i class="fas fa-trash"></i> Test onclick Attribute
+        </button>
+        <div id="test2Result" class="mt-2"></div>
+
+        <hr>
+
+        <h3 class="mt-4">Test 3: Event Listener (sama seperti production)</h3>
+        <button class="btn btn-danger btn-test-listener" data-id="123">
+            <i class="fas fa-trash"></i> Test Event Listener
+        </button>
+        <div id="test3Result" class="mt-2"></div>
+
+        <hr>
+
+        <h3 class="mt-4">Test 4: Direct Function Call</h3>
+        <button class="btn btn-danger" onclick="testFunction(456)">
+            <i class="fas fa-trash"></i> Test Direct Function
+        </button>
+        <div id="test4Result" class="mt-2"></div>
+
+        <hr>
+
+        <div class="alert alert-info mt-4">
+            <h5><i class="fas fa-info-circle"></i> Instruksi:</h5>
+            <ol>
+                <li>Buka Browser Console (F12)</li>
+                <li>Klik setiap tombol di atas secara berurutan</li>
+                <li>Catat tombol mana yang popup-nya muncul</li>
+                <li>Catat tombol mana yang popup-nya tidak muncul</li>
+                <li>Lihat console untuk error messages</li>
+            </ol>
+        </div>
+
+        <div id="console-log" class="alert alert-secondary" style="max-height: 400px; overflow-y: auto;"></div>
+    </div>
+
+    <script>
+        // Redirect console.log ke halaman
+        const logDiv = document.getElementById('console-log');
+        const originalLog = console.log;
+        console.log = function(...args) {
+            originalLog.apply(console, args);
+            const message = args.map(arg => {
+                if (typeof arg === 'object') {
+                    return JSON.stringify(arg);
+                }
+                return String(arg);
+            }).join(' ');
+            logDiv.innerHTML += '<p>[' + new Date().toLocaleTimeString() + '] ' + message + '</p>';
+            logDiv.scrollTop = logDiv.scrollHeight;
+        };
+
+        // Test 1
+        function simpleTest() {
+            console.log('Test 1: simpleTest() dipanggil');
+            const result = confirm('Ini popup dari simpleTest()');
+            if (result) {
+                console.log('✓ User klik OK');
+                document.getElementById('test1Result').innerHTML = '<div class="alert alert-success">✓ Popup muncul! User klik OK</div>';
+            } else {
+                console.log('✗ User klik Cancel');
+                document.getElementById('test1Result').innerHTML = '<div class="alert alert-warning">User klik Cancel</div>';
+            }
+        }
+
+        // Test 4
+        function testFunction(id) {
+            console.log('Test 4: testFunction(' + id + ') dipanggil');
+            const result = confirm('Popup dari testFunction dengan ID: ' + id);
+            if (result) {
+                console.log('✓ Popup OK clicked');
+                document.getElementById('test4Result').innerHTML = '<div class="alert alert-success">✓ Popup muncul! ID: ' + id + '</div>';
+            } else {
+                console.log('✗ Popup Cancel clicked');
+                document.getElementById('test4Result').innerHTML = '<div class="alert alert-warning">Cancel</div>';
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('=== PAGE LOADED ===');
+            console.log('All tests ready. Click buttons above to test.');
+
+            // Test 3: Event listener
+            const btn = document.querySelector('.btn-test-listener');
+            if (!btn) {
+                console.error('✗ Button .btn-test-listener NOT found!');
+            } else {
+                console.log('✓ Button .btn-test-listener found');
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const id = this.getAttribute('data-id');
+                    console.log('Test 3: Event listener triggered with ID:', id);
+                    const result = confirm('Popup dari event listener dengan ID: ' + id);
+                    if (result) {
+                        console.log('✓ Popup OK clicked');
+                        document.getElementById('test3Result').innerHTML = '<div class="alert alert-success">✓ Popup muncul! ID: ' + id + '</div>';
+                    } else {
+                        console.log('✗ Popup Cancel clicked');
+                        document.getElementById('test3Result').innerHTML = '<div class="alert alert-warning">Cancel</div>';
+                    }
+                });
+                console.log('✓ Event listener attached');
+            }
+
+            // Test 2 setup
+            document.getElementById('test2Result').innerHTML = '<div class="alert alert-info">Click button to test onclick attribute</div>';
+
+            console.log('=== PAGE READY ===');
+        });
+    </script>
+</body>
+</html>

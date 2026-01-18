@@ -55,10 +55,12 @@ if (isset($_GET['produk_id'])) {
             echo "<td>" . $row['berat_kg'] . "</td>";
             echo "<td>Rp " . number_format($row['harga_jual'], 0, ',', '.') . "</td>";
             echo "<td>$defaultBadge</td>";
-            echo "<td>
-                    <button class='btn btn-sm btn-warning' onclick='setDefault(" . $row['id'] . ")'>Set Default</button>
-                    <button class='btn btn-sm btn-danger' onclick='deleteProductUnit(" . $row['id'] . ")'>Hapus</button>
-                  </td>";
+            echo "<td>";
+            echo "<div class='btn-group'>";
+            echo "<button class='btn btn-sm btn-outline-primary btn-set-default' data-id='" . intval($row['id']) . "' title='Set Default'><i class='fas fa-star" . ($row['is_default'] ? '' : '-half-alt') . "'></i> Default</button>";
+            echo "<button class='btn btn-sm btn-danger btn-delete-product-unit' data-id='" . intval($row['id']) . "' title='Hapus'><i class='fas fa-trash'></i></button>";
+            echo "</div>";
+            echo "</td>";
             echo "</tr>";
         }
         

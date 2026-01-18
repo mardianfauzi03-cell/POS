@@ -31,8 +31,8 @@ if ($result === false) {
             echo "<td>" . htmlspecialchars($row['kode']) . "</td>";
             echo "<td>" . htmlspecialchars($row['kode_bar'] ?? '-') . "</td>";
             echo "<td>" . htmlspecialchars($row['nama']) . "</td>";
-            echo "<td>Rp " . number_format($row['harga_beli'], 0, ',', '.') . "</td>";
-            echo "<td>Rp " . number_format($row['harga_jual'], 0, ',', '.') . "</td>";
+            echo "<td>Rp " . number_format($row['harga_beli'], 0, ',', '') . "</td>";
+            echo "<td>Rp " . number_format($row['harga_jual'], 0, ',', '') . "</td>";
             echo "<td>" . $row['stok'] . "</td>";
             echo "<td>";
             echo "<a href='modules/products/delete_product.php?id=" . $row['id'] . "' class='btn btn-delete' onclick='return confirm(\"Hapus produk?\")'>Hapus</a>";

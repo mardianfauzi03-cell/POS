@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Delete Button - Minimal</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+<div class="container mt-5">
+    <h1>Test Delete Button Functionality</h1>
+    
+    <div class="alert alert-info">
+        <strong>Instruksi:</strong> 
+        <ol>
+            <li>Buka browser Developer Tools (F12)</li>
+            <li>Buka tab Console</li>
+            <li>Klik salah satu tombol di bawah</li>
+            <li>Lihat apa yang muncul di Console</li>
+        </ol>
+    </div>
+
+    <h3>Test 1: Button dengan onclick langsung (seharusnya berfungsi)</h3>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nama</th>
+                <th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>1</td>
+                <td>Test Kategori 1</td>
+                <td>
+                    <div class="btn-group">
+                        <button class="btn btn-warning btn-sm">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="testDelete1(1)">
+                            <i class="fas fa-trash"></i> Hapus
+                        </button>
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td>2</td>
+                <td>Test Kategori 2</td>
+                <td>
+                    <div class="btn-group">
+                        <button class="btn btn-warning btn-sm">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="testDelete1(2)">
+                            <i class="fas fa-trash"></i> Hapus
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>Test 2: Button dengan onclick yang di-generate dari JavaScript (seperti PHP echo)</h3>
+    <table class="table" id="test2-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nama</th>
+                <th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+        </tbody>
+    </table>
+
+    <h3>Console Output</h3>
+    <pre id="console-log" class="bg-light p-3" style="height: 200px; overflow-y: auto; border: 1px solid #ddd;"></pre>
+
+</div>
+
+<script>
+    // Override console.log untuk menampilkan di halaman
+    const logs = [];
+    const originalLog = console.log;
+    console.log = function(...args) {
+        originalLog(...args);
+        logs.push(args.map(arg => {
+            if (typeof arg === 'object') return JSON.stringify(arg);
+            return String(arg);
+        }).join(' '));
+        document.getElementById('console-log').textContent = logs.join('\n');
+        document.getElementById('console-log').scrollTop = document.getElementById('console-log').scrollHeight;
+    };
+
+    // Test 1: Fungsi yang dipanggil dari onclick HTML
+    function testDelete1(id) {
+        console.log(`testDelete1(${id}) called!`);
+        if (confirm(`Delete item ${id}?`)) {
+            console.log(`User confirmed deletion of ${id}`);
+            alert(`Would redirect to: process_kategori.php?action=delete&id=${id}`);
+        } else {
+            console.log(`User cancelled deletion of ${id}`);
+        }
+    }
+
+    // Test 2: Fungsi untuk delete kategori (seperti di kategori.php sebenarnya)
+    function deleteCategory(id) {
+        console.log(`deleteCategory(${id}) called!`);
+        if (confirm(`Delete category ${id}?`)) {
+            console.log(`User confirmed deletion of category ${id}`);
+            alert(`Would redirect to: process_kategori.php?action=delete&id=${id}`);
+        } else {
+            console.log(`User cancelled deletion`);
+        }
+    }
+
+    // Generate test data untuk Test 2
+    window.addEventListener('load', function() {
+        console.log('Page loaded!');
+        console.log('Checking if deleteCategory function exists:', typeof deleteCategory);
+        
+        const tbody = document.querySelector('#test2-table tbody');
+        
+        // Simulating PHP echo statement
+        let html = '';
+        const testData = [
+            { id: 10, nama: 'Test Kategori 3' },
+            { id: 20, nama: 'Test Kategori 4' }
+        ];
+        
+        testData.forEach(item => {
+            html += `<tr>`;
+            html += `<td>${item.id}</td>`;
+            html += `<td>${item.nama}</td>`;
+            html += `<td>`;
+            html += `<div class="btn-group">`;
+            html += `<button class="btn btn-warning btn-sm">Edit</button>`;
+            // Ini simulasi dari PHP: echo "<button onclick='deleteCategory(" . intval($row['id']) . ")'..."
+            html += `<button class="btn btn-danger btn-sm" onclick="deleteCategory(${item.id})">`;
+            html += `<i class="fas fa-trash"></i> Hapus`;
+            html += `</button>`;
+            html += `</div>`;
+            html += `</td>`;
+            html += `</tr>`;
+        });
+        
+        tbody.innerHTML = html;
+        console.log('Test 2 table generated with deleteCategory onclick handlers');
+    });
+</script>
+</body>
+</html>

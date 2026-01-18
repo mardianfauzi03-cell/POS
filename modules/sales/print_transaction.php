@@ -91,6 +91,7 @@ $settings = $settings_result->fetch_assoc() ?? [
                                                 <th>Nama Produk</th>
                                                 <th class="text-center">Jumlah</th>
                                                 <th class="text-end">Total</th>
+                                                <th class="text-center">Aksi</th>
                                             </tr>
                                         </thead>
                                         <tbody id="transactionsBody">
@@ -108,11 +109,52 @@ $settings = $settings_result->fetch_assoc() ?? [
     <!-- Hidden Print Area -->
     <div id="printArea" style="display: none;"></div>
 
+    <!-- Receipt Preview Modal -->
+    <div class="modal fade" id="receiptPreviewModal" tabindex="-1" aria-labelledby="receiptPreviewLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="receiptPreviewLabel">Pratinjau Struk Penjualan</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="receiptPreview"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    <button type="button" class="btn btn-success" id="modalPrintBtn"><i class="fas fa-print me-1"></i> Cetak</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/script.js"></script>
     <script>
         let allTransactions = [];
         const storeSettings = <?php echo json_encode($settings); ?>;
+
+        function getQueryParam(name) {
+            const params = new URLSearchParams(window.location.search);
+            return params.get(name);
+        }
+
+        // Auto-load single transaction preview if id is provided
+        document.addEventListener('DOMContentLoaded', function() {
+            const txId = getQueryParam('id');
+            if (txId) {
+                fetch(`../../utils/get_transaction_by_id.php?id=${txId}`)
+                    .then(r => r.json())
+                    .then(item => {
+                        if (item && !item.error) {
+                            allTransactions = [item];
+                            generateReceiptsPreview([item.id]);
+                            receiptModal.show();
+                        }
+                    })
+                    .catch(err => console.error('Error loading transaction by id:', err));
+            }
+        });
 
         document.getElementById('loadTransactionsBtn').addEventListener('click', function() {
             const startDate = document.getElementById('start_date').value;
@@ -165,6 +207,11 @@ $settings = $settings_result->fetch_assoc() ?? [
                         <td>${t.product_name}</td>
                         <td class="text-center">${t.quantity}</td>
                         <td class="text-end fw-bold text-success">Rp ${parseInt(t.total).toLocaleString('id-ID')}</td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-outline-primary btn-preview" data-id="${t.id}">
+                                <i class="fas fa-receipt me-1"></i> Struk
+                            </button>
+                        </td>
                     </tr>
                 `;
                 tbody.innerHTML += row;
@@ -176,7 +223,19 @@ $settings = $settings_result->fetch_assoc() ?? [
             document.getElementById('selectAll').addEventListener('change', function() {
                 document.querySelectorAll('.transaction-checkbox').forEach(cb => cb.checked = this.checked);
             });
+
+            // Preview single receipt via action button
+            document.getElementById('transactionsTable').addEventListener('click', function(e) {
+                const btn = e.target.closest('.btn-preview');
+                if (!btn) return;
+                const id = btn.getAttribute('data-id');
+                if (!id) return;
+                generateReceiptsPreview([id]);
+                receiptModal.show();
+            });
         }
+
+        const receiptModal = new bootstrap.Modal(document.getElementById('receiptPreviewModal'));
 
         document.getElementById('printSelectedBtn').addEventListener('click', function() {
             const checkboxes = document.querySelectorAll('.transaction-checkbox:checked');
@@ -186,69 +245,77 @@ $settings = $settings_result->fetch_assoc() ?? [
             }
 
             const selectedIds = Array.from(checkboxes).map(cb => cb.value);
-            generatePrintView(selectedIds);
+            generateReceiptsPreview(selectedIds);
+            receiptModal.show();
+        });
+
+        document.getElementById('modalPrintBtn').addEventListener('click', function() {
             window.print();
         });
 
-        function generatePrintView(ids) {
+        function buildReceiptHtml(t) {
+            const date = new Date(t.sale_date);
+            const formattedDate = date.toLocaleDateString('id-ID') + ' ' + date.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
+
+            return `
+                <div class="receipt-container">
+                    <div class="receipt-header">
+                        <h5>${storeSettings.nama_toko}</h5>
+                        <p>${storeSettings.alamat_toko}</p>
+                        ${storeSettings.no_tlp_toko ? `<p>Tel: ${storeSettings.no_tlp_toko}</p>` : ''}
+                    </div>
+                    <div class="receipt-info">
+                        <table style="width:100%">
+                            <tr><td>No Struk:</td><td style="text-align:right">${t.receipt_number}</td></tr>
+                            <tr><td>Tanggal:</td><td style="text-align:right">${formattedDate}</td></tr>
+                            <tr><td>Kasir:</td><td style="text-align:right"><?php echo $_SESSION['username']; ?></td></tr>
+                            <tr><td>Pelanggan:</td><td style="text-align:right">${t.customer_name || '-'}</td></tr>
+                        </table>
+                    </div>
+                    <table class="receipt-table">
+                        <thead>
+                            <tr>
+                                <th>Produk</th>
+                                <th style="text-align:center">Qty</th>
+                                <th style="text-align:right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>${t.product_name}</td>
+                                <td style="text-align:center">${t.quantity}</td>
+                                <td style="text-align:right">Rp ${parseInt(t.total).toLocaleString('id-ID')}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="receipt-total">
+                        <div style="display:flex; justify-content:space-between">
+                            <span>TOTAL</span>
+                            <span>Rp ${parseInt(t.total).toLocaleString('id-ID')}</span>
+                        </div>
+                    </div>
+                    <div class="receipt-footer">
+                        <p>${storeSettings.footer_struk || 'Terima Kasih'}</p>
+                        <p style="font-size: 8px;">Printed: ${new Date().toLocaleString('id-ID')}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function generateReceiptsPreview(ids) {
+            const preview = document.getElementById('receiptPreview');
             const printArea = document.getElementById('printArea');
+            preview.innerHTML = '';
             printArea.innerHTML = '';
 
             ids.forEach(id => {
                 const t = allTransactions.find(item => item.id == id);
                 if (!t) return;
-
-                const date = new Date(t.sale_date);
-                const formattedDate = date.toLocaleDateString('id-ID') + ' ' + date.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
-
-                const receiptHtml = `
-                    <div class="receipt-container">
-                        <div class="receipt-header">
-                            <h5>${storeSettings.nama_toko}</h5>
-                            <p>${storeSettings.alamat_toko}</p>
-                            ${storeSettings.no_tlp_toko ? `<p>Tel: ${storeSettings.no_tlp_toko}</p>` : ''}
-                        </div>
-                        <div class="receipt-info">
-                            <table style="width:100%">
-                                <tr><td>No Struk:</td><td style="text-align:right">${t.receipt_number}</td></tr>
-                                <tr><td>Tanggal:</td><td style="text-align:right">${formattedDate}</td></tr>
-                                <tr><td>Kasir:</td><td style="text-align:right"><?php echo $_SESSION['username']; ?></td></tr>
-                                <tr><td>Pelanggan:</td><td style="text-align:right">${t.customer_name || '-'}</td></tr>
-                            </table>
-                        </div>
-                        <table class="receipt-table">
-                            <thead>
-                                <tr>
-                                    <th>Produk</th>
-                                    <th style="text-align:center">Qty</th>
-                                    <th style="text-align:right">Total</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td>${t.product_name}</td>
-                                    <td style="text-align:center">${t.quantity}</td>
-                                    <td style="text-align:right">Rp ${parseInt(t.total).toLocaleString('id-ID')}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        <div class="receipt-total">
-                            <div style="display:flex; justify-content:space-between">
-                                <span>TOTAL</span>
-                                <span>Rp ${parseInt(t.total).toLocaleString('id-ID')}</span>
-                            </div>
-                        </div>
-                        <div class="receipt-footer">
-                            <p>${storeSettings.footer_struk || 'Terima Kasih'}</p>
-                            <p style="font-size: 8px;">Printed: ${new Date().toLocaleString('id-ID')}</p>
-                        </div>
-                    </div>
-                `;
-                printArea.innerHTML += receiptHtml;
+                const html = buildReceiptHtml(t);
+                preview.innerHTML += html;
+                printArea.innerHTML += html;
             });
         }
     </script>
-</body>
-</html>
 </body>
 </html>

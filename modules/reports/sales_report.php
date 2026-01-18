@@ -1,4 +1,4 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } if ($_SESSION['role'] !== 'admin') { header("Location: ../../index.php"); exit; } require_once dirname(__DIR__, 2) . '/db.php'; ?>
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } if ($_SESSION['role'] !== 'admin') { header("Location: ../../public/index.php"); exit; } require_once dirname(__DIR__, 2) . '/config/db.php'; ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -79,28 +79,38 @@
             transform: rotate(180deg);
         }
 
+        .sidebar-menu .dropdown-toggle {
+            cursor: pointer;
+            position: relative;
+        }
+
+        .sidebar-menu .dropdown-toggle::after {
+            content: '\f107';
+            font-family: 'Font Awesome 6 Free';
+            font-weight: 900;
+            float: right;
+            transition: transform 0.3s ease;
+        }
+
+        .sidebar-menu .dropdown.open .dropdown-toggle::after {
+            transform: rotate(180deg);
+        }
+
         .sidebar-menu .dropdown-menu {
             list-style: none;
-            padding: 5px 0;
+            padding: 0;
             margin: 0;
-            background: #5a67d8;
-            max-height: 0;
-            overflow: visible !important;
-            transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.3s ease;
-            opacity: 0;
-            display: block !important;
-            visibility: visible;
+            background: #5568d3;
+            display: none;
         }
 
         .sidebar-menu .dropdown.open .dropdown-menu {
-            max-height: 600px;
-            opacity: 1;
-            overflow: visible;
-            padding: 10px 0;
+            display: block;
+            background: #4a5bc5;
         }
 
-        .sidebar-menu .dropdown-menu li {
-            position: relative;
+        .sidebar-menu .dropdown-menu a:hover {
+            background: rgba(255,255,255,0.15);
         }
 
         .sidebar-menu .dropdown-menu a {
@@ -144,7 +154,6 @@
             transition: margin-left 0.3s ease;
             min-height: 100vh;
             background: #f8f9fa;
-            padding: 20px;
         }
 
         .main-content.full-width {
@@ -159,7 +168,21 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 20px;
+        }
+
+        .sidebar-toggle {
+            background: none;
+            border: none;
+            font-size: 18px;
+            color: #495057;
+            cursor: pointer;
+            padding: 5px;
+            border-radius: 4px;
+            transition: background 0.3s ease;
+        }
+
+        .sidebar-toggle:hover {
+            background: #f8f9fa;
         }
 
         .top-navbar h2 {
@@ -173,15 +196,23 @@
             color: #6c757d;
         }
 
+        /* Page Content */
+        .page-content {
+            padding: 20px;
+        }
+
         /* Responsive */
         @media (max-width: 768px) {
-            .top-navbar h2 {
-                font-size: 18px;
+            .sidebar.show {
+                transform: translateX(0);
             }
 
             .main-content {
                 margin-left: 0;
-                padding: 15px;
+            }
+
+            .top-navbar h2 {
+                font-size: 18px;
             }
         }
     </style>
@@ -193,26 +224,26 @@
             <h4>POS Toko Beras</h4>
         </div>
         <ul class="sidebar-menu">
-            <li><a href="../../index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+            <li><a href="../../public/index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
             <li class="dropdown">
                 <a href="#" class="dropdown-toggle"><i class="fas fa-cogs"></i> Manajemen</a>
                 <ul class="dropdown-menu">
-                    <li><a href="../../products.php">Produk</a></li>
-                    <li><a href="../../kategori.php">Kategori</a></li>
-                    <li><a href="../../multisatuan.php">Multisatuan</a></li>
-                    <li><a href="../../suppliers.php">Supplier</a></li>
-                    <li><a href="../../purchases.php">Pembelian</a></li>
+                    <li><a href="../../modules/products/products.php">Produk</a></li>
+                    <li><a href="../../modules/products/kategori.php">Kategori</a></li>
+                    <li><a href="../../modules/products/multisatuan.php">Multisatuan</a></li>
+                    <li><a href="../../modules/purchases/suppliers.php">Supplier</a></li>
+                    <li><a href="../../modules/purchases/purchases.php">Pembelian</a></li>
                 </ul>
             </li>
             <li class="dropdown open">
                 <a href="#" class="dropdown-toggle"><i class="fas fa-chart-bar"></i> Laporan</a>
                 <ul class="dropdown-menu">
-                    <li><a href="../../sales_report.php" class="active">Laporan Penjualan</a></li>
-                    <li><a href="../../purchases_report.php">Laporan Pembelian</a></li>
-                    <li><a href="../../receivables_report.php">Laporan Piutang</a></li>
-                    <li><a href="../../profit_report.php">Laporan Keuntungan</a></li>
-                    <li><a href="../../stock_report.php">Laporan Stok</a></li>
-                    <li><a href="../../transactions.php">Riwayat Transaksi</a></li>
+                    <li><a href="sales_report.php">Laporan Penjualan</a></li>
+                    <li><a href="purchases_report.php">Laporan Pembelian</a></li>
+                    <li><a href="receivables_report.php">Laporan Piutang</a></li>
+                    <li><a href="profit_report.php">Laporan Keuntungan</a></li>
+                    <li><a href="stock_report.php">Laporan Stok</a></li>
+                    <li><a href="transactions.php">Riwayat Transaksi</a></li>
                 </ul>
             </li>
         </ul>
@@ -220,7 +251,7 @@
             <div class="user-info">
                 <span><?php echo $_SESSION['username']; ?></span>
                 <a href="../../settings.php"><i class="fas fa-cog"></i></a>
-                <a href="../../logout.php"><i class="fas fa-sign-out-alt"></i></a>
+                <a href="../../auth/logout.php"><i class="fas fa-sign-out-alt"></i></a>
             </div>
         </div>
     </div>
@@ -247,21 +278,31 @@
                     <th>Produk</th>
                     <th>Jumlah</th>
                     <th>Total</th>
+                    <th>Kasir</th>
                     <th>Tanggal</th>
                 </tr>
             </thead>
             <tbody>
                 <?php
-                $sql = "SELECT penjualan.id, produk.nama, penjualan.jumlah, penjualan.total, penjualan.tanggal_penjualan FROM penjualan JOIN produk ON penjualan.produk_id = produk.id ORDER BY penjualan.tanggal_penjualan DESC";
+                $sql = "SELECT id, kode_produk, nama_produk, jumlah, subtotal, nama_kasir, tanggal_transaksi 
+                        FROM transaksi_detail 
+                        ORDER BY tanggal_transaksi DESC";
                 $result = $conn->query($sql);
                 $total_omset = 0;
-                if ($result->num_rows > 0) {
+                if ($result && $result->num_rows > 0) {
                     while($row = $result->fetch_assoc()) {
-                        echo "<tr><td>" . $row["id"]. "</td><td>" . $row["nama"]. "</td><td>" . $row["jumlah"]. "</td><td>Rp " . number_format($row["total"], 0, ',', '.') . "</td><td>" . $row["tanggal_penjualan"]. "</td></tr>";
-                        $total_omset += $row["total"];
+                        echo "<tr>
+                            <td>" . $row["id"]. "</td>
+                            <td>" . $row["nama_produk"]. "</td>
+                            <td>" . $row["jumlah"]. "</td>
+                            <td>Rp " . number_format($row["subtotal"], 0, ',', '.') . "</td>
+                            <td>" . $row["nama_kasir"] . "</td>
+                            <td>" . $row["tanggal_transaksi"]. "</td>
+                        </tr>";
+                        $total_omset += $row["subtotal"];
                     }
                 } else {
-                    echo "<tr><td colspan='5'>Tidak ada data penjualan</td></tr>";
+                    echo "<tr><td colspan='6'>Tidak ada data penjualan</td></tr>";
                 }
                 ?>
             </tbody>
@@ -269,39 +310,6 @@
         <h4>Total Omset: Rp <?php echo number_format($total_omset, 0, ',', '.'); ?></h4>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        // Sidebar functionality
-        document.addEventListener('DOMContentLoaded', function() {
-            // Handle dropdown menus
-            const dropdownToggles = document.querySelectorAll('.dropdown-toggle');
-            dropdownToggles.forEach(toggle => {
-                toggle.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const parent = this.parentElement;
-                    const isOpen = parent.classList.contains('open');
-                    
-                    // Close all other dropdowns
-                    document.querySelectorAll('.dropdown.open').forEach(dropdown => {
-                        if (dropdown !== parent) {
-                            dropdown.classList.remove('open');
-                        }
-                    });
-                    
-                    // Toggle current dropdown
-                    parent.classList.toggle('open');
-                });
-            });
-
-            // Open dropdown if it contains an active submenu
-            const activeSubmenus = document.querySelectorAll('.dropdown-menu .active');
-            activeSubmenus.forEach(active => {
-                const dropdown = active.closest('.dropdown');
-                if (dropdown) {
-                    dropdown.classList.add('open');
-                }
-            });
-        });
-    </script>
     <script src="../../assets/js/script.js"></script>
 </body>
 </html>

@@ -14,6 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $alamat_toko = trim($_POST['alamat_toko'] ?? '');
     $no_tlp_toko = trim($_POST['no_tlp_toko'] ?? '');
     $footer_struk = trim($_POST['footer_struk'] ?? '');
+    $gunakan_berat = isset($_POST['gunakan_berat']) ? 1 : 0;
+    $mode_pembulatan = trim($_POST['mode_pembulatan'] ?? 'none');
 
     // Validasi
     if (empty($nama_toko)) {
@@ -36,6 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 alamat_toko TEXT,
                 no_tlp_toko VARCHAR(20),
                 footer_struk TEXT,
+                gunakan_berat TINYINT(1) DEFAULT 0,
+                mode_pembulatan VARCHAR(20) DEFAULT 'none',
                 dibuat_pada TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 diperbarui_pada TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             )
@@ -50,13 +54,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         // Insert default record
-        $insert_default = "INSERT INTO pengaturan (nama_toko, alamat_toko, no_tlp_toko, footer_struk) 
-                          VALUES ('PJB PUSAT JAJANAN BOGOR', 'Jl. Veteran III Tapos Citapen . jembatan citapen', '08123456789', 'Terima Kasih Atas Kunjungannya')";
+        $insert_default = "INSERT INTO pengaturan (nama_toko, alamat_toko, no_tlp_toko, footer_struk, gunakan_berat, mode_pembulatan) 
+                          VALUES ('PJB PUSAT JAJANAN BOGOR', 'Jl. Veteran III Tapos Citapen . jembatan citapen', '08123456789', 'Terima Kasih Atas Kunjungannya', 0, 'none')";
         $conn->query($insert_default);
+    } else {
+        // Pastikan kolom gunakan_berat dan mode_pembulatan ada
+        $colCheck1 = $conn->query("SHOW COLUMNS FROM pengaturan LIKE 'gunakan_berat'");
+        if ($colCheck1 && $colCheck1->num_rows === 0) {
+            $conn->query("ALTER TABLE pengaturan ADD COLUMN gunakan_berat TINYINT(1) DEFAULT 0 AFTER footer_struk");
+        }
+        $colCheck2 = $conn->query("SHOW COLUMNS FROM pengaturan LIKE 'mode_pembulatan'");
+        if ($colCheck2 && $colCheck2->num_rows === 0) {
+            $conn->query("ALTER TABLE pengaturan ADD COLUMN mode_pembulatan VARCHAR(20) DEFAULT 'none' AFTER gunakan_berat");
+        }
     }
 
     // Update settings (hanya ada satu record dengan id = 1)
-    $query = "UPDATE pengaturan SET nama_toko = ?, alamat_toko = ?, no_tlp_toko = ?, footer_struk = ? WHERE id = 1";
+    $query = "UPDATE pengaturan SET nama_toko = ?, alamat_toko = ?, no_tlp_toko = ?, footer_struk = ?, gunakan_berat = ?, mode_pembulatan = ? WHERE id = 1";
     
     if (!$stmt = $conn->prepare($query)) {
         $_SESSION['alert'] = [
@@ -67,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    if (!$stmt->bind_param('ssss', $nama_toko, $alamat_toko, $no_tlp_toko, $footer_struk)) {
+    if (!$stmt->bind_param('ssssss', $nama_toko, $alamat_toko, $no_tlp_toko, $footer_struk, $gunakan_berat, $mode_pembulatan)) {
         $_SESSION['alert'] = [
             'type' => 'danger',
             'message' => 'Error bind_param: ' . $stmt->error

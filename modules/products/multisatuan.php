@@ -55,6 +55,11 @@
             background: rgba(255, 255, 255, 0.1);
         }
 
+        .sidebar-menu .dropdown-toggle {
+            cursor: pointer;
+            position: relative;
+        }
+
         .sidebar-menu .dropdown-toggle::after {
             content: '\f107';
             font-family: 'Font Awesome 6 Free';
@@ -71,14 +76,13 @@
             list-style: none;
             padding: 0;
             margin: 0;
-            background: #5a67d8;
-            max-height: 0;
-            overflow: hidden;
-            transition: max-height 0.3s ease;
+            background: #5568d3;
+            display: none;
         }
 
         .sidebar-menu .dropdown.open .dropdown-menu {
-            max-height: 500px;
+            display: block;
+            background: #4a5bc5;
         }
 
         .sidebar-menu .dropdown-menu a {
@@ -194,6 +198,16 @@
         </nav>
         <h2>Kelola Satuan</h2>
         
+        <!-- Alert Display -->
+        <?php if (isset($_SESSION['alert'])): ?>
+            <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show" role="alert">
+                <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?>"></i>
+                <?php echo $_SESSION['alert']['message']; ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            <?php unset($_SESSION['alert']); ?>
+        <?php endif; ?>
+        
         <!-- Add Unit Form -->
         <div class="card mb-4">
             <div class="card-header">
@@ -256,10 +270,12 @@
                             echo "<td>" . $konversiDisplay . "</td>";
                             echo "<td>" . ($row['deskripsi'] ?: '-') . "</td>";
                             echo "<td><span class='badge bg-$statusClass'>$status</span></td>";
-                            echo "<td>
-                                    <button class='btn btn-sm btn-warning' onclick='editUnit(" . $row['id'] . ", \"" . $row['nama_satuan'] . "\", " . $row['berat_kg'] . ", \"" . $row['deskripsi'] . "\", " . ($row['konversi'] ?? '1') . ")'>Edit</button>
-                                    <button class='btn btn-sm btn-danger' onclick='deleteUnit(" . $row['id'] . ")'>Hapus</button>
-                                  </td>";
+                            echo "<td>";
+                            echo "<div class='btn-group'>";
+                            echo "<button class='btn btn-sm btn-warning btn-edit-unit' title='Edit' data-unit='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
+                            echo "<button class='btn btn-sm btn-danger btn-delete-unit' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
+                            echo "</div>";
+                            echo "</td>";
                             echo "</tr>";
                         }
                         ?>
@@ -381,25 +397,77 @@
         </div>
     </div>
 
+    <!-- Delete Confirmation Modal -->
+    <div class="modal fade" id="deleteConfirmModal" tabindex="-1">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title"><i class="fas fa-exclamation-triangle"></i> Konfirmasi Hapus</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="deleteMessage">Apakah Anda yakin ingin menghapus satuan ini?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Hapus</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         let basePricePerKg = 0;
         let autoCalculate = true;
+        const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
+        let pendingDeleteId = null;
 
-        function editUnit(id, nama, berat, deskripsi, konversi) {
-            document.getElementById('editUnitId').value = id;
-            document.getElementById('editNamaSatuan').value = nama;
-            document.getElementById('editBeratKg').value = berat;
-            document.getElementById('editUnitDeskripsi').value = deskripsi;
-            document.getElementById('editKonversi').value = konversi || 1;
+        function editUnit(data) {
+            document.getElementById('editUnitId').value = data.id;
+            document.getElementById('editNamaSatuan').value = data.nama_satuan;
+            document.getElementById('editBeratKg').value = data.berat_kg;
+            document.getElementById('editUnitDeskripsi').value = data.deskripsi;
+            document.getElementById('editKonversi').value = data.konversi || 1;
             new bootstrap.Modal(document.getElementById('editUnitModal')).show();
         }
 
-        function deleteUnit(id) {
-            if (confirm('Apakah Anda yakin ingin menghapus satuan ini?')) {
-                window.location = 'process_satuan.php?action=delete&id=' + id;
+        function showDeleteConfirm(id) {
+            pendingDeleteId = id;
+            deleteConfirmModal.show();
+        }
+
+        function confirmDelete() {
+            if (pendingDeleteId) {
+                window.location = 'process_satuan.php?action=delete&id=' + pendingDeleteId;
             }
         }
+        
+        // Event listeners for buttons
+        document.addEventListener('DOMContentLoaded', function() {
+            // Edit buttons
+            document.querySelectorAll('.btn-edit-unit').forEach(btn => {
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const data = JSON.parse(this.getAttribute('data-unit'));
+                    editUnit(data);
+                });
+            });
+            
+            // Delete buttons
+            document.querySelectorAll('.btn-delete-unit').forEach(btn => {
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const id = this.getAttribute('data-id');
+                    showDeleteConfirm(id);
+                });
+            });
+
+            // Confirm delete button in modal
+            document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+                confirmDelete();
+            });
+        });
 
         function loadProductUnits() {
             const produkId = document.getElementById('produkSelect').value;
@@ -408,6 +476,10 @@
                     .then(response => response.text())
                     .then(data => {
                         document.getElementById('productUnitsTable').innerHTML = data;
+                        
+                        // Re-attach event listeners for dynamically loaded buttons
+                        attachProductUnitListeners();
+                        
                         // Get base price per kg
                         fetch(`get_produk_harga.php?id=${produkId}`)
                             .then(response => response.json())
@@ -419,6 +491,24 @@
             } else {
                 document.getElementById('productUnitsTable').innerHTML = '';
             }
+        }
+        
+        function attachProductUnitListeners() {
+            // Set default buttons
+            document.querySelectorAll('.btn-set-default').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const id = this.getAttribute('data-id');
+                    setDefault(id);
+                });
+            });
+            
+            // Delete product unit buttons
+            document.querySelectorAll('.btn-delete-product-unit').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const id = this.getAttribute('data-id');
+                    deleteProductUnit(id);
+                });
+            });
         }
 
         function calculatePrice() {
@@ -452,44 +542,6 @@
                 window.location = 'process_produk_satuan.php?action=set_default&id=' + id;
             }
         }
-
-        // Sidebar functionality
-        document.addEventListener('DOMContentLoaded', function() {
-            const menuToggle = document.getElementById('menuToggle');
-            const sidebar = document.getElementById('sidebar');
-            const mainContent = document.querySelector('.main-content');
-
-            menuToggle.addEventListener('click', function() {
-                sidebar.classList.toggle('hidden');
-            });
-
-            // Dropdown functionality
-            const dropdowns = document.querySelectorAll('.dropdown-toggle');
-            dropdowns.forEach(dropdown => {
-                dropdown.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const parent = this.closest('.dropdown');
-                    const isOpen = parent.classList.contains('open');
-                    
-                    // Close all other dropdowns
-                    document.querySelectorAll('.dropdown.open').forEach(d => {
-                        if (d !== parent) {
-                            d.classList.remove('open');
-                        }
-                    });
-                    
-                    // Toggle current dropdown
-                    if (isOpen) {
-                        parent.classList.remove('open');
-                    } else {
-                        parent.classList.add('open');
-                    }
-                });
-            });
-
-            // Link to central script
-        });
     </script>
     <script src="../../assets/js/script.js"></script>
     </div> <!-- End main-content -->

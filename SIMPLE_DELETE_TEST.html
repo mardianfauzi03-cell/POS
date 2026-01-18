@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Delete Test</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h2>Test 1: Simple Onclick (Old Way)</h2>
+        <button class="btn btn-danger" onclick="oldDeleteTest(1)">
+            <i class="fas fa-trash"></i> Delete with onclick
+        </button>
+
+        <h2 class="mt-4">Test 2: Event Listener (New Way)</h2>
+        <button class="btn btn-danger btn-test-delete" data-id="2">
+            <i class="fas fa-trash"></i> Delete with event listener
+        </button>
+
+        <h2 class="mt-4">Test 3: Real Redirect (Uncomment to test real delete)</h2>
+        <button class="btn btn-danger btn-real-delete" data-id="3">
+            <i class="fas fa-trash"></i> Real Delete
+        </button>
+
+        <div id="status" class="mt-4"></div>
+    </div>
+
+    <script>
+        // Test 1: Old way
+        function oldDeleteTest(id) {
+            console.log('oldDeleteTest called with:', id);
+            document.getElementById('status').innerHTML += '<p>✓ Test 1 works! ID: ' + id + '</p>';
+        }
+
+        // Test 2: New way with event listener
+        function newDeleteTest(id) {
+            console.log('newDeleteTest called with:', id);
+            document.getElementById('status').innerHTML += '<p>✓ Test 2 works! ID: ' + id + '</p>';
+        }
+
+        // Test 3: Real delete
+        function realDelete(id) {
+            console.log('realDelete called with:', id);
+            if (confirm('Test real delete? ID: ' + id)) {
+                // Uncomment line below for real redirect to process file:
+                // window.location = 'http://localhost/pos%20beras/modules/products/process_kategori.php?action=delete&id=' + id;
+                document.getElementById('status').innerHTML += '<p style="color: blue;">Would redirect to: process_kategori.php?action=delete&id=' + id + '</p>';
+            }
+        }
+
+        // Attach event listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            // Test 2 listener
+            document.querySelector('.btn-test-delete').addEventListener('click', function() {
+                const id = this.getAttribute('data-id');
+                newDeleteTest(id);
+            });
+
+            // Test 3 listener
+            document.querySelector('.btn-real-delete').addEventListener('click', function() {
+                const id = this.getAttribute('data-id');
+                realDelete(id);
+            });
+
+            console.log('Event listeners attached');
+        });
+    </script>
+</body>
+</html>

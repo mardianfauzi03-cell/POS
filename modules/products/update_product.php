@@ -16,6 +16,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
     }
 
+    // Guard: jual tidak boleh lebih kecil dari modal
+    if ($price < $cost_price) {
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => '❌ Harga jual tidak boleh lebih kecil dari harga modal. Harga jual (Rp ' . number_format($price, 0, ',', '.') . ') harus lebih besar atau sama dengan harga modal (Rp ' . number_format($cost_price, 0, ',', '.') . ')'
+        ];
+        echo "<script>window.location='products.php';</script>";
+        exit;
+    }
+
     // Use prepared statement for security
     $stmt = $conn->prepare("UPDATE produk SET nama=?, kategori_id=?, harga_beli=?, harga_jual=?, stok=? WHERE id=?");
     $stmt->bind_param("siddii", $name, $kategori_id, $cost_price, $price, $stock, $id);

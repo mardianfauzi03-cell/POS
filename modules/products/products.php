@@ -74,8 +74,15 @@ try {
         
         <div class="container mt-4">
 
-
-
+            <!-- Alert Display -->
+            <?php if (isset($_SESSION['alert'])): ?>
+                <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show" role="alert">
+                    <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?>"></i>
+                    <?php echo $_SESSION['alert']['message']; ?>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                <?php unset($_SESSION['alert']); ?>
+            <?php endif; ?>
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2>Daftar Produk</h2>
                 <div class="d-flex gap-2">
@@ -140,12 +147,14 @@ try {
                                     <td>Rp <?php echo number_format($row["harga_jual"], 0, ',', '.'); ?></td>
                                     <td><?php echo $row["stok"]; ?></td>
                                     <td class="text-nowrap">
-                                        <button type="button" class="btn btn-info btn-sm me-1" onclick="toggleEdit(<?php echo $id; ?>)">
-                                            <i class="fa fa-edit"></i> Edit
-                                        </button>
-                                        <button type="button" class="btn btn-danger btn-sm" onclick="hapusProduk(<?php echo $id; ?>)">
-                                            <i class="fa fa-trash"></i> Hapus
-                                        </button>
+                                        <div class="btn-group">
+                                            <button type="button" class="btn btn-warning btn-sm" onclick="toggleEdit(<?php echo $id; ?>)" title="Edit">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-danger btn-sm" onclick="hapusProduk(<?php echo $id; ?>)" title="Hapus">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                                 <tr id="edit-row-<?php echo $id; ?>" class="d-none">
@@ -166,18 +175,18 @@ try {
                                             </div>
                                             <div class="col-md-2">
                                                 <label class="form-label small">Harga Beli</label>
-                                                <input type="number" step="0.01" class="form-control form-control-sm" name="harga_beli" value="<?php echo $row['harga_beli']; ?>" required>
+                                                <input type="number" step="0.01" class="form-control form-control-sm harga-beli-input" name="harga_beli" value="<?php echo $row['harga_beli']; ?>" required data-product-id="<?php echo $id; ?>">
                                             </div>
                                             <div class="col-md-2">
                                                 <label class="form-label small">Harga Jual</label>
-                                                <input type="number" step="0.01" class="form-control form-control-sm" name="harga_jual" value="<?php echo $row['harga_jual']; ?>" required>
+                                                <input type="number" step="0.01" class="form-control form-control-sm harga-jual-input" name="harga_jual" value="<?php echo $row['harga_jual']; ?>" required data-product-id="<?php echo $id; ?>">
                                             </div>
                                             <div class="col-md-1">
                                                 <label class="form-label small">Stok</label>
                                                 <input type="number" class="form-control form-control-sm" name="stok" value="<?php echo $row['stok']; ?>" required>
                                             </div>
                                             <div class="col-12 mt-2">
-                                                <button type="submit" class="btn btn-success btn-sm me-2">
+                                                <button type="submit" class="btn btn-success btn-sm me-2 btn-submit-edit" data-product-id="<?php echo $id; ?>">
                                                     <i class="fa fa-save"></i> Simpan
                                                 </button>
                                                 <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEdit(<?php echo $id; ?>)">
@@ -261,16 +270,64 @@ try {
       </div>
     </div>
 
+    <!-- Delete Confirmation Modal -->
+    <div class="modal fade" id="deleteConfirmModal" tabindex="-1">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title"><i class="fas fa-exclamation-triangle"></i> Konfirmasi Hapus</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="deleteMessage">Apakah Anda yakin ingin menghapus produk ini?</p>
+                    <small class="text-muted">Catatan: Produk yang masih memiliki data satuan atau transaksi tidak dapat dihapus.</small>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Hapus</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Price Validation Error Modal -->
+    <div class="modal fade" id="priceErrorModal" tabindex="-1">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content border-danger">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title"><i class="fas fa-times-circle"></i> Validasi Harga Gagal</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger mb-0" role="alert">
+                        <strong>Harga jual tidak boleh lebih kecil dari harga modal!</strong>
+                        <p class="mt-2 mb-0" id="priceErrorMessage"></p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Perbaiki Harga</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <!-- Common JS -->
     <script src="../../assets/js/script.js"></script>
     <script>
+    const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
+    const priceErrorModal = new bootstrap.Modal(document.getElementById('priceErrorModal'));
+    let pendingDeleteId = null;
+
     function hapusProduk(id) {
-        console.log('Hapus produk ID:', id);
-        if (confirm('Apakah Anda yakin ingin menghapus produk ini?')) {
-            console.log('Redirecting to delete_product.php?id=' + id);
-            window.location.href = 'delete_product.php?id=' + id;
+        pendingDeleteId = id;
+        deleteConfirmModal.show();
+    }
+
+    function confirmDelete() {
+        if (pendingDeleteId) {
+            window.location.href = 'delete_product.php?id=' + pendingDeleteId;
         }
     }
     
@@ -292,8 +349,8 @@ try {
         var isVisible = !editRow.classList.contains('d-none');
         console.log('Edit form is now ' + (isVisible ? 'visible' : 'hidden'));
     }
-    
-    // Test saat halaman dimuat
+
+    // Price validation for inline edit forms
     document.addEventListener('DOMContentLoaded', function() {
         console.log('=== Product Page Loaded ===');
         console.log('Bootstrap loaded:', typeof bootstrap !== 'undefined');
@@ -308,6 +365,50 @@ try {
         var deleteButtons = document.querySelectorAll('.btn-danger');
         console.log('Edit buttons:', editButtons.length);
         console.log('Delete buttons:', deleteButtons.length);
+
+        // Attach confirm delete listener
+        document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+            confirmDelete();
+        });
+
+        // Add price validation to submit buttons in edit forms
+        var submitButtons = document.querySelectorAll('.btn-submit-edit');
+        submitButtons.forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                var productId = this.getAttribute('data-product-id');
+                var editRow = document.getElementById('edit-row-' + productId);
+                var hargaBeli = parseFloat(editRow.querySelector('.harga-beli-input').value);
+                var hargaJual = parseFloat(editRow.querySelector('.harga-jual-input').value);
+
+                if (hargaJual < hargaBeli) {
+                    e.preventDefault();
+                    document.getElementById('priceErrorMessage').textContent = 
+                        'Harga jual (Rp ' + hargaJual.toLocaleString('id-ID') + ') tidak boleh lebih kecil dari harga modal (Rp ' + hargaBeli.toLocaleString('id-ID') + ')';
+                    priceErrorModal.show();
+                    return false;
+                }
+            });
+        });
+
+        // Real-time validation on price input change
+        var priceInputs = document.querySelectorAll('.harga-beli-input, .harga-jual-input');
+        priceInputs.forEach(function(input) {
+            input.addEventListener('change', function() {
+                var productId = this.getAttribute('data-product-id');
+                var editRow = document.getElementById('edit-row-' + productId);
+                var hargaBeli = parseFloat(editRow.querySelector('.harga-beli-input').value);
+                var hargaJual = parseFloat(editRow.querySelector('.harga-jual-input').value);
+                
+                // Add visual feedback
+                if (hargaJual < hargaBeli && !isNaN(hargaBeli) && !isNaN(hargaJual)) {
+                    editRow.querySelector('.harga-jual-input').classList.add('is-invalid');
+                    editRow.querySelector('.harga-beli-input').classList.add('is-invalid');
+                } else {
+                    editRow.querySelector('.harga-jual-input').classList.remove('is-invalid');
+                    editRow.querySelector('.harga-beli-input').classList.remove('is-invalid');
+                }
+            });
+        });
     });
     </script>
 </body>

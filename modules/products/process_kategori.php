@@ -6,7 +6,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $action = $_POST['action'] ?? '';
 
     if ($action === '') {
-        echo "<script>alert('Aksi tidak valid'); window.location='kategori.php';</script>";
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Aksi tidak valid'];
+        header("Location: kategori.php");
         exit;
     }
 
@@ -15,7 +16,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $deskripsi = trim($_POST['deskripsi'] ?? '');
 
         if (empty($nama_kategori)) {
-            echo "<script>alert('Nama kategori tidak boleh kosong'); window.location='kategori.php';</script>";
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama kategori tidak boleh kosong'];
+            header("Location: kategori.php");
             exit;
         }
 
@@ -23,11 +25,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $stmt->bind_param("ss", $nama_kategori, $deskripsi);
         
         if ($stmt->execute()) {
-            echo "<script>alert('Kategori berhasil ditambahkan'); window.location='kategori.php';</script>";
+            $_SESSION['alert'] = ['type' => 'success', 'message' => 'Kategori berhasil ditambahkan'];
         } else {
-            echo "<script>alert('Error: " . $stmt->error . "'); window.location='kategori.php';</script>";
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
         }
         $stmt->close();
+        header("Location: kategori.php");
+        exit;
 
     } elseif ($action == 'edit') {
         $id = $_POST['id'];
@@ -35,7 +39,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $deskripsi = trim($_POST['deskripsi'] ?? '');
 
         if (empty($nama_kategori)) {
-            echo "<script>alert('Nama kategori tidak boleh kosong'); window.location='kategori.php';</script>";
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama kategori tidak boleh kosong'];
+            header("Location: kategori.php");
             exit;
         }
 
@@ -43,11 +48,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $stmt->bind_param("ssi", $nama_kategori, $deskripsi, $id);
         
         if ($stmt->execute()) {
-            echo "<script>alert('Kategori berhasil diupdate'); window.location='kategori.php';</script>";
+            $_SESSION['alert'] = ['type' => 'success', 'message' => 'Kategori berhasil diupdate'];
         } else {
-            echo "<script>alert('Error: " . $stmt->error . "'); window.location='kategori.php';</script>";
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
         }
         $stmt->close();
+        header("Location: kategori.php");
+        exit;
     }
 } elseif (isset($_GET['action']) && $_GET['action'] == 'delete') {
     $id = $_GET['id'];
@@ -56,11 +63,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $stmt->bind_param("i", $id);
     
     if ($stmt->execute()) {
-        echo "<script>alert('Kategori berhasil dihapus'); window.location='kategori.php';</script>";
+        $_SESSION['alert'] = ['type' => 'success', 'message' => 'Kategori berhasil dihapus'];
     } else {
-        echo "<script>alert('Error: " . $stmt->error . "'); window.location='kategori.php';</script>";
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
     }
     $stmt->close();
+    header("Location: kategori.php");
+    exit;
 }
 
 $conn->close();

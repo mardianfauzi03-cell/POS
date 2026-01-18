@@ -4,17 +4,7 @@ if (!isset($_SESSION['loggedin'])) {
     header("Location: ../../auth/login.php"); 
     exit; 
 } 
-require_once dirname(__DIR__, 2) . '/db.php'; 
-
-// Ensure penjualan table has satuan_id column
-try {
-    $colSatuan = $conn->query("SHOW COLUMNS FROM penjualan LIKE 'satuan_id'");
-    if (!$colSatuan || $colSatuan->num_rows === 0) {
-        $conn->query("ALTER TABLE penjualan ADD COLUMN satuan_id INT NULL AFTER produk_id");
-    }
-} catch (Exception $e) {
-    // silently ignore
-}
+require_once dirname(__DIR__, 2) . '/config/db.php'; 
 
 // Fetch settings from database
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
@@ -497,7 +487,6 @@ $settings = $settings_result->fetch_assoc() ?? [
                     <tr>
                         <th>Kode</th>
                         <th>Nama Barang</th>
-                        <th>Satuan</th>
                         <th>Harga</th>
                         <th>Jumlah</th>
                         <th>Diskon</th>
@@ -569,31 +558,89 @@ $settings = $settings_result->fetch_assoc() ?? [
                 <div id="cartInputs"></div>
             </form>
 
+            <!-- Price Error Modal -->
+            <div class="modal fade" id="priceErrorModalSales" tabindex="-1">
+                <div class="modal-dialog modal-sm">
+                    <div class="modal-content border-danger">
+                        <div class="modal-header bg-danger text-white">
+                            <h5 class="modal-title"><i class="fas fa-times-circle"></i> Transaksi Dibatalkan</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="alert alert-danger mb-0" role="alert">
+                                <strong>Harga Tidak Valid!</strong>
+                                <p class="mt-3 mb-0" id="priceErrorMessageSales"></p>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-danger" data-bs-dismiss="modal">OK, Perbaiki Harga</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Price Error Modal -->
+            <div class="modal fade" id="priceErrorModalSales" tabindex="-1">
+                <div class="modal-dialog modal-sm">
+                    <div class="modal-content border-danger">
+                        <div class="modal-header bg-danger text-white">
+                            <h5 class="modal-title"><i class="fas fa-times-circle"></i> Transaksi Dibatalkan</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="alert alert-danger mb-0" role="alert">
+                                <strong>Harga Tidak Valid!</strong>
+                                <p class="mt-3 mb-0" id="priceErrorMessageSales"></p>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-danger" data-bs-dismiss="modal">OK, Perbaiki Harga</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <?php if (isset($_SESSION['last_sale'])): ?>
             <div class="mt-2">
-                <button class="btn btn-outline-secondary btn-sm mb-2" type="button" onclick="openReceiptWindow()">
+                <button class="btn btn-success btn-sm mb-2" type="button" data-bs-toggle="modal" data-bs-target="#receiptModal">
                     <i class="fas fa-receipt"></i> Tampilkan Struk Penjualan
                 </button>
-                <div class="collapse" id="receiptCollapse">
-                    <div id="receipt" class="border p-3" style="max-width: 400px; margin: auto; font-family: 'Courier New', monospace; font-size: 14px; line-height: 1.6; background: white; display: none;">
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
+    
+    <!-- Receipt Modal -->
+    <?php if (isset($_SESSION['last_sale'])): ?>
+    <div class="modal fade" id="receiptModal" tabindex="-1" aria-labelledby="receiptModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="receiptModalLabel">
+                        <i class="fas fa-receipt me-2"></i>Pratinjau Struk Penjualan
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div id="receipt" class="p-4" style="max-width: 100%; margin: auto; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.4; background: white;">
                         <!-- Receipt content reused -->
-                        <div style="text-align: center; margin-bottom: 15px;">
-                            <div style="font-weight: bold; margin-bottom: 8px; font-size: 16px;"><?php echo strtoupper($settings['nama_toko']); ?></div>
+                        <div style="text-align: center; margin-bottom: 10px;">
+                            <div style="font-weight: bold; margin-bottom: 5px;"><?php echo strtoupper($settings['nama_toko']); ?></div>
                             <?php if (!empty($settings['alamat_toko'])): ?>
                                 <?php foreach (explode("\n", $settings['alamat_toko']) as $line): ?>
-                                    <div style="font-size: 12px;"><?php echo trim($line); ?></div>
+                                    <div style="font-size: 10px;"><?php echo trim($line); ?></div>
                                 <?php endforeach; ?>
                             <?php endif; ?>
                             <?php if (!empty($settings['no_tlp_toko'])): ?>
-                                <div style="font-size: 12px; margin-top: 5px;"><?php echo $settings['no_tlp_toko']; ?></div>
+                                <div style="font-size: 10px; margin-top: 3px;"><?php echo $settings['no_tlp_toko']; ?></div>
                             <?php endif; ?>
                         </div>
-                        <div style="text-align: center; margin-bottom: 10px; letter-spacing: 2px; font-size: 13px; font-weight: bold;">- - - - - - - - - - - - - - -</div>
-                         <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 12px; font-weight: 500;">
+                        <div style="text-align: center; margin-bottom: 8px; letter-spacing: 2px;">- - - - - - - - - - - - - - - - - -</div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 10px;">
                             <span><?php echo date('Y-m-d', strtotime($_SESSION['last_sale']['date'])); ?></span>
                             <span>Kasir : <?php echo $_SESSION['username']; ?></span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 12px; font-weight: 500;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 10px;">
                             <span><?php echo date('H:i:s', strtotime($_SESSION['last_sale']['date'])); ?></span>
                             <?php if (!empty($_SESSION['last_sale']['customer_name'])): ?>
                                 <span>Customer: <?php echo htmlspecialchars($_SESSION['last_sale']['customer_name']); ?></span>
@@ -601,66 +648,71 @@ $settings = $settings_result->fetch_assoc() ?? [
                                 <span>Customer: Umum</span>
                             <?php endif; ?>
                         </div>
-                        <div style="text-align: center; margin-bottom: 10px; letter-spacing: 2px; font-size: 13px; font-weight: bold;">- - - - - - - - - - - - - - -</div>
+                        <div style="text-align: center; margin-bottom: 8px; letter-spacing: 2px;">- - - - - - - - - - - - - - - - - -</div>
                         <?php if (isset($_SESSION['last_sale']['items'])): ?>
                             <?php foreach ($_SESSION['last_sale']['items'] as $item): ?>
-                                <div style="margin-bottom: 8px;">
-                                    <div style="font-weight: bold; margin-bottom: 4px; font-size: 13px;"><?php echo strtoupper($item['name']); ?></div>
-                                    <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px;">
-                                        <span><?php echo $item['quantity']; ?> <?php echo htmlspecialchars($item['satuan_nama'] ?? ''); ?> x Rp <?php echo number_format($item['price'], 0, ',', '.'); ?></span>
-                                        <span style="font-weight: bold;">Rp <?php echo number_format($item['subtotal'], 0, ',', '.'); ?></span>
+                                <div style="margin-bottom: 6px;">
+                                    <div style="font-weight: bold; margin-bottom: 2px;"><?php echo strtoupper($item['name']); ?></div>
+                                    <div style="display: flex; justify-content: space-between; font-size: 10px;">
+                                        <span><?php echo $item['quantity']; ?> x Rp <?php echo number_format($item['price'], 0, ',', '.'); ?></span>
+                                        <span>Rp <?php echo number_format($item['subtotal'], 0, ',', '.'); ?></span>
                                     </div>
-                                    <?php if (isset($item['konversi']) && $item['konversi'] != 1): ?>
-                                        <div style="font-size: 11px; color: #666; margin-bottom: 2px;">
-                                            1 <?php echo htmlspecialchars($item['satuan_nama'] ?? 'unit'); ?> = <?php echo $item['konversi']; ?>
-                                        </div>
-                                    <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         <?php endif; ?>
-                        <div style="text-align: center; margin: 10px 0; letter-spacing: 2px; font-size: 13px; font-weight: bold;">- - - - - - - - - - - - - - -</div>
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 13px; font-weight: 500;">
+                        <div style="text-align: center; margin: 8px 0; letter-spacing: 2px;">- - - - - - - - - - - - - - - - - -</div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 11px;">
                             <span>Sub Total</span>
                             <span>Rp <?php echo number_format($_SESSION['last_sale']['total'], 0, ',', '.'); ?></span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 15px; font-weight: bold; border: 2px solid #000; padding: 8px; background-color: #f0f0f0;">
-                            <span>TOTAL</span>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; font-weight: bold;">
+                            <span>Total</span>
                             <span>Rp <?php echo number_format($_SESSION['last_sale']['total'], 0, ',', '.'); ?></span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 13px; font-weight: 500;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 10px;">
                             <span>Bayar (Cash)</span>
                             <span>Rp <?php echo number_format($_SESSION['last_sale']['payment'] ?? 0, 0, ',', '.'); ?></span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 13px; font-weight: bold; color: #28a745;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 10px;">
                             <span>Kembali</span>
                             <span>Rp <?php echo number_format($_SESSION['last_sale']['change'] ?? 0, 0, ',', '.'); ?></span>
                         </div>
-                        <div style="text-align: center; margin-bottom: 10px; letter-spacing: 2px; font-size: 13px; font-weight: bold;">- - - - - - - - - - - - - - -</div>
-                        <div style="text-align: center;">
-                            <div style="margin-bottom: 5px; font-size: 12px; font-weight: 500;"><?php echo $settings['footer_struk']; ?></div>
-                            <div style="font-size: 11px; font-weight: 500;">Barang yang sudah dibeli tidak dapat dikembalikan</div>
+                        <div style="text-align: center; margin-bottom: 8px; letter-spacing: 2px;">- - - - - - - - - - - - - - - - - -</div>
+                        <div style="text-align: center; font-size: 10px;">
+                            <div style="margin-bottom: 3px;"><?php echo $settings['footer_struk']; ?></div>
+                            <div style="font-size: 9px;">Barang yang sudah dibeli tidak dapat dikembalikan</div>
                         </div>
                     </div>
                 </div>
-                <div class="text-center mt-2">
-                    <button type="button" class="btn btn-primary btn-sm" onclick="printReceipt()">Cetak Struk</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" onclick="printReceipt()">
+                        <i class="fas fa-print me-2"></i>Cetak
+                    </button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="closeAndClearReceipt()">
+                        <i class="fas fa-times me-2"></i>Selesai
+                    </button>
                 </div>
             </div>
-            
-            <script>
-                function printReceipt() {
-                    var printContents = document.getElementById('receipt').innerHTML;
-                    var originalContents = document.body.innerHTML;
-                    document.body.innerHTML = '<div style="width: 80mm; font-size: 14px; font-family: \'Courier New\', monospace; margin: 0; padding: 10px; line-height: 1.6;">' + printContents + '</div>';
-                    window.print();
-                    document.body.innerHTML = originalContents;
-                    location.reload(); 
-                }
-            </script>
-            <?php unset($_SESSION['last_sale']); ?>
-            <?php endif; ?>
         </div>
     </div>
+    
+    <script>
+        function printReceipt() {
+            var printContents = document.getElementById('receipt').innerHTML;
+            var originalContents = document.body.innerHTML;
+            document.body.innerHTML = '<div style="width: 58mm; font-size: 10px; font-family: \'Courier New\', monospace; margin: 0; padding: 5px; line-height: 1.4;">' + printContents + '</div>';
+            window.print();
+            document.body.innerHTML = originalContents;
+            location.reload(); 
+        }
+        
+        function closeAndClearReceipt() {
+            // Close modal and reload to clear session
+            window.location.href = 'sales.php';
+        }
+    </script>
+    <?php unset($_SESSION['last_sale']); ?>
+    <?php endif; ?>
     
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://code.jquery.com/ui/1.12.1/jquery-ui.min.js"></script>
@@ -675,86 +727,10 @@ $settings = $settings_result->fetch_assoc() ?? [
         let lastSelectedItem = null;
         let suppressEnter = false;
 
-        // Buka struk di jendela baru
-        function openReceiptWindow() {
-            const receiptContent = document.getElementById('receipt').innerHTML;
-            const newWindow = window.open('', 'struk_penjualan', 'width=500,height=800');
-            
-            const htmlContent = `
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <meta charset="UTF-8">
-                    <title>Struk Penjualan</title>
-                    <style>
-                        body {
-                            font-family: 'Courier New', monospace;
-                            margin: 20px;
-                            padding: 0;
-                            background-color: #f5f5f5;
-                        }
-                        .receipt-container {
-                            background: white;
-                            padding: 20px;
-                            margin: auto;
-                            max-width: 400px;
-                            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-                            border-radius: 8px;
-                        }
-                        .button-group {
-                            margin-top: 20px;
-                            display: flex;
-                            gap: 10px;
-                            justify-content: center;
-                        }
-                        button {
-                            padding: 10px 20px;
-                            border: none;
-                            border-radius: 5px;
-                            cursor: pointer;
-                            font-size: 14px;
-                            font-weight: bold;
-                        }
-                        .btn-print {
-                            background-color: #007bff;
-                            color: white;
-                        }
-                        .btn-print:hover {
-                            background-color: #0056b3;
-                        }
-                        .btn-close {
-                            background-color: #6c757d;
-                            color: white;
-                        }
-                        .btn-close:hover {
-                            background-color: #545b62;
-                        }
-                    </style>
-                </head>
-                <body>
-                    <div class="receipt-container">
-                        ${receiptContent}
-                        <div class="button-group">
-                            <button class="btn-print" onclick="window.print()">
-                                <i class="fas fa-print"></i> Cetak
-                            </button>
-                            <button class="btn-close" onclick="window.close()">
-                                <i class="fas fa-times"></i> Tutup
-                            </button>
-                        </div>
-                    </div>
-                </body>
-                </html>
-            `;
-            
-            newWindow.document.write(htmlContent);
-            newWindow.document.close();
-        }
-
         // Load products from database
         $(document).ready(function() {
             $.ajax({
-                url: '../../utils/get_products.php',
+                url: 'get_products.php',
                 method: 'GET',
                 dataType: 'json',
                 success: function(data) {
@@ -820,7 +796,6 @@ $settings = $settings_result->fetch_assoc() ?? [
                             results.push({
                                 label: item.nama + ' - Rp ' + parseInt(item.harga_jual).toLocaleString('id-ID') + ' - (Stok: ' + (item.stok ?? 0) + ')',
                                 value: item.kode,
-                                id: item.id,
                                 code: item.kode,
                                 name: item.nama,
                                 price: item.harga_jual,
@@ -857,7 +832,7 @@ $settings = $settings_result->fetch_assoc() ?? [
             $("#modalCustomerName").autocomplete({
                 source: function(request, response) {
                     $.ajax({
-                        url: "../../utils/get_customers.php",
+                        url: "get_customers.php",
                         dataType: "json",
                         data: { term: request.term },
                         success: function(data) { response(data); },
@@ -876,14 +851,9 @@ $settings = $settings_result->fetch_assoc() ?? [
             const inputEl = document.getElementById("product_search");
             let inputVal = (inputEl.value || '').trim();
             let barang = null;
-            
-            // Coba ambil dari lastSelectedItem dulu
-            if (lastSelectedItem && lastSelectedItem.id) {
-                barang = dataBarang.find(b => b.id === lastSelectedItem.id);
-            }
-            
-            // Jika tidak ditemukan, cari berdasarkan kode
-            if (!barang) {
+            if (lastSelectedItem && lastSelectedItem.code) {
+                barang = dataBarang.find(b => b.kode === lastSelectedItem.code);
+            } else if (inputVal) {
                 barang = dataBarang.find(b => b.kode === inputVal || (b.kode || '').toLowerCase() === inputVal.toLowerCase());
             }
 
@@ -903,51 +873,18 @@ $settings = $settings_result->fetch_assoc() ?? [
 
             if (item) {
                 item.qty = proposedQty;
-                renderCart();
             } else {
-                // Ambil satuan default untuk produk baru
-                const newItem = {
-                    id: barang.id,
+                cart.push({
                     kode: barang.kode,
                     nama: barang.nama,
                     harga: parseInt(barang.harga_jual),
-                    satuan_id: 0,
-                    satuan_nama: 'Default',
-                    konversi: 1,
                     qty: 1,
                     diskon: 0,
-                    stok: stokTersedia,
-                    satuanData: []
-                };
-
-                cart.push(newItem);
-
-                // Fetch satuan untuk produk ini
-                $.ajax({
-                    url: 'get_satuan_produk.php',
-                    method: 'GET',
-                    data: { produk_id: barang.id },
-                    dataType: 'json',
-                    success: function(data) {
-                        if (data.default) {
-                            newItem.satuan_id = data.default.satuan_id;
-                            newItem.satuan_nama = data.default.nama_satuan;
-                            newItem.konversi = data.default.konversi || 1;
-                            newItem.harga = Math.round(data.default.harga_jual);
-                        }
-                        if (data.satuan) {
-                            newItem.satuanData = data.satuan;
-                        }
-                        renderCart();
-                    },
-                    error: function(xhr, status, error) {
-                        console.error('Failed to load satuan:', error);
-                        newItem.satuanData = [];
-                        renderCart();
-                    }
+                    stok: stokTersedia
                 });
             }
 
+            renderCart();
             lastSelectedItem = null;
             inputEl.value = "";
             inputEl.focus();
@@ -958,8 +895,6 @@ $settings = $settings_result->fetch_assoc() ?? [
             tbody.innerHTML = "";
             let subtotal = 0;
 
-            console.log('Rendering cart with items:', cart);
-
             cart.forEach((item, index) => {
                 let sub = item.harga * item.qty;
                 subtotal += sub;
@@ -969,26 +904,10 @@ $settings = $settings_result->fetch_assoc() ?? [
                     lowStockBadge = `<span style="color:#dc3545; font-size:12px; margin-left:6px;">Sisa: ${remaining}</span>`;
                 }
 
-                let satuanSelect = '';
-                if (item.satuanData && item.satuanData.length > 0) {
-                    satuanSelect = `<select class="form-control form-control-sm" style="font-size: 11px; padding: 2px 4px;" onchange="updateSatuanChange(${index}, this)">`;
-                    item.satuanData.forEach(sat => {
-                        const selected = sat.satuan_id === item.satuan_id ? 'selected' : '';
-                        const konversi_info = (sat.konversi && sat.konversi != 1) ? ` (×${sat.konversi})` : '';
-                        satuanSelect += `<option value="${sat.satuan_id}" data-harga="${sat.harga_jual}" data-nama="${sat.nama_satuan}" data-konversi="${sat.konversi || 1}" ${selected}>${sat.nama_satuan}${konversi_info}</option>`;
-                    });
-                    satuanSelect += '</select>';
-                } else {
-                    satuanSelect = `<small>${item.satuan_nama || 'Default'}</small>`;
-                }
-
-                console.log('Item ' + index + ' satuan data:', item.satuanData);
-
                 tbody.innerHTML += `
                     <tr>
                         <td>${item.kode}</td>
                         <td>${item.nama} ${lowStockBadge}</td>
-                        <td>${satuanSelect}</td>
                         <td>Rp ${item.harga.toLocaleString('id-ID')}</td>
                         <td>
                             <div class="quantity-controls">
@@ -1058,29 +977,6 @@ $settings = $settings_result->fetch_assoc() ?? [
             }
         }
 
-        function updateSatuanChange(index, selectElement) {
-            if (!cart[index]) return;
-            const selectedOption = selectElement.options[selectElement.selectedIndex];
-            const satuanId = parseInt(selectElement.value);
-            const hargaBaru = parseFloat(selectedOption.getAttribute('data-harga')) || cart[index].harga;
-            const namaSatuan = selectedOption.getAttribute('data-nama') || 'Default';
-            const konversi = parseFloat(selectedOption.getAttribute('data-konversi')) || 1;
-            
-            cart[index].satuan_id = satuanId;
-            cart[index].harga = Math.round(hargaBaru);
-            cart[index].satuan_nama = namaSatuan;
-            cart[index].konversi = konversi;
-            renderCart();
-        }
-
-        function updateSatuan(index, satuanId, dataAttr) {
-            if (!cart[index]) return;
-            cart[index].satuan_id = parseInt(satuanId);
-            cart[index].harga = Math.round(parseFloat(dataAttr.harga) || cart[index].harga);
-            cart[index].konversi = parseFloat(dataAttr.konversi) || 1;
-            renderCart();
-        }
-
         function clearCart() {
             cart = [];
             renderCart();
@@ -1137,9 +1033,7 @@ $settings = $settings_result->fetch_assoc() ?? [
                     let cartItem = {
                         id: product.id,
                         quantity: item.qty,
-                        name: item.nama,
-                        satuan_id: item.satuan_id || 0,
-                        harga: item.harga
+                        name: item.nama
                     };
                     let input = document.createElement('input');
                     input.type = 'hidden';
@@ -1152,7 +1046,32 @@ $settings = $settings_result->fetch_assoc() ?? [
             document.getElementById('customerNameInput').value = customerName;
             document.getElementById('paymentInput').value = paymentAmount;
             document.getElementById('changeInput').value = paymentAmount - total;
-            document.getElementById('paymentForm').submit();
+            
+            // Submit form via AJAX to handle JSON responses
+            let formData = new FormData(document.getElementById('paymentForm'));
+            
+            fetch('process_sale.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success === true) {
+                    // Success - show message and reload
+                    alert(data.message);
+                    window.location.href = 'sales.php';
+                } else {
+                    // Error - show in modal
+                    document.getElementById('priceErrorMessageSales').innerHTML = 
+                        '<i class="fas fa-exclamation-circle me-2"></i>' + data.message;
+                    let priceErrorModal = new bootstrap.Modal(document.getElementById('priceErrorModalSales'));
+                    priceErrorModal.show();
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Terjadi kesalahan. Silakan coba lagi.');
+            });
         }
     </script>
 </body>

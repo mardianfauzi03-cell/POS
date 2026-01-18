@@ -7,8 +7,8 @@
     <title>Laporan Piutang - POS Toko Beras</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <style>
-        body {
+    <link href="../../assets/css/style.css" rel="stylesheet">
+</head>
             background-color: #f8f9fa;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
@@ -67,6 +67,11 @@
             background: rgba(255,255,255,0.1);
         }
 
+        .sidebar-menu .dropdown-toggle {
+            cursor: pointer;
+            position: relative;
+        }
+
         .sidebar-menu .dropdown-toggle::after {
             content: '\f107';
             font-family: 'Font Awesome 6 Free';
@@ -81,22 +86,15 @@
 
         .sidebar-menu .dropdown-menu {
             list-style: none;
-            padding: 5px 0;
+            padding: 0;
             margin: 0;
-            background: #5a67d8;
-            max-height: 0;
-            overflow: visible !important;
-            transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.3s ease;
-            opacity: 0;
-            display: block !important;
-            visibility: visible;
+            background: #5568d3;
+            display: none;
         }
 
         .sidebar-menu .dropdown.open .dropdown-menu {
-            max-height: 600px;
-            opacity: 1;
-            overflow: visible;
-            padding: 10px 0;
+            display: block;
+            background: #4a5bc5;
         }
 
         .sidebar-menu .dropdown-menu li {
@@ -184,7 +182,6 @@
                 padding: 15px;
             }
         }
-    </style>
 </head>
 <body>
     <!-- Sidebar -->
@@ -291,42 +288,6 @@
         <h4 class="mt-3">Total Piutang: <span class='text-danger'>Rp <?php echo number_format($total_piutang, 0, ',', '.'); ?></span></h4>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        // Sidebar functionality
-        document.addEventListener('DOMContentLoaded', function() {
-            const sidebar = document.getElementById('sidebar');
-            const mainContent = document.getElementById('main-content');
-
-            // Handle dropdown menus
-            const dropdownToggles = document.querySelectorAll('.dropdown-toggle');
-            dropdownToggles.forEach(toggle => {
-                toggle.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const parent = this.parentElement;
-                    const isOpen = parent.classList.contains('open');
-                    
-                    // Close all other dropdowns
-                    document.querySelectorAll('.dropdown.open').forEach(dropdown => {
-                        if (dropdown !== parent) {
-                            dropdown.classList.remove('open');
-                        }
-                    });
-                    
-                    // Toggle current dropdown
-                    parent.classList.toggle('open');
-                });
-            });
-
-            // Open dropdown if it contains an active submenu
-            const activeSubmenus = document.querySelectorAll('.dropdown-menu .active');
-            activeSubmenus.forEach(active => {
-                const dropdown = active.closest('.dropdown');
-                if (dropdown) {
-                    dropdown.classList.add('open');
-                }
-            });
-        });
-    </script>
     <script src="../../assets/js/script.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/db.php'; ?>
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/config/db.php'; ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -79,28 +79,38 @@
             transform: rotate(180deg);
         }
 
+        .sidebar-menu .dropdown-toggle {
+            cursor: pointer;
+            position: relative;
+        }
+
+        .sidebar-menu .dropdown-toggle::after {
+            content: '\f107';
+            font-family: 'Font Awesome 6 Free';
+            font-weight: 900;
+            float: right;
+            transition: transform 0.3s ease;
+        }
+
+        .sidebar-menu .dropdown.open .dropdown-toggle::after {
+            transform: rotate(180deg);
+        }
+
         .sidebar-menu .dropdown-menu {
             list-style: none;
-            padding: 5px 0;
+            padding: 0;
             margin: 0;
-            background: #5a67d8;
-            max-height: 0;
-            overflow: visible !important;
-            transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.3s ease;
-            opacity: 0;
-            display: block !important;
-            visibility: visible;
+            background: #5568d3;
+            display: none;
         }
 
         .sidebar-menu .dropdown.open .dropdown-menu {
-            max-height: 600px;
-            opacity: 1;
-            overflow: visible;
-            padding: 10px 0;
+            display: block;
+            background: #4a5bc5;
         }
 
-        .sidebar-menu .dropdown-menu li {
-            position: relative;
+        .sidebar-menu .dropdown-menu a:hover {
+            background: rgba(255,255,255,0.15);
         }
 
         .sidebar-menu .dropdown-menu a {
@@ -144,7 +154,6 @@
             transition: margin-left 0.3s ease;
             min-height: 100vh;
             background: #f8f9fa;
-            padding: 20px;
         }
 
         .main-content.full-width {
@@ -159,7 +168,6 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 20px;
         }
 
         .top-navbar h2 {
@@ -175,13 +183,16 @@
 
         /* Responsive */
         @media (max-width: 768px) {
-            .top-navbar h2 {
-                font-size: 18px;
+            .sidebar.show {
+                transform: translateX(0);
             }
 
             .main-content {
                 margin-left: 0;
-                padding: 15px;
+            }
+
+            .top-navbar h2 {
+                font-size: 18px;
             }
         }
     </style>
@@ -193,27 +204,27 @@
             <h4>POS Toko Beras</h4>
         </div>
         <ul class="sidebar-menu">
-            <li><a href="../../index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+            <li><a href="../../public/index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
             <?php if ($_SESSION['role'] === 'admin'): ?>
             <li class="dropdown">
                 <a href="#" class="dropdown-toggle"><i class="fas fa-cogs"></i> Manajemen</a>
                 <ul class="dropdown-menu">
-                    <li><a href="../../products.php">Produk</a></li>
-                    <li><a href="../../kategori.php">Kategori</a></li>
-                    <li><a href="../../multisatuan.php">Multisatuan</a></li>
-                    <li><a href="../../suppliers.php">Supplier</a></li>
-                    <li><a href="../../purchases.php">Pembelian</a></li>
+                    <li><a href="../products/products.php">Produk</a></li>
+                    <li><a href="../products/kategori.php">Kategori</a></li>
+                    <li><a href="../products/multisatuan.php">Multisatuan</a></li>
+                    <li><a href="../purchases/suppliers.php">Supplier</a></li>
+                    <li><a href="../purchases/purchases.php">Pembelian</a></li>
                 </ul>
             </li>
             <li class="dropdown open">
                 <a href="#" class="dropdown-toggle"><i class="fas fa-chart-bar"></i> Laporan</a>
                 <ul class="dropdown-menu">
-                    <li><a href="../../sales_report.php">Laporan Penjualan</a></li>
-                    <li><a href="../../purchases_report.php">Laporan Pembelian</a></li>
-                    <li><a href="../../receivables_report.php">Laporan Piutang</a></li>
-                    <li><a href="../../profit_report.php">Laporan Keuntungan</a></li>
-                    <li><a href="../../stock_report.php" class="active">Laporan Stok</a></li>
-                    <li><a href="../../transactions.php">Riwayat Transaksi</a></li>
+                    <li><a href="sales_report.php">Laporan Penjualan</a></li>
+                    <li><a href="purchases_report.php">Laporan Pembelian</a></li>
+                    <li><a href="receivables_report.php">Laporan Piutang</a></li>
+                    <li><a href="profit_report.php">Laporan Keuntungan</a></li>
+                    <li><a href="stock_report.php" class="active">Laporan Stok</a></li>
+                    <li><a href="transactions.php">Riwayat Transaksi</a></li>
                 </ul>
             </li>
             <?php endif; ?>
@@ -222,7 +233,7 @@
             <div class="user-info">
                 <span><?php echo $_SESSION['username']; ?></span>
                 <a href="../../settings.php"><i class="fas fa-cog"></i></a>
-                <a href="../../logout.php"><i class="fas fa-sign-out-alt"></i></a>
+                <a href="../../auth/logout.php"><i class="fas fa-sign-out-alt"></i></a>
             </div>
         </div>
     </div>

@@ -67,6 +67,11 @@
             background: rgba(255,255,255,0.1);
         }
 
+        .sidebar-menu .dropdown-toggle {
+            cursor: pointer;
+            position: relative;
+        }
+
         .sidebar-menu .dropdown-toggle::after {
             content: '\f107';
             font-family: 'Font Awesome 6 Free';
@@ -81,22 +86,15 @@
 
         .sidebar-menu .dropdown-menu {
             list-style: none;
-            padding: 5px 0;
+            padding: 0;
             margin: 0;
-            background: #5a67d8;
-            max-height: 0;
-            overflow: visible !important;
-            transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.3s ease;
-            opacity: 0;
-            display: block !important;
-            visibility: visible;
+            background: #5568d3;
+            display: none;
         }
 
         .sidebar-menu .dropdown.open .dropdown-menu {
-            max-height: 600px;
-            opacity: 1;
-            overflow: visible;
-            padding: 10px 0;
+            display: block;
+            background: #4a5bc5;
         }
 
         .sidebar-menu .dropdown-menu li {
@@ -286,7 +284,9 @@
                         'nama_toko' => 'PJB PUSAT JAJANAN BOGOR',
                         'alamat_toko' => 'Jl. Veteran III Tapos Citapen . jembatan citapen',
                         'no_tlp_toko' => '',
-                        'footer_struk' => 'Terima Kasih Atas Kunjungannya'
+                        'footer_struk' => 'Terima Kasih Atas Kunjungannya',
+                        'gunakan_berat' => 0,
+                        'mode_pembulatan' => 'none'
                     ];
                 ?>
                 <div id="aplikasi" class="settings-tab" style="display: none;">
@@ -339,6 +339,23 @@
                                             <label for="footer_struk" class="form-label">Footer Struk Penjualan</label>
                                             <textarea class="form-control" id="footer_struk" name="footer_struk" rows="3"><?php echo htmlspecialchars($settings['footer_struk'] ?? ''); ?></textarea>
                                             <div class="form-text">Teks yang ditampilkan di bawah total pada struk penjualan</div>
+                                        </div>
+                                        <div class="form-check mb-3">
+                                            <input class="form-check-input" type="checkbox" value="1" id="gunakan_berat" name="gunakan_berat" <?php echo !empty($settings['gunakan_berat']) ? 'checked' : ''; ?>>
+                                            <label class="form-check-label" for="gunakan_berat">
+                                                Aktifkan perhitungan berat transaksi
+                                            </label>
+                                            <div class="form-text">Jika aktif, total pembelian/penjualan ikut menghitung berat (kg) berdasarkan satuan produk.</div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="mode_pembulatan" class="form-label">Mode Pembulatan Otomatis</label>
+                                            <select class="form-select" id="mode_pembulatan" name="mode_pembulatan">
+                                                <option value="none" <?php echo ($settings['mode_pembulatan'] ?? 'none') === 'none' ? 'selected' : ''; ?>>Tidak Ada (Tanpa Pembulatan)</option>
+                                                <option value="100" <?php echo ($settings['mode_pembulatan'] ?? '') === '100' ? 'selected' : ''; ?>>Pembulatan ke 100</option>
+                                                <option value="500" <?php echo ($settings['mode_pembulatan'] ?? '') === '500' ? 'selected' : ''; ?>>Pembulatan ke 500</option>
+                                                <option value="1000" <?php echo ($settings['mode_pembulatan'] ?? '') === '1000' ? 'selected' : ''; ?>>Pembulatan ke 1.000</option>
+                                            </select>
+                                            <div class="form-text">Otomatis bulatkan total transaksi ke nilai terdekat. Contoh: 1.250 → 1.000 (untuk mode 1.000)</div>
                                         </div>
                                         <button type="submit" class="btn btn-info">
                                             <i class="fas fa-save"></i> Simpan Pengaturan Toko
@@ -410,43 +427,6 @@
             buttons.forEach(btn => btn.classList.remove('active'));
             event.target.classList.add('active');
         }
-
-        // Sidebar functionality
-        document.addEventListener('DOMContentLoaded', function() {
-            // Handle dropdown menus
-            const dropdownToggles = document.querySelectorAll('.dropdown-toggle');
-            dropdownToggles.forEach(toggle => {
-                toggle.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const parent = this.closest('.dropdown');
-                    const isOpen = parent.classList.contains('open');
-                    
-                    // Close all other dropdowns
-                    document.querySelectorAll('.dropdown.open').forEach(dropdown => {
-                        if (dropdown !== parent) {
-                            dropdown.classList.remove('open');
-                        }
-                    });
-                    
-                    // Toggle current dropdown
-                    if (isOpen) {
-                        parent.classList.remove('open');
-                    } else {
-                        parent.classList.add('open');
-                    }
-                });
-            });
-
-            // Open dropdown if it contains an active submenu (for highlighting)
-            const activeSubmenus = document.querySelectorAll('.dropdown-menu .active');
-            activeSubmenus.forEach(active => {
-                const dropdown = active.closest('.dropdown');
-                if (dropdown) {
-                    dropdown.classList.add('open');
-                }
-            });
-        });
     </script>
     <script src="../../assets/js/script.js"></script>
 </body>

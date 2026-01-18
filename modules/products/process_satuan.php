@@ -1,6 +1,6 @@
 <?php
 session_start();
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once dirname(__DIR__, 2) . '/config/db.php';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $action = $_POST['action'];
@@ -8,65 +8,78 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if ($action == 'add') {
         $nama_satuan = trim($_POST['nama_satuan']);
         $berat_kg = floatval($_POST['berat_kg']);
-        $konversi = floatval($_POST['konversi'] ?? 1);
         $deskripsi = trim($_POST['deskripsi']);
 
-        if (empty($nama_satuan) || $berat_kg <= 0 || $konversi <= 0) {
-            echo "<script>alert('Nama satuan, berat, dan konversi harus diisi dengan benar'); window.location='multisatuan.php';</script>";
+        if (empty($nama_satuan) || $berat_kg <= 0) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama satuan dan berat harus diisi dengan benar'];
+            header("Location: multisatuan.php");
             exit;
         }
 
-        $stmt = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, deskripsi) VALUES (?, ?, ?, ?)");
-        $stmt->bind_param("sdds", $nama_satuan, $berat_kg, $konversi, $deskripsi);
+        $stmt = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, deskripsi) VALUES (?, ?, ?)");
+        $stmt->bind_param("sds", $nama_satuan, $berat_kg, $deskripsi);
         
         if ($stmt->execute()) {
-            echo "<script>alert('Satuan berhasil ditambahkan'); window.location='multisatuan.php';</script>";
+            $_SESSION['alert'] = ['type' => 'success', 'message' => 'Satuan berhasil ditambahkan'];
         } else {
-            echo "<script>alert('Error: " . $stmt->error . "'); window.location='multisatuan.php';</script>";
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
         }
         $stmt->close();
+        header("Location: multisatuan.php");
+        exit;
 
     } elseif ($action == 'edit') {
         $id = $_POST['id'];
         $nama_satuan = trim($_POST['nama_satuan']);
         $berat_kg = floatval($_POST['berat_kg']);
-        $konversi = floatval($_POST['konversi'] ?? 1);
         $deskripsi = trim($_POST['deskripsi']);
 
-        if (empty($nama_satuan) || $berat_kg <= 0 || $konversi <= 0) {
-            echo "<script>alert('Nama satuan, berat, dan konversi harus diisi dengan benar'); window.location='multisatuan.php';</script>";
+        if (empty($nama_satuan) || $berat_kg <= 0) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama satuan dan berat harus diisi dengan benar'];
+            header("Location: multisatuan.php");
             exit;
         }
 
-        $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, berat_kg=?, konversi=?, deskripsi=? WHERE id=?");
-        $stmt->bind_param("sddsi", $nama_satuan, $berat_kg, $konversi, $deskripsi, $id);
+        $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, berat_kg=?, deskripsi=? WHERE id=?");
+        $stmt->bind_param("sdsi", $nama_satuan, $berat_kg, $deskripsi, $id);
         
         if ($stmt->execute()) {
-            echo "<script>alert('Satuan berhasil diupdate'); window.location='multisatuan.php';</script>";
+            $_SESSION['alert'] = ['type' => 'success', 'message' => 'Satuan berhasil diupdate'];
         } else {
-            echo "<script>alert('Error: " . $stmt->error . "'); window.location='multisatuan.php';</script>";
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
         }
         $stmt->close();
+        header("Location: multisatuan.php");
+        exit;
     }
 } elseif (isset($_GET['action']) && $_GET['action'] == 'delete') {
     $id = $_GET['id'];
 
-    // Hapus relasi produk_satuan dulu sebelum delete satuan
-    $deleteRelasi = $conn->prepare("DELETE FROM produk_satuan WHERE satuan_id=?");
-    $deleteRelasi->bind_param("i", $id);
-    $deleteRelasi->execute();
-    $deleteRelasi->close();
+    // Check foreign key constraint
+    $check_sql = "SELECT COUNT(*) as total FROM produk_satuan WHERE satuan_id = ?";
+    $check_stmt = $conn->prepare($check_sql);
+    $check_stmt->bind_param("i", $id);
+    $check_stmt->execute();
+    $check_result = $check_stmt->fetch_assoc();
+    $check_stmt->close();
 
-    // Sekarang hapus satuan
+    if ($check_result['total'] > 0) {
+        $_SESSION['alert'] = ['type' => 'warning', 'message' => 'Gagal menghapus satuan! Satuan ini masih digunakan oleh ' . $check_result['total'] . ' produk. Hapus relasi produk terlebih dahulu.'];
+        header("Location: multisatuan.php");
+        exit;
+    }
+
     $stmt = $conn->prepare("DELETE FROM satuan WHERE id=?");
     $stmt->bind_param("i", $id);
     
     if ($stmt->execute()) {
-        echo "<script>alert('Satuan berhasil dihapus'); window.location='multisatuan.php';</script>";
+        $_SESSION['alert'] = ['type' => 'success', 'message' => 'Satuan berhasil dihapus'];
     } else {
-        echo "<script>alert('Error: " . $stmt->error . "'); window.location='multisatuan.php';</script>";
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
     }
     $stmt->close();
+    header("Location: multisatuan.php");
+    exit;
 }
 
 $conn->close();

@@ -31,6 +31,16 @@ require_once dirname(__DIR__, 2) . '/db.php';
             </div>
         </nav>
         
+        <!-- Alert Display -->
+        <?php if (isset($_SESSION['alert'])): ?>
+            <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show" role="alert">
+                <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?>"></i>
+                <?php echo $_SESSION['alert']['message']; ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            <?php unset($_SESSION['alert']); ?>
+        <?php endif; ?>
+        
         <!-- Add Category Form -->
         <div class="card mb-4">
             <div class="card-header">
@@ -85,10 +95,12 @@ require_once dirname(__DIR__, 2) . '/db.php';
                                 echo "<td>" . htmlspecialchars($namaKategori) . "</td>";
                                 echo "<td>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
                                 echo "<td><span class='badge bg-$statusClass'>$status</span></td>";
-                                echo "<td>
-                                        <button class='btn btn-sm btn-warning' onclick='editCategory(" . $row['id'] . ", \"" . htmlspecialchars($namaKategori, ENT_QUOTES) . "\", \"" . htmlspecialchars($row['deskripsi'] ?? '', ENT_QUOTES) . "\")'>Edit</button>
-                                        <button class='btn btn-sm btn-danger' onclick='deleteCategory(" . $row['id'] . ")'>Hapus</button>
-                                      </td>";
+                                echo "<td>";
+                                echo "<div class='btn-group'>";
+                                echo "<button class='btn btn-sm btn-warning btn-edit-category' title='Edit' data-kategori='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
+                                echo "<button class='btn btn-sm btn-danger btn-delete-category' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
+                                echo "</div>";
+                                echo "</td>";
                                 echo "</tr>";
                             }
                         }
@@ -128,22 +140,76 @@ require_once dirname(__DIR__, 2) . '/db.php';
         </div>
     </div>
 
+    <!-- Delete Confirmation Modal -->
+    <div class="modal fade" id="deleteConfirmModal" tabindex="-1">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title"><i class="fas fa-exclamation-triangle"></i> Konfirmasi Hapus</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="deleteMessage">Apakah Anda yakin ingin menghapus kategori ini?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Hapus</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/script.js"></script>
     <script>
-        function editCategory(id, nama, deskripsi) {
-            document.getElementById('editId').value = id;
-            document.getElementById('editNama').value = nama;
-            document.getElementById('editDeskripsi').value = deskripsi;
-            new bootstrap.Modal(document.getElementById('editModal')).show();
+        const editModal = new bootstrap.Modal(document.getElementById('editModal'));
+        const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
+        let pendingDeleteId = null;
+
+        function editCategory(data) {
+            document.getElementById('editId').value = data.id;
+            document.getElementById('editNama').value = data.nama_kategori;
+            document.getElementById('editDeskripsi').value = data.deskripsi || '';
+            editModal.show();
         }
 
-        function deleteCategory(id) {
-            if (confirm('Apakah Anda yakin ingin menghapus kategori ini?')) {
-                window.location = 'process_kategori.php?action=delete&id=' + id;
+        function showDeleteConfirm(id) {
+            pendingDeleteId = id;
+            deleteConfirmModal.show();
+        }
+
+        function confirmDelete() {
+            if (pendingDeleteId) {
+                window.location = 'process_kategori.php?action=delete&id=' + pendingDeleteId;
             }
         }
+        
+        // Event listeners for buttons
+        document.addEventListener('DOMContentLoaded', function() {
+            // Edit buttons
+            document.querySelectorAll('.btn-edit-category').forEach(btn => {
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const data = JSON.parse(this.getAttribute('data-kategori'));
+                    editCategory(data);
+                });
+            });
+            
+            // Delete buttons
+            document.querySelectorAll('.btn-delete-category').forEach(btn => {
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const id = this.getAttribute('data-id');
+                    showDeleteConfirm(id);
+                });
+            });
+
+            // Confirm delete button in modal
+            document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+                confirmDelete();
+            });
+        });
     </script>
 </body>
 </html>

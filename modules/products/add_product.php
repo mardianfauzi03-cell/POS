@@ -20,6 +20,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
     }
 
+    // Guard: jual tidak boleh lebih kecil dari modal
+    if ($harga_jual < $harga_beli) {
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => '❌ Harga jual tidak boleh lebih kecil dari harga modal. Harga jual (Rp ' . number_format($harga_jual, 0, ',', '.') . ') harus lebih besar atau sama dengan harga modal (Rp ' . number_format($harga_beli, 0, ',', '.') . ')'
+        ];
+        echo "<script>window.location='products.php';</script>";
+        exit;
+    }
+
     // Check if kode already exists
     $check = $conn->query("SELECT id FROM produk WHERE kode = '" . $conn->real_escape_string($kode) . "'");
     if ($check && $check->num_rows > 0) {
