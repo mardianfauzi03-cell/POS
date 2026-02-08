@@ -589,31 +589,45 @@ require_once __DIR__ . '/../../config/db.php';
             const htmlContent = receiptContent.innerHTML;
             const printerName = window.PRINTER_CONFIG_PURCHASE.printerName;
             
+            // Check if QZ Tray is available
             if (typeof qz !== 'undefined' && qz.websocket) {
                 qz.websocket.connect()
                     .then(function() {
+                        console.log('QZ Tray connected for purchase receipt');
                         return printerName ? qz.printers.find(printerName) : qz.printers.getDefault();
                     })
                     .then(function(printer) {
+                        console.log('Printing to:', printer);
                         const config = qz.configs.create(printer, { scaleContent: false });
                         const data = [{ type: 'html', format: 'plain', data: htmlContent }];
                         return qz.print(config, data);
                     })
                     .then(function() {
+                        console.log('Print successful');
                         window.location.href = 'purchases.php';
                     })
                     .catch(function(err) {
-                        console.warn('QZ Tray failed, using browser print:', err);
+                        console.warn('QZ Tray error, using browser print:', err);
+                        // Show info dialog
+                        alert('QZ Tray tidak aktif.\n\nMenggunakan browser print dialog sebagai alternatif.\n\nTip: Install dan jalankan QZ Tray untuk direct print ke printer thermal.');
                         fallbackBrowserPrintPurchase(htmlContent);
                     });
                 return;
             }
             
+            // QZ Tray not available - use browser print
+            console.log('QZ Tray not available, using browser print');
             fallbackBrowserPrintPurchase(htmlContent);
         }
         
         function fallbackBrowserPrintPurchase(htmlContent) {
             const printWindow = window.open('', '', 'height=600,width=400');
+            if (!printWindow) {
+                alert('Popup diblokir. Mohon izinkan popup untuk mencetak.');
+                window.location.href = 'purchases.php';
+                return;
+            }
+            
             printWindow.document.write('<html><head><title>Print Purchase Receipt</title>');
             printWindow.document.write('<style>body { margin: 0; padding: 5px; font-family: "Courier New", monospace; }</style>');
             printWindow.document.write('</head><body>');

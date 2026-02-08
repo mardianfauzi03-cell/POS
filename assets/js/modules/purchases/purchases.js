@@ -573,27 +573,78 @@ function printExisting(noSj) {
         .then(htmlContent => {
             const printerName = window.PRINTER_CONFIG_PURCHASE?.printerName || '';
 
+            // Check if QZ Tray is available
             if (typeof qz !== 'undefined' && qz.websocket) {
+                // Try to connect to QZ Tray
                 qz.websocket.connect()
                     .then(function() {
+                        console.log('QZ Tray connected successfully');
                         return printerName ? qz.printers.find(printerName) : qz.printers.getDefault();
                     })
                     .then(function(printer) {
+                        console.log('Using printer:', printer);
                         const config = qz.configs.create(printer, { scaleContent: false });
                         const data = [{ type: 'html', format: 'plain', data: htmlContent }];
                         return qz.print(config, data);
                     })
+                    .then(function() {
+                        console.log('Print job sent successfully');
+                    })
                     .catch(function(err) {
-                        console.error('QZ Tray gagal:', err);
-                        alert('Gagal mencetak. Pastikan QZ Tray aktif dan printer sudah disetting.');
+                        console.error('QZ Tray error:', err);
+                        // Fallback ke browser print
+                        if (confirm('QZ Tray tidak aktif atau belum terinstall.\n\nIngin cetak menggunakan browser print?\n\n(Pastikan QZ Tray sudah running untuk direct print ke printer thermal)')) {
+                            printWithBrowser(htmlContent, noSj);
+                        }
                     });
                 return;
             }
 
-            alert('QZ Tray tidak ditemukan. Tidak bisa mencetak langsung ke printer.');
+            // QZ Tray library tidak dimuat - fallback ke browser print
+            if (confirm('QZ Tray tidak tersedia.\n\nIngin cetak menggunakan browser print?')) {
+                printWithBrowser(htmlContent, noSj);
+            }
         })
         .catch(err => {
             console.error('Gagal memuat struk:', err);
             alert('Gagal memuat struk pembelian.');
         });
+}
+
+/**
+ * Fallback print menggunakan browser print dialog
+ */
+function printWithBrowser(htmlContent, noSj) {
+    // Buat window baru untuk print
+    const printWindow = window.open('', '_blank', 'width=800,height=600');
+    if (!printWindow) {
+        alert('Popup diblokir. Mohon izinkan popup untuk mencetak.');
+        return;
+    }
+    
+    printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Struk Pembelian - ${noSj}</title>
+            <style>
+                body { font-family: monospace; margin: 20px; }
+                @media print {
+                    body { margin: 0; }
+                }
+            </style>
+        </head>
+        <body>
+            ${htmlContent}
+            <script>
+                window.onload = function() {
+                    window.print();
+                    // Close after print dialog (optional)
+                    // setTimeout(function() { window.close(); }, 100);
+                };
+            </script>
+        </body>
+        </html>
+    `);
+    printWindow.document.close();
 }
