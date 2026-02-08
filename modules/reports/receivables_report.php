@@ -63,7 +63,7 @@
         ?>
         
         <?php if ($show_report): ?>
-        <button class="btn btn-primary mb-3 no-print" onclick="window.print()">Cetak Laporan</button>
+        <button class="btn btn-primary mb-3 no-print" onclick="printPage({title: 'Laporan Piutang'})">Cetak Laporan</button>
         <table class="table table-striped">
             <thead>
                 <tr>
@@ -138,6 +138,21 @@
         <?php endif; ?>
     </div>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <!-- QZ Tray Dependencies -->
+    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <?php endif; ?>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/qz-print-helper.js"></script>
+    <?php
+    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+    $settings_result = $conn->query($settings_query);
+    $settings = $settings_result->fetch_assoc() ?? [];
+    ?>
+    <script>
+        window.PRINTER_CONFIG = {printerName: <?php echo json_encode($settings['nama_printer_laporan'] ?? ''); ?>};
+    </script>
 </body>
 </html>

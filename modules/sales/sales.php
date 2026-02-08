@@ -1871,18 +1871,21 @@ $ukuran_kertas_penjualan = $settings['printer_penjualan'] ?? '58';
             const htmlContent = receiptContent.innerHTML;
             const printerName = window.PRINTER_CONFIG.printerName;
             
-            // Try QZ Tray first
+            // Try QZ Tray first for direct print
             if (typeof qz !== 'undefined' && qz.websocket) {
                 qz.websocket.connect()
                     .then(function() {
+                        console.log('QZ Tray connected for sales receipt');
                         return printerName ? qz.printers.find(printerName) : qz.printers.getDefault();
                     })
                     .then(function(printer) {
+                        console.log('Printing to:', printer);
                         const config = qz.configs.create(printer, { scaleContent: false });
                         const data = [{ type: 'html', format: 'plain', data: htmlContent }];
                         return qz.print(config, data);
                     })
                     .then(function() {
+                        console.log('Print successful via QZ Tray');
                         // Print success - clear session then redirect
                         return fetch('sales.php?clear_session=1');
                     })
@@ -1890,20 +1893,59 @@ $ukuran_kertas_penjualan = $settings['printer_penjualan'] ?? '58';
                         window.location.href = 'sales.php';
                     })
                     .catch(function(err) {
-                        console.error('QZ Tray print error:', err);
-                        alert('Gagal print ke printer thermal. Error: ' + err.message);
-                        // Clear session even if print fails
-                        fetch('sales.php?clear_session=1').then(() => {
-                            window.location.href = 'sales.php';
-                        });
+                        console.error('QZ Tray error, using fallback:', err);
+                        // Fallback to browser print with user confirmation
+                        if (confirm('QZ Tray tidak aktif.\n\nGunakan browser print dialog?\n\nTip: Jalankan QZ Tray untuk direct print otomatis.')) {
+                            printSalesFallback(htmlContent);
+                        } else {
+                            // User declined print - just clear and redirect
+                            fetch('sales.php?clear_session=1').then(() => {
+                                window.location.href = 'sales.php';
+                            });
+                        }
                     });
             } else {
-                // QZ Tray not available - show error and clear session
-                alert('QZ Tray tidak tersedia. Pastikan QZ Tray sudah terinstall dan berjalan.');
+                // QZ Tray library not loaded - use fallback
+                console.log('QZ Tray not available, using browser print');
+                if (confirm('QZ Tray tidak tersedia.\n\nGunakan browser print dialog?')) {
+                    printSalesFallback(htmlContent);
+                } else {
+                    fetch('sales.php?clear_session=1').then(() => {
+                        window.location.href = 'sales.php';
+                    });
+                }
+            }
+        }
+        
+        /**
+         * Fallback print function for sales receipt
+         */
+        function printSalesFallback(htmlContent) {
+            const printWindow = window.open('', '', 'height=600,width=400');
+            if (!printWindow) {
+                alert('Popup diblokir. Mohon izinkan popup untuk mencetak.');
                 fetch('sales.php?clear_session=1').then(() => {
                     window.location.href = 'sales.php';
                 });
+                return;
             }
+            
+            printWindow.document.write('<html><head><title>Struk Penjualan</title>');
+            printWindow.document.write('<style>body { margin: 0; padding: 5px; font-family: "Courier New", monospace; }</style>');
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(htmlContent);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.print();
+            
+            // Clear session and redirect after print dialog
+            setTimeout(function() {
+                printWindow.close();
+                fetch('sales.php?clear_session=1').then(() => {
+                    window.location.href = 'sales.php';
+                });
+            }, 500);
+        }
         }
 
         // Shortcut keyboard

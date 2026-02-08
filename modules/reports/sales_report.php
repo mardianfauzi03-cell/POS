@@ -98,7 +98,7 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         
         <?php if ($show_report): ?>
         <div class="no-print mb-3 d-flex gap-2 align-items-center">
-            <button class="btn btn-primary" onclick="window.print()"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
+            <button class="btn btn-primary" onclick="printReport()"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
             <div class="d-flex" style="flex: 1; max-width: 400px;">
                 <input type="text" class="form-control" id="searchInput" placeholder="Cari produk, kasir, atau satuan..." style="border-top-right-radius: 0; border-bottom-right-radius: 0; height: 38px;">
                 <button class="btn btn-primary" style="border-top-left-radius: 0; border-bottom-left-radius: 0; height: 38px;">
@@ -163,9 +163,119 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         </div>
         <?php endif; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- QZ Tray Dependencies for Direct Print -->
+    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <?php endif; ?>
+    
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/modules/reports/sales-report.js"></script>
     <script>
+        // Get printer settings from PHP
+        <?php
+        $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+        $settings_result = $conn->query($settings_query);
+        $settings = $settings_result->fetch_assoc() ?? [];
+        $nama_printer = $settings['nama_printer_laporan'] ?? '';
+        ?>
+        
+        window.PRINTER_CONFIG = {
+            printerName: <?php echo json_encode($nama_printer); ?>
+        };
+        
+        /**
+         * Print report using QZ Tray (direct print) with fallback to browser print
+         */
+        function printReport() {
+            const printContent = document.querySelector('.print-container');
+            if (!printContent) {
+                alert('Konten laporan tidak ditemukan!');
+                return;
+            }
+            
+            // Get HTML content for printing
+            const htmlContent = `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Laporan Penjualan</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; margin: 20px; }
+                        h2 { text-align: center; margin-bottom: 10px; }
+                        p { text-align: right; margin-bottom: 15px; color: #666; }
+                        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+                        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                        th { background-color: #f2f2f2; font-weight: bold; }
+                        tfoot td { font-weight: bold; background-color: #f9f9f9; }
+                        @media print {
+                            body { margin: 10px; }
+                        }
+                    </style>
+                </head>
+                <body>
+                    ${printContent.innerHTML}
+                </body>
+                </html>
+            `;
+            
+            const printerName = window.PRINTER_CONFIG.printerName;
+            
+            // Try QZ Tray first for direct print
+            if (typeof qz !== 'undefined' && qz.websocket) {
+                qz.websocket.connect()
+                    .then(function() {
+                        console.log('QZ Tray connected for report print');
+                        return printerName ? qz.printers.find(printerName) : qz.printers.getDefault();
+                    })
+                    .then(function(printer) {
+                        console.log('Printing report to:', printer);
+                        const config = qz.configs.create(printer, { scaleContent: false });
+                        const data = [{ type: 'html', format: 'plain', data: htmlContent }];
+                        return qz.print(config, data);
+                    })
+                    .then(function() {
+                        console.log('Report printed successfully via QZ Tray');
+                        alert('Laporan berhasil dicetak!');
+                    })
+                    .catch(function(err) {
+                        console.error('QZ Tray error, using fallback:', err);
+                        // Fallback to browser print
+                        if (confirm('QZ Tray tidak aktif.\n\nGunakan browser print dialog?')) {
+                            printReportFallback(htmlContent);
+                        }
+                    });
+            } else {
+                // QZ Tray not available - use browser print
+                console.log('QZ Tray not available, using browser print');
+                printReportFallback(htmlContent);
+            }
+        }
+        
+        /**
+         * Fallback print using browser print dialog
+         */
+        function printReportFallback(htmlContent) {
+            const printWindow = window.open('', '', 'width=800,height=600');
+            if (!printWindow) {
+                alert('Popup diblokir. Mohon izinkan popup untuk mencetak.');
+                return;
+            }
+            
+            printWindow.document.write(htmlContent);
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            
+            // Auto-close after print dialog (optional)
+            setTimeout(function() {
+                printWindow.close();
+            }, 500);
+        }
+        
         // Live search functionality
         document.getElementById('searchInput')?.addEventListener('input', function() {
             const searchTerm = this.value.toLowerCase();

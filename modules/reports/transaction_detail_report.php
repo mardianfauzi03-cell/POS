@@ -243,7 +243,22 @@ require_once __DIR__ . '/../../config/db.php';
 
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <!-- QZ Tray Dependencies -->
+    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <?php endif; ?>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/qz-print-helper.js"></script>
     <script src="../../assets/js/modules/reports/transaction-detail-report.js"></script>
+    <?php
+    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+    $settings_result = $conn->query($settings_query);
+    $settings = $settings_result->fetch_assoc() ?? [];
+    ?>
+    <script>
+        window.PRINTER_CONFIG = {printerName: <?php echo json_encode($settings['nama_printer_laporan'] ?? ''); ?>};
+    </script>
 </body>
 </html>

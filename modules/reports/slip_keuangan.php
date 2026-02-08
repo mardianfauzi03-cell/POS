@@ -172,7 +172,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     <input type="hidden" name="end_date" value="<?php echo htmlspecialchars($end_date); ?>">
                     <button type="submit" class="btn btn-success"><i class="fas fa-save me-2"></i>Simpan Slip</button>
                 </form>
-                <button class="btn btn-primary" onclick="window.print()"><i class="fas fa-print me-2"></i>Cetak Slip</button>
+                <button class="btn btn-primary" onclick="printPage({title: 'Slip Keuangan'})"><i class="fas fa-print me-2"></i>Cetak Slip</button>
             </div>
         </div>
 
@@ -211,6 +211,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     </div>
 
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <!-- QZ Tray Dependencies -->
+    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <?php endif; ?>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/qz-print-helper.js"></script>
+    <?php
+    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+    $settings_result = $conn->query($settings_query);
+    $settings = $settings_result->fetch_assoc() ?? [];
+    ?>
+    <script>
+        window.PRINTER_CONFIG = {printerName: <?php echo json_encode($settings['nama_printer_laporan'] ?? ''); ?>};
+    </script>
 </body>
 </html>

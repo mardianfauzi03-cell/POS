@@ -94,7 +94,7 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         <?php if ($show_report): ?>
         <div class="no-print d-flex justify-content-between align-items-center mb-4">
             <h2>Laporan Keuntungan</h2>
-            <button class="btn btn-primary" onclick="window.print()"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
+            <button class="btn btn-primary" onclick="printPage({title: 'Laporan Keuntungan'})"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
         </div>
         <div class="print-container">
             <h2 style="text-align: center; margin-bottom: 20px;">Laporan Keuntungan</h2>
@@ -177,7 +177,26 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         <?php endif; ?>
     </div>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- QZ Tray Dependencies -->
+    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
+        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <?php endif; ?>
+    
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/qz-print-helper.js"></script>
     <script src="../../assets/js/modules/reports/profit-report.js"></script>
+    <?php
+    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+    $settings_result = $conn->query($settings_query);
+    $settings = $settings_result->fetch_assoc() ?? [];
+    ?>
+    <script>
+        window.PRINTER_CONFIG = {
+            printerName: <?php echo json_encode($settings['nama_printer_laporan'] ?? ''); ?>
+        };
+    </script>
 </body>
 </html>
