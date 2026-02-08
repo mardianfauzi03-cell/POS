@@ -62,27 +62,27 @@ require_once __DIR__ . '/../../config/db.php';
             margin: 0 auto;
         }
         
-        /* Scrollbar styling for wrapper div */
-        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar {
+        /* Scrollbar styling */
+        .cart-scroll-wrapper::-webkit-scrollbar {
             width: 6px;
         }
         
-        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar-track {
+        .cart-scroll-wrapper::-webkit-scrollbar-track {
             background: #f1f1f1;
             border-radius: 3px;
         }
         
-        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar-thumb {
+        .cart-scroll-wrapper::-webkit-scrollbar-thumb {
             background: #888;
             border-radius: 3px;
         }
         
-        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar-thumb:hover {
+        .cart-scroll-wrapper::-webkit-scrollbar-thumb:hover {
             background: #555;
         }
         
         /* Firefox scrollbar */
-        .table-responsive > div[style*="overflow-y"] {
+        .cart-scroll-wrapper {
             scrollbar-width: thin;
             scrollbar-color: #888 #f1f1f1;
         }
@@ -305,7 +305,7 @@ require_once __DIR__ . '/../../config/db.php';
                             </div>
                             <div class="card-body">
                                 <div class="table-responsive">
-                                    <div style="max-height: 400px; overflow-y: auto; position: relative;">
+                                    <div class="cart-scroll-wrapper" style="max-height: 400px; overflow-y: auto; position: relative;">
                                         <table class="table table-bordered" id="cartTable">
                                             <thead class="table-light" style="position: sticky; top: 0; z-index: 10; background: white;">
                                                 <tr>
@@ -391,7 +391,7 @@ require_once __DIR__ . '/../../config/db.php';
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div id="printPreviewContent" style="max-height: 70vh; overflow-y: auto;"></div>
+                    <div id="printPreviewContent" class="cart-scroll-wrapper" style="max-height: 70vh; overflow-y: auto;"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
@@ -687,9 +687,17 @@ require_once __DIR__ . '/../../config/db.php';
 
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- QZ Tray Dependencies (REQUIRED before qz-tray.js) -->
     <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <!-- RSVP.js untuk Promises -->
+        <script src="https://cdn.jsdelivr.net/npm/rsvp@4.8.5/dist/rsvp.min.js"></script>
+        <!-- Sha256 untuk signing -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/js-sha256/0.9.0/sha256.min.js"></script>
+        <!-- QZ Tray library -->
         <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
     <?php endif; ?>
+    
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/modules/purchases/purchases.js"></script>
     <script>
