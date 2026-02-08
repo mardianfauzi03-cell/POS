@@ -986,9 +986,17 @@ $ukuran_kertas_penjualan = $settings['printer_penjualan'] ?? '58';
     <script src="../../assets/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="../../assets/vendor/jquery-ui/jquery-ui.min.js"></script>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- QZ Tray Dependencies (REQUIRED before qz-tray.js) - LOCAL FILES (OFFLINE) -->
     <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <!-- RSVP.js untuk Promises (LOCAL) -->
+        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
+        <!-- Sha256 untuk signing (LOCAL) -->
+        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
+        <!-- QZ Tray library -->
         <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
     <?php endif; ?>
+    
     <!-- Common JS -->
     <script src="../../assets/js/common.js"></script>
 

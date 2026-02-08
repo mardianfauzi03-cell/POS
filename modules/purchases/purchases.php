@@ -688,12 +688,12 @@ require_once __DIR__ . '/../../config/db.php';
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     
-    <!-- QZ Tray Dependencies (REQUIRED before qz-tray.js) -->
+    <!-- QZ Tray Dependencies (REQUIRED before qz-tray.js) - LOCAL FILES (OFFLINE) -->
     <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
-        <!-- RSVP.js untuk Promises -->
-        <script src="https://cdn.jsdelivr.net/npm/rsvp@4.8.5/dist/rsvp.min.js"></script>
-        <!-- Sha256 untuk signing -->
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/js-sha256/0.9.0/sha256.min.js"></script>
+        <!-- RSVP.js untuk Promises (LOCAL) -->
+        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
+        <!-- Sha256 untuk signing (LOCAL) -->
+        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
         <!-- QZ Tray library -->
         <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
     <?php endif; ?>
