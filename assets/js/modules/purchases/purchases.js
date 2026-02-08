@@ -13,16 +13,6 @@ const PURCHASE_CART_STORAGE_KEY = 'purchase_cart_' + new Date().toISOString().sp
 document.addEventListener('DOMContentLoaded', function() {
     console.log('Page loaded, initializing purchases module');
     loadCartFromStorage(); // Load cart dari localStorage
-    
-    // Show notification if cart has items from previous session
-    if (cart.length > 0) {
-        const notificationEl = document.getElementById('cartPersistenceNotification');
-        if (notificationEl) {
-            notificationEl.style.display = 'block';
-            console.log('Showing cart persistence notification - ' + cart.length + ' items found');
-        }
-    }
-    
     initializePurchaseForm();
     setupEventListeners();
 });
@@ -164,27 +154,18 @@ function setupEventListeners() {
         });
     }
 
-    // Initialize form when modal is shown
+    // Reset form when modal is shown (but keep cart!)
     if (addPurchaseModal) {
         addPurchaseModal.addEventListener('shown.bs.modal', function() {
-            console.log('Modal shown, preserving cart from localStorage');
-            // Don't clear cart here - keep saved items from localStorage
-            // Just ensure cart display is updated in case data changed
-            updateCartDisplay();
+            console.log('Modal shown - restoring saved cart');
+            // Restore cart from localStorage if it was cleared
+            loadCartFromStorage();
+            // Only reset form fields, don't clear cart
             resetForm();
             const dateInput = document.getElementById('purchaseDate');
             if (dateInput) {
                 setPurchaseDateToNow(dateInput);
             }
-            initializeAutoNoSj();
-        });
-    }
-    
-    // Handle modal hide to clear form for next purchase
-    if (addPurchaseModal) {
-        addPurchaseModal.addEventListener('hide.bs.modal', function() {
-            console.log('Modal closing');
-            // Don't clear cart - user might just be closing temporarily
         });
     }
 }
@@ -443,38 +424,6 @@ function removeFromCart(index) {
 
     updateCartDisplay();
     saveCartToStorage();
-}
-
-/**
- * Clear cart and form for a fresh purchase
- */
-function clearCartAndForm() {
-    if (cart.length === 0) {
-        alert('Keranjang sudah kosong!');
-        return;
-    }
-    
-    if (!confirm('Apakah Anda yakin ingin menghapus semua item dari keranjang?')) {
-        return;
-    }
-    
-    cart = [];
-    clearCartFromStorage();
-    updateCartDisplay();
-    resetForm();
-    
-    const dateInput = document.getElementById('purchaseDate');
-    if (dateInput) {
-        setPurchaseDateToNow(dateInput);
-    }
-    
-    const noSjInput = document.getElementById('noSJ');
-    const autoNoSJCheckbox = document.getElementById('autoNoSJ');
-    if (noSjInput) noSjInput.value = '';
-    if (autoNoSJCheckbox) autoNoSJCheckbox.checked = false;
-    
-    console.log('Cart cleared and form reset');
-    alert('Keranjang telah dikosongkan. Siap untuk pembelian baru!');
 }
 
 /**

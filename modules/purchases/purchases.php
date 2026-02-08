@@ -109,15 +109,6 @@ require_once __DIR__ . '/../../config/db.php';
                     <i class="fas fa-plus"></i> Tambah Pembelian Baru
                 </button>
             </div>
-            
-            <!-- Notification for cart persistence -->
-            <div id="cartPersistenceNotification" style="display: none;" class="alert alert-info alert-dismissible fade show" role="alert">
-                <i class="fas fa-info-circle"></i> <strong>Keranjang Tersimpan:</strong> Anda memiliki item yang belum disimpan dari sesi sebelumnya. 
-                <button type="button" class="btn btn-sm btn-primary ms-2" data-bs-toggle="modal" data-bs-target="#addPurchaseModal">
-                    Lanjutkan Pembelian
-                </button>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
 
             <table class="table table-striped table-hover">
                 <thead class="table-dark">
@@ -361,9 +352,6 @@ require_once __DIR__ . '/../../config/db.php';
                     </form>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-warning" id="btnClearCart" onclick="clearCartAndForm()" title="Bersihkan keranjang untuk pembelian baru">
-                        <i class="fas fa-trash"></i> Bersihkan Keranjang
-                    </button>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
                     <button type="button" class="btn btn-primary" id="btnSubmitPurchase" onclick="submitPurchase()">
                         <i class="fas fa-save"></i> Simpan Pembelian
