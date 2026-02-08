@@ -174,6 +174,15 @@ $low_stock_result = $conn->query($low_stock_query);
 
     <!-- Scripts -->
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- QZ Tray Dependencies & Checker -->
+    <?php if (file_exists(__DIR__ . '/assets/vendor/qz-tray/qz-tray.js')): ?>
+        <script src="assets/vendor/qz-tray/rsvp.min.js"></script>
+        <script src="assets/vendor/qz-tray/sha256.min.js"></script>
+        <script src="assets/vendor/qz-tray/qz-tray.js"></script>
+    <?php endif; ?>
+    <script src="assets/js/qz-tray-checker.js"></script>
+    
     <script src="assets/js/common.js"></script>
     <script src="assets/js/modules/dashboard/index.js"></script>
 </body>

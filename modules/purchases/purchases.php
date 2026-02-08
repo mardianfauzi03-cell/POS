@@ -710,6 +710,8 @@ require_once __DIR__ . '/../../config/db.php';
         <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
         <!-- QZ Tray library -->
         <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+        <!-- QZ Tray Checker (auto-detect & notify) -->
+        <script src="../../assets/js/qz-tray-checker.js"></script>
     <?php endif; ?>
     
     <script src="../../assets/js/common.js"></script>

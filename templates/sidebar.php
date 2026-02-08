@@ -117,6 +117,12 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos%20beras';
         <?php endif; ?>
     </ul>
     <div class="sidebar-footer">
+        <div id="sidebarQZStatus" style="margin-bottom: 10px; padding: 8px; background: #f8f9fa; border-radius: 5px; border-left: 3px solid #0d6efd;">
+            <small style="display: block; color: #666; margin-bottom: 5px;"><strong>Printer</strong></small>
+            <div id="qzStatusBadge" style="display: flex; align-items: center; gap: 5px;">
+                <span class="badge bg-secondary" style="font-size: 11px;">Cek...</span>
+            </div>
+        </div>
         <a href="<?php echo $base_url; ?>/logout.php" class="btn btn-danger w-100">Logout</a>
     </div>
 </div>

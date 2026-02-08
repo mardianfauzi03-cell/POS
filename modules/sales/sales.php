@@ -995,6 +995,8 @@ $ukuran_kertas_penjualan = $settings['printer_penjualan'] ?? '58';
         <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
         <!-- QZ Tray library -->
         <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+        <!-- QZ Tray Checker (auto-detect & notify) -->
+        <script src="../../assets/js/qz-tray-checker.js"></script>
     <?php endif; ?>
     
     <!-- Common JS -->
