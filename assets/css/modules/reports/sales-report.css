@@ -1,0 +1,31 @@
+/* Ensure report table rows are readable with black text */
+.print-container .table tbody tr,
+.table tbody tr {
+    font-weight: normal;
+    color: #000;
+}
+/* Sales Report Specific Styles */
+body {
+    background-color: #f8f9fa;
+    margin: 0;
+}
+
+.main-content {
+    margin-left: 250px;
+    padding: 20px;
+}
+
+.no-print {
+    display: block;
+}
+
+/* Screen-only styles */
+@media screen {
+    .sales-report-header {
+        margin-bottom: 20px;
+    }
+    
+    .btn-print-sales {
+        margin-bottom: 15px;
+    }
+}

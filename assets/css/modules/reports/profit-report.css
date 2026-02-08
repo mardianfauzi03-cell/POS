@@ -1,0 +1,34 @@
+/* Ensure report table rows are readable with black text */
+.print-container .table tbody tr,
+.table tbody tr {
+    font-weight: normal;
+    color: #000;
+}
+/* Profit Report Specific Styles */
+body {
+    background-color: #f8f9fa;
+    margin: 0;
+}
+
+.main-content {
+    margin-left: 250px;
+    padding: 20px;
+}
+
+.no-print {
+    display: block;
+}
+
+@media screen {
+    .profit-report-header {
+        margin-bottom: 20px;
+    }
+    
+    .profit-summary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 20px;
+        border-radius: 8px;
+        margin-top: 20px;
+    }
+}

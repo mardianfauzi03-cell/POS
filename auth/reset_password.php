@@ -1,6 +1,6 @@
 <?php
 // Script untuk reset password user admin menjadi "admin"
-require_once dirname(__DIR__) . '/db.php';
+require_once __DIR__ . '/../config/db.php';
 
 $username = 'admin';
 $password = 'admin';

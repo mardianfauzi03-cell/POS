@@ -4,7 +4,7 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
     header("Location: ../../auth/login.php"); 
     exit; 
 } 
-require_once dirname(__DIR__, 2) . '/db.php'; 
+require_once __DIR__ . '/../../config/db.php'; 
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -12,10 +12,11 @@ require_once dirname(__DIR__, 2) . '/db.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kategori - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
-    <link href="../../assets/css/style.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/modules/products/products.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -160,8 +161,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
     </div>
 
     <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/script.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script>
         const editModal = new bootstrap.Modal(document.getElementById('editModal'));
         const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
@@ -211,5 +211,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
             });
         });
     </script>
+    <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/products/products.js"></script>
 </body>
 </html>

@@ -1,242 +1,62 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/config/db.php'; ?>
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } 
+require_once dirname(__DIR__, 2) . '/config/db.php'; 
+require_once dirname(__DIR__, 2) . '/helpers/price_calculator.php';
+
+// Fetch printer settings
+$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+$settings_result = $conn->query($settings_query);
+$settings = $settings_result->fetch_assoc() ?? ['printer_laporan' => 'A4'];
+$ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Laporan Stok - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/print-reports.css" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/stock-report.css" rel="stylesheet">
+    
+    <!-- Dynamic Print Styles Based on Settings -->
     <style>
-        body {
-            background-color: #f8f9fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        /* Sidebar Styles */
-        .sidebar {
-            position: fixed;
-            left: 0;
-            top: 0;
-            width: 250px;
-            height: 100vh;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            transition: transform 0.3s ease;
-            z-index: 1000;
-            overflow-y: auto;
-        }
-
-        .sidebar.hidden {
-            transform: translateX(-250px);
-        }
-
-        .sidebar-header {
-            padding: 20px;
-            text-align: center;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .sidebar-header h4 {
-            margin: 0;
-            font-size: 18px;
-            font-weight: 600;
-        }
-
-        .sidebar-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-        }
-
-        .sidebar-menu li {
-            position: relative;
-        }
-
-        .sidebar-menu a {
-            display: block;
-            padding: 15px 20px;
-            color: white;
-            text-decoration: none;
-            transition: background 0.3s ease;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .sidebar-menu a:hover,
-        .sidebar-menu a.active {
-            background: rgba(255,255,255,0.1);
-        }
-
-        .sidebar-menu .dropdown-toggle::after {
-            content: '\f107';
-            font-family: 'Font Awesome 6 Free';
-            font-weight: 900;
-            float: right;
-            transition: transform 0.3s ease;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-toggle::after {
-            transform: rotate(180deg);
-        }
-
-        .sidebar-menu .dropdown-toggle {
-            cursor: pointer;
-            position: relative;
-        }
-
-        .sidebar-menu .dropdown-toggle::after {
-            content: '\f107';
-            font-family: 'Font Awesome 6 Free';
-            font-weight: 900;
-            float: right;
-            transition: transform 0.3s ease;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-toggle::after {
-            transform: rotate(180deg);
-        }
-
-        .sidebar-menu .dropdown-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            background: #5568d3;
-            display: none;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-menu {
-            display: block;
-            background: #4a5bc5;
-        }
-
-        .sidebar-menu .dropdown-menu a:hover {
-            background: rgba(255,255,255,0.15);
-        }
-
-        .sidebar-menu .dropdown-menu a {
-            padding: 10px 20px 10px 40px;
-            font-size: 14px;
-            border-bottom: none;
-        }
-
-        .sidebar-footer {
-            position: absolute;
-            bottom: 0;
-            width: 100%;
-            padding: 20px;
-            border-top: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .user-info {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .user-info span {
-            font-weight: 600;
-        }
-
-        .user-info a {
-            color: white;
-            text-decoration: none;
-            margin-left: 10px;
-            transition: color 0.3s ease;
-        }
-
-        .user-info a:hover {
-            color: #ffc107;
-        }
-
-        /* Main Content */
-        .main-content {
-            margin-left: 250px;
-            transition: margin-left 0.3s ease;
-            min-height: 100vh;
-            background: #f8f9fa;
-        }
-
-        .main-content.full-width {
-            margin-left: 0;
-        }
-
-        /* Top Navbar */
-        .top-navbar {
-            background: white;
-            padding: 15px 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .top-navbar h2 {
-            margin: 0;
-            font-size: 24px;
-            color: #495057;
-        }
-
-        .top-info {
-            font-size: 14px;
-            color: #6c757d;
-        }
-
-        /* Responsive */
-        @media (max-width: 768px) {
-            .sidebar.show {
-                transform: translateX(0);
+        @media print {
+            @page {
+                size: <?php echo $ukuran_kertas; ?>mm auto;
+                margin: <?php echo $ukuran_kertas == '80' ? '5mm' : '3mm'; ?>;
             }
 
-            .main-content {
-                margin-left: 0;
+            body {
+                font-size: <?php echo $ukuran_kertas == '58' ? '10px' : ($ukuran_kertas == '65' ? '11px' : '12px'); ?>;
+                width: <?php echo $ukuran_kertas; ?>mm;
+                margin: 0 auto;
             }
 
-            .top-navbar h2 {
-                font-size: 18px;
+            .print-container {
+                width: 100%;
+                padding: <?php echo $ukuran_kertas == '58' ? '2mm' : ($ukuran_kertas == '65' ? '3mm' : '4mm'); ?>;
+            }
+
+            .print-container h2 {
+                font-size: <?php echo $ukuran_kertas == '58' ? '14px' : ($ukuran_kertas == '65' ? '16px' : '18px'); ?>;
+                text-align: center;
+            }
+
+            table {
+                font-size: <?php echo $ukuran_kertas == '58' ? '9px' : ($ukuran_kertas == '65' ? '10px' : '11px'); ?>;
+            }
+
+            th, td {
+                padding: <?php echo $ukuran_kertas == '58' ? '2px' : ($ukuran_kertas == '65' ? '3px' : '4px'); ?> !important;
             }
         }
     </style>
 </head>
 <body>
-    <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <h4>POS Toko Beras</h4>
-        </div>
-        <ul class="sidebar-menu">
-            <li><a href="../../public/index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
-            <?php if ($_SESSION['role'] === 'admin'): ?>
-            <li class="dropdown">
-                <a href="#" class="dropdown-toggle"><i class="fas fa-cogs"></i> Manajemen</a>
-                <ul class="dropdown-menu">
-                    <li><a href="../products/products.php">Produk</a></li>
-                    <li><a href="../products/kategori.php">Kategori</a></li>
-                    <li><a href="../products/multisatuan.php">Multisatuan</a></li>
-                    <li><a href="../purchases/suppliers.php">Supplier</a></li>
-                    <li><a href="../purchases/purchases.php">Pembelian</a></li>
-                </ul>
-            </li>
-            <li class="dropdown open">
-                <a href="#" class="dropdown-toggle"><i class="fas fa-chart-bar"></i> Laporan</a>
-                <ul class="dropdown-menu">
-                    <li><a href="sales_report.php">Laporan Penjualan</a></li>
-                    <li><a href="purchases_report.php">Laporan Pembelian</a></li>
-                    <li><a href="receivables_report.php">Laporan Piutang</a></li>
-                    <li><a href="profit_report.php">Laporan Keuntungan</a></li>
-                    <li><a href="stock_report.php" class="active">Laporan Stok</a></li>
-                    <li><a href="transactions.php">Riwayat Transaksi</a></li>
-                </ul>
-            </li>
-            <?php endif; ?>
-        </ul>
-        <div class="sidebar-footer">
-            <div class="user-info">
-                <span><?php echo $_SESSION['username']; ?></span>
-                <a href="../../settings.php"><i class="fas fa-cog"></i></a>
-                <a href="../../auth/logout.php"><i class="fas fa-sign-out-alt"></i></a>
-            </div>
-        </div>
-    </div>
+    <!-- Sidebar Template -->
+    <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
 
     <!-- Main Content -->
     <div class="main-content" id="main-content">
@@ -248,51 +68,90 @@
             </div>
         </nav>
 
-        <div class="container-fluid mt-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h3>Laporan Stok Produk</h3>
-                <button class="btn btn-secondary" onclick="window.print()">
-                    <i class="fas fa-print"></i> Cetak
-                </button>
-            </div>
-
-            <div class="card">
-                <div class="card-body">
-                    <table class="table table-striped">
-                        <thead>
-                            <tr>
-                                <th>Kode</th>
-                                <th>Nama Produk</th>
-                                <th>Harga Beli</th>
-                                <th>Harga Jual</th>
-                                <th>Stok</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php
-                            $sql = "SELECT * FROM produk ORDER BY nama";
-                            $result = $conn->query($sql);
-                            while ($row = $result->fetch_assoc()) {
-                                $status = $row['stok'] > 10 ? 'Tersedia' : ($row['stok'] > 0 ? 'Sedikit' : 'Habis');
-                                $statusClass = $row['stok'] > 10 ? 'success' : ($row['stok'] > 0 ? 'warning' : 'danger');
-                                echo "<tr>";
-                                echo "<td>" . $row['kode'] . "</td>";
-                                echo "<td>" . $row['nama'] . "</td>";
-                                echo "<td>Rp " . number_format($row['harga_beli'], 0, ',', '.') . "</td>";
-                                echo "<td>Rp " . number_format($row['harga_jual'], 0, ',', '.') . "</td>";
-                                echo "<td>" . $row['stok'] . "</td>";
-                                echo "<td><span class='badge bg-$statusClass'>$status</span></td>";
-                                echo "</tr>";
-                            }
-                            ?>
-                        </tbody>
-                    </table>
+        <!-- Filter Card -->
+        <div class="filter-card" style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+            <form method="GET" action="">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Tanggal Mulai</label>
+                        <input type="date" class="form-control" name="start_date" value="<?php echo isset($_GET['start_date']) ? htmlspecialchars($_GET['start_date']) : ''; ?>">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Tanggal Akhir</label>
+                        <input type="date" class="form-control" name="end_date" value="<?php echo isset($_GET['end_date']) ? htmlspecialchars($_GET['end_date']) : ''; ?>">
+                    </div>
+                    <div class="col-md-4" style="display: flex; gap: 10px; align-items: flex-end;">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="fas fa-search"></i> Filter
+                        </button>
+                        <a href="" class="btn btn-secondary flex-grow-1">
+                            <i class="fas fa-redo"></i> Reset
+                        </a>
+                    </div>
                 </div>
-            </div>
+            </form>
         </div>
+
+        <?php
+        $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : date('Y-m-d');
+        $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : date('Y-m-d');
+        $show_report = true;
+        ?>
+        
+        <?php if ($show_report): ?>
+        <div class="no-print mb-3">
+            <button class="btn btn-secondary" onclick="window.print()">
+                <i class="fas fa-print me-2"></i> Cetak
+            </button>
+        </div>
+
+        <div class="print-container">
+            <h2>Laporan Stok Produk</h2>
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Kode</th>
+                        <th>Nama Produk</th>
+                        <th style="text-align: right;">Harga Beli</th>
+                        <th style="text-align: right;">Harga Jual</th>
+                        <th style="text-align: center;">Stok</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php
+                    $sql = "SELECT * FROM produk ORDER BY nama";
+                    $result = $conn->query($sql);
+                    while ($row = $result->fetch_assoc()) {
+                        $status = $row['stok'] > 10 ? 'Tersedia' : ($row['stok'] > 0 ? 'Sedikit' : 'Habis');
+                        $price_per_kg = format_price_per_kg($row['harga_beli'], $row['nama']);
+                        
+                        echo "<tr>";
+                        echo "<td>" . $row['kode'] . "</td>";
+                        echo "<td>" . $row['nama'];
+                        if (!empty($price_per_kg)) {
+                            echo "<br><small style='font-style: italic; color: #666;'>(" . $price_per_kg . ")</small>";
+                        }
+                        echo "</td>";
+                        echo "<td style='text-align: right;'>Rp " . number_format($row['harga_beli'], 0, ',', '.') . "</td>";
+                        echo "<td style='text-align: right;'>Rp " . number_format($row['harga_jual'], 0, ',', '.') . "</td>";
+                        echo "<td style='text-align: center;'>" . $row['stok'] . "</td>";
+                        echo "<td>" . $status . "</td>";
+                        echo "</tr>";
+                    }
+                    ?>
+                </tbody>
+            </table>
+        </div>
+        <?php else: ?>
+        <div class="alert alert-info mt-4">
+            <i class="fas fa-info-circle"></i> Silakan pilih tanggal mulai dan tanggal akhir, lalu klik <strong>Filter</strong> untuk menampilkan laporan.
+        </div>
+        <?php endif; ?>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/reports/stock-report.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 <?php
 session_start();
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
 
 // Check if logged in
 if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
@@ -22,11 +22,11 @@ $sql = "SELECT
             s.nama as supplier_name,
             s.alamat as supplier_address,
             p.status_pembayaran,
-            p.catatan,
+            p.notes as catatan,
             COALESCE(u.nama_lengkap, u.nama_pengguna, 'User') as user_name
         FROM pembelian p
-        LEFT JOIN suppliers s ON p.pemasok_id = s.id
-        LEFT JOIN pengguna u ON p.pengguna_id = u.id
+        LEFT JOIN pemasok s ON p.pemasok_id = s.id
+        LEFT JOIN pengguna u ON p.user_id = u.id
         WHERE p.nomor_pembelian = ?
         LIMIT 1";
 
@@ -86,7 +86,7 @@ $status_text = $purchase['status_pembayaran'] == 'paid' ? 'Lunas' : ($purchase['
         </div>
         <div class="col-md-6">
             <h6><strong>Tanggal:</strong></h6>
-            <p><?php echo date('d/m/Y H:i', strtotime($purchase['tanggal_pembelian'])); ?></p>
+            <p><?php echo date('d/m/Y H:i:s', strtotime($purchase['tanggal_pembelian'])); ?></p>
         </div>
     </div>
     

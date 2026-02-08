@@ -4,7 +4,8 @@ if (!isset($_SESSION['loggedin'])) {
     header("Location: auth/login.php"); 
     exit; 
 } 
-require_once 'db.php'; 
+// Load DB config directly
+require_once __DIR__ . '/config/db.php';
 
 // Fetch nama toko dari database pengaturan
 $nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
@@ -49,72 +50,10 @@ $low_stock_result = $conn->query($low_stock_query);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - <?php echo htmlspecialchars($nama_toko); ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="assets/css/style.css" rel="stylesheet">
-    <style>
-        /* Dashboard specific styles */
-        .stats-cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-
-        .stat-card {
-            background: white;
-            border-radius: 10px;
-            padding: 20px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            border-left: 4px solid #28a745;
-        }
-
-        .stat-card.success { border-left-color: #28a745; }
-        .stat-card.info { border-left-color: #17a2b8; }
-        .stat-card.warning { border-left-color: #ffc107; }
-
-        .stat-card h3 {
-            margin: 0 0 10px 0;
-            font-size: 14px;
-            color: #6c757d;
-            text-transform: uppercase;
-            font-weight: 600;
-        }
-
-        .stat-card .value {
-            font-size: 28px;
-            font-weight: 700;
-            color: #495057;
-            margin: 0;
-        }
-
-        .chart-container {
-            background: white;
-            border-radius: 10px;
-            padding: 20px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-        }
-
-        .chart-container h3 {
-            margin-bottom: 20px;
-            color: #495057;
-        }
-
-        .welcome-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 30px;
-        }
-
-        @media (max-width: 768px) {
-            .welcome-header {
-                flex-direction: column;
-                gap: 15px;
-                text-align: center;
-            }
-        }
-    </style>
+    <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="assets/css/common.css" rel="stylesheet">
+    <link href="assets/css/modules/dashboard/index.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -124,7 +63,7 @@ $low_stock_result = $conn->query($low_stock_query);
     <div class="main-content">
         <!-- Top Navbar -->
         <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
-            <h3 class="h4 mb-0">Selamat Datang di SUMBER NEGERI</h3>
+            <h3 class="h4 mb-0">Selamat Datang di <?php echo htmlspecialchars($nama_toko); ?></h3>
             <div class="user-info d-flex align-items-center">
                 <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
                 <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
@@ -139,20 +78,29 @@ $low_stock_result = $conn->query($low_stock_query);
 
             <!-- Stats Cards -->
             <div class="stats-cards">
-                <div class="stat-card success">
-                    <h3>Omset Hari Ini</h3>
-                    <div class="value"><?php echo 'Rp ' . number_format($omset, 0, ',', '.'); ?></div>
-                    <small class="text-muted">Total penjualan hari ini</small>
+                <div class="stats-card success">
+                    <div class="stats-card-content">
+                        <h3>💰 Omset Hari Ini</h3>
+                        <div class="value"><?php echo 'Rp ' . number_format($omset, 0, ',', '.'); ?></div>
+                        <small>Total penjualan hari ini</small>
+                    </div>
+                    <i class="fas fa-chart-line"></i>
                 </div>
-                <div class="stat-card info">
-                    <h3>Keuntungan Hari Ini</h3>
-                    <div class="value"><?php echo 'Rp ' . number_format($profit, 0, ',', '.'); ?></div>
-                    <small class="text-muted">Total keuntungan hari ini</small>
+                <div class="stats-card info">
+                    <div class="stats-card-content">
+                        <h3>📈 Keuntungan Hari Ini</h3>
+                        <div class="value"><?php echo 'Rp ' . number_format($profit, 0, ',', '.'); ?></div>
+                        <small>Total keuntungan hari ini</small>
+                    </div>
+                    <i class="fas fa-money-bill-wave"></i>
                 </div>
-                <div class="stat-card warning">
-                    <h3>Total Produk</h3>
-                    <div class="value"><?php echo $product_count; ?></div>
-                    <small class="text-muted">Jumlah produk terdaftar</small>
+                <div class="stats-card warning">
+                    <div class="stats-card-content">
+                        <h3>📦 Total Produk</h3>
+                        <div class="value"><?php echo $product_count; ?></div>
+                        <small>Jumlah produk terdaftar</small>
+                    </div>
+                    <i class="fas fa-boxes"></i>
                 </div>
             </div>
 
@@ -161,10 +109,10 @@ $low_stock_result = $conn->query($low_stock_query);
                 <!-- Barang Terlaris -->
                 <div class="col-md-6">
                     <div class="chart-container">
-                        <h3><i class="fas fa-fire text-warning"></i> Barang Terlaris (30 Hari Terakhir)</h3>
+                        <h3><i class="fas fa-fire"></i> Barang Terlaris (30 Hari Terakhir)</h3>
                         <div class="table-responsive">
                             <table class="table table-sm table-hover">
-                                <thead class="table-light">
+                                <thead>
                                     <tr>
                                         <th>Nama Barang</th>
                                         <th class="text-end">Terjual</th>
@@ -176,7 +124,7 @@ $low_stock_result = $conn->query($low_stock_query);
                                         while ($row = $best_sellers_result->fetch_assoc()) {
                                             echo "<tr>
                                                 <td>" . htmlspecialchars($row['nama']) . "</td>
-                                                <td class='text-end'><strong>" . $row['total_terjual'] . "</strong></td>
+                                                <td class='text-end'><span class='badge bg-success'>" . $row['total_terjual'] . "</span></td>
                                             </tr>";
                                         }
                                     } else {
@@ -192,10 +140,10 @@ $low_stock_result = $conn->query($low_stock_query);
                 <!-- Barang dengan Stok Paling Sedikit -->
                 <div class="col-md-6">
                     <div class="chart-container">
-                        <h3><i class="fas fa-exclamation-circle text-danger"></i> Barang Stok Paling Sedikit</h3>
+                        <h3><i class="fas fa-exclamation-circle"></i> Barang Stok Paling Sedikit</h3>
                         <div class="table-responsive">
                             <table class="table table-sm table-hover">
-                                <thead class="table-light">
+                                <thead>
                                     <tr>
                                         <th>Nama Barang</th>
                                         <th class="text-end">Stok</th>
@@ -225,8 +173,9 @@ $low_stock_result = $conn->query($low_stock_query);
     </div>
 
     <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="assets/js/script.js"></script>
+    <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/js/common.js"></script>
+    <script src="assets/js/modules/dashboard/index.js"></script>
 </body>
 </html>
 

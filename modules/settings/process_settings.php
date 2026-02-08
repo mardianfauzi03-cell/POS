@@ -1,6 +1,6 @@
 <?php
 session_start();
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // If low_stock_threshold is posted, update session and return

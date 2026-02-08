@@ -1,0 +1,211 @@
+<?php
+session_start();
+require_once __DIR__ . '/../../config/db.php';
+
+ini_set('display_errors', 0);
+error_reporting(0);
+header('Content-Type: application/json; charset=utf-8');
+ob_start();
+
+// Check if user is logged in
+if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
+    if (ob_get_length()) { ob_clean(); }
+    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+
+$action = isset($_POST['action']) ? $_POST['action'] : 'save';
+$pengguna_id = $_SESSION['user_id'] ?? ($_SESSION['id'] ?? null);
+
+// Handle delete
+if ($action === 'delete') {
+    $id = intval($_POST['id'] ?? 0);
+    
+    if ($id <= 0) {
+        echo json_encode(['success' => false, 'message' => 'ID tidak valid']);
+        exit;
+    }
+
+    // Get current adjustment data first
+    $get_sql = "SELECT * FROM penyesuaian_stok WHERE id = ?";
+    $get_stmt = $conn->prepare($get_sql);
+    $get_stmt->bind_param("i", $id);
+    $get_stmt->execute();
+    $get_result = $get_stmt->get_result();
+    
+    if ($get_result->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'Data tidak ditemukan']);
+        exit;
+    }
+
+    $adjustment = $get_result->fetch_assoc();
+    $produk_id = $adjustment['produk_id'];
+    $jumlah = $adjustment['jumlah'];
+    $tipe = $adjustment['tipe_penyesuaian'];
+
+    // Revert stock change
+    $revert_type = $tipe === 'tambah' ? 'kurang' : 'tambah';
+    $update_stok_sql = "UPDATE produk SET stok = stok " . ($revert_type === 'kurang' ? '-' : '+') . " ? WHERE id = ?";
+    $update_stmt = $conn->prepare($update_stok_sql);
+    $update_stmt->bind_param("ii", $jumlah, $produk_id);
+    $update_stmt->execute();
+
+    // Delete adjustment record
+    $delete_sql = "DELETE FROM penyesuaian_stok WHERE id = ?";
+    $delete_stmt = $conn->prepare($delete_sql);
+    $delete_stmt->bind_param("i", $id);
+    
+    if ($delete_stmt->execute()) {
+        // Log activity
+        logActivity($conn, 'Hapus', 'penyesuaian_stok', $id);
+        echo json_encode(['success' => true, 'message' => 'Penyesuaian berhasil dihapus']);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Gagal menghapus penyesuaian: ' . $conn->error]);
+    }
+    exit;
+}
+
+// Handle save (add/edit)
+$produk_id = intval($_POST['produk_id'] ?? 0);
+$tipe_penyesuaian = trim($_POST['tipe_penyesuaian'] ?? '');
+$jumlah = intval($_POST['jumlah'] ?? 0);
+$keterangan = trim($_POST['keterangan'] ?? '');
+$id = isset($_POST['id']) && !empty($_POST['id']) ? intval($_POST['id']) : null;
+
+// Validation
+if ($produk_id <= 0) {
+    echo json_encode(['success' => false, 'message' => 'Produk tidak valid']);
+    exit;
+}
+
+if (!in_array($tipe_penyesuaian, ['tambah', 'kurang'])) {
+    echo json_encode(['success' => false, 'message' => 'Tipe penyesuaian tidak valid']);
+    exit;
+}
+
+if ($jumlah <= 0) {
+    echo json_encode(['success' => false, 'message' => 'Jumlah harus lebih dari 0']);
+    exit;
+}
+
+// Check if product exists
+$prod_check_sql = "SELECT id, stok FROM produk WHERE id = ?";
+$prod_check_stmt = $conn->prepare($prod_check_sql);
+$prod_check_stmt->bind_param("i", $produk_id);
+$prod_check_stmt->execute();
+$prod_result = $prod_check_stmt->get_result();
+
+if ($prod_result->num_rows === 0) {
+    echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan']);
+    exit;
+}
+
+$produk = $prod_result->fetch_assoc();
+$current_stok = intval($produk['stok']);
+
+// Handle edit
+if ($id && $id > 0) {
+    // Get old adjustment data
+    $old_sql = "SELECT * FROM penyesuaian_stok WHERE id = ?";
+    $old_stmt = $conn->prepare($old_sql);
+    $old_stmt->bind_param("i", $id);
+    $old_stmt->execute();
+    $old_result = $old_stmt->get_result();
+    
+    if ($old_result->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'Data penyesuaian tidak ditemukan']);
+        exit;
+    }
+
+    $old_data = $old_result->fetch_assoc();
+    
+    // Revert old change
+    $revert_type = $old_data['tipe_penyesuaian'] === 'tambah' ? '-' : '+';
+    $revert_sql = "UPDATE produk SET stok = stok " . $revert_type . " ? WHERE id = ?";
+    $revert_stmt = $conn->prepare($revert_sql);
+    $revert_stmt->bind_param("ii", intval($old_data['jumlah']), $produk_id);
+    $revert_stmt->execute();
+
+    // Apply new change
+    $op = $tipe_penyesuaian === 'tambah' ? '+' : '-';
+    $apply_sql = "UPDATE produk SET stok = stok " . $op . " ? WHERE id = ?";
+    $apply_stmt = $conn->prepare($apply_sql);
+    $apply_stmt->bind_param("ii", $jumlah, $produk_id);
+    $apply_stmt->execute();
+
+    // Update adjustment record
+    $update_sql = "UPDATE penyesuaian_stok 
+                   SET produk_id = ?, jumlah = ?, tipe_penyesuaian = ?, keterangan = ?
+                   WHERE id = ?";
+    $update_stmt = $conn->prepare($update_sql);
+    $update_stmt->bind_param("iissi", $produk_id, $jumlah, $tipe_penyesuaian, $keterangan, $id);
+    
+    if ($update_stmt->execute()) {
+        logActivity($conn, 'Edit', 'penyesuaian_stok', $id);
+        echo json_encode(['success' => true, 'message' => 'Penyesuaian berhasil diubah']);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Gagal mengubah penyesuaian: ' . $conn->error]);
+    }
+    exit;
+}
+
+// Handle add
+// Check if stock will go negative (for kurang operation)
+if ($tipe_penyesuaian === 'kurang' && $current_stok < $jumlah) {
+    echo json_encode(['success' => false, 'message' => 'Stok tidak cukup. Stok saat ini: ' . $current_stok]);
+    exit;
+}
+
+// Update product stock
+$op = $tipe_penyesuaian === 'tambah' ? '+' : '-';
+$update_stok_sql = "UPDATE produk SET stok = stok " . $op . " ? WHERE id = ?";
+$update_stok_stmt = $conn->prepare($update_stok_sql);
+$update_stok_stmt->bind_param("ii", $jumlah, $produk_id);
+$update_stok_stmt->execute();
+
+// Insert adjustment record
+if ($pengguna_id) {
+    $insert_sql = "INSERT INTO penyesuaian_stok 
+                   (produk_id, jumlah, tipe_penyesuaian, keterangan, pengguna_id, tanggal_penyesuaian)
+                   VALUES (?, ?, ?, ?, ?, NOW())";
+    $insert_stmt = $conn->prepare($insert_sql);
+    $insert_stmt->bind_param("iissi", $produk_id, $jumlah, $tipe_penyesuaian, $keterangan, $pengguna_id);
+} else {
+    $insert_sql = "INSERT INTO penyesuaian_stok 
+                   (produk_id, jumlah, tipe_penyesuaian, keterangan, pengguna_id, tanggal_penyesuaian)
+                   VALUES (?, ?, ?, ?, NULL, NOW())";
+    $insert_stmt = $conn->prepare($insert_sql);
+    $insert_stmt->bind_param("iiss", $produk_id, $jumlah, $tipe_penyesuaian, $keterangan);
+}
+
+if ($insert_stmt->execute()) {
+    $new_id = $conn->insert_id;
+    logActivity($conn, 'Tambah', 'penyesuaian_stok', $new_id);
+    if (ob_get_length()) { ob_clean(); }
+    echo json_encode(['success' => true, 'message' => 'Penyesuaian berhasil ditambahkan']);
+} else {
+    if (ob_get_length()) { ob_clean(); }
+    echo json_encode(['success' => false, 'message' => 'Gagal menambahkan penyesuaian: ' . $conn->error]);
+}
+
+$conn->close();
+
+/**
+ * Log activity to log_aktivitas table
+ */
+function logActivity($conn, $deskripsi, $tabel, $tabel_id) {
+    $pengguna_id = $_SESSION['user_id'] ?? ($_SESSION['id'] ?? null);
+    if ($pengguna_id) {
+        $log_sql = "INSERT INTO log_aktivitas (pengguna_id, deskripsi, tabel, tabel_id)
+                    VALUES (?, ?, ?, ?)";
+        $log_stmt = $conn->prepare($log_sql);
+        $log_stmt->bind_param("issi", $pengguna_id, $deskripsi, $tabel, $tabel_id);
+    } else {
+        $log_sql = "INSERT INTO log_aktivitas (pengguna_id, deskripsi, tabel, tabel_id)
+                    VALUES (NULL, ?, ?, ?)";
+        $log_stmt = $conn->prepare($log_sql);
+        $log_stmt->bind_param("ssi", $deskripsi, $tabel, $tabel_id);
+    }
+    $log_stmt->execute();
+}
+?>

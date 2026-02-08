@@ -1,0 +1,236 @@
+/**
+ * Sales Autocomplete Module
+ * Menangani autocomplete untuk product search
+ */
+
+let dataBarang = [];
+let lastSelectedItem = null;
+let selectedProduct = null;
+let suppressEnter = false;
+
+/**
+ * Load products from server
+ */
+function loadProducts() {
+    console.log('=== LOADING PRODUCTS ===');
+    $.ajax({
+        url: 'get_products.php',
+        method: 'GET',
+        dataType: 'json',
+        success: function(data) {
+            console.log('✓ Products loaded:', data.length, 'items');
+            if (data && data.length > 0) {
+                console.log('First product:', data[0]);
+                console.log('Product fields:', Object.keys(data[0]));
+            }
+            window.dataBarang = Array.isArray(data) ? data : [];
+            dataBarang = window.dataBarang;
+            initAutocomplete();
+        },
+        error: function(xhr, status, error) {
+            console.error('✗ Failed to load products:', error);
+            console.error('Status:', status);
+            console.error('Response:', xhr.responseText);
+            alert('Gagal memuat data produk. Silakan refresh halaman.');
+        }
+    });
+}
+
+/**
+ * Initialize autocomplete on product search field
+ */
+function initAutocomplete() {
+    console.log('=== INITIALIZING AUTOCOMPLETE ===');
+    const searchInput = document.getElementById('product_search');
+    
+    if (!searchInput) {
+        console.error('❌ Product search input not found');
+        return;
+    }
+    
+    console.log('✓ Search input found');
+    console.log('Data items:', dataBarang.length);
+    
+    // Destroy existing autocomplete if any
+    if ($(searchInput).data('ui-autocomplete')) {
+        $(searchInput).autocomplete('destroy');
+        console.log('Destroyed existing autocomplete');
+    }
+    
+    // Initialize new autocomplete
+    $(searchInput).autocomplete({
+        minLength: 1,
+        delay: 200,
+        appendTo: 'body',
+        source: function(request, response) {
+            const term = String(request.term || '').toLowerCase().trim();
+            console.log('🔍 Searching for:', term, 'in', dataBarang.length, 'items');
+            
+            if (!term) {
+                response([]);
+                return;
+            }
+            
+            const results = [];
+            
+            for (let i = 0; i < dataBarang.length; i++) {
+                const item = dataBarang[i];
+                const nama = String(item.nama || '').toLowerCase();
+                const kode = String(item.kode || '').toLowerCase();
+                
+                if (nama.includes(term) || kode.includes(term)) {
+                    const hargaJual = parseInt(item.harga_jual || 0);
+                    const stok = parseInt(item.stok || 0);
+                    
+                    results.push({
+                        label: `${item.nama} (${item.kode}) - Rp ${hargaJual.toLocaleString('id-ID')} | Stok: ${stok}`,
+                        value: item.nama,
+                        kode: item.kode,
+                        code: item.kode,
+                        nama: item.nama,
+                        name: item.nama,
+                        price: hargaJual,
+                        harga_jual: hargaJual,
+                        stock: stok,
+                        stok: stok,
+                        id: item.id,
+                        satuan_list: item.satuan_list || [],
+                        smallest_satuan: item.smallest_satuan || null
+                    });
+                    
+                    if (results.length >= 15) break;
+                }
+            }
+            
+            console.log(`Found ${results.length} results for "${term}"`);
+            if (results.length > 0) {
+                console.log('First result:', results[0]);
+            }
+            response(results);
+        },
+        select: function(event, ui) {
+            console.log('✓ Selected:', ui.item.name);
+            event.preventDefault();
+            
+            lastSelectedItem = ui.item;
+            selectedProduct = ui.item;
+            
+            $(searchInput).val(ui.item.label);
+            
+            // Setup satuan select if available
+            if (typeof setupSatuanSelect === 'function') {
+                setupSatuanSelect(ui.item);
+            }
+            
+            suppressEnter = true;
+            setTimeout(() => {
+                suppressEnter = false;
+            }, 100);
+            
+            return false;
+        },
+        focus: function(event, ui) {
+            event.preventDefault();
+            lastSelectedItem = ui.item;
+            $(searchInput).val(ui.item.label);
+            return false;
+        },
+        open: function() {
+            $(this).autocomplete('widget').css({
+                'z-index': 9999,
+                'max-height': '300px',
+                'overflow-y': 'auto'
+            });
+            console.log('Dropdown opened');
+        },
+        close: function() {
+            console.log('Dropdown closed');
+        }
+    });
+    
+    console.log('✓ Autocomplete initialized successfully');
+}
+
+/**
+ * Add product to cart - exported to global scope
+ */
+window.tambahBarang = function tambahBarang() {
+    const inputEl = document.getElementById('product_search');
+    if (!inputEl) {
+        console.error('Product search input not found');
+        return;
+    }
+    
+    let inputVal = (inputEl.value || '').trim();
+    let barang = null;
+    
+    if (lastSelectedItem && lastSelectedItem.id) {
+        barang = dataBarang.find(b => b.id === lastSelectedItem.id);
+    } else if (inputVal) {
+        barang = dataBarang.find(b => 
+            b.kode === inputVal || 
+            (b.kode || '').toLowerCase() === inputVal.toLowerCase() ||
+            (b.nama || '').toLowerCase().includes(inputVal.toLowerCase())
+        );
+    }
+    
+    if (!barang) {
+        alert('Produk tidak ditemukan. Silakan pilih dari daftar!');
+        inputEl.focus();
+        return;
+    }
+    
+    console.log('Adding to cart:', barang.nama);
+    
+    if (typeof window.addProductToCart === 'function') {
+        window.addProductToCart(barang);
+    } else {
+        console.error('addProductToCart function not found');
+    }
+    
+    inputEl.value = '';
+    inputEl.focus();
+};
+
+/**
+ * Setup on document ready
+ */
+$(document).ready(function() {
+    console.log('=== SALES PAGE LOADED ===');
+    console.log('jQuery version:', $.fn.jquery);
+    console.log('jQuery UI available:', typeof $.ui !== 'undefined');
+    
+    // Load products and setup autocomplete
+    loadProducts();
+    
+    // Setup keyboard handler
+    setTimeout(function() {
+        const searchInput = document.getElementById('product_search');
+        if (searchInput) {
+            searchInput.addEventListener('keypress', function(event) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (suppressEnter) return;
+                    window.tambahBarang();
+                }
+            });
+            searchInput.addEventListener('keydown', function(event) {
+                if (event.key === 'Backspace' || event.key === 'Delete') {
+                    event.preventDefault();
+                    this.value = '';
+                    lastSelectedItem = null;
+                    selectedProduct = null;
+
+                    const satuanSelect = document.getElementById('satuan_select');
+                    if (satuanSelect) {
+                        satuanSelect.value = '';
+                    }
+                    if (window.selectedSatuan) {
+                        window.selectedSatuan = null;
+                    }
+                }
+            });
+            console.log('✓ Keyboard handler attached');
+        }
+    }, 500);
+});

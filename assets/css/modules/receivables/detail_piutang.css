@@ -1,0 +1,86 @@
+/**
+ * Detail Piutang Module - Specific Styles
+ */
+
+/* Info Cards */
+.info-card {
+    background: white;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.info-table {
+    margin-bottom: 0;
+}
+
+.info-table th {
+    font-weight: 600;
+    color: #495057;
+    padding: 10px 0;
+}
+
+.info-table td {
+    color: #6c757d;
+    padding: 10px 0;
+}
+
+.info-table .text-danger {
+    font-size: 18px;
+}
+
+/* Payment History */
+.payment-history-card {
+    margin-top: 30px;
+}
+
+.payment-history-table {
+    font-size: 14px;
+}
+
+.payment-history-table thead th {
+    background: #f8f9fa;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.payment-history-table tbody td {
+    vertical-align: middle;
+}
+
+/* Notes Section */
+.notes-section {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 6px;
+    border-left: 4px solid #667eea;
+}
+
+.notes-section strong {
+    color: #495057;
+}
+
+.notes-section p {
+    margin: 10px 0 0 0;
+    color: #6c757d;
+}
+
+/* Back Button */
+.back-button {
+    margin-bottom: 20px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .info-table th {
+        font-size: 14px;
+    }
+    
+    .info-table td {
+        font-size: 13px;
+    }
+    
+    .payment-history-table {
+        font-size: 12px;
+    }
+}

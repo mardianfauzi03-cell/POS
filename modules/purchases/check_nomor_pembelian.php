@@ -1,7 +1,7 @@
 <?php
 session_start();
 header('Content-Type: application/json');
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
 
 // Check if logged in
 if (!isset($_SESSION['loggedin'])) {

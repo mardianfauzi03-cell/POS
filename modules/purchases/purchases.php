@@ -8,7 +8,7 @@ if ($_SESSION['role'] !== 'admin') {
     header("Location: ../../index.php"); 
     exit; 
 } 
-require_once dirname(__DIR__, 2) . '/db.php'; 
+require_once __DIR__ . '/../../config/db.php'; 
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -16,10 +16,77 @@ require_once dirname(__DIR__, 2) . '/db.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pembelian - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
-    <link href="../../assets/css/style.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/modules/purchases/purchases.css" rel="stylesheet">
+    <style>
+        /* Cart table styling dengan scroll container */
+        #cartTable {
+            table-layout: fixed;
+            width: 100%;
+            margin-bottom: 0;
+            font-size: 0.9rem;
+        }
+        
+        #cartTable td, #cartTable th {
+            padding: 0.5rem 0.75rem !important;
+            vertical-align: middle;
+            word-wrap: break-word;
+        }
+        
+        /* Column widths - consistent sizing */
+        #cartTable th:nth-child(1),
+        #cartTable td:nth-child(1) { width: 36%; }
+        
+        #cartTable th:nth-child(2),
+        #cartTable td:nth-child(2) { width: 8%; }
+        
+        #cartTable th:nth-child(3),
+        #cartTable td:nth-child(3) { width: 18%; }
+        
+        #cartTable th:nth-child(4),
+        #cartTable td:nth-child(4) { width: 18%; }
+        
+        #cartTable th:nth-child(5),
+        #cartTable td:nth-child(5) { width: 15%; }
+        
+        #cartTable th:nth-child(6),
+        #cartTable td:nth-child(6) { width: 5%; }
+
+        #cartTable .qty-input {
+            width: 70px;
+            padding: 0.25rem 0.4rem;
+            text-align: center;
+            margin: 0 auto;
+        }
+        
+        /* Scrollbar styling for wrapper div */
+        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 3px;
+        }
+        
+        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 3px;
+        }
+        
+        .table-responsive > div[style*="overflow-y"]::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        
+        /* Firefox scrollbar */
+        .table-responsive > div[style*="overflow-y"] {
+            scrollbar-width: thin;
+            scrollbar-color: #888 #f1f1f1;
+        }
+    </style>
 </head>
 <body>
     <!-- Sidebar -->
@@ -42,6 +109,15 @@ require_once dirname(__DIR__, 2) . '/db.php';
                     <i class="fas fa-plus"></i> Tambah Pembelian Baru
                 </button>
             </div>
+            
+            <!-- Notification for cart persistence -->
+            <div id="cartPersistenceNotification" style="display: none;" class="alert alert-info alert-dismissible fade show" role="alert">
+                <i class="fas fa-info-circle"></i> <strong>Keranjang Tersimpan:</strong> Anda memiliki item yang belum disimpan dari sesi sebelumnya. 
+                <button type="button" class="btn btn-sm btn-primary ms-2" data-bs-toggle="modal" data-bs-target="#addPurchaseModal">
+                    Lanjutkan Pembelian
+                </button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
 
             <table class="table table-striped table-hover">
                 <thead class="table-dark">
@@ -59,14 +135,14 @@ require_once dirname(__DIR__, 2) . '/db.php';
                     <?php
                     // Group purchases by nomor_pembelian
                     $sql = "SELECT 
-                                p.nomor_pembelian,
-                                p.tanggal_pembelian,
+                                p.nomor_pembelian as nomor_pembelian,
+                                p.tanggal_pembelian as tanggal_pembelian,
                                 s.nama as supplier,
                                 COUNT(p.id) as total_items,
                                 SUM(p.total_biaya) as total_cost,
-                                p.status_pembayaran
+                                p.status_pembayaran as status_pembayaran
                             FROM pembelian p 
-                            LEFT JOIN suppliers s ON p.pemasok_id = s.id 
+                            LEFT JOIN pemasok s ON p.pemasok_id = s.id 
                             WHERE p.nomor_pembelian IS NOT NULL
                             GROUP BY p.nomor_pembelian, p.tanggal_pembelian, s.nama, p.status_pembayaran
                             ORDER BY p.tanggal_pembelian DESC";
@@ -79,7 +155,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
                             
                             echo "<tr>";
                             echo "<td><strong>" . htmlspecialchars($row["nomor_pembelian"]) . "</strong></td>";
-                            echo "<td>" . date('d/m/Y H:i', strtotime($row["tanggal_pembelian"])) . "</td>";
+                            echo "<td>" . date('d/m/Y H:i:s', strtotime($row["tanggal_pembelian"])) . "</td>";
                             echo "<td>" . htmlspecialchars($row["supplier"]) . "</td>";
                             echo "<td>" . $row["total_items"] . " item</td>";
                             echo "<td><strong>Rp " . number_format($row["total_cost"], 0, ',', '.') . "</strong></td>";
@@ -89,10 +165,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
                                         <button class='btn btn-info btn-sm' onclick='viewPurchaseDetail(\"" . htmlspecialchars($row["nomor_pembelian"]) . "\")' title='Detail'>
                                             <i class='fas fa-eye'></i>
                                         </button>
-                                        <button class='btn btn-primary btn-sm' onclick='printExisting(\"" . htmlspecialchars($row["nomor_pembelian"]) . "\", \"a4\")' title='Cetak A4'>
-                                            <i class='fas fa-file-invoice'></i>
-                                        </button>
-                                        <button class='btn btn-success btn-sm' onclick='printExisting(\"" . htmlspecialchars($row["nomor_pembelian"]) . "\", \"58mm\")' title='Cetak 58mm'>
+                                        <button class='btn btn-success btn-sm' onclick='printExisting(\"" . htmlspecialchars($row["nomor_pembelian"]) . "\")' title='Cetak'>
                                             <i class='fas fa-print'></i>
                                         </button>
                                     </div>
@@ -110,7 +183,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
 
     <!-- Modal Form Pembelian -->
     <div class="modal fade" id="addPurchaseModal" tabindex="-1" aria-labelledby="addPurchaseModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl">
+        <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title" id="addPurchaseModalLabel">
@@ -126,25 +199,40 @@ require_once dirname(__DIR__, 2) . '/db.php';
                                 <label class="form-label"><strong>No SJ (Surat Jalan)</strong> <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="noSJ" name="no_sj" placeholder="Contoh: SJ-20260118-001" required>
                                 <small class="text-info">✓ Nomor digunakan apa adanya. Pastikan UNIK!</small>
+                                <div class="form-check mt-2">
+                                    <input class="form-check-input" type="checkbox" id="autoNoSJ">
+                                    <label class="form-check-label" for="autoNoSJ">Buat otomatis</label>
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label"><strong>Supplier</strong></label>
-                                <select class="form-control" id="supplierId" name="supplier_id" required>
-                                    <option value="">-- Pilih Supplier --</option>
-                                    <?php
-                                    $sql = "SELECT * FROM suppliers WHERE aktif = 1 ORDER BY nama";
-                                    $result = $conn->query($sql);
-                                    if ($result && $result->num_rows > 0) {
-                                        while($row = $result->fetch_assoc()) {
-                                            echo "<option value='" . $row["id"] . "'>" . htmlspecialchars($row["nama"]) . "</option>";
-                                        }
-                                    }
-                                    ?>
-                                </select>
+                                <div class="input-group">
+                                    <select class="form-control" id="supplierId" name="supplier_id" required>
+                                        <option value="">-- Pilih Supplier --</option>
+                                                <?php
+                                                // Use aktif filter only if column exists, otherwise select all suppliers
+                                                $colCheck = $conn->query("SHOW COLUMNS FROM pemasok LIKE 'aktif'");
+                                                if ($colCheck && $colCheck->num_rows > 0) {
+                                                    $sql = "SELECT * FROM pemasok WHERE aktif = 1 ORDER BY nama";
+                                                } else {
+                                                    $sql = "SELECT * FROM pemasok ORDER BY nama";
+                                                }
+                                                $result = $conn->query($sql);
+                                                if ($result && $result->num_rows > 0) {
+                                                    while($row = $result->fetch_assoc()) {
+                                                        echo "<option value='" . $row["id"] . "'>" . htmlspecialchars($row["nama"]) . "</option>";
+                                                    }
+                                                }
+                                                ?>
+                                    </select>
+                                    <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addSupplierModal" title="Tambah Supplier Baru">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label"><strong>Tanggal Pembelian</strong></label>
-                                <input type="date" class="form-control" id="purchaseDate" name="purchase_date" value="<?php echo date('Y-m-d'); ?>" required>
+                                <input type="datetime-local" class="form-control" id="purchaseDate" name="purchase_date" value="<?php echo date('Y-m-d\TH:i:s'); ?>" step="1" required>
                             </div>
                         </div>
 
@@ -160,11 +248,30 @@ require_once dirname(__DIR__, 2) . '/db.php';
                                         <select class="form-control" id="productSelect">
                                             <option value="">-- Pilih Produk --</option>
                                             <?php
-                                            $sql = "SELECT * FROM produk ORDER BY nama";
+                                              // Some installations may not have 'berat_kg' column in 'satuan' table.
+                                              // Check and include it only if present.
+                                              $berat_select = '';
+                                              $colCheckBerat = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
+                                              if ($colCheckBerat && $colCheckBerat->num_rows > 0) {
+                                                  $berat_select = ", s.berat_kg";
+                                              }
+
+                                              $sql = "SELECT p.id, p.nama, p.harga_beli, p.harga_jual,
+                                                        ps.id as ps_id, ps.harga_jual as ms_harga,
+                                                        s.nama_satuan, s.konversi" . $berat_select . "\n"
+                                                     . "FROM produk p\n"
+                                                     . "LEFT JOIN produk_satuan ps ON ps.produk_id = p.id AND ps.is_default = 1\n"
+                                                     . "LEFT JOIN satuan s ON s.id = ps.satuan_id\n"
+                                                     . "ORDER BY p.nama";
                                             $result = $conn->query($sql);
                                             if ($result && $result->num_rows > 0) {
                                                 while($row = $result->fetch_assoc()) {
-                                                    echo "<option value='" . $row["id"] . "' data-name='" . htmlspecialchars($row["nama"]) . "'>" . htmlspecialchars($row["nama"]) . "</option>";
+                                                    $ms_harga = $row["ms_harga"] ?? '';
+                                                    $ms_unit = $row["nama_satuan"] ?? '';
+                                                    $ms_konv = $row["konversi"] ?? '';
+                                                    $ps_id = $row["ps_id"] ?? '';
+                                                    $unitInfo = $ms_unit ? $ms_unit : 'Satuan terkecil';
+                                                    echo "<option value='" . $row["id"] . "' data-name='" . htmlspecialchars($row["nama"]) . "' data-cost='" . $row["harga_beli"] . "' data-sell='" . $row["harga_jual"] . "' data-msprice='" . $ms_harga . "' data-msunit='" . htmlspecialchars($ms_unit) . "' data-mskonv='" . $ms_konv . "' data-psid='" . $ps_id . "' data-unit='" . htmlspecialchars($unitInfo) . "' data-beratkg='" . ($row["berat_kg"] ?? '') . "'>" . htmlspecialchars($row["nama"]) . "</option>";
                                                 }
                                             }
                                             ?>
@@ -172,16 +279,27 @@ require_once dirname(__DIR__, 2) . '/db.php';
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">Jumlah</label>
-                                        <input type="number" class="form-control" id="productQty" placeholder="0" min="1">
+                                        <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
                                     </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">Harga Beli (per unit)</label>
+                                    <div class="col-md-2">
+                                        <label class="form-label">Harga Beli</label>
                                         <input type="number" class="form-control" id="productCost" placeholder="0" min="0" step="0.01">
                                     </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">&nbsp;</label>
-                                        <button type="button" class="btn btn-success w-100" onclick="addToCart()">
-                                            <i class="fas fa-plus"></i> Tambah ke Keranjang
+                                    <div class="col-md-2">
+                                        <label class="form-label">Harga Jual</label>
+                                        <input type="number" class="form-control" id="productSell" placeholder="0" min="0" step="0.01">
+                                    </div>
+                                </div>
+                                <!-- Harga Modal Per Kg Info -->
+                                <div class="row mt-2">
+                                    <div class="col-md-12">
+                                        <small id="pricePerKgInfo" class="text-info" style="font-style: italic;"></small>
+                                    </div>
+                                </div>
+                                <div class="row mt-2">
+                                    <div class="col-md-2 ms-auto">
+                                        <button type="button" class="btn btn-success btn-sm w-100" id="addToCartBtn" onclick="addToCart()">
+                                            <i class="fas fa-plus"></i> Tambah
                                         </button>
                                     </div>
                                 </div>
@@ -196,28 +314,31 @@ require_once dirname(__DIR__, 2) . '/db.php';
                             </div>
                             <div class="card-body">
                                 <div class="table-responsive">
-                                    <table class="table table-bordered" id="cartTable">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th width="40%">Produk</th>
-                                                <th width="15%">Jumlah</th>
-                                                <th width="20%">Harga Beli</th>
-                                                <th width="20%">Subtotal</th>
-                                                <th width="5%">Aksi</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="cartBody">
-                                            <tr id="emptyCartRow">
-                                                <td colspan="5" class="text-center text-muted">Keranjang masih kosong</td>
-                                            </tr>
-                                        </tbody>
-                                        <tfoot>
-                                            <tr class="table-secondary">
-                                                <td colspan="3" class="text-end"><strong>Total Pembelian:</strong></td>
-                                                <td colspan="2"><strong id="totalCost">Rp 0</strong></td>
-                                            </tr>
-                                        </tfoot>
-                                    </table>
+                                    <div style="max-height: 400px; overflow-y: auto; position: relative;">
+                                        <table class="table table-bordered" id="cartTable">
+                                            <thead class="table-light" style="position: sticky; top: 0; z-index: 10; background: white;">
+                                                <tr>
+                                                    <th width="36%">Produk</th>
+                                                    <th width="8%">Jumlah</th>
+                                                    <th width="18%">Harga Beli</th>
+                                                    <th width="18%">Harga Jual</th>
+                                                    <th width="15%">Subtotal</th>
+                                                    <th width="5%">Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="cartBody">
+                                                <tr id="emptyCartRow">
+                                                    <td colspan="6" class="text-center text-muted">Keranjang masih kosong</td>
+                                                </tr>
+                                            </tbody>
+                                            <tfoot>
+                                                <tr class="table-secondary" style="position: sticky; bottom: 0; z-index: 10; background: #e9ecef;">
+                                                    <td colspan="4" class="text-end"><strong>Total Pembelian:</strong></td>
+                                                    <td colspan="2"><strong id="totalCost">Rp 0</strong></td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -240,6 +361,9 @@ require_once dirname(__DIR__, 2) . '/db.php';
                     </form>
                 </div>
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-warning" id="btnClearCart" onclick="clearCartAndForm()" title="Bersihkan keranjang untuk pembelian baru">
+                        <i class="fas fa-trash"></i> Bersihkan Keranjang
+                    </button>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
                     <button type="button" class="btn btn-primary" id="btnSubmitPurchase" onclick="submitPurchase()">
                         <i class="fas fa-save"></i> Simpan Pembelian
@@ -268,274 +392,361 @@ require_once dirname(__DIR__, 2) . '/db.php';
         </div>
     </div>
 
-    <!-- Modal Pilihan Cetak -->
-    <div class="modal fade" id="printModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <!-- Modal Preview Cetak Pembelian -->
+    <div class="modal fade" id="printPreviewModal" tabindex="-1" aria-labelledby="printPreviewModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header bg-success text-white">
-                    <h5 class="modal-title"><i class="fas fa-check-circle me-2"></i> Pembelian Berhasil</h5>
+                    <h5 class="modal-title" id="printPreviewModalLabel">
+                        <i class="fas fa-print"></i> Pratinjau Cetak Pembelian
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body text-center py-4">
-                    <p class="mb-4">Pembelian dengan No SJ: <strong id="printedNoSJ"></strong> berhasil disimpan. Pilih format cetak:</p>
-                    <div class="row g-3">
-                        <div class="col-6">
-                            <button type="button" class="btn btn-outline-primary w-100 py-3" onclick="doPrint('a4')">
-                                <i class="fas fa-file-invoice fa-2x mb-2"></i><br>
-                                Kertas A4
-                            </button>
-                        </div>
-                        <div class="col-6">
-                            <button type="button" class="btn btn-outline-success w-100 py-3" onclick="doPrint('58mm')">
-                                <i class="fas fa-print fa-2x mb-2"></i><br>
-                                Kertas 58mm
-                            </button>
-                        </div>
-                    </div>
+                <div class="modal-body">
+                    <div id="printPreviewContent" style="max-height: 70vh; overflow-y: auto;"></div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="location.reload()">Selesai & Tutup</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    <button type="button" class="btn btn-success" onclick="printPurchaseReceipt()">
+                        <i class="fas fa-print"></i> Cetak
+                    </button>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- Modal Tambah Satuan Konversi -->
+    <div class="modal fade" id="msModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-secondary text-white">
+                    <h5 class="modal-title"><i class="fas fa-layer-group me-2"></i>Tambah Satuan Konversi</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label">Produk</label>
+                        <input type="text" class="form-control" id="msProductName" readonly>
+                        <input type="hidden" id="msProductId">
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Nama Satuan</label>
+                            <input type="text" class="form-control" id="productMsName" placeholder="contoh: karung" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Konversi</label>
+                            <input type="number" class="form-control" id="productMsKonversi" step="0.001" value="1" min="0.001">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Berat (kg)</label>
+                            <input type="number" class="form-control" id="productMsBerat" step="0.001" value="1" min="0.001">
+                        </div>
+                    </div>
+                    <div class="row g-3 mt-2">
+                        <div class="col-md-6">
+                            <label class="form-label">Harga Dasar (satuan terkecil)</label>
+                            <input type="number" class="form-control" id="productMsBasePrice" step="0.01" readonly>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Harga Jual Satuan Ini</label>
+                            <input type="number" class="form-control" id="productMsPriceNew" step="0.01" min="0">
+                        </div>
+                    </div>
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" id="productMsDefault">
+                        <label class="form-check-label" for="productMsDefault">Jadikan satuan default produk</label>
+                    </div>
+                    <small class="text-muted">Harga dihitung dari harga dasar × konversi. Sesuaikan jika perlu.</small>
+                    <div class="alert alert-danger mt-3 d-none" id="msError"></div>
+                    <div class="alert alert-success mt-3 d-none" id="msSuccess"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-primary" id="btnSaveMs" onclick="saveMultisatuan()">
+                        <i class="fas fa-save"></i> Simpan Satuan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <?php if (isset($_SESSION['last_purchase'])): 
+        require_once dirname(__DIR__, 2) . '/config/db.php';
+        $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+        $settings_result = $conn->query($settings_query);
+        $settings = $settings_result->fetch_assoc() ?? [];
+        
+        $ukuran_kertas = $settings['printer_laporan'] ?? '80';
+        $nama_printer = $settings['nama_printer_laporan'] ?? '';
+        
+        // Get supplier name
+        $supplier_name = 'Unknown';
+        if ($_SESSION['last_purchase']['supplier_id'] > 0) {
+            $supplier_query = $conn->prepare("SELECT nama FROM pemasok WHERE id = ?");
+            $supplier_query->bind_param('i', $_SESSION['last_purchase']['supplier_id']);
+            $supplier_query->execute();
+            $supplier_result = $supplier_query->get_result();
+            if ($supplier_row = $supplier_result->fetch_assoc()) {
+                $supplier_name = $supplier_row['nama'];
+            }
+        }
+    ?>
+    <!-- Hidden receipt for printing -->
+    <div id="receiptPurchase" style="display: none;">
+        <div style="width: <?php echo $ukuran_kertas; ?>mm; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.4;">
+            <!-- Header Toko -->
+            <div style="text-align: center; margin-bottom: 8px;">
+                <div style="font-weight: bold; margin-bottom: 4px; font-size: 12px;"><?php echo strtoupper($settings['nama_toko'] ?? 'TOKO'); ?></div>
+                <?php if (!empty($settings['alamat_toko'])): ?>
+                    <div style="font-size: 10px;">
+                    <?php 
+                    $alamat_lines = explode("\n", $settings['alamat_toko']);
+                    foreach ($alamat_lines as $line): 
+                        if (trim($line) !== ''):
+                    ?>
+                        <?php echo trim($line); ?><br>
+                    <?php 
+                        endif;
+                    endforeach; 
+                    ?>
+                    </div>
+                <?php endif; ?>
+                <?php if (!empty($settings['no_tlp_toko'])): ?>
+                    <div style="font-size: 10px; margin-top: 2px;"><?php echo $settings['no_tlp_toko']; ?></div>
+                <?php endif; ?>
+            </div>
+            
+            <div style="text-align: center; font-size: 11px; margin: 6px 0; font-weight: bold;">NOTA PEMBELIAN</div>
+            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
+            
+            <!-- Info Transaksi -->
+            <div style="font-size: 10px; margin-bottom: 4px;">
+                <div style="margin-bottom: 2px;">No SJ: <?php echo htmlspecialchars($_SESSION['last_purchase']['no_sj']); ?></div>
+                <div style="margin-bottom: 2px;">Tanggal: <?php echo date('d/m/Y H:i:s', strtotime($_SESSION['last_purchase']['date'])); ?></div>
+                <div style="margin-bottom: 2px;">Supplier: <?php echo htmlspecialchars($supplier_name); ?></div>
+                <div style="margin-bottom: 2px;">Admin: <?php echo $_SESSION['username']; ?></div>
+            </div>
+            
+            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
+            
+            <!-- Items -->
+            <?php if (isset($_SESSION['last_purchase']['items'])): ?>
+                <?php 
+                $grand_total = 0;
+                foreach ($_SESSION['last_purchase']['items'] as $item): 
+                    $subtotal = (float)$item['harga_beli'] * (int)$item['jumlah'];
+                    $grand_total += $subtotal;
+                ?>
+                    <div style="margin-bottom: 5px;">
+                        <div style="font-weight: bold; margin-bottom: 2px;"><?php echo strtoupper($item['nama_produk']); ?></div>
+                        <div style="display: flex; justify-content: space-between; font-size: 10px;">
+                            <span><?php echo $item['jumlah']; ?> x Rp <?php echo number_format($item['harga_beli'], 0, ',', '.'); ?></span>
+                            <span>Rp <?php echo number_format($subtotal, 0, ',', '.'); ?></span>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
+            
+            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
+            
+            <!-- Total -->
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 11px; font-weight: bold;">
+                <span>TOTAL</span>
+                <span>Rp <?php echo number_format($grand_total, 0, ',', '.'); ?></span>
+            </div>
+            
+            <!-- Status Pembayaran -->
+            <div style="text-align: center; margin-bottom: 4px; font-size: 10px;">
+                Status: <?php echo strtoupper($_SESSION['last_purchase']['payment_status'] ?? 'PAID'); ?>
+            </div>
+            
+            <?php if (!empty($_SESSION['last_purchase']['notes'])): ?>
+            <div style="font-size: 10px; margin-bottom: 4px;">
+                Catatan: <?php echo htmlspecialchars($_SESSION['last_purchase']['notes']); ?>
+            </div>
+            <?php endif; ?>
+            
+            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
+            
+            <!-- Footer -->
+            <div style="text-align: center; font-size: 10px; margin-bottom: 4px;">
+                <div><?php echo $settings['footer_struk'] ?? 'Terima Kasih'; ?></div>
+            </div>
+        </div>
+    </div>
+    
     <script>
-        let cart = [];
-        let isSubmitting = false; // Flag untuk mencegah multiple submit
-
-        // Reset form when modal opens
-        document.getElementById('addPurchaseModal').addEventListener('show.bs.modal', function() {
-            resetForm();
+        document.addEventListener('DOMContentLoaded', function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('show_print') === '1') {
+                const receiptContent = document.getElementById('receiptPurchase');
+                const previewContent = document.getElementById('printPreviewContent');
+                if (receiptContent && previewContent) {
+                    previewContent.innerHTML = receiptContent.innerHTML;
+                    const modalEl = document.getElementById('printPreviewModal');
+                    const modal = new bootstrap.Modal(modalEl);
+                    modal.show();
+                }
+            }
         });
-
-        function resetForm() {
-            cart = [];
-            isSubmitting = false;
-            document.getElementById('purchaseForm').reset();
-            document.getElementById('purchaseDate').value = '<?php echo date('Y-m-d'); ?>';
-            updateCartDisplay();
+        
+        function printPurchaseReceipt() {
+            const receiptContent = document.getElementById('receiptPurchase');
+            if (!receiptContent) {
+                window.location.href = 'purchases.php';
+                return;
+            }
             
-            // Re-enable submit button
-            const btnSubmit = document.getElementById('btnSubmitPurchase');
-            btnSubmit.disabled = false;
-            btnSubmit.innerHTML = '<i class="fas fa-save"></i> Simpan Pembelian';
+            const htmlContent = receiptContent.innerHTML;
+            const printerName = window.PRINTER_CONFIG_PURCHASE.printerName;
+            
+            if (typeof qz !== 'undefined' && qz.websocket) {
+                qz.websocket.connect()
+                    .then(function() {
+                        return printerName ? qz.printers.find(printerName) : qz.printers.getDefault();
+                    })
+                    .then(function(printer) {
+                        const config = qz.configs.create(printer, { scaleContent: false });
+                        const data = [{ type: 'html', format: 'plain', data: htmlContent }];
+                        return qz.print(config, data);
+                    })
+                    .then(function() {
+                        window.location.href = 'purchases.php';
+                    })
+                    .catch(function(err) {
+                        console.warn('QZ Tray failed, using browser print:', err);
+                        fallbackBrowserPrintPurchase(htmlContent);
+                    });
+                return;
+            }
+            
+            fallbackBrowserPrintPurchase(htmlContent);
         }
-
-        // Remove real-time validation - server will handle uniqueness
-
-        function addToCart() {
-            const productSelect = document.getElementById('productSelect');
-            const qty = parseInt(document.getElementById('productQty').value);
-            const cost = parseFloat(document.getElementById('productCost').value);
-
-            if (!productSelect.value) {
-                alert('Pilih produk terlebih dahulu!');
-                return;
-            }
-            if (!qty || qty <= 0) {
-                alert('Masukkan jumlah yang valid!');
-                return;
-            }
-            if (!cost || cost <= 0) {
-                alert('Masukkan harga beli yang valid!');
-                return;
-            }
-
-            const productId = productSelect.value;
-            const productName = productSelect.options[productSelect.selectedIndex].dataset.name;
-
-            // Check if product already in cart
-            const existingIndex = cart.findIndex(item => item.id === productId);
-            if (existingIndex !== -1) {
-                cart[existingIndex].qty = qty;
-                cart[existingIndex].cost = cost;
-                cart[existingIndex].subtotal = qty * cost;
-            } else {
-                cart.push({
-                    id: productId,
-                    name: productName,
-                    qty: qty,
-                    cost: cost,
-                    subtotal: qty * cost
-                });
-            }
-
-            updateCartDisplay();
-            
-            // Reset form
-            productSelect.value = '';
-            document.getElementById('productQty').value = '';
-            document.getElementById('productCost').value = '';
+        
+        function fallbackBrowserPrintPurchase(htmlContent) {
+            const printWindow = window.open('', '', 'height=600,width=400');
+            printWindow.document.write('<html><head><title>Print Purchase Receipt</title>');
+            printWindow.document.write('<style>body { margin: 0; padding: 5px; font-family: "Courier New", monospace; }</style>');
+            printWindow.document.write('</head><body>');
+            printWindow.document.write(htmlContent);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            printWindow.print();
+            setTimeout(function() {
+                printWindow.close();
+                window.location.href = 'purchases.php';
+            }, 500);
         }
+    </script>
+    <?php 
+    unset($_SESSION['last_purchase']); 
+    endif; 
+    ?>
 
-        function removeFromCart(index) {
-            cart.splice(index, 1);
-            updateCartDisplay();
-        }
+    <?php
+    // Printer settings for direct print
+    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+    $settings_result = $conn->query($settings_query);
+    $settings = $settings_result->fetch_assoc() ?? [];
+    $ukuran_kertas = $settings['printer_laporan'] ?? '80';
+    $nama_printer = $settings['nama_printer_laporan'] ?? '';
+    ?>
+    <script>
+        window.PRINTER_CONFIG_PURCHASE = {
+            printerName: <?php echo json_encode($nama_printer); ?>,
+            paperSize: <?php echo json_encode($ukuran_kertas); ?>
+        };
+    </script>
 
-        function updateCartDisplay() {
-            const cartBody = document.getElementById('cartBody');
-            const emptyRow = document.getElementById('emptyCartRow');
+    <!-- Modal Tambah Supplier Baru -->
+    <div class="modal fade" id="addSupplierModal" tabindex="-1" aria-labelledby="addSupplierModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="addSupplierModalLabel">
+                        <i class="fas fa-truck"></i> Tambah Supplier Baru
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formTambahSupplier">
+                        <div class="mb-3">
+                            <label for="namaSupplier" class="form-label">Nama Supplier <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="namaSupplier" name="nama" required placeholder="Masukkan nama supplier">
+                        </div>
+                        <div class="mb-3">
+                            <label for="kontakSupplier" class="form-label">Kontak</label>
+                            <input type="text" class="form-control" id="kontakSupplier" name="kontak" placeholder="Nomor telepon/HP">
+                        </div>
+                        <div class="mb-3">
+                            <label for="alamatSupplier" class="form-label">Alamat</label>
+                            <textarea class="form-control" id="alamatSupplier" name="alamat" rows="3" placeholder="Alamat lengkap supplier"></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i> Batal
+                    </button>
+                    <button type="button" class="btn btn-success" id="btnSimpanSupplier">
+                        <i class="fas fa-save"></i> Simpan Supplier
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
+        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <?php endif; ?>
+    <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/purchases/purchases.js"></script>
+    <script>
+        // Handler untuk menyimpan supplier baru
+        document.getElementById('btnSimpanSupplier').addEventListener('click', function() {
+            const form = document.getElementById('formTambahSupplier');
+            const namaSupplier = document.getElementById('namaSupplier').value.trim();
             
-            if (cart.length === 0) {
-                emptyRow.style.display = '';
-                document.getElementById('cartCount').textContent = '0 item';
-                document.getElementById('totalCost').textContent = 'Rp 0';
+            if (!namaSupplier) {
+                alert('Nama supplier harus diisi!');
                 return;
             }
-
-            emptyRow.style.display = 'none';
             
-            let html = '';
-            let total = 0;
+            const formData = new FormData(form);
             
-            cart.forEach((item, index) => {
-                total += item.subtotal;
-                html += `
-                    <tr>
-                        <td>${item.name}</td>
-                        <td>${item.qty}</td>
-                        <td>Rp ${formatNumber(item.cost)}</td>
-                        <td>Rp ${formatNumber(item.subtotal)}</td>
-                        <td>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="removeFromCart(${index})">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                        </td>
-                    </tr>
-                `;
-            });
-
-            cartBody.innerHTML = html + emptyRow.outerHTML;
-            document.getElementById('cartCount').textContent = cart.length + ' item';
-            document.getElementById('totalCost').textContent = 'Rp ' + formatNumber(total);
-        }
-
-        function formatNumber(num) {
-            return new Intl.NumberFormat('id-ID').format(num);
-        }
-
-        function submitPurchase() {
-            // Check if already submitting
-            if (isSubmitting) {
-                console.log('Submit already in progress, ignoring duplicate request');
-                return;
-            }
-
-            const noSJ = document.getElementById('noSJ').value.trim();
-            const supplierId = document.getElementById('supplierId').value;
-            const purchaseDate = document.getElementById('purchaseDate').value;
-            const paymentStatus = document.getElementById('paymentStatus').value;
-            const notes = document.getElementById('notes').value;
-            const btnSubmit = document.getElementById('btnSubmitPurchase');
-
-            if (!noSJ) {
-                alert('Masukkan No SJ!');
-                return;
-            }
-            if (!supplierId) {
-                alert('Pilih supplier!');
-                return;
-            }
-            if (cart.length === 0) {
-                alert('Keranjang masih kosong! Tambahkan produk terlebih dahulu.');
-                return;
-            }
-
-            // Set flag to prevent multiple submit
-            isSubmitting = true;
-            
-            // Disable button to prevent double submit
-            btnSubmit.disabled = true;
-            btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
-
-            // Prepare data
-            const formData = new FormData();
-            formData.append('no_sj', noSJ);
-            formData.append('supplier_id', supplierId);
-            formData.append('purchase_date', purchaseDate);
-            formData.append('payment_status', paymentStatus);
-            formData.append('notes', notes);
-            formData.append('cart', JSON.stringify(cart));
-
-            // Add timeout to prevent hanging request
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => {
-                controller.abort();
-                isSubmitting = false;
-                btnSubmit.disabled = false;
-                btnSubmit.innerHTML = '<i class="fas fa-save"></i> Simpan Pembelian';
-                alert('⏱️ Request timeout! Silakan coba lagi.');
-            }, 30000); // 30 seconds timeout
-
-            // Submit
-            fetch('process_purchase.php', {
+            fetch('../../utils/add_supplier.php', {
                 method: 'POST',
-                body: formData,
-                signal: controller.signal
+                body: formData
             })
-            .then(response => {
-                clearTimeout(timeoutId);
-                return response.json();
-            })
+            .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    // Tutup modal form pembelian
-                    const addModalInstance = bootstrap.Modal.getInstance(document.getElementById('addPurchaseModal'));
-                    if (addModalInstance) addModalInstance.hide();
+                    // Tutup modal
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('addSupplierModal'));
+                    modal.hide();
                     
-                    // Tampilkan modal cetak
-                    document.getElementById('printedNoSJ').textContent = data.no_sj;
-                    const printModal = new bootstrap.Modal(document.getElementById('printModal'));
-                    printModal.show();
+                    // Reset form
+                    form.reset();
                     
-                    // Reset flag
-                    isSubmitting = false;
+                    // Update dropdown supplier
+                    const supplierSelect = document.getElementById('supplierId');
+                    const newOption = new Option(data.nama, data.id, true, true);
+                    supplierSelect.add(newOption);
+                    
+                    // Tampilkan pesan sukses
+                    alert('Supplier berhasil ditambahkan!');
                 } else {
-                    alert('❌ Error: ' + data.message);
-                    // Re-enable button on error
-                    isSubmitting = false;
-                    btnSubmit.disabled = false;
-                    btnSubmit.innerHTML = '<i class="fas fa-save"></i> Simpan Pembelian';
+                    alert('Error: ' + (data.message || 'Gagal menyimpan supplier'));
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
-                alert('❌ Terjadi kesalahan saat menyimpan pembelian!');
-                // Re-enable button on error
-                isSubmitting = false;
-                btnSubmit.disabled = false;
-                btnSubmit.innerHTML = '<i class="fas fa-save"></i> Simpan Pembelian';
+                alert('Terjadi kesalahan saat menyimpan supplier');
             });
-        }
-
-        function viewPurchaseDetail(noSJ) {
-            const modal = new bootstrap.Modal(document.getElementById('detailModal'));
-            modal.show();
-            
-            fetch('get_purchase_detail.php?no_sj=' + encodeURIComponent(noSJ))
-                .then(response => response.text())
-                .then(html => {
-                    document.getElementById('detailContent').innerHTML = html;
-                })
-                .catch(error => {
-                    document.getElementById('detailContent').innerHTML = '<div class="alert alert-danger">Gagal memuat detail</div>';
-                });
-        }
-
-        function doPrint(format) {
-            const noSJ = document.getElementById('printedNoSJ').textContent;
-            window.open(`print_purchase.php?no_sj=${encodeURIComponent(noSJ)}&format=${format}`, '_blank');
-        }
-
-        // Add this function if you want to print from the table list
-        function printExisting(noSJ, format) {
-            window.open(`print_purchase.php?no_sj=${encodeURIComponent(noSJ)}&format=${format}`, '_blank');
-        }
+        });
     </script>
-
-    <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/script.js"></script>
 </body>
 </html>

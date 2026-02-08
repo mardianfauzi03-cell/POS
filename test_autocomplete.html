@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Autocomplete</title>
+    <link href="assets/vendor/jquery-ui/jquery-ui.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 50px;
+        }
+        .test-input {
+            width: 400px;
+            padding: 10px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+        }
+        .ui-autocomplete {
+            max-height: 300px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+    </style>
+</head>
+<body>
+    <h1>Test Autocomplete Produk</h1>
+    <p>Ketik nama produk atau kode produk di bawah ini:</p>
+    <input type="text" id="product_search" class="test-input" placeholder="Cari produk...">
+    
+    <div id="result" style="margin-top: 20px; padding: 10px; background: #f0f0f0;">
+        <strong>Status:</strong> <span id="status">Loading...</span>
+    </div>
+
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script src="assets/vendor/jquery-ui/jquery-ui.min.js"></script>
+    <script>
+        let dataBarang = [];
+        
+        $(document).ready(function() {
+            console.log('Page loaded, testing autocomplete...');
+            
+            // Test if jQuery is loaded
+            if (typeof jQuery !== 'undefined') {
+                console.log('✓ jQuery loaded:', jQuery.fn.jquery);
+                $('#status').text('jQuery loaded: ' + jQuery.fn.jquery);
+            } else {
+                console.error('✗ jQuery NOT loaded');
+                $('#status').text('ERROR: jQuery NOT loaded');
+                return;
+            }
+            
+            // Test if jQuery UI is loaded
+            if (typeof $.ui !== 'undefined') {
+                console.log('✓ jQuery UI loaded');
+                $('#status').append(' | jQuery UI loaded');
+            } else {
+                console.error('✗ jQuery UI NOT loaded');
+                $('#status').text('ERROR: jQuery UI NOT loaded');
+                return;
+            }
+            
+            // Load products
+            $.ajax({
+                url: 'modules/sales/get_products.php',
+                method: 'GET',
+                dataType: 'json',
+                success: function(data) {
+                    console.log('✓ Products loaded:', data.length, 'items');
+                    dataBarang = data;
+                    $('#status').append(' | Products loaded: ' + data.length + ' items');
+                    setupAutocomplete();
+                },
+                error: function(xhr, status, error) {
+                    console.error('✗ Failed to load products:', error);
+                    $('#status').append(' | ERROR loading products: ' + error);
+                }
+            });
+        });
+        
+        function setupAutocomplete() {
+            console.log('Setting up autocomplete...');
+            
+            $("#product_search").autocomplete({
+                source: function(request, response) {
+                    var term = request.term.toLowerCase();
+                    var results = [];
+                    
+                    console.log('Searching for:', term);
+                    
+                    for (var i = 0; i < dataBarang.length; i++) {
+                        var item = dataBarang[i];
+                        var name = (item.nama || '').toLowerCase();
+                        var code = (item.kode || '').toLowerCase();
+                        
+                        if (name.indexOf(term) !== -1 || code.indexOf(term) !== -1) {
+                            results.push({
+                                label: item.nama + ' (' + item.kode + ') - Rp ' + parseInt(item.harga_jual).toLocaleString('id-ID'),
+                                value: item.kode
+                            });
+                        }
+                        
+                        if (results.length >= 10) break;
+                    }
+                    
+                    console.log('Found', results.length, 'results');
+                    response(results);
+                },
+                select: function(event, ui) {
+                    console.log('Selected:', ui.item);
+                    return false;
+                },
+                minLength: 1,
+                delay: 200
+            });
+            
+            console.log('✓ Autocomplete setup complete');
+            $('#status').append(' | Autocomplete ready!');
+        }
+    </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 <?php
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
 
 // Pastikan tabel dan kolom yang diperlukan tersedia agar query tidak gagal
 try {
@@ -32,7 +32,7 @@ try {
 if (isset($_GET['produk_id'])) {
     $produk_id = $_GET['produk_id'];
 
-    $sql = "SELECT ps.id, s.nama_satuan, s.berat_kg, ps.harga_jual, ps.is_default
+    $sql = "SELECT ps.id, s.nama_satuan, s.konversi, ps.harga_jual, ps.is_default
             FROM produk_satuan ps
             JOIN satuan s ON ps.satuan_id = s.id
             WHERE ps.produk_id = ?
@@ -50,9 +50,14 @@ if (isset($_GET['produk_id'])) {
         
         while ($row = $result->fetch_assoc()) {
             $defaultBadge = $row['is_default'] ? '<span class="badge bg-primary">Default</span>' : '';
+            
+            // Format berat: hapus trailing zeros
+            $berat = (float)$row['konversi'];
+            $beratDisplay = ($berat == floor($berat)) ? (string)intval($berat) : rtrim(rtrim(number_format($berat, 3, '.', ''), '0'), '.');
+            
             echo "<tr>";
             echo "<td>" . $row['nama_satuan'] . "</td>";
-            echo "<td>" . $row['berat_kg'] . "</td>";
+            echo "<td>" . $beratDisplay . "</td>";
             echo "<td>Rp " . number_format($row['harga_jual'], 0, ',', '.') . "</td>";
             echo "<td>$defaultBadge</td>";
             echo "<td>";

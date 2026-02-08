@@ -1,0 +1,224 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header("Location: ../../auth/login.php");
+    exit;
+}
+require_once dirname(__DIR__, 2) . '/config/db.php';
+
+$piutang_id = $_GET['id'] ?? 0;
+$piutang = $conn->query("SELECT p.*, pel.nama as nama_pelanggan, pel.telepon, pel.alamat, u.nama_pengguna as dibuat_oleh_nama 
+                         FROM piutang p 
+                         LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                         LEFT JOIN pengguna u ON p.dibuat_oleh = u.id 
+                         WHERE p.id = $piutang_id")->fetch_assoc();
+
+if (!$piutang) {
+    $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Piutang tidak ditemukan'];
+    header("Location: piutang.php");
+    exit;
+}
+
+$pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nama 
+                                 FROM pembayaran_piutang pp 
+                                 LEFT JOIN pengguna u ON pp.dibuat_oleh = u.id 
+                                 WHERE pp.piutang_id = $piutang_id 
+                                 ORDER BY pp.tanggal_pembayaran DESC");
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detail Piutang - POS Toko Beras</title>
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/modules/receivables/detail_piutang.css" rel="stylesheet">
+</head>
+<body>
+    <?php include '../../templates/sidebar.php'; ?>
+    
+    <div class="main-content">
+        <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle"><i class="fas fa-bars"></i></button>
+            <h2>Detail Piutang</h2>
+            <div class="top-info">
+                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+            </div>
+        </nav>
+
+        <div class="mb-3">
+            <a href="piutang.php" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Kembali</a>
+            <?php if ($piutang['status'] != 'paid'): ?>
+            <button class="btn btn-success" onclick="bayarPiutang(<?php echo $piutang['id']; ?>, '<?php echo $piutang['nomor_faktur']; ?>', <?php echo $piutang['sisa_jumlah']; ?>)">
+                <i class="fas fa-money-bill"></i> Bayar Piutang
+            </button>
+            <?php endif; ?>
+        </div>
+
+        <!-- Piutang Info -->
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h5>Informasi Piutang</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <table class="table table-borderless">
+                            <tr>
+                                <th width="40%">No. Faktur:</th>
+                                <td><?php echo htmlspecialchars($piutang['nomor_faktur']); ?></td>
+                            </tr>
+                            <tr>
+                                <th>No. Struk:</th>
+                                <td><?php echo htmlspecialchars($piutang['nomor_struk'] ?? '-'); ?></td>
+                            </tr>
+                            <tr>
+                                <th>Pelanggan:</th>
+                                <td><?php echo htmlspecialchars($piutang['nama_pelanggan'] ?? '-'); ?></td>
+                            </tr>
+                            <tr>
+                                <th>Telepon:</th>
+                                <td><?php echo htmlspecialchars($piutang['telepon'] ?? '-'); ?></td>
+                            </tr>
+                            <tr>
+                                <th>Alamat:</th>
+                                <td><?php echo htmlspecialchars($piutang['alamat'] ?? '-'); ?></td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <table class="table table-borderless">
+                            <tr>
+                                <th width="40%">Total Jumlah:</th>
+                                <td>Rp <?php echo number_format($piutang['total_jumlah'], 0, ',', '.'); ?></td>
+                            </tr>
+                            <tr>
+                                <th>Jumlah Dibayar:</th>
+                                <td>Rp <?php echo number_format($piutang['jumlah_dibayar'], 0, ',', '.'); ?></td>
+                            </tr>
+                            <tr>
+                                <th>Sisa Jumlah:</th>
+                                <td class="text-danger"><strong>Rp <?php echo number_format($piutang['sisa_jumlah'], 0, ',', '.'); ?></strong></td>
+                            </tr>
+                            <tr>
+                                <th>Jatuh Tempo:</th>
+                                <td><?php echo date('d F Y', strtotime($piutang['tanggal_jatuh_tempo'])); ?></td>
+                            </tr>
+                            <tr>
+                                <th>Status:</th>
+                                <td>
+                                    <?php
+                                    $status_class = ['unpaid' => 'danger', 'partial' => 'warning', 'paid' => 'success', 'overdue' => 'dark'];
+                                    $status_label = ['unpaid' => 'Belum Dibayar', 'partial' => 'Sebagian', 'paid' => 'Lunas', 'overdue' => 'Lewat Tempo'];
+                                    ?>
+                                    <span class="badge bg-<?php echo $status_class[$piutang['status']]; ?>">
+                                        <?php echo $status_label[$piutang['status']]; ?>
+                                    </span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+                <?php if ($piutang['catatan']): ?>
+                <div class="mt-3">
+                    <strong>Catatan:</strong>
+                    <p><?php echo nl2br(htmlspecialchars($piutang['catatan'])); ?></p>
+                </div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Riwayat Pembayaran -->
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5>Riwayat Pembayaran</h5>
+            </div>
+            <div class="card-body">
+                <?php if ($pembayaran_list->num_rows > 0): ?>
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>Tanggal</th>
+                            <th>Jumlah</th>
+                            <th>Metode</th>
+                            <th>Catatan</th>
+                            <th>Diproses Oleh</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php while ($pembayaran = $pembayaran_list->fetch_assoc()): ?>
+                        <tr>
+                            <td><?php echo date('d/m/Y H:i', strtotime($pembayaran['tanggal_pembayaran'])); ?></td>
+                            <td>Rp <?php echo number_format($pembayaran['jumlah_pembayaran'], 0, ',', '.'); ?></td>
+                            <td>
+                                <?php
+                                $metode_label = ['cash' => 'Cash', 'transfer' => 'Transfer', 'debit' => 'Debit', 'credit' => 'Credit'];
+                                echo $metode_label[$pembayaran['metode_pembayaran']];
+                                ?>
+                            </td>
+                            <td><?php echo htmlspecialchars($pembayaran['catatan'] ?? '-'); ?></td>
+                            <td><?php echo htmlspecialchars($pembayaran['dibuat_oleh_nama'] ?? '-'); ?></td>
+                        </tr>
+                        <?php endwhile; ?>
+                    </tbody>
+                </table>
+                <?php else: ?>
+                <p class="text-muted">Belum ada pembayaran untuk piutang ini.</p>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bayar Piutang Modal -->
+    <div class="modal fade" id="bayarPiutangModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title">Pembayaran Piutang</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="process_pembayaran.php">
+                    <div class="modal-body">
+                        <input type="hidden" name="piutang_id" id="bayar_piutang_id">
+                        <div class="mb-3">
+                            <label class="form-label">No. Faktur</label>
+                            <input type="text" class="form-control" id="bayar_nomor_faktur" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Sisa Piutang</label>
+                            <input type="text" class="form-control" id="bayar_sisa_piutang" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Jumlah Pembayaran</label>
+                            <input type="number" class="form-control" name="jumlah_pembayaran" id="jumlah_pembayaran" step="0.01" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Metode Pembayaran</label>
+                            <select class="form-select" name="metode_pembayaran" required>
+                                <option value="cash">Cash</option>
+                                <option value="transfer">Transfer</option>
+                                <option value="debit">Debit</option>
+                                <option value="credit">Credit</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Catatan</label>
+                            <textarea class="form-control" name="catatan" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-success">Proses Pembayaran</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/receivables/detail_piutang.js"></script>
+</body>
+</html>

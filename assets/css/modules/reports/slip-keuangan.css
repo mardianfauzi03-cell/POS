@@ -1,0 +1,16 @@
+.print-container {
+    background: #fff;
+    padding: 15px;
+    border-radius: 6px;
+}
+
+.print-container table th,
+.print-container table td {
+    padding: 10px;
+}
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+}

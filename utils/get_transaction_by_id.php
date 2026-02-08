@@ -4,7 +4,7 @@ if (!isset($_SESSION['loggedin'])) {
     header("Location: login.php");
     exit;
 }
-require_once dirname(__DIR__) . '/db.php';
+require_once __DIR__ . '/../config/db.php';
 
 header('Content-Type: application/json');
 

@@ -1,7 +1,7 @@
 <?php
 session_start();
 if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; }
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
 
 if (isset($_GET['id'])) {
     $id = $_GET['id'];
@@ -27,7 +27,7 @@ $products = $conn->query("SELECT * FROM produk");
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Penjualan - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
     <div class="container mt-4">
@@ -55,6 +55,6 @@ $products = $conn->query("SELECT * FROM produk");
             <a href="../../sales.php" class="btn btn-secondary">Batal</a>
         </form>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

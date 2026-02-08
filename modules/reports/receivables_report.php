@@ -1,228 +1,20 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } if ($_SESSION['role'] !== 'admin') { header("Location: ../../index.php"); exit; } require_once dirname(__DIR__, 2) . '/db.php'; ?>
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } if ($_SESSION['role'] !== 'admin') { header("Location: ../../index.php"); exit; } require_once __DIR__ . '/../../config/db.php'; ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Laporan Piutang - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="../../assets/css/style.css" rel="stylesheet">
-</head>
-            background-color: #f8f9fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        /* Sidebar Styles */
-        .sidebar {
-            position: fixed;
-            left: 0;
-            top: 0;
-            width: 250px;
-            height: 100vh;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            transition: transform 0.3s ease;
-            z-index: 1000;
-            overflow-y: auto;
-        }
-
-        .sidebar.hidden {
-            transform: translateX(-250px);
-        }
-
-        .sidebar-header {
-            padding: 20px;
-            text-align: center;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .sidebar-header h4 {
-            margin: 0;
-            font-size: 18px;
-            font-weight: 600;
-        }
-
-        .sidebar-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-        }
-
-        .sidebar-menu li {
-            position: relative;
-        }
-
-        .sidebar-menu a {
-            display: block;
-            padding: 15px 20px;
-            color: white;
-            text-decoration: none;
-            transition: background 0.3s ease;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .sidebar-menu a:hover,
-        .sidebar-menu a.active {
-            background: rgba(255,255,255,0.1);
-        }
-
-        .sidebar-menu .dropdown-toggle {
-            cursor: pointer;
-            position: relative;
-        }
-
-        .sidebar-menu .dropdown-toggle::after {
-            content: '\f107';
-            font-family: 'Font Awesome 6 Free';
-            font-weight: 900;
-            float: right;
-            transition: transform 0.3s ease;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-toggle::after {
-            transform: rotate(180deg);
-        }
-
-        .sidebar-menu .dropdown-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            background: #5568d3;
-            display: none;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-menu {
-            display: block;
-            background: #4a5bc5;
-        }
-
-        .sidebar-menu .dropdown-menu li {
-            position: relative;
-        }
-
-        .sidebar-menu .dropdown-menu a {
-            padding: 10px 20px 10px 40px;
-            font-size: 14px;
-            border-bottom: none;
-        }
-
-        .sidebar-footer {
-            position: absolute;
-            bottom: 0;
-            width: 100%;
-            padding: 20px;
-            border-top: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .user-info {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .user-info span {
-            font-weight: 600;
-        }
-
-        .user-info a {
-            color: white;
-            text-decoration: none;
-            margin-left: 10px;
-            transition: color 0.3s ease;
-        }
-
-        .user-info a:hover {
-            color: #ffc107;
-        }
-
-        /* Main Content */
-        .main-content {
-            margin-left: 250px;
-            transition: margin-left 0.3s ease;
-            min-height: 100vh;
-            background: #f8f9fa;
-            padding: 20px;
-        }
-
-        .main-content.full-width {
-            margin-left: 0;
-        }
-
-        /* Top Navbar */
-        .top-navbar {
-            background: white;
-            padding: 15px 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 20px;
-        }
-
-        .top-navbar h2 {
-            margin: 0;
-            font-size: 24px;
-            color: #495057;
-        }
-
-        .top-info {
-            font-size: 14px;
-            color: #6c757d;
-        }
-
-        /* Responsive */
-        @media (max-width: 768px) {
-            .top-navbar h2 {
-                font-size: 18px;
-            }
-
-            .main-content {
-                margin-left: 0;
-                padding: 15px;
-            }
-        }
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/print-reports.css" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/common-reports.css" rel="stylesheet">
 </head>
 <body>
-    <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <h4>POS Toko Beras</h4>
-        </div>
-        <ul class="sidebar-menu">
-            <li><a href="../../index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
-            <?php if ($_SESSION['role'] === 'admin'): ?>
-            <li class="dropdown">
-                <a href="#" class="dropdown-toggle"><i class="fas fa-cogs"></i> Manajemen</a>
-                <ul class="dropdown-menu">
-                    <li><a href="../../products.php">Produk</a></li>
-                    <li><a href="../../kategori.php">Kategori</a></li>
-                    <li><a href="../../multisatuan.php">Multisatuan</a></li>
-                    <li><a href="../../suppliers.php">Supplier</a></li>
-                    <li><a href="../../purchases.php">Pembelian</a></li>
-                </ul>
-            </li>
-            <li class="dropdown open">
-                <a href="#" class="dropdown-toggle"><i class="fas fa-chart-bar"></i> Laporan</a>
-                <ul class="dropdown-menu">
-                    <li><a href="../../sales_report.php">Laporan Penjualan</a></li>
-                    <li><a href="../../purchases_report.php">Laporan Pembelian</a></li>
-                    <li><a href="../../receivables_report.php" class="active">Laporan Piutang</a></li>
-                    <li><a href="../../profit_report.php">Laporan Keuntungan</a></li>
-                    <li><a href="../../stock_report.php">Laporan Stok</a></li>
-                    <li><a href="../../transactions.php">Riwayat Transaksi</a></li>
-                </ul>
-            </li>
-            <?php endif; ?>
-        </ul>
-        <div class="sidebar-footer">
-            <div class="user-info">
-                <span><?php echo $_SESSION['username']; ?></span>
-                <a href="../../settings.php"><i class="fas fa-cog"></i></a>
-                <a href="../../logout.php"><i class="fas fa-sign-out-alt"></i></a>
-            </div>
-        </div>
-    </div>
+    <!-- Sidebar Template -->
+    <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
+    
     <!-- Main Content -->
     <div class="main-content" id="main-content">
         <!-- Top Bar -->
@@ -232,52 +24,105 @@
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
-    <div class="container mt-4">
+    <div class="print-container container mt-4">
         <h2>Laporan Piutang</h2>
-        <p>Laporan penjualan yang belum dibayar (asumsi semua penjualan sudah dibayar untuk demo).</p>
-        <button class="btn btn-primary mb-3" onclick="window.print()">Cetak Laporan</button>
+        
+        <!-- Filter Card -->
+        <div class="filter-card no-print" style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+            <form method="GET" action="">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">Tanggal Mulai</label>
+                        <input type="date" class="form-control" name="start_date" value="<?php echo isset($_GET['start_date']) ? htmlspecialchars($_GET['start_date']) : ''; ?>">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Tanggal Akhir</label>
+                        <input type="date" class="form-control" name="end_date" value="<?php echo isset($_GET['end_date']) ? htmlspecialchars($_GET['end_date']) : ''; ?>">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">&nbsp;</label>
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="fas fa-search"></i> Filter
+                        </button>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">&nbsp;</label>
+                        <a href="" class="btn btn-secondary w-100">
+                            <i class="fas fa-redo"></i> Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+        
+        <?php
+        $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : '';
+        $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : '';
+        $has_date_filter = $start_date !== '' && $end_date !== '';
+        $show_report = true;
+        ?>
+        
+        <?php if ($show_report): ?>
+        <button class="btn btn-primary mb-3 no-print" onclick="window.print()">Cetak Laporan</button>
         <table class="table table-striped">
             <thead>
                 <tr>
-                    <th>ID</th>
+                    <th>No. Faktur</th>
                     <th>Pelanggan</th>
-                    <th>Produk</th>
+                    <th>No. Referensi</th>
                     <th>Total</th>
                     <th>Terbayar</th>
-                    <th>Sisa Hutang</th>
+                    <th>Sisa Piutang</th>
                     <th>Status</th>
-                    <th>Tanggal</th>
+                    <th>Jatuh Tempo</th>
                 </tr>
             </thead>
             <tbody>
                 <?php
-                // Query untuk piutang - tampilkan hanya yang belum lunas atau kredit
-                $sql = "SELECT penjualan.id, penjualan.nama_pelanggan, produk.nama, penjualan.total, 
-                        COALESCE(penjualan.jumlah_bayar, 0) AS jumlah_bayar, 
-                        COALESCE(penjualan.sisa_hutang, 0) AS sisa_hutang,
-                        COALESCE(penjualan.status_pembayaran, 'lunas') AS status_pembayaran,
-                        penjualan.tanggal_penjualan 
-                        FROM penjualan 
-                        JOIN produk ON penjualan.produk_id = produk.id 
-                        WHERE COALESCE(penjualan.status_pembayaran, 'lunas') IN ('belum_lunas', 'kredit')
-                        ORDER BY penjualan.tanggal_penjualan DESC";
+                // Query untuk piutang dari tabel piutang
+                if ($has_date_filter) {
+                    $sql = "SELECT p.id, p.nomor_faktur, pel.nama as nama_pelanggan, 
+                            p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
+                            p.tanggal_jatuh_tempo, p.dibuat_pada 
+                            FROM piutang p
+                            LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                            WHERE p.status != 'paid' AND DATE(p.dibuat_pada) BETWEEN '$start_date' AND '$end_date'
+                            ORDER BY p.dibuat_pada DESC";
+                } else {
+                    $sql = "SELECT p.id, p.nomor_faktur, pel.nama as nama_pelanggan, 
+                            p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
+                            p.tanggal_jatuh_tempo, p.dibuat_pada 
+                            FROM piutang p
+                            LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                            WHERE p.status != 'paid'
+                            ORDER BY p.dibuat_pada DESC";
+                }
                 $result = $conn->query($sql);
                 $total_piutang = 0;
                 if ($result && $result->num_rows > 0) {
                     while($row = $result->fetch_assoc()) {
-                        $status_label = ($row["status_pembayaran"] == 'belum_lunas') ? 'Belum Lunas' : 'Kredit';
-                        $status_class = ($row["status_pembayaran"] == 'belum_lunas') ? 'badge bg-danger' : 'badge bg-warning';
+                        $status_class = [
+                            'unpaid' => 'danger',
+                            'partial' => 'warning',
+                            'overdue' => 'dark'
+                        ];
+                        $status_label = [
+                            'unpaid' => 'Belum Dibayar',
+                            'partial' => 'Sebagian',
+                            'overdue' => 'Lewat Tempo'
+                        ];
+                        
                         echo "<tr>
-                            <td>" . $row["id"]. "</td>
-                            <td>" . ($row["nama_pelanggan"] ?: '-'). "</td>
-                            <td>" . $row["nama"]. "</td>
-                            <td>Rp " . number_format($row["total"], 0, ',', '.') . "</td>
-                            <td>Rp " . number_format($row["jumlah_bayar"], 0, ',', '.') . "</td>
-                            <td>Rp " . number_format($row["sisa_hutang"], 0, ',', '.') . "</td>
-                            <td><span class='$status_class'>$status_label</span></td>
-                            <td>" . date('d/m/Y H:i', strtotime($row["tanggal_penjualan"])). "</td>
+                            <td>" . htmlspecialchars($row["nomor_faktur"]). "</td>
+                            <td>" . htmlspecialchars($row["nama_pelanggan"] ?: '-'). "</td>
+                            <td>" . htmlspecialchars($row["nomor_faktur"]). "</td>
+                            <td>Rp " . number_format($row["total_jumlah"], 0, ',', '.') . "</td>
+                            <td>Rp " . number_format($row["jumlah_dibayar"], 0, ',', '.') . "</td>
+                            <td>Rp " . number_format($row["sisa_jumlah"], 0, ',', '.') . "</td>
+                            <td><span class='badge bg-" . $status_class[$row["status"]] . "'>" . $status_label[$row["status"]] . "</span></td>
+                            <td>" . date('d/m/Y', strtotime($row["tanggal_jatuh_tempo"])). "</td>
                         </tr>";
-                        $total_piutang += $row["sisa_hutang"];
+                        $total_piutang += $row["sisa_jumlah"];
                     }
                 } else {
                     echo "<tr><td colspan='8' class='text-center'>Tidak ada piutang</td></tr>";
@@ -286,8 +131,13 @@
             </tbody>
         </table>
         <h4 class="mt-3">Total Piutang: <span class='text-danger'>Rp <?php echo number_format($total_piutang, 0, ',', '.'); ?></span></h4>
+        <?php else: ?>
+        <div class="alert alert-info mt-4">
+            <i class="fas fa-info-circle"></i> Silakan pilih tanggal mulai dan tanggal akhir, lalu klik <strong>Filter</strong> untuk menampilkan laporan.
+        </div>
+        <?php endif; ?>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/script.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
 </body>
 </html>

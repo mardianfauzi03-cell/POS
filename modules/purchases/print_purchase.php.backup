@@ -1,0 +1,328 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header("Location: ../../auth/login.php");
+    exit;
+}
+require_once __DIR__ . '/../../config/db.php'; 
+
+$no_sj = $_GET['no_sj'] ?? '';
+
+if (empty($no_sj)) {
+    die("No SJ tidak valid");
+}
+
+// Fetch store settings INCLUDING printer format
+$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+$settings_result = $conn->query($settings_query);
+$settings = $settings_result->fetch_assoc() ?? [
+    'nama_toko' => 'POS Toko Beras',
+    'alamat_toko' => 'Jl. Veteran III Tapos Citapen',
+    'no_tlp_toko' => '',
+    'footer_struk' => 'Terima Kasih',
+    'printer_laporan' => 'A4',
+    'nama_printer_laporan' => ''
+];
+
+// Auto-detect format from settings, allow manual override via URL
+// Determine format from settings or query (default A4)
+$format_query = isset($_GET['format']) ? strtolower($_GET['format']) : '';
+$setting_raw = strtolower($settings['printer_laporan'] ?? 'a4');
+if (in_array($format_query, ['58mm','65mm','80mm','a4'])) {
+    $format = $format_query;
+} else {
+    $format = in_array($setting_raw, ['58','65','80']) ? ($setting_raw . 'mm') : 'a4';
+}
+
+// Get purchase details
+
+$sql = "SELECT 
+            p.nomor_pembelian as nomor_pembelian,
+            p.tanggal_pembelian as tanggal_pembelian,
+            s.nama as supplier_name,
+            s.alamat as supplier_address,
+            s.telepon as supplier_phone,
+            p.status_pembayaran as status_pembayaran,
+            p.notes as catatan
+        FROM pembelian p
+        LEFT JOIN pemasok s ON p.pemasok_id = s.id
+        WHERE p.nomor_pembelian = ?
+        LIMIT 1";
+
+$stmt = $conn->prepare($sql);
+$stmt->bind_param('s', $no_sj);
+$stmt->execute();
+$purchase = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+
+if (!$purchase) {
+    die("Data pembelian tidak ditemukan");
+}
+
+// Get items
+$sql_items = "SELECT 
+                                pr.nama as product_name,
+                                p.jumlah,
+                                p.biaya,
+                                p.total_biaya
+                            FROM pembelian p
+                            LEFT JOIN produk pr ON p.produk_id = pr.id
+                            WHERE p.nomor_pembelian = ?
+                            ORDER BY p.id";
+
+$stmt_items = $conn->prepare($sql_items);
+$stmt_items->bind_param('s', $no_sj);
+$stmt_items->execute();
+$items_result = $stmt_items->get_result();
+$items = [];
+while ($row = $items_result->fetch_assoc()) {
+    $items[] = $row;
+}
+$stmt_items->close();
+
+$total_pembelian = array_sum(array_column($items, 'total_biaya'));
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cetak Pembelian - <?php echo htmlspecialchars($no_sj); ?></title>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; margin: 0; padding: 0; color: #000; }
+        .no-print { margin: 20px; text-align: center; }
+        .btn { padding: 8px 15px; cursor: pointer; border-radius: 4px; border: 1px solid #ccc; background: #f0f0f0; }
+        .btn-primary { background: #28a745; color: white; border-color: #218838; }
+        
+        @media print {
+            .no-print { display: none; }
+            body { color: #000 !important; }
+        }
+
+        <?php if ($format == '58mm'): ?>
+        /* 58mm Thermal Printer Styles */
+        @page { size: 58mm auto; margin: 0; }
+        body { width: 58mm; padding: 2mm; font-family: 'Courier New', Courier, monospace; font-size: 11px; line-height: 1.2; }
+        .receipt-header { border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px; text-align: center; }
+        .receipt-header h2 { margin: 0 0 4px 0; font-size: 15px; font-weight: bold; text-transform: uppercase; }
+        .receipt-header p { margin: 0; font-size: 10px; }
+        .receipt-info { margin-bottom: 8px; border-bottom: 1px dashed #000; padding-bottom: 5px; }
+        .receipt-table { width: 100%; border-collapse: collapse; margin-top: 5px; }
+        .receipt-table th { border-bottom: 1px dashed #000; text-align: left; padding: 3px 0; font-size: 10px; }
+        .receipt-table td { padding: 4px 0; vertical-align: top; }
+        .item-name { display: block; font-weight: bold; }
+        .item-detail { display: block; font-size: 10px; }
+        .receipt-total { border-top: 1px double #000; margin-top: 8px; padding-top: 8px; font-size: 12px; }
+        .receipt-footer { margin-top: 15px; text-align: center; font-size: 10px; border-top: 1px dashed #000; padding-top: 5px; }
+        <?php elseif ($format == '65mm'): ?>
+        /* 65mm Thermal Printer Styles */
+        @page { size: 65mm auto; margin: 0; }
+        body { width: 65mm; padding: 2mm; font-family: 'Courier New', Courier, monospace; font-size: 12px; line-height: 1.2; }
+        .receipt-header { border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px; text-align: center; }
+        .receipt-header h2 { margin: 0 0 4px 0; font-size: 16px; font-weight: bold; text-transform: uppercase; }
+        .receipt-header p { margin: 0; font-size: 11px; }
+        .receipt-info { margin-bottom: 8px; border-bottom: 1px dashed #000; padding-bottom: 5px; }
+        .receipt-table { width: 100%; border-collapse: collapse; margin-top: 5px; }
+        .receipt-table th { border-bottom: 1px dashed #000; text-align: left; padding: 3px 0; font-size: 11px; }
+        .receipt-table td { padding: 4px 0; vertical-align: top; }
+        .item-name { display: block; font-weight: bold; }
+        .item-detail { display: block; font-size: 11px; }
+        .receipt-total { border-top: 1px double #000; margin-top: 8px; padding-top: 8px; font-size: 13px; }
+        .receipt-footer { margin-top: 15px; text-align: center; font-size: 11px; border-top: 1px dashed #000; padding-top: 5px; }
+        <?php elseif ($format == '80mm'): ?>
+        /* 80mm Thermal Printer Styles */
+        @page { size: 80mm auto; margin: 0; }
+        body { width: 80mm; padding: 3mm; font-family: 'Courier New', Courier, monospace; font-size: 13px; line-height: 1.3; }
+        .receipt-header { border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px; text-align: center; }
+        .receipt-header h2 { margin: 0 0 5px 0; font-size: 18px; font-weight: bold; text-transform: uppercase; }
+        .receipt-header p { margin: 0; font-size: 12px; }
+        .receipt-info { margin-bottom: 10px; border-bottom: 1px dashed #000; padding-bottom: 7px; }
+        .receipt-table { width: 100%; border-collapse: collapse; margin-top: 7px; }
+        .receipt-table th { border-bottom: 1px dashed #000; text-align: left; padding: 4px 0; font-size: 12px; }
+        .receipt-table td { padding: 5px 0; vertical-align: top; }
+        .item-name { display: block; font-weight: bold; }
+        .item-detail { display: block; font-size: 12px; }
+        .receipt-total { border-top: 1px double #000; margin-top: 10px; padding-top: 10px; font-size: 14px; }
+        .receipt-footer { margin-top: 18px; text-align: center; font-size: 12px; border-top: 1px dashed #000; padding-top: 7px; }
+        <?php else: ?>
+        /* A4 Styles */
+        @page { size: A4; margin: 1.5cm; }
+        body { width: 100%; padding: 0; background-color: #fff; }
+        .invoice-box { 
+            max-width: 800px; 
+            margin: auto; 
+            padding: 30px; 
+            border: 1px solid #000; 
+            font-size: 14px; 
+            line-height: 24px; 
+            color: #000; 
+        }
+        .invoice-box table { width: 100%; border-collapse: collapse; }
+        .invoice-box table td { padding: 8px; vertical-align: top; }
+        .invoice-box .top table td.title { font-size: 28px; font-weight: bold; color: #000; text-transform: uppercase; }
+        .invoice-box .information table td { padding-bottom: 20px; border-bottom: 2px solid #000; }
+        .invoice-box .heading td { 
+            background: #f8f9fa; 
+            border: 1px solid #000; 
+            font-weight: bold; 
+            text-align: center;
+        }
+        .invoice-box .item td { border: 1px solid #000; padding: 10px 8px; }
+        .invoice-box .total td { font-weight: bold; border: 1px solid #000; background: #f8f9fa; }
+        .invoice-box .status-badge { 
+            display: inline-block; 
+            padding: 2px 8px; 
+            border: 1px solid #000; 
+            font-weight: bold; 
+            text-transform: uppercase;
+        }
+        .notes-section { margin-top: 20px; border: 1px solid #000; padding: 10px; }
+        .signature-grid { margin-top: 40px; display: flex; justify-content: space-between; }
+        .signature-box { text-align: center; width: 200px; }
+        .signature-space { height: 60px; }
+        <?php endif; ?>
+    </style>
+</head>
+<body onload="window.print()">
+    <div class="no-print">
+        <button class="btn btn-primary" onclick="window.print()">Cetak</button>
+        <a href="purchases.php" class="btn">Kembali</a>
+        <hr>
+        <strong>Format:</strong>
+        <a href="?no_sj=<?php echo urlencode($no_sj); ?>&format=a4" class="btn <?php echo $format == 'a4' ? 'btn-primary' : ''; ?>">A4</a>
+        <a href="?no_sj=<?php echo urlencode($no_sj); ?>&format=58mm" class="btn <?php echo $format == '58mm' ? 'btn-primary' : ''; ?>">58mm</a>
+        <a href="?no_sj=<?php echo urlencode($no_sj); ?>&format=65mm" class="btn <?php echo $format == '65mm' ? 'btn-primary' : ''; ?>">65mm</a>
+        <a href="?no_sj=<?php echo urlencode($no_sj); ?>&format=80mm" class="btn <?php echo $format == '80mm' ? 'btn-primary' : ''; ?>">80mm</a>
+        <p style="margin-top:10px; color: #666;"><small><i class="fas fa-info-circle"></i> Format otomatis dari pengaturan: <strong><?php echo $format; ?></strong></small></p>
+    </div>
+
+    <?php if ($format == '58mm' || $format == '65mm' || $format == '80mm'): ?>
+    <!-- Thermal Printer Layout -->
+    <div class="receipt-header">
+        <h2><?php echo htmlspecialchars($settings['nama_toko']); ?></h2>
+        <p><?php echo htmlspecialchars($settings['alamat_toko']); ?><br>
+        Telp: <?php echo htmlspecialchars($settings['no_tlp_toko']); ?></p>
+    <?php else: ?>
+        /* A4 Styles (Improved layout for readability) */
+        @page { size: A4; margin: 1.5cm; }
+        body { width: 100%; padding: 0; background-color: #fff; }
+        .invoice-box { 
+            max-width: 820px; 
+            margin: auto; 
+            padding: 24px 28px; 
+            border: 1px solid #dee2e6; 
+            border-radius: 8px;
+            font-size: 13px; 
+            line-height: 21px; 
+            color: #212529; 
+        }
+        .invoice-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+        }
+        .store-title {
+            font-size: 20px;
+            font-weight: 700;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+        .meta {
+            font-size: 12px;
+            color: #495057;
+        }
+        .divider { border-top: 2px solid #343a40; margin: 10px 0 14px; }
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            background: #f8f9fa; border: 1px solid #dee2e6; padding: 8px; font-weight: 600; text-align: left;
+        }
+        td { border: 1px solid #dee2e6; padding: 8px; }
+        td.text-end, th.text-end { text-align: right; }
+        .totals-row td { font-weight: 700; background: #f8f9fa; }
+        .notes { margin-top: 12px; font-size: 12px; color: #495057; }
+        .footer { margin-top: 16px; font-size: 12px; text-align: center; color: #495057; }
+        <?php endif; ?>
+
+    <?php else: ?>
+    <!-- A4 Layout (Professional Invoice) -->
+    <div class="invoice-box">
+        <table cellpadding="0" cellspacing="0">
+            <tr class="top">
+                <div class="invoice-box">
+                    <div class="invoice-header">
+                        <div>
+                            <div class="store-title"><?php echo htmlspecialchars($settings['nama_toko']); ?></div>
+                            <div class="meta"><?php echo htmlspecialchars($settings['alamat_toko']); ?><?php if (!empty($settings['no_tlp_toko'])) echo ' · Telp: ' . htmlspecialchars($settings['no_tlp_toko']); ?></div>
+                        </div>
+                        <div class="meta" style="text-align:right;">
+                            <div><strong>Pembelian</strong></div>
+                            <div>No SJ: <?php echo htmlspecialchars($no_sj); ?></div>
+                            <div>Tanggal: <?php echo date('d/m/Y H:i', strtotime($purchase['tanggal_pembelian'])); ?></div>
+                            <div>Supplier: <?php echo htmlspecialchars($purchase['supplier_name'] ?? '-'); ?></div>
+                        </div>
+                    </div>
+                    <div class="divider"></div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Produk</th>
+                                <th class="text-end">Jumlah</th>
+                                <th class="text-end">Harga Beli</th>
+                                <th class="text-end">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($items as $item): ?>
+                            <tr>
+                                <td><?php echo htmlspecialchars($item['product_name']); ?></td>
+                                <td class="text-end"><?php echo number_format($item['jumlah'], 0, ',', '.'); ?></td>
+                                <td class="text-end">Rp <?php echo number_format($item['biaya'], 0, ',', '.'); ?></td>
+                                <td class="text-end">Rp <?php echo number_format($item['total_biaya'], 0, ',', '.'); ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                        <tfoot>
+                            <tr class="totals-row">
+                                <td colspan="3" class="text-end"><strong>Total</strong></td>
+                                <td class="text-end"><strong>Rp <?php echo number_format($total_pembelian, 0, ',', '.'); ?></strong></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <div class="notes">Catatan: <?php echo nl2br(htmlspecialchars($purchase['catatan'] ?? '-')); ?></div>
+                    <div class="footer"><?php echo nl2br(htmlspecialchars($settings['footer_struk'] ?? 'Terima Kasih')); ?></div>
+                </div>
+                <td style="text-align:right">
+                   <strong>Rp <?php echo number_format($total_pembelian, 0, ',', '.'); ?></strong>
+                </td>
+            </tr>
+        </table>
+        
+        <?php if ($purchase['catatan']): ?>
+        <div class="notes-section">
+            <strong>CATATAN:</strong><br>
+            <?php echo nl2br(htmlspecialchars($purchase['catatan'])); ?>
+        </div>
+        <?php endif; ?>
+
+        <div class="signature-grid">
+            <div class="signature-box">
+                Penerima,<br><br>
+                <div class="signature-space"></div>
+                ( ____________________ )
+            </div>
+            <div class="signature-box">
+                Supplier,<br><br>
+                <div class="signature-space"></div>
+                ( ____________________ )
+            </div>
+            <div class="signature-box">
+                Hormat Kami,<br><br>
+                <div class="signature-space"></div>
+                ( <?php echo htmlspecialchars($purchase['user_name']); ?> )
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+</body>
+</html>

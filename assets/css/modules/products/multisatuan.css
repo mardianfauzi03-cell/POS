@@ -1,0 +1,97 @@
+/**
+ * Multisatuan Module - Specific Styles
+ */
+
+/* Multisatuan Table */
+.multisatuan-table {
+    font-size: 14px;
+}
+
+.multisatuan-table thead th {
+    background: #f8f9fa;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.multisatuan-table tbody td {
+    vertical-align: middle;
+}
+
+/* Unit Badge */
+.unit-badge {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #667eea;
+    color: white;
+}
+
+/* Conversion Info */
+.conversion-info {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    border-left: 4px solid #667eea;
+}
+
+.conversion-info h6 {
+    color: #495057;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.conversion-example {
+    color: #6c757d;
+    font-size: 14px;
+}
+
+/* Unit Form */
+.unit-form-group {
+    margin-bottom: 20px;
+}
+
+.unit-form-group label {
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 8px;
+}
+
+.calculation-result {
+    background: #e7f3ff;
+    padding: 15px;
+    border-radius: 6px;
+    margin-top: 15px;
+    border: 1px solid #b3d9ff;
+}
+
+.calculation-result strong {
+    color: #0066cc;
+}
+
+/* Action Buttons */
+.action-buttons-group {
+    display: flex;
+    gap: 5px;
+    justify-content: flex-end;
+}
+
+/* Help Text */
+.help-text {
+    font-size: 12px;
+    color: #6c757d;
+    margin-top: 5px;
+    font-style: italic;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .multisatuan-table {
+        font-size: 12px;
+    }
+    
+    .action-buttons-group {
+        flex-direction: column;
+    }
+}

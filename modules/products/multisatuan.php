@@ -1,12 +1,14 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/db.php'; ?>
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Multisatuan - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../../assets/vendor/fontawesome/css/all.min.css">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/modules/products/multisatuan.css" rel="stylesheet">
     <style>
         /* Sidebar Styles */
         .sidebar {
@@ -130,6 +132,87 @@
             color: #333;
         }
 
+        /* Custom Alert Styling */
+        .alert {
+            border: none;
+            border-left: 4px solid;
+            border-radius: 8px;
+            padding: 16px 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            animation: slideInDown 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            position: relative;
+        }
+
+        @keyframes slideInDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .alert-success {
+            background-color: #d4edda;
+            color: #155724;
+            border-color: #28a745;
+        }
+
+        .alert-success i {
+            color: #28a745;
+            font-size: 20px;
+        }
+
+        .alert-danger {
+            background-color: #f8d7da;
+            color: #721c24;
+            border-color: #dc3545;
+        }
+
+        .alert-danger i {
+            color: #dc3545;
+            font-size: 20px;
+        }
+
+        .alert-warning {
+            background-color: #fff3cd;
+            color: #856404;
+            border-color: #ffc107;
+        }
+
+        .alert-warning i {
+            color: #ffc107;
+            font-size: 20px;
+        }
+
+        .alert-info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border-color: #0dcaf0;
+        }
+
+        .alert-info i {
+            color: #0dcaf0;
+            font-size: 20px;
+        }
+
+        .alert-dismissible {
+            padding-right: 48px;
+        }
+
+        .alert .btn-close {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
         @media (max-width: 768px) {
             .sidebar {
                 transform: translateX(-250px);
@@ -167,12 +250,11 @@
             <li class="dropdown">
                 <a href="#" class="dropdown-toggle"><i class="fas fa-chart-bar"></i> Laporan</a>
                 <ul class="dropdown-menu">
-                    <li><a href="../../sales_report.php">Laporan Penjualan</a></li>
-                    <li><a href="../../purchases_report.php">Laporan Pembelian</a></li>
-                    <li><a href="../../receivables_report.php">Laporan Piutang</a></li>
-                    <li><a href="../../profit_report.php">Laporan Keuntungan</a></li>
-                    <li><a href="../../stock_report.php">Laporan Stok</a></li>
-                    <li><a href="transactions.php">Riwayat Transaksi</a></li>
+                    <li><a href="../reports/sales_report.php">Laporan Penjualan</a></li>
+                    <li><a href="../reports/purchases_report.php">Laporan Pembelian</a></li>
+                    <li><a href="../reports/receivables_report.php">Laporan Piutang</a></li>
+                    <li><a href="../reports/profit_report.php">Laporan Keuntungan</a></li>
+                    <li><a href="../reports/stock_report.php">Laporan Stok</a></li>
                 </ul>
             </li>
             <li><a href="../../backup.php"><i class="fas fa-database"></i> Backup Database</a></li>
@@ -220,7 +302,7 @@
                             <input type="text" class="form-control" name="nama_satuan" placeholder="Nama Satuan" required>
                         </div>
                         <div class="col-md-2">
-                            <input type="number" class="form-control" name="berat_kg" placeholder="Berat (kg)" step="0.001" required>
+                            <input type="number" class="form-control" name="berat_kg" placeholder="" step="0.001" required>
                         </div>
                         <div class="col-md-2">
                             <input type="number" class="form-control" name="konversi" placeholder="Konversi" step="0.001" value="1" required title="Faktor konversi ke satuan terkecil (1 satuan = X unit terkecil)">
@@ -247,7 +329,7 @@
                         <tr>
                             <th>ID</th>
                             <th>Nama Satuan</th>
-                            <th>Berat (kg)</th>
+                            <th></th>
                             <th>Konversi</th>
                             <th>Deskripsi</th>
                             <th>Status</th>
@@ -261,8 +343,15 @@
                         while ($row = $result->fetch_assoc()) {
                             $status = $row['is_active'] ? 'Aktif' : 'Tidak Aktif';
                             $statusClass = $row['is_active'] ? 'success' : 'danger';
-                            $beratDisplay = rtrim(rtrim(number_format((float)$row['berat_kg'], 3), '0'), '.');
-                            $konversiDisplay = rtrim(rtrim(number_format((float)($row['konversi'] ?? 1), 3), '0'), '.');
+                            
+                            // Format berat: hapus trailing zeros dan titik jika tidak ada desimal
+                            $berat = (float)$row['berat_kg'];
+                            $beratDisplay = ($berat == floor($berat)) ? (string)intval($berat) : rtrim(rtrim(number_format($berat, 3, '.', ''), '0'), '.');
+                            
+                            // Format konversi: hapus trailing zeros dan titik jika tidak ada desimal
+                            $konversi = (float)($row['konversi'] ?? 1);
+                            $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
+                            
                             echo "<tr>";
                             echo "<td>" . $row['id'] . "</td>";
                             echo "<td>" . $row['nama_satuan'] . "</td>";
@@ -327,8 +416,12 @@
                                 $sql = "SELECT id, nama_satuan, berat_kg, konversi FROM satuan $whereSatuan ORDER BY nama_satuan";
                                 if ($result = $conn->query($sql)) {
                                     while ($row = $result->fetch_assoc()) {
-                                        $konversi_info = ($row['konversi'] != 1) ? " (×" . $row['konversi'] . ")" : "";
-                                        $beratDisplay = rtrim(rtrim(number_format((float)$row['berat_kg'], 3), '0'), '.');
+                                        $konversi_val = (float)($row['konversi'] ?? 1);
+                                        $konversi_info = ($konversi_val != 1) ? " (×" . (($konversi_val == floor($konversi_val)) ? (string)intval($konversi_val) : rtrim(rtrim(number_format($konversi_val, 3, '.', ''), '0'), '.')) . ")" : "";
+                                        
+                                        $berat = (float)$row['berat_kg'];
+                                        $beratDisplay = ($berat == floor($berat)) ? (string)intval($berat) : rtrim(rtrim(number_format($berat, 3, '.', ''), '0'), '.');
+                                        
                                         echo "<option value='" . $row['id'] . "' data-berat='" . $row['berat_kg'] . "' data-konversi='" . $row['konversi'] . "'>" . $row['nama_satuan'] . $konversi_info . " (" . $beratDisplay . "kg)</option>";
                                     }
                                     $result->free();
@@ -376,7 +469,7 @@
                             <input type="text" class="form-control" name="nama_satuan" id="editNamaSatuan" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Berat (kg)</label>
+                            <label class="form-label"></label>
                             <input type="number" class="form-control" name="berat_kg" id="editBeratKg" step="0.001" required>
                         </div>
                         <div class="mb-3">
@@ -416,12 +509,78 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Delete Product Unit Confirmation Modal -->
+    <div class="modal fade" id="deleteUnitModal" tabindex="-1">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content" style="border: 2px solid #dc3545; border-radius: 15px;">
+                <div class="modal-header" style="background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); color: white; border-radius: 13px 13px 0 0;">
+                    <h5 class="modal-title">
+                        <i class="fas fa-trash-alt"></i> Hapus Harga Satuan
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center py-4">
+                    <div style="font-size: 50px; color: #dc3545; margin-bottom: 15px;">
+                        <i class="fas fa-balance-scale"></i>
+                    </div>
+                    <h6 class="mb-3">Hapus harga satuan ini?</h6>
+                    <p class="text-muted mb-0" style="font-size: 12px;">
+                        <i class="fas fa-info-circle"></i> Data harga satuan akan dihapus permanen
+                    </p>
+                </div>
+                <div class="modal-footer justify-content-center" style="border-top: none;">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i> Batal
+                    </button>
+                    <button type="button" class="btn btn-danger" id="confirmDeleteUnitBtn">
+                        <i class="fas fa-trash"></i> Hapus
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Set Default Confirmation Modal -->
+    <div class="modal fade" id="setDefaultModal" tabindex="-1">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content" style="border: 2px solid #28a745; border-radius: 15px;">
+                <div class="modal-header" style="background: linear-gradient(135deg, #28a745 0%, #218838 100%); color: white; border-radius: 13px 13px 0 0;">
+                    <h5 class="modal-title">
+                        <i class="fas fa-check-circle"></i> Satuan Default
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center py-4">
+                    <div style="font-size: 50px; color: #28a745; margin-bottom: 15px;">
+                        <i class="fas fa-star"></i>
+                    </div>
+                    <h6 class="mb-3">Jadikan satuan ini sebagai default?</h6>
+                    <p class="text-muted mb-0" style="font-size: 12px;">
+                        <i class="fas fa-info-circle"></i> Satuan ini akan menjadi pilihan utama
+                    </p>
+                </div>
+                <div class="modal-footer justify-content-center" style="border-top: none;">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i> Batal
+                    </button>
+                    <button type="button" class="btn btn-success" id="confirmSetDefaultBtn">
+                        <i class="fas fa-check"></i> Ya, Jadikan Default
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script>
         let basePricePerKg = 0;
         let autoCalculate = true;
         const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
+        const deleteUnitModal = new bootstrap.Modal(document.getElementById('deleteUnitModal'));
+        const setDefaultModal = new bootstrap.Modal(document.getElementById('setDefaultModal'));
         let pendingDeleteId = null;
+        let pendingDeleteUnitId = null;
+        let pendingSetDefaultId = null;
 
         function editUnit(data) {
             document.getElementById('editUnitId').value = data.id;
@@ -520,7 +679,11 @@
             
             if (berat && basePricePerKg) {
                 const calculatedPrice = basePricePerKg * berat;
-                document.getElementById('hargaJual').value = calculatedPrice.toFixed(2);
+                // Format: hapus trailing zeros
+                const formattedPrice = (calculatedPrice === Math.floor(calculatedPrice)) 
+                    ? Math.floor(calculatedPrice).toString() 
+                    : calculatedPrice.toFixed(2).replace(/\.?0+$/, '');
+                document.getElementById('hargaJual').value = formattedPrice;
             }
         }
 
@@ -532,18 +695,31 @@
         }
 
         function deleteProductUnit(id) {
-            if (confirm('Apakah Anda yakin ingin menghapus harga satuan ini?')) {
-                window.location = 'process_produk_satuan.php?action=delete&id=' + id;
-            }
+            pendingDeleteUnitId = id;
+            deleteUnitModal.show();
         }
 
         function setDefault(id) {
-            if (confirm('Apakah Anda yakin ingin menjadikan satuan ini sebagai default?')) {
-                window.location = 'process_produk_satuan.php?action=set_default&id=' + id;
-            }
+            pendingSetDefaultId = id;
+            setDefaultModal.show();
         }
+        
+        // Confirm delete unit button
+        document.getElementById('confirmDeleteUnitBtn').addEventListener('click', function() {
+            if (pendingDeleteUnitId) {
+                window.location = 'process_produk_satuan.php?action=delete&id=' + pendingDeleteUnitId;
+            }
+        });
+        
+        // Confirm set default button
+        document.getElementById('confirmSetDefaultBtn').addEventListener('click', function() {
+            if (pendingSetDefaultId) {
+                window.location = 'process_produk_satuan.php?action=set_default&id=' + pendingSetDefaultId;
+            }
+        });
     </script>
-    <script src="../../assets/js/script.js"></script>
+    <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/products/multisatuan.js"></script>
     </div> <!-- End main-content -->
 </body>
 </html>

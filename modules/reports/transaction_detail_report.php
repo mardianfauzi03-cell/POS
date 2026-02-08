@@ -8,7 +8,7 @@ if ($_SESSION['role'] !== 'admin') {
     header("Location: ../../index.php"); 
     exit; 
 } 
-require_once dirname(__DIR__, 2) . '/config/db.php'; 
+require_once __DIR__ . '/../../config/db.php'; 
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -16,80 +16,11 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Laporan Detail Transaksi - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="../../assets/css/style.css" rel="stylesheet">
-    <style>
-        .main-content {
-            margin-left: 250px;
-            padding: 30px;
-        }
-
-        .filter-card {
-            background: white;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 20px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-        }
-
-        .table-card {
-            background: white;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-        }
-
-        .table {
-            margin-bottom: 0;
-        }
-
-        .table thead {
-            background: #f8f9fa;
-            border-bottom: 2px solid #dee2e6;
-        }
-
-        .table thead th {
-            font-weight: 600;
-            color: #495057;
-            padding: 15px;
-        }
-
-        .table tbody td {
-            padding: 12px 15px;
-            vertical-align: middle;
-        }
-
-        .table tbody tr:hover {
-            background: #f8f9fa;
-        }
-
-        .badge-info {
-            background-color: #17a2b8;
-        }
-
-        .pagination {
-            margin-top: 15px;
-        }
-
-        .total-card {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-        }
-
-        .total-card h5 {
-            margin-bottom: 10px;
-            font-weight: 600;
-        }
-
-        .total-amount {
-            font-size: 28px;
-            font-weight: 700;
-        }
-    </style>
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/print-reports.css" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/transaction-detail-report.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -113,31 +44,38 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
                     <div class="row g-3">
                         <div class="col-md-3">
                             <label class="form-label">Tanggal Mulai</label>
-                            <input type="date" class="form-control" name="start_date" value="<?php echo isset($_GET['start_date']) ? htmlspecialchars($_GET['start_date']) : date('Y-m-01'); ?>">
+                            <input type="date" class="form-control" name="start_date" value="<?php echo isset($_GET['start_date']) ? htmlspecialchars($_GET['start_date']) : ''; ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">Tanggal Akhir</label>
-                            <input type="date" class="form-control" name="end_date" value="<?php echo isset($_GET['end_date']) ? htmlspecialchars($_GET['end_date']) : date('Y-m-d'); ?>">
+                            <input type="date" class="form-control" name="end_date" value="<?php echo isset($_GET['end_date']) ? htmlspecialchars($_GET['end_date']) : ''; ?>">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label class="form-label">Nomor Struk</label>
                             <input type="text" class="form-control" name="nomor_struk" placeholder="Cari nomor struk..." value="<?php echo isset($_GET['nomor_struk']) ? htmlspecialchars($_GET['nomor_struk']) : ''; ?>">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label class="form-label">&nbsp;</label>
                             <button type="submit" class="btn btn-primary w-100">
                                 <i class="fas fa-search"></i> Filter
                             </button>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">&nbsp;</label>
+                            <a href="" class="btn btn-secondary w-100">
+                                <i class="fas fa-redo"></i> Reset
+                            </a>
                         </div>
                     </div>
                 </form>
             </div>
 
             <?php
-            // Build query
-            $start_date = isset($_GET['start_date']) ? $_GET['start_date'] : date('Y-m-01');
-            $end_date = isset($_GET['end_date']) ? $_GET['end_date'] : date('Y-m-d');
+            // Build query - always show today's data by default
+            $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : date('Y-m-d');
+            $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : date('Y-m-d');
             $nomor_struk = isset($_GET['nomor_struk']) ? $_GET['nomor_struk'] : '';
+            $show_report = true;
 
             // Get total summary
             $total_query = "SELECT 
@@ -191,29 +129,31 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
                                 <th style="width: 120px;" class="text-right">Total</th>
                                 <th style="width: 120px;" class="text-right">Keuntungan</th>
                                 <th style="width: 150px;">Kasir</th>
+                                <th style="width: 100px;" class="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php
                             $detail_query = "SELECT 
-                                            nomor_struk,
-                                            tanggal_transaksi,
-                                            nama_produk,
-                                            harga_jual,
-                                            harga_beli,
-                                            jumlah,
-                                            subtotal,
-                                            keuntungan,
-                                            nama_kasir
-                                            FROM transaksi_detail
-                                            WHERE DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+                                            td.nomor_struk,
+                                            td.tanggal_transaksi,
+                                            td.nama_produk,
+                                            td.satuan_digunakan,
+                                            td.harga_jual,
+                                            td.harga_beli,
+                                            td.jumlah,
+                                            td.subtotal,
+                                            td.keuntungan,
+                                            td.nama_kasir AS kasir_name
+                                            FROM transaksi_detail td
+                                            WHERE DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
                             
                             if (!empty($nomor_struk)) {
                                 $nomor_struk_esc = $conn->real_escape_string($nomor_struk);
-                                $detail_query .= " AND nomor_struk LIKE '%$nomor_struk_esc%'";
+                                $detail_query .= " AND td.nomor_struk LIKE '%$nomor_struk_esc%'";
                             }
                             
-                            $detail_query .= " ORDER BY tanggal_transaksi DESC, nomor_struk DESC";
+                            $detail_query .= " ORDER BY td.tanggal_transaksi DESC, td.nomor_struk DESC";
                             
                             $detail_result = $conn->query($detail_query);
                             
@@ -225,7 +165,15 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
                                             <span class="badge badge-info"><?php echo htmlspecialchars($row['nomor_struk']); ?></span>
                                         </td>
                                         <td><?php echo date('d/m/Y H:i', strtotime($row['tanggal_transaksi'])); ?></td>
-                                        <td><?php echo htmlspecialchars($row['nama_produk']); ?></td>
+                                        <td>
+                                            <?php 
+                                            $nama_produk_display = htmlspecialchars($row['nama_produk']);
+                                            if (!empty($row['satuan_digunakan'])) {
+                                                $nama_produk_display .= ' (' . htmlspecialchars($row['satuan_digunakan']) . ')';
+                                            }
+                                            echo $nama_produk_display;
+                                            ?>
+                                        </td>
                                         <td class="text-center">
                                             <span class="badge bg-secondary"><?php echo $row['jumlah']; ?></span>
                                         </td>
@@ -239,12 +187,17 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
                                                 <strong>Rp <?php echo number_format($row['keuntungan'], 0, ',', '.'); ?></strong>
                                             </span>
                                         </td>
-                                        <td><?php echo htmlspecialchars($row['kasir'] ?? '-'); ?></td>
+                                        <td><?php echo htmlspecialchars($row['kasir_name'] ?? '-'); ?></td>
+                                        <td class="text-center">
+                                            <button type="button" class="btn btn-sm btn-outline-success btn-reprint px-2 py-1" data-nomor-struk="<?php echo htmlspecialchars($row['nomor_struk']); ?>" title="Cetak ulang struk">
+                                                <i class="fas fa-print"></i>
+                                            </button>
+                                        </td>
                                     </tr>
                                     <?php
                                 }
                             } else {
-                                echo '<tr><td colspan="9" class="text-center py-4">Tidak ada data transaksi</td></tr>';
+                                echo '<tr><td colspan="10" class="text-center py-4">Tidak ada data transaksi</td></tr>';
                             }
                             ?>
                         </tbody>
@@ -261,8 +214,36 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
         </div>
     </div>
 
+    <!-- Receipt Preview Modal -->
+    <div class="modal fade" id="receiptPreviewModal" tabindex="-1" aria-labelledby="receiptPreviewLabel">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 350px;">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="receiptPreviewLabel" style="font-size: 14px;">
+                        <i class="fas fa-receipt me-2"></i>Pratinjau Struk (65mm)
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div id="receiptContent" class="p-3" style="max-width: 100%; margin: auto; font-family: Arial, sans-serif; font-size: 11px; line-height: 1.4; background: white; width: 65mm;">
+                        <!-- Receipt content akan diisi via JavaScript -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary btn-sm" id="modalPrintBtn" onclick="printReceipt()">
+                        <i class="fas fa-print me-2"></i>Cetak
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-2"></i>Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/script.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/reports/transaction-detail-report.js"></script>
 </body>
 </html>

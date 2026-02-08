@@ -1,0 +1,106 @@
+/**
+ * Piutang Module - Specific Styles
+ */
+
+/* Summary Cards */
+.summary-cards .card {
+    transition: transform 0.3s ease;
+}
+
+.summary-cards .card:hover {
+    transform: translateY(-5px);
+}
+
+.summary-cards .card-body {
+    padding: 25px;
+}
+
+.summary-cards .card-title {
+    font-size: 16px;
+    font-weight: 500;
+    margin-bottom: 15px;
+    opacity: 0.9;
+}
+
+.summary-cards h3 {
+    font-size: 32px;
+    font-weight: 700;
+    margin: 0;
+}
+
+/* Piutang Table */
+.piutang-table {
+    font-size: 14px;
+}
+
+.piutang-table thead th {
+    white-space: nowrap;
+}
+
+.piutang-table tbody td {
+    vertical-align: middle;
+}
+
+/* Status Badges */
+.badge.bg-danger {
+    background-color: #dc3545 !important;
+}
+
+.badge.bg-warning {
+    background-color: #ffc107 !important;
+    color: #000;
+}
+
+.badge.bg-success {
+    background-color: #28a745 !important;
+}
+
+.badge.bg-dark {
+    background-color: #343a40 !important;
+}
+
+/* Action Buttons */
+.btn-group-actions {
+    display: flex;
+    gap: 5px;
+}
+
+.btn-group-actions .btn {
+    padding: 5px 10px;
+}
+
+/* Modal Enhancements */
+.modal-lg {
+    max-width: 800px;
+}
+
+.form-group-inline {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+}
+
+/* Payment Modal */
+#bayarPiutangModal .form-control[readonly] {
+    background-color: #e9ecef;
+}
+
+#bayarPiutangModal .text-danger {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .summary-cards h3 {
+        font-size: 24px;
+    }
+    
+    .piutang-table {
+        font-size: 12px;
+    }
+    
+    .btn-group-actions {
+        flex-direction: column;
+    }
+}

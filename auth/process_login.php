@@ -1,6 +1,8 @@
 <?php
 session_start();
-require_once dirname(__DIR__) . '/db.php';
+// Load DB config directly from config/db.php
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/log_helper.php';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $username = trim($_POST['username']);
@@ -33,6 +35,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION['username'] = $user['nama_pengguna'];
             $_SESSION['role'] = $user['peran'];
             $_SESSION['user_id'] = $user['id'];
+            
+                        // Log aktivitas login
+                        logLogin($conn, $user['id'], $user['nama_pengguna']);
+            
             header("Location: ../index.php");
             exit;
         } else {

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "file": "bootstrap.min.css",
+  "sources": ["bootstrap.css"],
+  "sourcesContent": ["/* Original Bootstrap CSS content */"],
+  "mappings": "AAAA, ... (truncated for brevity)"
+}

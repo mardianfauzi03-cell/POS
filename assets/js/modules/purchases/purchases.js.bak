@@ -1,0 +1,518 @@
+/**
+ * Purchases Module - Complete JavaScript
+ * Handles all purchases management functionality including cart, multisatuan, and submission
+ */
+
+// Global variables
+let cart = [];
+let isSubmitting = false;
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    initializePurchaseForm();
+    setupEventListeners();
+});
+
+/**
+ * Initialize purchase form
+ */
+function initializePurchaseForm() {
+    // Clear cart completely and clean any old data
+    cart = [];
+    console.log('Cart cleared on page load');
+    
+    // Ensure cartBody is empty
+    const cartBody = document.getElementById('cartBody');
+    if (cartBody) {
+        cartBody.innerHTML = '<tr id="emptyCartRow"><td colspan="6" class="text-center">Keranjang masih kosong</td></tr>';
+    }
+    
+    const dateInput = document.getElementById('purchaseDate');
+    if (dateInput && !dateInput.value) {
+        dateInput.value = new Date().toISOString().split('T')[0];
+    }
+}
+
+/**
+ * Setup event listeners
+ */
+function setupEventListeners() {
+    const productSelect = document.getElementById('productSelect');
+    const productQtyInput = document.getElementById('productQty');
+    const addToCartBtn = document.getElementById('addToCartBtn');
+    const addPurchaseModal = document.getElementById('addPurchaseModal');
+
+    console.log('Setup listeners - productSelect:', productSelect);
+    console.log('Setup listeners - productQtyInput:', productQtyInput);
+    console.log('Setup listeners - addToCartBtn:', addToCartBtn);
+
+    if (productSelect) {
+        productSelect.addEventListener('change', function() {
+            console.log('Product selected:', this.value);
+            updateProductInfo();
+        });
+    }
+
+    if (addToCartBtn) {
+        addToCartBtn.addEventListener('click', function() {
+            console.log('Add to cart button clicked');
+            addToCart();
+        });
+    }
+
+    if (productQtyInput) {
+        productQtyInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                addToCart();
+            }
+        });
+    }
+
+    // Reset form when modal is shown
+    if (addPurchaseModal) {
+        addPurchaseModal.addEventListener('shown.bs.modal', function() {
+            console.log('Modal shown, resetting form and cart');
+            cart = []; // Clear cart when modal opens
+            resetForm();
+            updateCartDisplay();
+        });
+    }
+}
+
+/**
+ * Reset form fields
+ */
+function resetForm() {
+    const productSelect = document.getElementById('productSelect');
+    const productQtyInput = document.getElementById('productQty');
+    const productCostEl = document.getElementById('productCost');
+    const productSellEl = document.getElementById('productSell');
+
+    if (productSelect) productSelect.value = '';
+    if (productQtyInput) productQtyInput.value = '1';
+    if (productCostEl) productCostEl.value = '';
+    if (productSellEl) productSellEl.value = '';
+}
+}
+/**
+ * Update product info when selected
+ */
+function updateProductInfo() {
+    const productSelect = document.getElementById('productSelect');
+    if (!productSelect || !productSelect.value) {
+        return; // No product selected
+    }
+    
+    const selectedOption = productSelect.options[productSelect.selectedIndex];
+    if (!selectedOption) return;
+    
+    const cost = selectedOption.dataset.cost || '';
+    const sell = selectedOption.dataset.sell || '';
+
+    const productCostEl = document.getElementById('productCost');
+    const productSellEl = document.getElementById('productSell');
+    if (productCostEl) productCostEl.value = cost || '';
+    if (productSellEl) productSellEl.value = sell || '';
+}
+
+/**
+ * Add product to cart
+ */
+function addToCart() {
+    const productSelect = document.getElementById('productSelect');
+    const qtyInput = document.getElementById('productQty');
+
+    // Validate productSelect exists and has a valid value
+    if (!productSelect) {
+        console.error('productSelect element not found');
+        alert('Form error: Elemen produk tidak ditemukan');
+        return;
+    }
+
+    console.log('productSelect.value:', productSelect.value);
+    console.log('productSelect.value type:', typeof productSelect.value);
+    console.log('productSelect.value length:', productSelect.value ? productSelect.value.toString().length : 'null');
+
+    // Check if product is selected
+    if (!productSelect.value || productSelect.value === '' || productSelect.value === '0') {
+        alert('Pilih produk terlebih dahulu!');
+        productSelect.focus();
+        return;
+    }
+
+    if (!qtyInput) {
+        console.error('qtyInput element not found');
+        alert('Form error: Input jumlah tidak ditemukan');
+        return;
+    }
+
+    const productId = productSelect.value;
+    const selectedOption = productSelect.options[productSelect.selectedIndex];
+    
+    if (!selectedOption) {
+        alert('Produk tidak valid!');
+        return;
+    }
+
+    const productName = selectedOption.text || selectedOption.getAttribute('data-name') || 'Produk';
+    const costInput = document.getElementById('productCost');
+    const sellInput = document.getElementById('productSell');
+    const price = costInput ? (parseFloat(costInput.value) || 0) : 0;
+    const sell_price = sellInput ? (parseFloat(sellInput.value) || 0) : 0;
+    const qty = qtyInput ? (parseInt(qtyInput.value) || 0) : 0;
+
+    if (qty <= 0) {
+        alert('Masukkan jumlah yang valid!');
+        return;
+    }
+
+    const existingIndex = cart.findIndex(item => item.id === String(productId));
+
+    if (existingIndex !== -1) {
+        cart[existingIndex].qty += qty;
+    } else {
+        cart.push({
+            id: String(productId),
+            name: productName,
+            price: price,
+            sell_price: sell_price,
+            qty: qty
+        });
+    }
+
+    updateCartDisplay();
+    qtyInput.value = '1';
+    productSelect.value = '';
+    const productCostEl = document.getElementById('productCost');
+    const productSellEl = document.getElementById('productSell');
+    if (productCostEl) productCostEl.value = '';
+    if (productSellEl) productSellEl.value = '';
+}
+
+/**
+ * Sanitize cart - remove old properties that shouldn't be there
+ */
+function sanitizeCart() {
+    cart = cart.map(item => ({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        sell_price: item.sell_price,
+        qty: item.qty
+    }));
+    console.log('Cart sanitized');
+}
+
+/**
+ * Update cart display
+ */
+function updateCartDisplay() {
+    // Sanitize cart first to remove any old properties
+    sanitizeCart();
+    
+    const cartBody = document.getElementById('cartBody');
+    const totalItems = document.getElementById('totalItems');
+    const totalCost = document.getElementById('totalCost');
+
+    if (!cartBody) return;
+
+    cartBody.innerHTML = '';
+    let totalQty = 0;
+    let totalPrice = 0;
+
+    console.log('Rendering cart with', cart.length, 'items');
+
+    cart.forEach((item, index) => {
+        console.log('Item', index, ':', item);
+        const subtotal = item.price * item.qty;
+        totalQty += item.qty;
+        totalPrice += subtotal;
+
+        const row = `
+            <tr>
+                <td>${item.name}</td>
+                <td>
+                    <div class="input-group" style="width: 100px;">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="updateQty(${index}, -1)">-</button>
+                        <input type="text" class="form-control text-center" value="${item.qty}" readonly>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="updateQty(${index}, 1)">+</button>
+                    </div>
+                </td>
+                <td>Rp ${parseInt(item.price).toLocaleString('id-ID')}</td>
+                <td>${item.sell_price ? 'Rp ' + parseInt(item.sell_price).toLocaleString('id-ID') : '-'}</td>
+                <td>Rp ${parseInt(subtotal).toLocaleString('id-ID')}</td>
+                <td>
+                    <button class="btn btn-sm btn-danger" onclick="removeFromCart(${index})">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `;
+        cartBody.innerHTML += row;
+    });
+
+    if (cartBody.innerHTML === '') {
+        cartBody.innerHTML = '<tr><td colspan="6" class="text-center">Keranjang kosong</td></tr>';
+    }
+
+    const cartCount = document.getElementById('cartCount');
+    if (totalItems) totalItems.textContent = totalQty;
+    if (cartCount) cartCount.textContent = `${cart.length} item`;
+    if (totalCost) totalCost.textContent = `Rp ${parseInt(totalPrice).toLocaleString('id-ID')}`;
+    
+    console.log('Cart display updated. Total price:', totalPrice);
+}
+
+/**
+ * Update quantity in cart
+ */
+function updateQty(index, delta) {
+    if (cart[index]) {
+        cart[index].qty += delta;
+        if (cart[index].qty <= 0) {
+            removeFromCart(index);
+        } else {
+            updateCartDisplay();
+        }
+    }
+}
+
+/**
+ * Remove item from cart
+ */
+function removeFromCart(index) {
+    cart.splice(index, 1);
+    updateCartDisplay();
+}
+
+/**
+ * Save multisatuan for product
+ */
+function saveMultisatuan() {
+    const productId = document.getElementById('productSelect').value;
+    const namaSatuan = document.getElementById('productMsName').value.trim();
+    const konversi = parseFloat(document.getElementById('productMsKonversi').value) || 0;
+    const berat = parseFloat(document.getElementById('productMsBerat').value) || 0;
+    const hargaJual = parseFloat(document.getElementById('productMsPriceNew').value) || 0;
+    const makeDefault = document.getElementById('productMsDefault').checked;
+
+    const errBox = document.getElementById('msError');
+    const okBox = document.getElementById('msSuccess');
+    errBox.classList.add('d-none');
+    okBox.classList.add('d-none');
+
+    if (!productId || !namaSatuan || !konversi || konversi <= 0 || !berat || berat <= 0 || !hargaJual || hargaJual <= 0) {
+        errBox.textContent = 'Lengkapi nama satuan, konversi (>0), berat (>0), dan harga jual (>0).';
+        errBox.classList.remove('d-none');
+        return;
+    }
+
+    const payload = {
+        produk_id: productId,
+        nama_satuan: namaSatuan,
+        konversi: konversi,
+        berat_kg: berat,
+        harga_jual: hargaJual,
+        make_default: makeDefault
+    };
+
+    const btn = document.getElementById('btnSaveMs');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
+
+    fetch('process_purchase_multisatuan.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    .then(resp => resp.json())
+    .then(data => {
+        if (!data.success) {
+            throw new Error(data.message || 'Gagal menyimpan satuan');
+        }
+
+        const productSelect = document.getElementById('productSelect');
+        const opt = productSelect.options[productSelect.selectedIndex];
+        opt.dataset.msprice = data.ms_price;
+        opt.dataset.msunit = data.unit_name;
+        opt.dataset.mskonv = data.konversi;
+        opt.dataset.psid = data.ps_id;
+        opt.dataset.beratkg = data.berat_kg || '';
+        opt.dataset.unit = data.make_default ? data.unit_name : (opt.dataset.unit || 'Satuan terkecil');
+
+        document.getElementById('productMsPrice').value = data.ms_price;
+        document.getElementById('productMsPrice').dataset.psid = data.ps_id;
+        document.getElementById('productMsInfo').value = data.unit_name ? `Satuan default: ${data.unit_name}` : 'Tidak ada multisatuan';
+        document.getElementById('productMsKonv').value = data.konversi ? `${data.konversi} (konversi)` : '-';
+        if (data.make_default) {
+            document.getElementById('productUnitInfo').value = data.unit_name;
+        }
+
+        const existingIndex = cart.findIndex(item => item.id === String(productId));
+        if (existingIndex !== -1) {
+            cart[existingIndex].ms_price = parseFloat(data.ms_price) || 0;
+            cart[existingIndex].ms_unit = data.unit_name;
+            cart[existingIndex].ps_id = data.ps_id;
+            updateCartDisplay();
+        }
+
+        okBox.textContent = 'Satuan konversi berhasil disimpan.';
+        okBox.classList.remove('d-none');
+
+        setTimeout(() => {
+            const modalEl = document.getElementById('msModal');
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (modal) modal.hide();
+        }, 600);
+    })
+    .catch(err => {
+        errBox.textContent = err.message;
+        errBox.classList.remove('d-none');
+    })
+    .finally(() => {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-save"></i> Simpan Satuan';
+    });
+}
+
+/**
+ * Submit purchase form
+ */
+function submitPurchase() {
+    // Check if already submitting
+    if (isSubmitting) {
+        console.log('Submit already in progress, ignoring duplicate request');
+        return;
+    }
+
+    const noSJ = document.getElementById('noSJ').value.trim();
+    const supplierId = document.getElementById('supplierId').value;
+    const purchaseDate = document.getElementById('purchaseDate').value;
+    const paymentStatus = document.getElementById('paymentStatus').value;
+    const notes = document.getElementById('notes').value;
+    const btnSubmit = document.getElementById('btnSubmitPurchase');
+
+    if (!noSJ) {
+        alert('Masukkan No SJ!');
+        return;
+    }
+    if (!supplierId) {
+        alert('Pilih supplier!');
+        return;
+    }
+    if (cart.length === 0) {
+        alert('Keranjang masih kosong! Tambahkan produk terlebih dahulu.');
+        return;
+    }
+
+    // Set flag to prevent multiple submit
+    isSubmitting = true;
+    
+    // Disable button to prevent double submit
+    btnSubmit.disabled = true;
+    btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
+
+    // Prepare data
+    const formData = new FormData();
+    formData.append('no_sj', noSJ);
+    formData.append('supplier_id', supplierId);
+    formData.append('purchase_date', purchaseDate);
+    formData.append('payment_status', paymentStatus);
+    formData.append('notes', notes);
+    formData.append('cart', JSON.stringify(cart));
+
+    // Add timeout to prevent hanging request
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => {
+        controller.abort();
+        isSubmitting = false;
+        btnSubmit.disabled = false;
+        btnSubmit.innerHTML = '<i class="fas fa-save"></i> Simpan Pembelian';
+        alert('⏱️ Request timeout! Silakan coba lagi.');
+    }, 30000); // 30 seconds timeout
+
+    // Submit
+    fetch('process_purchase.php', {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal
+    })
+    .then(response => {
+        clearTimeout(timeoutId);
+        return response.json();
+    })
+    .then(data => {
+        if (data.success) {
+            // Tutup modal form pembelian
+            const addModalInstance = bootstrap.Modal.getInstance(document.getElementById('addPurchaseModal'));
+            if (addModalInstance) addModalInstance.hide();
+            
+            // Tampilkan modal cetak
+            document.getElementById('printedNoSJ').textContent = data.no_sj;
+            const printModal = new bootstrap.Modal(document.getElementById('printModal'));
+            printModal.show();
+            
+            // Reset flag
+            isSubmitting = false;
+        } else {
+            alert('❌ Error: ' + data.message);
+            // Re-enable button on error
+            isSubmitting = false;
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = '<i class="fas fa-save"></i> Simpan Pembelian';
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('❌ Terjadi kesalahan saat menyimpan pembelian!');
+        // Re-enable button on error
+        isSubmitting = false;
+        btnSubmit.disabled = false;
+        btnSubmit.innerHTML = '<i class="fas fa-save"></i> Simpan Pembelian';
+    });
+}
+
+/**
+ * View purchase detail
+ */
+function viewPurchaseDetail(noSJ) {
+    const modal = new bootstrap.Modal(document.getElementById('detailModal'));
+    modal.show();
+    
+    fetch('get_purchase_detail.php?no_sj=' + encodeURIComponent(noSJ))
+        .then(response => response.text())
+        .then(html => {
+            document.getElementById('detailContent').innerHTML = html;
+        })
+        .catch(error => {
+            document.getElementById('detailContent').innerHTML = '<div class="alert alert-danger">Gagal memuat detail</div>';
+        });
+}
+
+/**
+ * Print purchase (new) - format auto-detected from database settings
+ */
+function doPrint() {
+    const noSJ = document.getElementById('printedNoSJ').textContent;
+    window.open(`print_purchase.php?no_sj=${encodeURIComponent(noSJ)}`, '_blank');
+}
+
+
+
+/**
+ * Print existing purchase - format auto-detected from database settings
+ */
+function printExisting(noSJ) {
+    window.open(`print_purchase.php?no_sj=${encodeURIComponent(noSJ)}`, '_blank');
+}
+
+/**
+ * Add supplier
+ */
+function addSupplier() {
+    const modal = new bootstrap.Modal(document.getElementById('supplierModal'));
+    document.getElementById('supplier_id').value = '';
+    document.getElementById('name').value = '';
+    document.getElementById('modalTitle').textContent = 'Tambah Supplier';
+    modal.show();
+}

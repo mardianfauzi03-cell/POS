@@ -1,0 +1,163 @@
+/**
+ * Purchases Module - Specific Styles
+ */
+
+/* Purchase Form */
+.purchase-form-container {
+    background: white;
+    border-radius: 10px;
+    padding: 25px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.form-section-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+    border-bottom: 2px solid #667eea;
+}
+
+/* Purchase Items Table */
+.purchase-items-table {
+    margin-top: 20px;
+}
+
+.purchase-items-table table {
+    font-size: 14px;
+}
+
+.purchase-items-table thead {
+    background: #f8f9fa;
+}
+
+.purchase-items-table input {
+    max-width: 100px;
+}
+
+.remove-item-btn {
+    color: #dc3545;
+    cursor: pointer;
+    padding: 5px 10px;
+    border-radius: 4px;
+    transition: all 0.3s ease;
+}
+
+.remove-item-btn:hover {
+    background: #f8d7da;
+}
+
+/* Purchase Summary */
+.purchase-summary {
+    background: #f8f9fa;
+    padding: 20px;
+    border-radius: 8px;
+    margin-top: 20px;
+}
+
+.summary-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 0;
+    font-size: 16px;
+}
+
+.summary-item.total {
+    font-size: 20px;
+    font-weight: 700;
+    color: #667eea;
+    border-top: 2px solid #667eea;
+    margin-top: 10px;
+    padding-top: 15px;
+}
+
+/* Purchase History */
+.purchase-history-card {
+    background: white;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 15px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    transition: all 0.3s ease;
+}
+
+.purchase-history-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.purchase-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    margin-bottom: 15px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.purchase-number {
+    font-size: 18px;
+    font-weight: 600;
+    color: #495057;
+}
+
+.purchase-date {
+    color: #6c757d;
+    font-size: 14px;
+}
+
+.purchase-info {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 15px;
+}
+
+.info-block {
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 6px;
+}
+
+.info-label {
+    font-size: 12px;
+    color: #6c757d;
+    margin-bottom: 5px;
+}
+
+.info-value {
+    font-size: 16px;
+    font-weight: 600;
+    color: #495057;
+}
+
+.purchase-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* Purchase Table */
+.purchase-table {
+    font-size: 14px;
+}
+
+.purchase-table thead {
+    background: #f8f9fa;
+}
+
+.purchase-table tbody td {
+    vertical-align: middle;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .purchase-info {
+        grid-template-columns: 1fr;
+    }
+    
+    .purchase-actions {
+        flex-direction: column;
+    }
+}

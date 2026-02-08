@@ -4,7 +4,7 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
     header("Location: ../../auth/login.php"); 
     exit; 
 } 
-require_once dirname(__DIR__, 2) . '/db.php'; 
+require_once __DIR__ . '/../../config/db.php'; 
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -12,10 +12,11 @@ require_once dirname(__DIR__, 2) . '/db.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Supplier - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
-    <link href="../../assets/css/style.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/modules/suppliers/suppliers.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -63,18 +64,17 @@ require_once dirname(__DIR__, 2) . '/db.php';
             <div class="card">
                 <div class="card-body">
                     <table class="table table-striped">
-                        <thead>
                             <tr>
                                 <th>ID</th>
                                 <th>Nama</th>
-                                <th>Kontak</th>
+                                <th>Telepon</th>
+                                <th>Alamat</th>
                                 <th>Dibuat</th>
                                 <th>Aksi</th>
                             </tr>
-                        </thead>
                         <tbody>
                             <?php
-                            $sql = "SELECT * FROM suppliers ORDER BY dibuat_pada DESC";
+                            $sql = "SELECT * FROM pemasok ORDER BY dibuat_pada DESC";
                             $result = $conn->query($sql);
                             if ($result && $result->num_rows > 0) {
                                 while($row = $result->fetch_assoc()) {
@@ -82,6 +82,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
                                     echo "<td>" . $row['id'] . "</td>";
                                     echo "<td>" . htmlspecialchars($row['nama']) . "</td>";
                                     echo "<td>" . htmlspecialchars($row['telepon'] ?? '') . "</td>";
+                                    echo "<td>" . htmlspecialchars($row['alamat'] ?? '') . "</td>";
                                     echo "<td>" . date('d/m/Y', strtotime($row['dibuat_pada'])) . "</td>";
                                     echo "<td>";
                                     echo "<div class='btn-group'>";
@@ -92,7 +93,7 @@ require_once dirname(__DIR__, 2) . '/db.php';
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='5' class='text-center'>Belum ada data supplier</td></tr>";
+                                echo "<tr><td colspan='6' class='text-center'>Belum ada data supplier</td></tr>";
                             }
                             ?>
                         </tbody>
@@ -155,8 +156,9 @@ require_once dirname(__DIR__, 2) . '/db.php';
     </div>
 
     <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/script.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/suppliers/suppliers.js"></script>
     <script>
         const supplierModal = new bootstrap.Modal(document.getElementById('supplierModal'));
         const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));

@@ -1,11 +1,11 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/db.php'; ?>
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Pembelian - POS Toko Beras</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
     <div class="container mt-4">
@@ -33,7 +33,7 @@
                 <select class="form-select" id="supplier" name="pemasok_id" required>
                     <option value="">Pilih Supplier</option>
                     <?php
-                    $suppliers = $conn->query("SELECT * FROM suppliers");
+                    $suppliers = $conn->query("SELECT * FROM pemasok");
                     while($sup = $suppliers->fetch_assoc()) {
                         $selected = ($sup['id'] == $row['pemasok_id']) ? 'selected' : '';
                         echo "<option value='" . $sup["id"] . "' $selected>" . $sup["nama"] . "</option>";
@@ -60,12 +60,12 @@
             </div>
             <div class="mb-3">
                 <label for="cost" class="form-label">Biaya per Unit</label>
-                <input type="number" class="form-control" id="cost" name="biaya" step="0.01" value="<?php echo $row['biaya']; ?>" required>
+                <input type="number" class="form-control" id="cost" name="biaya" step="0.01" value="<?php echo rtrim(rtrim(number_format($row['biaya'], 2, '.', ''), '0'), '.'); ?>" required>
             </div>
             <button type="submit" class="btn btn-primary">Update</button>
             <a href="purchases.php" class="btn btn-secondary">Batal</a>
         </form>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

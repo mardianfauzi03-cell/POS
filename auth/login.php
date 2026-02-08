@@ -1,6 +1,7 @@
 <?php 
 session_start();
-require_once dirname(__DIR__) . '/db.php'; 
+// Load DB config directly from config/db.php to avoid missing root db.php
+require_once __DIR__ . '/../config/db.php';
 
 // Fetch nama toko dari database pengaturan
 $nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
@@ -15,8 +16,8 @@ $nama_toko = ($nama_toko_result && $nama_toko_result->num_rows > 0)
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - <?php echo $nama_toko; ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <style>
         * {
             margin: 0;
@@ -355,7 +356,7 @@ $nama_toko = ($nama_toko_result && $nama_toko_result->num_rows > 0)
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script>
         // Auto-dismiss alerts after 5 seconds
         setTimeout(() => {

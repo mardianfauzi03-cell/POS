@@ -12,7 +12,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         if (empty($nama_satuan) || $berat_kg <= 0) {
             $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama satuan dan berat harus diisi dengan benar'];
-            header("Location: multisatuan.php");
+            $redirect = isset($_POST['source']) && $_POST['source'] == 'products' ? 'products.php' : 'multisatuan.php';
+            header("Location: $redirect");
             exit;
         }
 
@@ -25,7 +26,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
         }
         $stmt->close();
-        header("Location: multisatuan.php");
+        
+        // Redirect ke products.php jika dipanggil dari form quick add, multisatuan.php jika dari multisatuan page
+        $redirect = isset($_POST['source']) && $_POST['source'] == 'products' ? 'products.php' : 'multisatuan.php';
+        header("Location: $redirect");
         exit;
 
     } elseif ($action == 'edit') {
@@ -60,7 +64,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $check_stmt = $conn->prepare($check_sql);
     $check_stmt->bind_param("i", $id);
     $check_stmt->execute();
-    $check_result = $check_stmt->fetch_assoc();
+    $check_result = $check_stmt->get_result()->fetch_assoc();
     $check_stmt->close();
 
     if ($check_result['total'] > 0) {

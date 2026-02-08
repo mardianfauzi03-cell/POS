@@ -5,7 +5,7 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
     exit;
 }
 
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
 
 if (isset($_GET['id'])) {
     $id = intval($_GET['id']);
@@ -23,8 +23,8 @@ if (isset($_GET['id'])) {
         exit;
     }
     
-    // Check apakah produk masih digunakan di sales
-    $checkSalesStmt = $conn->prepare("SELECT COUNT(*) as total FROM sales WHERE product_id = ?");
+    // Check apakah produk masih digunakan di penjualan
+    $checkSalesStmt = $conn->prepare("SELECT COUNT(*) as total FROM penjualan WHERE produk_id = ?");
     $checkSalesStmt->bind_param("i", $id);
     $checkSalesStmt->execute();
     $checkSalesResult = $checkSalesStmt->get_result();
@@ -36,8 +36,8 @@ if (isset($_GET['id'])) {
         exit;
     }
     
-    // Check apakah produk masih digunakan di purchases
-    $checkPurchasesStmt = $conn->prepare("SELECT COUNT(*) as total FROM purchases WHERE product_id = ?");
+    // Check apakah produk masih digunakan di pembelian
+    $checkPurchasesStmt = $conn->prepare("SELECT COUNT(*) as total FROM pembelian WHERE produk_id = ?");
     $checkPurchasesStmt->bind_param("i", $id);
     $checkPurchasesStmt->execute();
     $checkPurchasesResult = $checkPurchasesStmt->get_result();

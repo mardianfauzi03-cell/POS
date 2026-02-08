@@ -4,17 +4,22 @@ if (!isset($_SESSION['loggedin'])) {
     header("Location: ../../auth/login.php"); 
     exit; 
 } 
-require_once dirname(__DIR__, 2) . '/db.php'; 
+require_once __DIR__ . '/../../config/db.php'; 
 
-// Fetch store settings
+// Fetch store settings INCLUDING printer format
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
 $settings_result = $conn->query($settings_query);
 $settings = $settings_result->fetch_assoc() ?? [
     'nama_toko' => 'POS Toko Beras',
     'alamat_toko' => 'Jl. Veteran III Tapos Citapen',
     'no_tlp_toko' => '',
-    'footer_struk' => 'Terima Kasih Atas Kunjungannya'
+    'footer_struk' => 'Terima Kasih Atas Kunjungannya',
+    'printer_penjualan' => '58',
+    'nama_printer_penjualan' => ''
 ];
+
+// Get paper size from settings for print CSS (use printer_penjualan)
+$ukuran_kertas = $settings['printer_penjualan'] ?? '58';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -22,10 +27,44 @@ $settings = $settings_result->fetch_assoc() ?? [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cetak Transaksi - <?php echo htmlspecialchars($settings['nama_toko']); ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="../../assets/css/style.css" rel="stylesheet">
+    <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/modules/sales/sales.css" rel="stylesheet">
     <link href="../../assets/css/print-transaction.css" rel="stylesheet">
+    
+    <!-- Dynamic Print Styles Based on Settings -->
+    <style>
+        @media print {
+            .receipt-container {
+                width: <?php echo $ukuran_kertas; ?>mm;
+                margin: 0 auto;
+                padding: <?php echo $ukuran_kertas == '58' ? '5mm' : ($ukuran_kertas == '65' ? '6mm' : '7mm'); ?>;
+                font-family: 'Courier New', Courier, monospace;
+                font-size: <?php echo $ukuran_kertas == '58' ? '11px' : ($ukuran_kertas == '65' ? '12px' : '13px'); ?>;
+                line-height: 1.4;
+                color: #000;
+                background: #fff;
+            }
+
+            .receipt-header h5 {
+                font-size: <?php echo $ukuran_kertas == '58' ? '14px' : ($ukuran_kertas == '65' ? '16px' : '18px'); ?>;
+            }
+
+            .receipt-header p {
+                font-size: <?php echo $ukuran_kertas == '58' ? '10px' : ($ukuran_kertas == '65' ? '11px' : '12px'); ?>;
+            }
+
+            .receipt-total {
+                font-size: <?php echo $ukuran_kertas == '58' ? '12px' : ($ukuran_kertas == '65' ? '13px' : '14px'); ?>;
+            }
+
+            @page {
+                size: <?php echo $ukuran_kertas; ?>mm auto;
+                margin: 0;
+            }
+        }
+    </style>
 </head>
 <body>
     <!-- Sidebar -->
@@ -91,6 +130,7 @@ $settings = $settings_result->fetch_assoc() ?? [
                                                 <th>Nama Produk</th>
                                                 <th class="text-center">Jumlah</th>
                                                 <th class="text-end">Total</th>
+                                                <th class="text-center">Kasir</th>
                                                 <th class="text-center">Aksi</th>
                                             </tr>
                                         </thead>
@@ -128,8 +168,7 @@ $settings = $settings_result->fetch_assoc() ?? [
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/script.js"></script>
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script>
         let allTransactions = [];
         const storeSettings = <?php echo json_encode($settings); ?>;
@@ -189,7 +228,7 @@ $settings = $settings_result->fetch_assoc() ?? [
             tbody.innerHTML = '';
 
             if (transactions.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4">Tidak ada transaksi ditemukan pada periode ini.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4">Tidak ada transaksi ditemukan pada periode ini.</td></tr>';
                 document.getElementById('transactionsContainer').style.display = 'block';
                 return;
             }
@@ -203,10 +242,11 @@ $settings = $settings_result->fetch_assoc() ?? [
                         <td class="text-center"><input type="checkbox" class="form-check-input transaction-checkbox" name="selected_transactions[]" value="${t.id}"></td>
                         <td>${formattedDate}</td>
                         <td class="fw-bold text-primary">${t.receipt_number}</td>
-                        <td>${t.customer_name || '-'}</td>
+                        <td>${t.customer_name || 'umum'}</td>
                         <td>${t.product_name}</td>
                         <td class="text-center">${t.quantity}</td>
                         <td class="text-end fw-bold text-success">Rp ${parseInt(t.total).toLocaleString('id-ID')}</td>
+                        <td class="text-center">${t.kasir_name || '<?php echo $_SESSION['username']; ?>'}</td>
                         <td class="text-center">
                             <button type="button" class="btn btn-sm btn-outline-primary btn-preview" data-id="${t.id}">
                                 <i class="fas fa-receipt me-1"></i> Struk
@@ -256,6 +296,24 @@ $settings = $settings_result->fetch_assoc() ?? [
         function buildReceiptHtml(t) {
             const date = new Date(t.sale_date);
             const formattedDate = date.toLocaleDateString('id-ID') + ' ' + date.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
+            const statusPembayaran = (t.payment_status || '').toLowerCase() === 'piutang' ? 'piutang' : 'cash';
+
+            const pembagi = storeSettings.mode_pembulatan && !isNaN(parseInt(storeSettings.mode_pembulatan, 10))
+                ? parseInt(storeSettings.mode_pembulatan, 10)
+                : 0;
+            const totalRaw = parseInt(t.total) || 0;
+            const totalRounded = pembagi > 0 ? Math.ceil(totalRaw / pembagi) * pembagi : totalRaw;
+            const roundingAmount = totalRounded - totalRaw;
+            const roundingHTML = roundingAmount > 0 ? `
+                        <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:2px;">
+                            <span>Pembulatan</span>
+                            <span>Rp ${roundingAmount.toLocaleString('id-ID')}</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-weight:bold;">
+                            <span>Total Akhir</span>
+                            <span>Rp ${totalRounded.toLocaleString('id-ID')}</span>
+                        </div>
+            ` : '';
 
             return `
                 <div class="receipt-container">
@@ -268,8 +326,9 @@ $settings = $settings_result->fetch_assoc() ?? [
                         <table style="width:100%">
                             <tr><td>No Struk:</td><td style="text-align:right">${t.receipt_number}</td></tr>
                             <tr><td>Tanggal:</td><td style="text-align:right">${formattedDate}</td></tr>
-                            <tr><td>Kasir:</td><td style="text-align:right"><?php echo $_SESSION['username']; ?></td></tr>
-                            <tr><td>Pelanggan:</td><td style="text-align:right">${t.customer_name || '-'}</td></tr>
+                            <tr><td>Kasir:</td><td style="text-align:right">${t.kasir_name || '<?php echo $_SESSION['username']; ?>'}</td></tr>
+                            <tr><td>Pelanggan:</td><td style="text-align:right">${t.customer_name || 'umum'}</td></tr>
+                            <tr><td>Status:</td><td style="text-align:right; font-weight:bold;">${statusPembayaran}</td></tr>
                         </table>
                     </div>
                     <table class="receipt-table">
@@ -291,8 +350,9 @@ $settings = $settings_result->fetch_assoc() ?? [
                     <div class="receipt-total">
                         <div style="display:flex; justify-content:space-between">
                             <span>TOTAL</span>
-                            <span>Rp ${parseInt(t.total).toLocaleString('id-ID')}</span>
+                            <span>Rp ${totalRaw.toLocaleString('id-ID')}</span>
                         </div>
+                        ${roundingHTML}
                     </div>
                     <div class="receipt-footer">
                         <p>${storeSettings.footer_struk || 'Terima Kasih'}</p>

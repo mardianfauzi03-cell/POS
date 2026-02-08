@@ -1,0 +1,47 @@
+/* Ensure report table rows are readable with black text */
+.print-container .table tbody tr,
+.table tbody tr {
+    font-weight: normal;
+    color: #000;
+}
+/* Stock Report Specific Styles */
+body {
+    background-color: #f8f9fa;
+    margin: 0;
+}
+
+.main-content {
+    margin-left: 250px;
+    padding: 20px;
+}
+
+.no-print {
+    display: block;
+}
+
+@media screen {
+    .stock-report-header {
+        margin-bottom: 20px;
+    }
+    
+    .stock-status-badge {
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 12px;
+    }
+    
+    .stock-tersedia {
+        background-color: #d4edda;
+        color: #155724;
+    }
+    
+    .stock-sedikit {
+        background-color: #fff3cd;
+        color: #856404;
+    }
+    
+    .stock-habis {
+        background-color: #f8d7da;
+        color: #721c24;
+    }
+}

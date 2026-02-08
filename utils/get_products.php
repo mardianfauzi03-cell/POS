@@ -4,7 +4,7 @@ if (!isset($_SESSION['loggedin'])) {
     http_response_code(401);
     exit;
 }
-require_once dirname(__DIR__) . '/db.php';
+require_once __DIR__ . '/../config/db.php';
 
 $query = "SELECT id, kode, nama, harga_jual, stok FROM produk ORDER BY nama";
 $result = $conn->query($query);

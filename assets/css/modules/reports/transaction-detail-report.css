@@ -1,0 +1,78 @@
+/* Ensure report table rows are readable with black text */
+.print-container .table tbody tr,
+.table tbody tr {
+    font-weight: normal;
+    color: #000;
+}
+/* Transaction Detail Report Specific Styles */
+.main-content {
+    margin-left: 250px;
+    padding: 30px;
+}
+
+.filter-card {
+    background: white;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.table-card {
+    background: white;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.table {
+    margin-bottom: 0;
+}
+
+.table thead {
+    background: #f8f9fa;
+    border-bottom: 2px solid #dee2e6;
+}
+
+.table thead th {
+    font-weight: 600;
+    color: #495057;
+    padding: 10px;
+    font-size: 14px;
+}
+
+.table tbody td {
+    padding: 6px 10px;
+    vertical-align: middle;
+    font-size: 14px;
+}
+
+.table tbody tr:hover {
+    background: #f8f9fa;
+}
+
+.badge-info {
+    background-color: #17a2b8;
+}
+
+.pagination {
+    margin-top: 15px;
+}
+
+.total-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.total-card h5 {
+    margin-bottom: 10px;
+    font-weight: 600;
+}
+
+.total-amount {
+    font-size: 28px;
+    font-weight: 700;
+}

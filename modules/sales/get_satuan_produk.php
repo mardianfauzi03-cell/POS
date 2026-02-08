@@ -1,11 +1,11 @@
 <?php
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
 
 // Ambil satuan yang tersedia untuk produk tertentu
 if (isset($_GET['produk_id'])) {
     $produk_id = (int)$_GET['produk_id'];
 
-    $sql = "SELECT ps.id, s.id as satuan_id, s.nama_satuan, s.berat_kg, s.konversi, ps.harga_jual, ps.is_default
+    $sql = "SELECT ps.id, s.id as satuan_id, s.nama_satuan, s.konversi, ps.harga_jual, ps.is_default
             FROM produk_satuan ps
             JOIN satuan s ON ps.satuan_id = s.id
             WHERE ps.produk_id = ? AND ps.harga_jual > 0
@@ -29,7 +29,6 @@ if (isset($_GET['produk_id'])) {
             'produk_satuan_id' => $row['id'],
             'satuan_id' => $row['satuan_id'],
             'nama_satuan' => $row['nama_satuan'],
-            'berat_kg' => $row['berat_kg'],
             'konversi' => (float)($row['konversi'] ?? 1),
             'harga_jual' => (float)$row['harga_jual'],
             'is_default' => (bool)$row['is_default']
@@ -64,7 +63,6 @@ if (isset($_GET['produk_id'])) {
                     'produk_satuan_id' => 0,
                     'satuan_id' => 0,
                     'nama_satuan' => 'Default (per kg)',
-                    'berat_kg' => 1,
                     'konversi' => 1,
                     'harga_jual' => (float)$produk['harga_jual'],
                     'is_default' => true

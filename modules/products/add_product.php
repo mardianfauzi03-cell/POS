@@ -1,6 +1,21 @@
 <?php
 session_start();
-require_once dirname(__DIR__, 2) . '/db.php';
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/log_helper.php';
+
+// Ensure produk_satuan table exists
+$create_table_sql = "CREATE TABLE IF NOT EXISTS produk_satuan (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    produk_id INT NOT NULL,
+    satuan_id INT NOT NULL,
+    harga_jual DECIMAL(10,2) NOT NULL,
+    is_default TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY unique_produk_satuan (produk_id, satuan_id),
+    FOREIGN KEY (produk_id) REFERENCES produk(id) ON DELETE CASCADE
+)";
+$conn->query($create_table_sql);
 
 // Log untuk debugging
 error_log("Add product form submitted: " . print_r($_POST, true));
@@ -57,17 +72,129 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if (!$col || $col->num_rows === 0) {
         $conn->query("ALTER TABLE produk ADD COLUMN kategori_id INT NULL");
     }
+    
+    // Ensure produk has satuan_default column
+    $col_satuan = $conn->query("SHOW COLUMNS FROM produk LIKE 'satuan_default'");
+    if (!$col_satuan || $col_satuan->num_rows === 0) {
+        $conn->query("ALTER TABLE produk ADD COLUMN satuan_default VARCHAR(50) DEFAULT 'pcs'");
+    }
+    
+    // Get satuan terkecil from dropdown (or fallback to POST text input for backward compatibility)
+    $satuan_terkecil_nama = isset($_POST['satuanTerkecilSelect']) && !empty($_POST['satuanTerkecilSelect']) 
+        ? trim($_POST['satuanTerkecilSelect']) 
+        : (isset($_POST['satuan_terkecil_nama']) ? trim($_POST['satuan_terkecil_nama']) : 'pcs');
 
     if ($kategori_id > 0) {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, kategori_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssddii", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $kategori_id);
+        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, kategori_id, satuan_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssddiis", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama);
     } else {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssddi", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok);
+        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, satuan_default) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssddis", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $satuan_terkecil_nama);
     }
     
     if ($stmt->execute()) {
-        echo "<script>alert('Produk berhasil ditambahkan'); window.location='products.php';</script>";
+        $produk_id = $conn->insert_id;
+        
+        // Handle Multisatuan (Kasir Pintar Style)
+        // Step 1: Create/Get Satuan Terkecil (Base Unit)
+        // $satuan_terkecil_nama already defined above
+        $satuan_terkecil_barcode = isset($_POST['satuan_terkecil_barcode']) ? trim($_POST['satuan_terkecil_barcode']) : '';
+        $satuan_terkecil_id = null;
+        
+        // Check if satuan terkecil exists
+        $check_satuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?)");
+        $check_satuan->bind_param("s", $satuan_terkecil_nama);
+        $check_satuan->execute();
+        $result_satuan = $check_satuan->get_result();
+        
+        if ($result_satuan->num_rows > 0) {
+            // Satuan already exists
+            $satuan_terkecil_id = $result_satuan->fetch_assoc()['id'];
+        } else {
+            // Create new satuan terkecil
+                $colCheckBerat = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
+                if ($colCheckBerat && $colCheckBerat->num_rows > 0) {
+                    $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
+                    $stmt_new_satuan->bind_param("s", $satuan_terkecil_nama);
+                } else {
+                    $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
+                    $stmt_new_satuan->bind_param("s", $satuan_terkecil_nama);
+                }
+                if ($stmt_new_satuan->execute()) {
+                    $satuan_terkecil_id = $conn->insert_id;
+                }
+                $stmt_new_satuan->close();
+        }
+        $check_satuan->close();
+        
+        // Create produk_satuan for base unit (always default)
+        if ($satuan_terkecil_id) {
+            $stmt_base = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?)");
+            $stmt_base->bind_param("iids", $produk_id, $satuan_terkecil_id, $harga_jual, $satuan_terkecil_barcode);
+            $stmt_base->execute();
+            $stmt_base->close();
+        }
+        
+        // Step 2: Handle Satuan Konversi (if provided)
+        if (isset($_POST['satuan_data']) && !empty($_POST['satuan_data'])) {
+            $satuan_data = json_decode($_POST['satuan_data'], true);
+            
+            if (is_array($satuan_data) && count($satuan_data) > 0) {
+                foreach ($satuan_data as $satuan) {
+                    $nama_satuan = trim($satuan['nama_satuan']);
+                    $jumlah_konversi = floatval($satuan['jumlah_konversi']);
+                    $harga_jual_satuan = floatval($satuan['harga_jual']);
+                    $barcode_satuan = isset($satuan['barcode']) ? trim($satuan['barcode']) : '';
+                    $is_default = intval($satuan['is_default']);
+                    
+                    // Check if satuan exists
+                    $check_s = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?)");
+                    $check_s->bind_param("s", $nama_satuan);
+                    $check_s->execute();
+                    $result_s = $check_s->get_result();
+                    
+                    if ($result_s->num_rows > 0) {
+                        // Satuan exists, get ID
+                        $satuan_id = $result_s->fetch_assoc()['id'];
+                    } else {
+                        // Create new satuan with konversi (include berat_kg only if column exists)
+                        $colCheckBerat2 = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
+                        if ($colCheckBerat2 && $colCheckBerat2->num_rows > 0) {
+                            $stmt_s = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1)");
+                            $stmt_s->bind_param("sdd", $nama_satuan, $jumlah_konversi, $jumlah_konversi);
+                        } else {
+                            $stmt_s = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, ?, 1)");
+                            $stmt_s->bind_param("sd", $nama_satuan, $jumlah_konversi);
+                        }
+                        if ($stmt_s->execute()) {
+                            $satuan_id = $conn->insert_id;
+                        }
+                        $stmt_s->close();
+                    }
+                    $check_s->close();
+                    
+                    // Insert into produk_satuan
+                    if (isset($satuan_id)) {
+                        $stmt_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, ?, ?)");
+                        $stmt_ps->bind_param("iidis", $produk_id, $satuan_id, $harga_jual_satuan, $is_default, $barcode_satuan);
+                        $stmt_ps->execute();
+                        $stmt_ps->close();
+                    }
+                }
+            }
+        }
+        
+        // Log aktivitas
+        $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+        if ($user_id) {
+            logProduct($conn, $user_id, 'Tambah', $kode, $nama, $produk_id);
+        }
+        
+        $_SESSION['alert'] = [
+            'type' => 'success',
+            'message' => '✅ Produk berhasil ditambahkan'
+        ];
+        echo "<script>window.location='products.php';</script>";
     } else {
         echo "<script>alert('Error: " . $stmt->error . "'); window.location='products.php';</script>";
     }

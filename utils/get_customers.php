@@ -6,7 +6,7 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 
-require_once dirname(__DIR__) . '/db.php';
+require_once __DIR__ . '/../config/db.php';
 
 $term = isset($_GET['term']) ? $_GET['term'] : '';
 

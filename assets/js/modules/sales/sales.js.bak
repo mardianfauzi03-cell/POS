@@ -1,0 +1,215 @@
+/**
+ * Sales Module - Specific JavaScript Functions
+ */
+
+let cart = [];
+
+/**
+ * Add product to cart
+ * @param {Object} product - Product data
+ */
+function addToCart(product) {
+    const existingItem = cart.find(item => item.id === product.id);
+    
+    if (existingItem) {
+        existingItem.quantity++;
+    } else {
+        cart.push({
+            ...product,
+            quantity: 1
+        });
+    }
+    
+    updateCart();
+}
+
+/**
+ * Remove product from cart
+ * @param {number} productId - Product ID
+ */
+function removeFromCart(productId) {
+    cart = cart.filter(item => item.id !== productId);
+    updateCart();
+}
+
+/**
+ * Update product quantity in cart
+ * @param {number} productId - Product ID
+ * @param {number} quantity - New quantity
+ */
+function updateQuantity(productId, quantity) {
+    const item = cart.find(item => item.id === productId);
+    
+    if (item) {
+        if (quantity <= 0) {
+            removeFromCart(productId);
+        } else if (quantity <= item.stock) {
+            item.quantity = quantity;
+            updateCart();
+        } else {
+            alert('Jumlah melebihi stok tersedia');
+        }
+    }
+}
+
+/**
+ * Update cart display
+ */
+function updateCart() {
+    const cartItemsContainer = document.getElementById('cartItems');
+    const subtotalElement = document.getElementById('subtotal');
+    const totalElement = document.getElementById('total');
+    
+    if (!cartItemsContainer) return;
+    
+    // Clear cart display
+    cartItemsContainer.innerHTML = '';
+    
+    if (cart.length === 0) {
+        cartItemsContainer.innerHTML = '<p class="text-center text-muted">Keranjang kosong</p>';
+        subtotalElement.textContent = formatRupiah(0);
+        totalElement.textContent = formatRupiah(0);
+        return;
+    }
+    
+    // Render cart items
+    let subtotal = 0;
+    cart.forEach(item => {
+        const itemTotal = item.price * item.quantity;
+        subtotal += itemTotal;
+        
+        const itemHTML = `
+            <div class="cart-item">
+                <div class="cart-item-header">
+                    <span class="cart-item-name">${item.name}</span>
+                    <span class="remove-item" onclick="removeFromCart(${item.id})">
+                        <i class="fas fa-times"></i>
+                    </span>
+                </div>
+                <div class="cart-item-details">
+                    <div class="quantity-controls">
+                        <button class="qty-btn" onclick="updateQuantity(${item.id}, ${item.quantity - 1})">
+                            <i class="fas fa-minus"></i>
+                        </button>
+                        <input type="number" class="qty-input" value="${item.quantity}" 
+                               onchange="updateQuantity(${item.id}, parseInt(this.value))" min="1" max="${item.stock}">
+                        <button class="qty-btn" onclick="updateQuantity(${item.id}, ${item.quantity + 1})">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                    <span class="cart-item-price">${formatRupiah(itemTotal)}</span>
+                </div>
+            </div>
+        `;
+        
+        cartItemsContainer.innerHTML += itemHTML;
+    });
+    
+    // Update totals
+    subtotalElement.textContent = formatRupiah(subtotal);
+    totalElement.textContent = formatRupiah(subtotal);
+}
+
+/**
+ * Process checkout
+ */
+function processCheckout() {
+    if (cart.length === 0) {
+        alert('Keranjang kosong');
+        return;
+    }
+    
+    const paymentMethod = document.querySelector('.payment-method-btn.active');
+    if (!paymentMethod) {
+        alert('Pilih metode pembayaran');
+        return;
+    }
+    
+    if (!confirmAction('Proses transaksi ini?')) {
+        return;
+    }
+    
+    // Submit cart data
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'process_sale.php';
+    
+    const cartInput = document.createElement('input');
+    cartInput.type = 'hidden';
+    cartInput.name = 'cart_data';
+    cartInput.value = JSON.stringify(cart);
+    
+    const paymentInput = document.createElement('input');
+    paymentInput.type = 'hidden';
+    paymentInput.name = 'payment_method';
+    paymentInput.value = paymentMethod.dataset.method;
+    
+    form.appendChild(cartInput);
+    form.appendChild(paymentInput);
+    document.body.appendChild(form);
+    form.submit();
+}
+
+/**
+ * Search products
+ * @param {string} query - Search query
+ */
+function searchProducts(query) {
+    const productItems = document.querySelectorAll('.product-item');
+    const lowerQuery = query.toLowerCase();
+    
+    productItems.forEach(item => {
+        const name = item.querySelector('.product-name').textContent.toLowerCase();
+        const code = item.dataset.code ? item.dataset.code.toLowerCase() : '';
+        
+        if (name.includes(lowerQuery) || code.includes(lowerQuery)) {
+            item.style.display = '';
+        } else {
+            item.style.display = 'none';
+        }
+    });
+}
+
+/**
+ * Clear cart
+ */
+function clearCart() {
+    if (cart.length === 0) return;
+    
+    if (confirmAction('Kosongkan keranjang?')) {
+        cart = [];
+        updateCart();
+    }
+}
+
+// Initialize sales page
+document.addEventListener('DOMContentLoaded', function() {
+    // Product search
+    const searchInput = document.getElementById('productSearch');
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            searchProducts(this.value);
+        });
+    }
+    
+    // Payment method selection
+    const paymentBtns = document.querySelectorAll('.payment-method-btn');
+    paymentBtns.forEach(btn => {
+        btn.addEventListener('click', function() {
+            paymentBtns.forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+        });
+    });
+    
+    // Clear cart button
+    const clearBtn = document.getElementById('clearCart');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', clearCart);
+    }
+    
+    // Checkout button
+    const checkoutBtn = document.getElementById('checkoutBtn');
+    if (checkoutBtn) {
+        checkoutBtn.addEventListener('click', processCheckout);
+    }
+});

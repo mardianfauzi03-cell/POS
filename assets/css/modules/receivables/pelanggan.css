@@ -1,0 +1,68 @@
+/**
+ * Pelanggan Module - Specific Styles
+ */
+
+/* Pelanggan Table */
+.pelanggan-table {
+    font-size: 14px;
+}
+
+.pelanggan-table thead th {
+    white-space: nowrap;
+}
+
+.pelanggan-table tbody td {
+    vertical-align: middle;
+}
+
+/* Customer Card */
+.customer-card {
+    border-left: 4px solid #667eea;
+}
+
+.customer-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+/* Status Indicators */
+.status-aktif {
+    color: #28a745;
+    font-weight: 600;
+}
+
+.status-nonaktif {
+    color: #6c757d;
+    font-weight: 600;
+}
+
+/* Modal Form */
+.customer-form .row > div {
+    margin-bottom: 15px;
+}
+
+.customer-form label {
+    font-weight: 500;
+    color: #495057;
+}
+
+.customer-form .text-danger {
+    color: #dc3545;
+}
+
+/* Action Buttons */
+.action-buttons {
+    display: flex;
+    gap: 5px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .pelanggan-table {
+        font-size: 12px;
+    }
+    
+    .action-buttons {
+        flex-direction: column;
+    }
+}

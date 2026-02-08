@@ -1,0 +1,124 @@
+/**
+ * Suppliers Module - Specific Styles
+ */
+
+/* Supplier Cards */
+.supplier-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 20px;
+    margin-top: 20px;
+}
+
+.supplier-card {
+    background: white;
+    border-radius: 10px;
+    padding: 25px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    transition: all 0.3s ease;
+    border-left: 4px solid #667eea;
+}
+
+.supplier-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+}
+
+.supplier-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    margin-bottom: 15px;
+}
+
+.supplier-name {
+    font-size: 18px;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 5px;
+}
+
+.supplier-code {
+    color: #6c757d;
+    font-size: 12px;
+}
+
+.supplier-status {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.supplier-info {
+    margin-bottom: 15px;
+}
+
+.info-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    color: #6c757d;
+    font-size: 14px;
+}
+
+.info-row i {
+    width: 20px;
+    color: #667eea;
+}
+
+.supplier-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid #e9ecef;
+}
+
+/* Supplier Table */
+.supplier-table {
+    font-size: 14px;
+}
+
+.supplier-table thead th {
+    background: #f8f9fa;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.supplier-table tbody td {
+    vertical-align: middle;
+}
+
+/* View Toggle */
+.view-toggle {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+/* Supplier Form */
+.supplier-form .form-section {
+    margin-bottom: 25px;
+}
+
+.supplier-form .section-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #e9ecef;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .supplier-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .supplier-actions {
+        flex-direction: column;
+    }
+}
