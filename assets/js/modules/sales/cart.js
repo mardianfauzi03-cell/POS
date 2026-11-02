@@ -156,11 +156,19 @@ window.addProductToCart = function addProductToCart(product) {
  * Remove product from cart
  */
 window.removeFromCart = function removeFromCart(index) {
-    if (confirm('Hapus item ini dari keranjang?')) {
+    const ask = (message, options) => {
+        if (typeof showConfirmDialog === 'function') {
+            return showConfirmDialog(message, options);
+        }
+        return Promise.resolve(confirm(message));
+    };
+
+    ask('Hapus item ini dari keranjang?', { title: 'Konfirmasi Hapus', confirmText: 'Ya, Hapus', tone: 'danger' }).then((confirmed) => {
+        if (!confirmed) return;
         window.cart.splice(index, 1);
         renderCart();
         saveCartToStorage();
-    }
+    });
 }
 
 /**
@@ -218,11 +226,19 @@ window.handleQtyKeypress = function handleQtyKeypress(event, index) {
  * Remove item from cart
  */
 window.removeItem = function removeItem(index) {
-    if (confirm('Hapus item ini?')) {
+    const ask = (message, options) => {
+        if (typeof showConfirmDialog === 'function') {
+            return showConfirmDialog(message, options);
+        }
+        return Promise.resolve(confirm(message));
+    };
+
+    ask('Hapus item ini?', { title: 'Konfirmasi Hapus', confirmText: 'Ya, Hapus', tone: 'danger' }).then((confirmed) => {
+        if (!confirmed) return;
         window.cart.splice(index, 1);
         renderCart();
         saveCartToStorage();
-    }
+    });
 }
 
 /**
@@ -303,12 +319,20 @@ window.clearCart = function clearCart() {
         return;
     }
     
-    if (confirm('Kosongkan keranjang dan reset input?')) {
+    const ask = (message, options) => {
+        if (typeof showConfirmDialog === 'function') {
+            return showConfirmDialog(message, options);
+        }
+        return Promise.resolve(confirm(message));
+    };
+
+    ask('Kosongkan keranjang dan reset input?', { title: 'Kosongkan Keranjang', confirmText: 'Ya, Kosongkan', tone: 'warning' }).then((confirmed) => {
+        if (!confirmed) return;
         window.cart = [];
         renderCart();
         clearCartFromStorage();
         resetInputFields();
-    }
+    });
 }
 
 /**

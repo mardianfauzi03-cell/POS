@@ -1,0 +1,179 @@
+/*
+ * Chrome + Firefox Compatible Receipt Print Styles
+ * Optimized for 58mm Thermal Printer
+ */
+
+/* Reset and normalize for print */
+@media print {
+    html, body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background: white;
+    }
+
+    * {
+        box-sizing: border-box;
+    }
+
+    /* Hide UI elements */
+    body > *:not(#printArea) {
+        display: none !important;
+    }
+
+    #printArea {
+        display: block !important;
+    }
+
+    /* Page size definition - critical for Chrome consistency */
+    @page {
+        size: 53mm auto;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Receipt container - fixed width */
+    .receipt-container {
+        width: 53mm;
+        margin: 0;
+        padding: 1.5mm 0mm 1.5mm 0mm;
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 7px;
+        line-height: 1.15;
+        color: #000;
+        background: #fff;
+        page-break-inside: avoid;
+        box-sizing: border-box;
+    }
+
+    /* Header section */
+    .receipt-header {
+        text-align: center;
+        border-bottom: 1px dashed #000;
+        margin-bottom: 2px;
+        padding-bottom: 2px;
+    }
+
+    .receipt-header h5 {
+        margin: 0;
+        padding: 0;
+        font-size: 9px;
+        font-weight: bold;
+        line-height: 1.15;
+    }
+
+    .receipt-header p {
+        margin: 0.5px 0;
+        padding: 0;
+        font-size: 6px;
+        line-height: 1;
+    }
+
+    /* Info section */
+    .receipt-info {
+        margin-bottom: 2px;
+        font-size: 6px;
+        line-height: 1.15;
+    }
+
+    .receipt-info table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0;
+        padding: 0;
+    }
+
+    .receipt-info table tr {
+        margin: 0;
+        padding: 0;
+    }
+
+    .receipt-info table td {
+        margin: 0;
+        padding: 0;
+        line-height: 1.1;
+        font-size: 6px;
+        word-wrap: break-word;
+    }
+
+    /* Product table */
+    .receipt-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 2px;
+        font-size: 6px;
+        padding: 0;
+    }
+
+    .receipt-table tr {
+        margin: 0;
+        padding: 0;
+    }
+
+    .receipt-table th {
+        border-bottom: 1px dashed #000;
+        text-align: left;
+        padding: 1px 0;
+        font-size: 6px;
+        margin: 0;
+        font-weight: bold;
+        line-height: 1;
+    }
+
+    .receipt-table td {
+        padding: 0.5px 0;
+        font-size: 6px;
+        margin: 0;
+        line-height: 1.05;
+        word-wrap: break-word;
+        word-break: break-all;
+        overflow-wrap: break-word;
+    }
+
+    .receipt-table td[style*="text-align:right"] {
+        font-size: 6px;
+        padding-right: 0;
+    }
+
+    /* Total section */
+    .receipt-total {
+        border-top: 1px dashed #000;
+        padding-top: 2px;
+        margin-bottom: 2px;
+        font-weight: bold;
+        font-size: 7px;
+        line-height: 1.1;
+    }
+
+    .receipt-total > div {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 1px;
+        line-height: 1.05;
+        word-break: break-all;
+        overflow-wrap: break-word;
+    }
+
+    .receipt-total span:last-child {
+        font-size: 7px;
+        flex-shrink: 0;
+        text-align: right;
+        margin-left: 1px;
+    }
+
+    /* Footer section */
+    .receipt-footer {
+        text-align: center;
+        margin-top: 2px;
+        border-top: 1px dashed #000;
+        padding-top: 1px;
+        font-size: 6px;
+        line-height: 1;
+    }
+
+    .receipt-footer p {
+        margin: 0.5px 0;
+        padding: 0;
+        line-height: 1;
+    }
+}

@@ -41,73 +41,430 @@ function lihatDetail(id) {
 }
 
 /**
- * Filter piutang table by status
- * @param {string} status - Status filter (all, unpaid, partial, paid, overdue)
+ * Real-time filter for Piutang table
  */
-function filterByStatus(status) {
-    const rows = document.querySelectorAll('.piutang-table tbody tr');
-    
+function filterPiutangTable() {
+    const searchInput = document.getElementById('searchPiutang');
+    const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    const statusFilter = document.getElementById('filterStatusPiutang') ? document.getElementById('filterStatusPiutang').value : '';
+    const tempoFilter = document.getElementById('filterJatuhTempoPiutang') ? document.getElementById('filterJatuhTempoPiutang').value : '';
+
+    const rows = document.querySelectorAll('#piutangTableBody tr');
+    let visibleCount = 0;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const startOfWeek = new Date(now);
+    startOfWeek.setDate(now.getDate() - now.getDay());
+    const endOfWeek = new Date(now);
+    endOfWeek.setDate(now.getDate() + (6 - now.getDay()));
+    const startOfWeekStr = startOfWeek.toISOString().slice(0, 10);
+    const endOfWeekStr = endOfWeek.toISOString().slice(0, 10);
+
+    const yearMonth = todayStr.slice(0, 7);
+
     rows.forEach(row => {
-        if (status === 'all') {
+        const faktur = row.getAttribute('data-faktur') || '';
+        const pelanggan = row.getAttribute('data-pelanggan') || '';
+        const struk = row.getAttribute('data-struk') || '';
+        const catatan = row.getAttribute('data-catatan') || '';
+        const status = row.getAttribute('data-status') || '';
+        const tempo = row.getAttribute('data-tempo') || '';
+
+        // Query check
+        const matchQuery = !query || 
+            faktur.includes(query) || 
+            pelanggan.includes(query) || 
+            struk.includes(query) || 
+            catatan.includes(query);
+
+        // Status check
+        const matchStatus = !statusFilter || status === statusFilter;
+
+        // Tempo check
+        let matchTempo = true;
+        if (tempoFilter === 'today') {
+            matchTempo = (tempo === todayStr);
+        } else if (tempoFilter === 'week') {
+            matchTempo = (tempo >= startOfWeekStr && tempo <= endOfWeekStr);
+        } else if (tempoFilter === 'month') {
+            matchTempo = tempo.startsWith(yearMonth);
+        } else if (tempoFilter === 'overdue') {
+            matchTempo = (tempo < todayStr && status !== 'paid');
+        }
+
+        if (matchQuery && matchStatus && matchTempo) {
             row.style.display = '';
+            visibleCount++;
         } else {
-            const statusBadge = row.querySelector('.badge');
-            const rowStatus = statusBadge.textContent.trim();
-            
-            const statusMap = {
-                'unpaid': 'Belum Dibayar',
-                'partial': 'Sebagian',
-                'paid': 'Lunas',
-                'overdue': 'Lewat Tempo'
-            };
-            
-            if (rowStatus === statusMap[status]) {
-                row.style.display = '';
-            } else {
-                row.style.display = 'none';
-            }
+            row.style.display = 'none';
         }
     });
+
+    updatePiutangBadge(visibleCount, rows.length);
 }
 
 /**
- * Search piutang by pelanggan name or nomor faktur
- * @param {string} query - Search query
+ * Sort Piutang table dynamically
  */
-function searchPiutang(query) {
-    const rows = document.querySelectorAll('.piutang-table tbody tr');
-    const lowerQuery = query.toLowerCase();
-    
-    rows.forEach(row => {
-        const nomor = row.cells[0].textContent.toLowerCase();
-        const pelanggan = row.cells[1].textContent.toLowerCase();
-        
-        if (nomor.includes(lowerQuery) || pelanggan.includes(lowerQuery)) {
-            row.style.display = '';
+function sortPiutangTable() {
+    const sortSelect = document.getElementById('sortPiutang');
+    if (!sortSelect) return;
+    const sortVal = sortSelect.value;
+    const tbody = document.getElementById('piutangTableBody');
+    if (!tbody) return;
+
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+
+    rows.sort((a, b) => {
+        const idA = parseInt(a.getAttribute('data-id')) || 0;
+        const idB = parseInt(b.getAttribute('data-id')) || 0;
+        const sisaA = parseFloat(a.getAttribute('data-sisa')) || 0;
+        const sisaB = parseFloat(b.getAttribute('data-sisa')) || 0;
+        const totalA = parseFloat(a.getAttribute('data-total')) || 0;
+        const totalB = parseFloat(b.getAttribute('data-total')) || 0;
+        const tempoA = a.getAttribute('data-tempo') || '';
+        const tempoB = b.getAttribute('data-tempo') || '';
+        const pelA = a.getAttribute('data-pelanggan') || '';
+        const pelB = b.getAttribute('data-pelanggan') || '';
+
+        switch (sortVal) {
+            case 'terbaru':
+                return idB - idA;
+            case 'terlama':
+                return idA - idB;
+            case 'tempo_asc':
+                return tempoA.localeCompare(tempoB);
+            case 'tempo_desc':
+                return tempoB.localeCompare(tempoA);
+            case 'sisa_desc':
+                return sisaB - sisaA;
+            case 'sisa_asc':
+                return sisaA - sisaB;
+            case 'pelanggan_asc':
+                return pelA.localeCompare(pelB);
+            default:
+                return idB - idA;
+        }
+    });
+
+    rows.forEach(r => tbody.appendChild(r));
+}
+
+function updatePiutangBadge(visible, total) {
+    const badge = document.getElementById('totalPiutangBadge');
+    if (!badge) return;
+    if (visible === total) {
+        badge.textContent = `Total: ${total} Piutang`;
+    } else {
+        badge.textContent = `Menampilkan ${visible} dari ${total} Piutang`;
+    }
+}
+
+/**
+ * Export Piutang Data to Excel (.xlsx) using SheetJS
+ */
+function exportDataPiutang() {
+    if (typeof XLSX === 'undefined') {
+        alert('Library Excel (SheetJS) belum siap. Silakan muat ulang halaman.');
+        return;
+    }
+
+    const btn = document.getElementById('btnExportPiutang');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Mengunduh...';
+    }
+
+    try {
+        const rows = document.querySelectorAll('#piutangTableBody tr');
+        const headers = [
+            'No',
+            'No. Faktur',
+            'Nama Pelanggan',
+            'Total Piutang (Rp)',
+            'Jumlah Dibayar (Rp)',
+            'Sisa Piutang (Rp)',
+            'Tanggal Jatuh Tempo',
+            'Status'
+        ];
+
+        const exportRows = [headers];
+        let index = 1;
+
+        rows.forEach(row => {
+            if (row.style.display !== 'none') {
+                const faktur = row.cells[0].textContent.trim();
+                const pelanggan = row.cells[1].textContent.trim();
+                const total = parseFloat(row.getAttribute('data-total')) || 0;
+                const dibayar = parseFloat(row.getAttribute('data-dibayar')) || 0;
+                const sisa = parseFloat(row.getAttribute('data-sisa')) || 0;
+                const tempo = row.cells[5].textContent.trim();
+                const status = row.cells[6].textContent.trim();
+
+                exportRows.push([
+                    index++,
+                    faktur,
+                    pelanggan,
+                    total,
+                    dibayar,
+                    sisa,
+                    tempo,
+                    status
+                ]);
+            }
+        });
+
+        const ws = XLSX.utils.aoa_to_sheet(exportRows);
+        ws['!cols'] = [
+            { wch: 6 },
+            { wch: 22 },
+            { wch: 28 },
+            { wch: 20 },
+            { wch: 20 },
+            { wch: 20 },
+            { wch: 18 },
+            { wch: 16 }
+        ];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Data Piutang');
+
+        const now = new Date();
+        const dateStr = now.toISOString().slice(0, 10);
+        XLSX.writeFile(wb, `Data_Piutang_${dateStr}.xlsx`);
+    } catch (e) {
+        console.error('Export Error:', e);
+        alert('Gagal mengekspor data piutang: ' + e.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+}
+
+/**
+ * Download official Excel template for importing piutang
+ */
+function downloadTemplateImportPiutang() {
+    if (typeof XLSX === 'undefined') {
+        alert('Library Excel (SheetJS) belum siap. Silakan muat ulang halaman.');
+        return;
+    }
+
+    const headers = [
+        'No. Faktur',
+        'Nama Pelanggan',
+        'No. Struk',
+        'Total Piutang',
+        'Sudah Dibayar',
+        'Tanggal Jatuh Tempo',
+        'Catatan'
+    ];
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const sampleRows = [
+        headers,
+        ['', 'Budi Santoso', 'STR202610180001', 500000, 100000, todayStr, 'Piutang beras pandan wangi'],
+        ['', 'Toko Beras Makmur', '', 1250000, 0, todayStr, 'Pengiriman 10 karung'],
+        ['', 'Siti Rahma', '', 350000, 0, todayStr, 'Belanja toko']
+    ];
+
+    const guideRows = [
+        ['PETUNJUK PENGISIAN TEMPLATE IMPORT PIUTANG'],
+        [''],
+        ['1. Kolom No. Faktur', 'Opsional. Jika dikosongkan, sistem akan otomatis membuat nomor faktur unik (PIUYYYYMMDDxxxx).'],
+        ['2. Kolom Nama Pelanggan', 'WAJIB diisi. Jika nama pelanggan belum terdaftar, sistem akan otomatis mendaftarkannya.'],
+        ['3. Kolom No. Struk', 'Opsional. Nomor struk transaksi penjualan terkait (jika ada).'],
+        ['4. Kolom Total Piutang', 'WAJIB diisi berupa angka positif (lebih dari 0).'],
+        ['5. Kolom Sudah Dibayar', 'Opsional. Jumlah nominal yang sudah dicicil/dibayar sebelumnya (default 0).'],
+        ['6. Kolom Tanggal Jatuh Tempo', 'WAJIB diisi dengan format YYYY-MM-DD (Contoh: 2026-11-20).'],
+        ['7. Kolom Catatan', 'Opsional. Keterangan atau catatan tambahan piutang.']
+    ];
+
+    const ws = XLSX.utils.aoa_to_sheet(sampleRows);
+    ws['!cols'] = [
+        { wch: 18 },
+        { wch: 25 },
+        { wch: 20 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 22 },
+        { wch: 30 }
+    ];
+
+    const wsGuide = XLSX.utils.aoa_to_sheet(guideRows);
+    wsGuide['!cols'] = [{ wch: 25 }, { wch: 80 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template Piutang');
+    XLSX.utils.book_append_sheet(wb, wsGuide, 'Petunjuk Pengisian');
+
+    XLSX.writeFile(wb, 'Template_Import_Piutang.xlsx');
+}
+
+let parsedPiutangRows = [];
+
+function handlePiutangFileSelect(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    if (typeof XLSX === 'undefined') {
+        alert('Library Excel (SheetJS) belum siap. Silakan muat ulang halaman.');
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+            if (jsonData.length <= 1) {
+                alert('File Excel kosong atau hanya berisi judul.');
+                return;
+            }
+
+            const headerRow = jsonData[0].map(h => String(h || '').trim().toLowerCase());
+            const rows = [];
+
+            for (let i = 1; i < jsonData.length; i++) {
+                const row = jsonData[i];
+                if (!row || row.length === 0 || !row.some(cell => String(cell || '').trim() !== '')) {
+                    continue;
+                }
+
+                const item = {};
+                headerRow.forEach((colName, cIdx) => {
+                    item[colName] = row[cIdx] !== undefined ? String(row[cIdx]).trim() : '';
+                });
+
+                // Normalisasi kolom
+                const nama = item['nama pelanggan'] || item['pelanggan'] || item['nama_pelanggan'] || item['nama'] || '';
+                const total = parseFloat(item['total piutang'] || item['total'] || item['total_jumlah'] || 0) || 0;
+                if (!nama || total <= 0) continue;
+
+                const dibayar = parseFloat(item['sudah dibayar'] || item['dibayar'] || item['jumlah_dibayar'] || 0) || 0;
+                const sisa = Math.max(0, total - dibayar);
+
+                rows.push({
+                    nomor_faktur: item['no. faktur'] || item['no faktur'] || item['nomor_faktur'] || item['faktur'] || '',
+                    nama_pelanggan: nama,
+                    nomor_struk: item['no. struk'] || item['no struk'] || item['nomor_struk'] || item['struk'] || '',
+                    total_jumlah: total,
+                    jumlah_dibayar: dibayar,
+                    sisa_jumlah: sisa,
+                    tanggal_jatuh_tempo: item['tanggal jatuh tempo'] || item['jatuh tempo'] || item['tanggal_jatuh_tempo'] || '',
+                    catatan: item['catatan'] || item['keterangan'] || ''
+                });
+            }
+
+            parsedPiutangRows = rows;
+            renderPiutangImportPreview(rows);
+        } catch (err) {
+            console.error('File parsing error:', err);
+            alert('Gagal membaca file Excel: ' + err.message);
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+function renderPiutangImportPreview(rows) {
+    const previewContainer = document.getElementById('importPiutangPreviewContainer');
+    const tbody = document.querySelector('#importPiutangPreviewTable tbody');
+    const rowCountEl = document.getElementById('importPiutangRowCount');
+    const btnExecute = document.getElementById('btnExecuteImportPiutang');
+
+    if (!previewContainer || !tbody) return;
+
+    tbody.innerHTML = '';
+    rowCountEl.textContent = rows.length;
+
+    if (rows.length === 0) {
+        previewContainer.style.display = 'none';
+        btnExecute.disabled = true;
+        alert('Tidak ada baris data piutang valid yang terdeteksi.');
+        return;
+    }
+
+    const previewLimit = Math.min(rows.length, 10);
+    for (let i = 0; i < previewLimit; i++) {
+        const r = rows[i];
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${i + 1}</td>
+            <td><span class="badge bg-light text-dark">${r.nomor_faktur || '(Otomatis)'}</span></td>
+            <td><strong>${r.nama_pelanggan}</strong></td>
+            <td>Rp ${r.total_jumlah.toLocaleString('id-ID')}</td>
+            <td>Rp ${r.jumlah_dibayar.toLocaleString('id-ID')}</td>
+            <td style="color: #dc2626; font-weight: bold;">Rp ${r.sisa_jumlah.toLocaleString('id-ID')}</td>
+            <td>${r.tanggal_jatuh_tempo || '-'}</td>
+        `;
+        tbody.appendChild(tr);
+    }
+
+    if (rows.length > 10) {
+        const trMore = document.createElement('tr');
+        trMore.innerHTML = `<td colspan="7" class="text-center text-muted font-italic">... dan ${rows.length - 10} baris lainnya</td>`;
+        tbody.appendChild(trMore);
+    }
+
+    previewContainer.style.display = 'block';
+    btnExecute.disabled = false;
+}
+
+function executeImportPiutang() {
+    if (!parsedPiutangRows || parsedPiutangRows.length === 0) {
+        alert('Tidak ada data piutang untuk diimpor.');
+        return;
+    }
+
+    const btn = document.getElementById('btnExecuteImportPiutang');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyimpan...';
+    }
+
+    const formData = new FormData();
+    formData.append('action', 'import_rows');
+    formData.append('rows', JSON.stringify(parsedPiutangRows));
+
+    fetch('process_import_piutang.php', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message || 'Import data piutang berhasil!');
+            window.location.reload();
         } else {
-            row.style.display = 'none';
+            alert('Gagal import data piutang: ' + (data.message || 'Terjadi kesalahan'));
+        }
+    })
+    .catch(err => {
+        console.error('Import error:', err);
+        alert('Gagal menghubungi server: ' + err.message);
+    })
+    .finally(() => {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
         }
     });
 }
 
 // Initialize piutang page
 document.addEventListener('DOMContentLoaded', function() {
-    // Add search functionality if search input exists
-    const searchInput = document.getElementById('searchPiutang');
-    if (searchInput) {
-        searchInput.addEventListener('input', function() {
-            searchPiutang(this.value);
-        });
-    }
-    
-    // Add filter functionality if filter select exists
-    const filterSelect = document.getElementById('filterStatus');
-    if (filterSelect) {
-        filterSelect.addEventListener('change', function() {
-            filterByStatus(this.value);
-        });
-    }
-    
+    // Initial table count and filter
+    filterPiutangTable();
+
     // Validate payment form before submit
     const paymentForm = document.querySelector('#bayarPiutangModal form');
     if (paymentForm) {

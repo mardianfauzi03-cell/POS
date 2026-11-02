@@ -1,10 +1,22 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } if ($_SESSION['role'] !== 'admin') { header("Location: ../../index.php"); exit; } require_once dirname(__DIR__, 2) . '/config/db.php'; 
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/config/db.php'; require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'sales_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; 
 
-// Fetch printer settings
+// Ambil setting printer laporan PENJUALAN dari helper terpusat.
+// Ubah profile ini jika nanti ingin menggunakan key pengaturan lain.
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
 $settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? ['printer_laporan' => 'A4'];
-$ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
+$settings = $settings_result->fetch_assoc() ?? [];
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+$alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
+$report_printer = getReportPrinterSettings($settings, 'sales');
+$ukuran_kertas = $report_printer['paper_size'];
+
+$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' || (int)($_SERVER['SERVER_PORT'] ?? 80) === 443) ? 'https://' : 'http://';
+$base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
+$report_print_css_url = $base_url . '/assets/css/print/report-window.css';
+
+function format_rupiah_id($value) {
+    return 'Rp ' . number_format((float)$value, 0, ',', '.');
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -14,43 +26,11 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
     <title>Laporan Penjualan - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
-    <link href="../../assets/css/modules/reports/sales-report.css" rel="stylesheet">
-    
-    <!-- Dynamic Print Styles Based on Settings -->
-    <style>
-        @media print {
-            @page {
-                size: <?php echo $ukuran_kertas; ?>mm auto;
-                margin: <?php echo $ukuran_kertas == '80' ? '5mm' : '3mm'; ?>;
-            }
-
-            body {
-                font-size: <?php echo $ukuran_kertas == '58' ? '10px' : ($ukuran_kertas == '65' ? '11px' : '12px'); ?>;
-                width: <?php echo $ukuran_kertas; ?>mm;
-                margin: 0 auto;
-            }
-
-            .print-container {
-                width: 100%;
-                padding: <?php echo $ukuran_kertas == '58' ? '2mm' : ($ukuran_kertas == '65' ? '3mm' : '4mm'); ?>;
-            }
-
-            .print-container h2 {
-                font-size: <?php echo $ukuran_kertas == '58' ? '14px' : ($ukuran_kertas == '65' ? '16px' : '18px'); ?>;
-                text-align: center;
-            }
-
-            table {
-                font-size: <?php echo $ukuran_kertas == '58' ? '9px' : ($ukuran_kertas == '65' ? '10px' : '11px'); ?>;
-            }
-
-            th, td {
-                padding: <?php echo $ukuran_kertas == '58' ? '2px' : ($ukuran_kertas == '65' ? '3px' : '4px'); ?> !important;
-            }
-        }
-    </style>
+    <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/sales-report.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -60,30 +40,59 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
     <div class="main-content" id="main-content">
         <!-- Top Bar -->
         <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
             <h2>Laporan Penjualan</h2>
-            <div class="top-info">
+            <div class="top-info d-none d-md-block">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
+        <?php
+        $levels_list = [];
+        $lvl_q = $conn->query("SELECT * FROM level_pelanggan ORDER BY urutan ASC");
+        if ($lvl_q) {
+            while ($lrow = $lvl_q->fetch_assoc()) {
+                $levels_list[] = $lrow;
+            }
+        }
+        $selected_level_id = isset($_GET['level_id']) && $_GET['level_id'] !== '' ? intval($_GET['level_id']) : null;
+        ?>
         <!-- Filter Card -->
-        <div class="filter-card" style="background: #f8f9fa; padding: 20px; border-radius: 5px; margin-bottom: 20px;">
+        <div class="filter-card">
             <form method="GET" action="">
                 <div class="row g-3">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label">Tanggal Mulai</label>
                         <input type="date" class="form-control" name="start_date" value="<?php echo isset($_GET['start_date']) ? htmlspecialchars($_GET['start_date']) : ''; ?>">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label">Tanggal Akhir</label>
                         <input type="date" class="form-control" name="end_date" value="<?php echo isset($_GET['end_date']) ? htmlspecialchars($_GET['end_date']) : ''; ?>">
                     </div>
-                    <div class="col-md-4" style="display: flex; gap: 10px; align-items: flex-end;">
-                        <button type="submit" class="btn btn-primary flex-grow-1">
-                            <i class="fas fa-search"></i> Filter
-                        </button>
-                        <a href="" class="btn btn-secondary flex-grow-1">
-                            <i class="fas fa-redo"></i> Reset
-                        </a>
+                    <div class="col-md-3">
+                        <label class="form-label">Level Pelanggan</label>
+                        <select class="form-select" name="level_id">
+                            <option value="">-- Semua Level --</option>
+                            <?php foreach ($levels_list as $lvl): 
+                                $lvlNama = $lvl['nama'] ?? $lvl['nama_level'] ?? 'Level';
+                                $lvlKode = $lvl['kode'] ?? $lvl['kode_level'] ?? '';
+                            ?>
+                                <option value="<?php echo $lvl['id']; ?>" <?php echo ($selected_level_id === intval($lvl['id'])) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($lvlNama); ?><?php echo $lvlKode !== '' ? ' (' . htmlspecialchars($lvlKode) . ')' : ''; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <div class="filter-btn-group w-100">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-search me-1"></i> Filter
+                            </button>
+                            <a href="sales_report.php" class="btn btn-secondary">
+                                <i class="fas fa-redo me-1"></i> Reset
+                            </a>
+                        </div>
                     </div>
                 </div>
             </form>
@@ -94,25 +103,81 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : date('Y-m-d');
         $search = isset($_GET['search']) ? $_GET['search'] : '';
         $show_report = true;
+
+        // Query ringkasan omzet per level pelanggan
+        $sql_level_summary = "SELECT COALESCE(nama_level_pelanggan, 'Umum/Eceran') as level_nama,
+                                     COUNT(*) as total_transaksi,
+                                     SUM(jumlah) as total_qty,
+                                     SUM(subtotal) as total_omzet,
+                                     SUM(COALESCE(diskon, 0)) as total_diskon
+                              FROM transaksi_detail
+                              WHERE DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
+                              GROUP BY level_nama
+                              ORDER BY total_omzet DESC";
+        $res_level_summary = $conn->query($sql_level_summary);
+        $level_summaries = [];
+        if ($res_level_summary) {
+            while ($ls = $res_level_summary->fetch_assoc()) {
+                $level_summaries[] = $ls;
+            }
+        }
         ?>
         
         <?php if ($show_report): ?>
-        <div class="no-print mb-3 d-flex gap-2 align-items-center">
-            <button class="btn btn-primary" onclick="printReport()"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
-            <div class="d-flex" style="flex: 1; max-width: 400px;">
-                <input type="text" class="form-control" id="searchInput" placeholder="Cari produk, kasir, atau satuan..." style="border-top-right-radius: 0; border-bottom-right-radius: 0; height: 38px;">
+        <?php if (!empty($level_summaries)): ?>
+        <!-- Ringkasan Penjualan Berdasarkan Level Pelanggan -->
+        <div class="card mb-3 border-0 shadow-sm no-print">
+            <div class="card-header bg-light py-2">
+                <span class="fw-bold small text-primary"><i class="fas fa-layer-group me-1"></i> Ringkasan Penjualan per Level Pelanggan</span>
+            </div>
+            <div class="card-body p-2">
+                <div class="row g-2">
+                    <?php foreach ($level_summaries as $ls): ?>
+                        <div class="col-md-3 col-sm-6">
+                            <div class="p-2 border rounded bg-white">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle"><?php echo htmlspecialchars($ls['level_nama']); ?></span>
+                                    <small class="text-muted"><?php echo number_format($ls['total_qty'], 0, ',', '.'); ?> item</small>
+                                </div>
+                                <div class="fw-bold text-dark fs-6"><?php echo format_rupiah_id($ls['total_omzet']); ?></div>
+                                <?php if ($ls['total_diskon'] > 0): ?>
+                                    <small class="text-danger" style="font-size: 10.5px;">Diskon: -<?php echo format_rupiah_id($ls['total_diskon']); ?></small>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <div class="no-print mb-3 d-flex gap-2 align-items-center flex-wrap">
+            <button id="btn-print-sales-report" class="btn btn-primary" type="button"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
+            <div class="d-flex" style="flex: 1; min-width: 240px;">
+                <input type="text" class="form-control" id="searchInput" placeholder="Cari produk, kasir, level, atau satuan..." style="border-top-right-radius: 0; border-bottom-right-radius: 0; height: 38px;">
                 <button class="btn btn-primary" style="border-top-left-radius: 0; border-bottom-left-radius: 0; height: 38px;">
                     <i class="fas fa-search"></i> Cari
                 </button>
             </div>
         </div>
         <div class="print-container">
+            <?php if (!empty($settings['logo_toko'])): ?>
+                <?php echo renderStoreLogoReportHtml($settings['logo_toko']); ?>
+            <?php endif; ?>
             <h2>Laporan Penjualan</h2>
+            <div style="text-align: center; margin-bottom: 12px;">
+                <div style="font-weight: 700;"><?php echo htmlspecialchars($nama_toko_report); ?></div>
+                <?php if ($alamat_toko_report !== ''): ?>
+                    <div style="font-size: 0.9rem; color: #666;"><?php echo nl2br(htmlspecialchars($alamat_toko_report)); ?></div>
+                <?php endif; ?>
+            </div>
             <p style="text-align: right; margin-bottom: 15px; color: #666;">Periode: <?php echo date('d/m/Y', strtotime($start_date)); ?> - <?php echo date('d/m/Y', strtotime($end_date)); ?></p>
+            <div class="table-scroll-container">
             <table class="table table-striped">
                 <thead>
                     <tr>
                         <th>Produk</th>
+                        <th>Level / Harga Bertingkat</th>
                         <th style="text-align: center;">Jumlah</th>
                         <th style="text-align: center;">Satuan</th>
                         <th style="text-align: right;">Total</th>
@@ -127,34 +192,86 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
                     if ($check_column->num_rows == 0) {
                         $conn->query("ALTER TABLE transaksi_detail ADD COLUMN satuan_digunakan VARCHAR(255) DEFAULT NULL");
                     }
+
+                    // Check and add berat_kg_satuan column for quantity conversion if not exists
+                    $check_konversi_column = $conn->query("SHOW COLUMNS FROM transaksi_detail LIKE 'berat_kg_satuan'");
+                    if ($check_konversi_column->num_rows == 0) {
+                        $conn->query("ALTER TABLE transaksi_detail ADD COLUMN berat_kg_satuan DECIMAL(10,3) DEFAULT 1");
+                    }
                     
-                    $sql = "SELECT id, kode_produk, nama_produk, jumlah, subtotal, nama_kasir, tanggal_transaksi, satuan_digunakan 
+                    $where_sql = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+                    if ($selected_level_id !== null) {
+                        $where_sql .= " AND level_pelanggan_id = $selected_level_id";
+                    }
+
+                    $sql = "SELECT id, kode_produk, nama_produk, jumlah, 
+                                   (jumlah * CASE 
+                                       WHEN berat_kg_satuan IS NULL OR berat_kg_satuan <= 0 THEN 1 
+                                       ELSE berat_kg_satuan 
+                                   END) AS jumlah_konversi,
+                                   subtotal, nama_kasir, tanggal_transaksi, satuan_digunakan,
+                                   level_pelanggan_id, nama_level_pelanggan, harga_bertingkat_id,
+                                   tier_min_qty, tier_max_qty, harga_standar, harga_jual
                             FROM transaksi_detail 
-                            WHERE DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
+                            WHERE $where_sql
                             ORDER BY tanggal_transaksi DESC";
                     $result = $conn->query($sql);
                     $total_omset = 0;
                     if ($result && $result->num_rows > 0) {
                         while($row = $result->fetch_assoc()) {
                             $satuan_display = !empty($row["satuan_digunakan"]) ? $row["satuan_digunakan"] : '-';
+                            $qty_asli = (float)($row["jumlah"] ?? 0);
+                            $qty_konversi = (float)($row["jumlah_konversi"] ?? $row["jumlah"] ?? 0);
+                            $qty_display = (fmod($qty_asli, 1.0) == 0.0)
+                                ? number_format($qty_asli, 0, ',', '.')
+                                : number_format($qty_asli, 3, ',', '.');
+                            $qty_konversi_display = (fmod($qty_konversi, 1.0) == 0.0)
+                                ? number_format($qty_konversi, 0, ',', '.')
+                                : number_format($qty_konversi, 3, ',', '.');
+                            $show_konversi_info = abs($qty_konversi - $qty_asli) > 0.0001;
+                            $lvl_badge = !empty($row["nama_level_pelanggan"]) ? htmlspecialchars($row["nama_level_pelanggan"]) : 'Umum/Eceran';
+                            $tier_info_html = '';
+                            if (!empty($row["harga_bertingkat_id"])) {
+                                $t_min = $row["tier_min_qty"] ?? 1;
+                                $t_max = !empty($row["tier_max_qty"]) ? $row["tier_max_qty"] : 'ke atas';
+                                $tier_info_html = '<br><span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;"><i class="fas fa-layer-group me-1"></i>Tier ' . $t_min . '-' . $t_max . '</span>';
+                            }
                             echo "<tr>
-                                <td>" . $row["nama_produk"]. "</td>
-                                <td style='text-align: center;'>" . $row["jumlah"]. "</td>
-                                <td style='text-align: center;'>" . $satuan_display . "</td>
-                                <td style='text-align: right;'>Rp " . number_format($row["subtotal"], 0, ',', '.') . "</td>
-                                <td>" . $row["nama_kasir"] . "</td>
-                                <td>" . $row["tanggal_transaksi"]. "</td>
+                                <td data-label='Produk'>" . htmlspecialchars($row["nama_produk"]) . "</td>
+                                <td data-label='Level / Tier'><span class='badge bg-light text-primary border'>" . $lvl_badge . "</span>" . $tier_info_html . "</td>
+                                <td data-label='Jumlah' style='text-align: center;'>" . $qty_display . ($show_konversi_info ? "<br><small style='color:#666;'>(=" . $qty_konversi_display . " item)</small>" : "") . "</td>
+                                <td data-label='Satuan' style='text-align: center;'>" . htmlspecialchars($satuan_display) . "</td>
+                                <td data-label='Total' style='text-align: right; font-weight: 700; color: #4f46e5;'>" . format_rupiah_id($row["subtotal"]) . "</td>
+                                <td data-label='Kasir'>" . htmlspecialchars($row["nama_kasir"]) . "</td>
+                                <td data-label='Tanggal'>" . htmlspecialchars($row["tanggal_transaksi"]) . "</td>
                             </tr>";
                             $total_omset += $row["subtotal"];
                         }
                     } else {
-                        echo "<tr><td colspan='6'>Tidak ada data penjualan</td></tr>";
+                        echo "<tr><td colspan='7'>Tidak ada data penjualan</td></tr>";
                     }
+
+                    // Hitung total retur penjualan yang mempengaruhi net sales
+                    // Status rejected tidak dihitung karena retur tidak disetujui.
+                    $total_retur_valid = 0;
+                    $sql_retur = "SELECT COALESCE(SUM(total_retur), 0) AS total_retur_valid
+                                  FROM retur_penjualan
+                                  WHERE DATE(tanggal_retur) BETWEEN '$start_date' AND '$end_date'
+                                    AND status IN ('pending', 'approved')";
+                    $result_retur = $conn->query($sql_retur);
+                    if ($result_retur && $row_retur = $result_retur->fetch_assoc()) {
+                        $total_retur_valid = (float)($row_retur['total_retur_valid'] ?? 0);
+                    }
+
+                    $net_sales = $total_omset - $total_retur_valid;
                     ?>
                 </tbody>
             </table>
+            </div>
             <div class="print-summary">
-                <div class="total-line">Total Omset: Rp <?php echo number_format($total_omset, 0, ',', '.'); ?></div>
+                <div class="total-line">Total Penjualan Kotor: <?php echo format_rupiah_id($total_omset); ?></div>
+                <div class="total-line">Total Retur Penjualan: <?php echo format_rupiah_id($total_retur_valid); ?></div>
+                <div class="total-line" style="font-weight: 700; color: #0d6efd;">Net Sales: <?php echo format_rupiah_id($net_sales); ?></div>
             </div>
         </div>
         <?php else: ?>
@@ -163,133 +280,22 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         </div>
         <?php endif; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    
-    <!-- QZ Tray Dependencies for Direct Print -->
-    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
-        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
-        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
-        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
-    <?php endif; ?>
-    
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/report-kiosk-print.js"></script>
+    <script id="sales-report-print-config" type="application/json"><?php
+        echo json_encode([
+            'settingKey' => (string)($report_printer['setting_key'] ?? ''),
+            'printerName' => (string)($report_printer['printer_name'] ?? ''),
+            'printerType' => (string)($report_printer['printer_type'] ?? ''),
+            'cssUrl' => (string)$report_print_css_url,
+            'paperWidth' => (string)($report_printer['paper_width'] ?? '210mm'),
+            'pageMargin' => (string)($report_printer['page_margin'] ?? '10mm'),
+            'bodyFontSize' => (string)($report_printer['body_font_size'] ?? '12px'),
+            'tableFontSize' => (string)($report_printer['table_font_size'] ?? '11px')
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    ?></script>
+    <!-- Print Service Client for server-side printer support -->
+    <script src="../../assets/js/print-service-client.js"></script>
     <script src="../../assets/js/modules/reports/sales-report.js"></script>
-    <script>
-        // Get printer settings from PHP
-        <?php
-        $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-        $settings_result = $conn->query($settings_query);
-        $settings = $settings_result->fetch_assoc() ?? [];
-        $nama_printer = $settings['nama_printer_laporan'] ?? '';
-        ?>
-        
-        window.PRINTER_CONFIG = {
-            printerName: <?php echo json_encode($nama_printer); ?>
-        };
-        
-        /**
-         * Print report using QZ Tray (direct print) with fallback to browser print
-         */
-        function printReport() {
-            const printContent = document.querySelector('.print-container');
-            if (!printContent) {
-                alert('Konten laporan tidak ditemukan!');
-                return;
-            }
-            
-            // Get HTML content for printing
-            const htmlContent = `
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <meta charset="UTF-8">
-                    <title>Laporan Penjualan</title>
-                    <style>
-                        body { font-family: Arial, sans-serif; margin: 20px; }
-                        h2 { text-align: center; margin-bottom: 10px; }
-                        p { text-align: right; margin-bottom: 15px; color: #666; }
-                        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-                        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-                        th { background-color: #f2f2f2; font-weight: bold; }
-                        tfoot td { font-weight: bold; background-color: #f9f9f9; }
-                        @media print {
-                            body { margin: 10px; }
-                        }
-                    </style>
-                </head>
-                <body>
-                    ${printContent.innerHTML}
-                </body>
-                </html>
-            `;
-            
-            const printerName = window.PRINTER_CONFIG.printerName;
-            
-            // Try QZ Tray first for direct print
-            if (typeof qz !== 'undefined' && qz.websocket) {
-                qz.websocket.connect()
-                    .then(function() {
-                        console.log('QZ Tray connected for report print');
-                        return printerName ? qz.printers.find(printerName) : qz.printers.getDefault();
-                    })
-                    .then(function(printer) {
-                        console.log('Printing report to:', printer);
-                        const config = qz.configs.create(printer, { scaleContent: false });
-                        const data = [{ type: 'html', format: 'plain', data: htmlContent }];
-                        return qz.print(config, data);
-                    })
-                    .then(function() {
-                        console.log('Report printed successfully via QZ Tray');
-                        alert('Laporan berhasil dicetak!');
-                    })
-                    .catch(function(err) {
-                        console.error('QZ Tray error, using fallback:', err);
-                        // Fallback to browser print
-                        if (confirm('QZ Tray tidak aktif.\n\nGunakan browser print dialog?')) {
-                            printReportFallback(htmlContent);
-                        }
-                    });
-            } else {
-                // QZ Tray not available - use browser print
-                console.log('QZ Tray not available, using browser print');
-                printReportFallback(htmlContent);
-            }
-        }
-        
-        /**
-         * Fallback print using browser print dialog
-         */
-        function printReportFallback(htmlContent) {
-            const printWindow = window.open('', '', 'width=800,height=600');
-            if (!printWindow) {
-                alert('Popup diblokir. Mohon izinkan popup untuk mencetak.');
-                return;
-            }
-            
-            printWindow.document.write(htmlContent);
-            printWindow.document.close();
-            printWindow.focus();
-            printWindow.print();
-            
-            // Auto-close after print dialog (optional)
-            setTimeout(function() {
-                printWindow.close();
-            }, 500);
-        }
-        
-        // Live search functionality
-        document.getElementById('searchInput')?.addEventListener('input', function() {
-            const searchTerm = this.value.toLowerCase();
-            const tableRows = document.querySelectorAll('.table tbody tr');
-            
-            tableRows.forEach(row => {
-                const text = row.textContent.toLowerCase();
-                if (text.includes(searchTerm)) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-        });
-    </script>
 </body>
 </html>

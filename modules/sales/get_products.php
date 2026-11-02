@@ -6,47 +6,118 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once __DIR__ . '/../../config/db.php';
 
-$query = "SELECT id, kode, nama, harga_jual, harga_beli, stok FROM produk ORDER BY nama";
+$has_active_column = false;
+$active_col = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
+if ($active_col && $active_col->num_rows > 0) {
+    $has_active_column = true;
+}
+
+$has_kategori_column = false;
+$kat_col = $conn->query("SHOW COLUMNS FROM produk LIKE 'kategori_id'");
+if ($kat_col && $kat_col->num_rows > 0) {
+    $has_kategori_column = true;
+}
+
+if ($has_kategori_column) {
+    $query = "SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_jual, p.harga_beli, p.stok, p.satuan_default, p.kategori_id, COALESCE(k.nama, 'Lainnya') as kategori_nama 
+              FROM produk p 
+              LEFT JOIN kategori k ON p.kategori_id = k.id";
+    if ($has_active_column) {
+        $query .= " WHERE p.is_active = 1";
+    }
+    $query .= " ORDER BY p.nama";
+} else {
+    $query = "SELECT id, kode, kode_bar, nama, harga_jual, harga_beli, stok, satuan_default, 0 as kategori_id, 'Semua' as kategori_nama FROM produk";
+    if ($has_active_column) {
+        $query .= " WHERE is_active = 1";
+    }
+    $query .= " ORDER BY nama";
+}
 $result = $conn->query($query);
+
+// Pre-fetch all satuan in a single fast query
+$satuan_map = [];
+$check_table = $conn->query("SHOW TABLES LIKE 'produk_satuan'");
+if ($check_table && $check_table->num_rows > 0) {
+    $satuan_all_query = "SELECT ps.produk_id, ps.id as ps_id, s.id as satuan_id, s.nama_satuan, 
+                                COALESCE(ps.konversi_override, s.konversi) as konversi, 
+                                ps.harga_jual as satuan_harga, ps.is_default
+                         FROM produk_satuan ps
+                         JOIN satuan s ON ps.satuan_id = s.id
+                         ORDER BY ps.produk_id ASC, COALESCE(ps.konversi_override, s.konversi) ASC";
+    $satuan_all_result = $conn->query($satuan_all_query);
+    if ($satuan_all_result && $satuan_all_result->num_rows > 0) {
+        while ($s_row = $satuan_all_result->fetch_assoc()) {
+            $pid = (int)$s_row['produk_id'];
+            if (!isset($satuan_map[$pid])) {
+                $satuan_map[$pid] = [];
+            }
+            $satuan_map[$pid][] = $s_row;
+        }
+    }
+}
+
+// Pre-fetch all active smart pricing tiers in a single fast query
+$tier_map = [];
+$check_hb = $conn->query("SHOW TABLES LIKE 'harga_bertingkat'");
+if ($check_hb && $check_hb->num_rows > 0) {
+    $tier_query = "SELECT hb.id, hb.produk_id, hb.satuan_id, hb.level_id, hb.min_qty, hb.max_qty, hb.harga_satuan,
+                          lp.nama as nama_level, lp.kode as kode_level
+                   FROM harga_bertingkat hb
+                   JOIN level_pelanggan lp ON hb.level_id = lp.id
+                   WHERE hb.is_active = 1 AND lp.is_active = 1
+                   ORDER BY hb.produk_id ASC, hb.level_id ASC, hb.min_qty ASC";
+    $tier_res = $conn->query($tier_query);
+    if ($tier_res && $tier_res->num_rows > 0) {
+        while ($t_row = $tier_res->fetch_assoc()) {
+            $pid = (int)$t_row['produk_id'];
+            if (!isset($tier_map[$pid])) {
+                $tier_map[$pid] = [];
+            }
+            $tier_map[$pid][] = [
+                'id' => (int)$t_row['id'],
+                'satuan_id' => $t_row['satuan_id'] ? (int)$t_row['satuan_id'] : null,
+                'level_id' => (int)$t_row['level_id'],
+                'min_qty' => (int)$t_row['min_qty'],
+                'max_qty' => $t_row['max_qty'] !== null ? (int)$t_row['max_qty'] : null,
+                'harga_satuan' => (float)$t_row['harga_satuan'],
+                'nama_level' => $t_row['nama_level'],
+                'kode_level' => $t_row['kode_level']
+            ];
+        }
+    }
+}
 
 $products = [];
 if ($result && $result->num_rows > 0) {
     while($row = $result->fetch_assoc()) {
-        $product_id = $row['id'];
-        
-        // Get satuan (units) for this product
-        $satuan_query = "SELECT ps.id as ps_id, s.id as satuan_id, s.nama_satuan, s.konversi, ps.harga_jual as satuan_harga, ps.is_default
-                         FROM produk_satuan ps
-                         JOIN satuan s ON ps.satuan_id = s.id
-                         WHERE ps.produk_id = ?
-                         ORDER BY s.konversi ASC";
-        $satuan_stmt = $conn->prepare($satuan_query);
-        $satuan_stmt->bind_param("i", $product_id);
-        $satuan_stmt->execute();
-        $satuan_result = $satuan_stmt->get_result();
-        
-        $satuan_list = [];
+        $product_id = (int)$row['id'];
+        $satuan_list = $satuan_map[$product_id] ?? [];
         $default_satuan = null;
+        $default_by_name = null;
         $smallest_satuan = null;
+        $preferred_satuan_name = trim($row['satuan_default'] ?? '');
         
-        while ($satuan_row = $satuan_result->fetch_assoc()) {
-            $satuan_list[] = $satuan_row;
+        foreach ($satuan_list as $satuan_row) {
             if (!$smallest_satuan) {
                 $smallest_satuan = $satuan_row;
+            }
+            if ($preferred_satuan_name !== '' && strcasecmp($satuan_row['nama_satuan'], $preferred_satuan_name) === 0) {
+                $default_by_name = $satuan_row;
             }
             if ($satuan_row['is_default']) {
                 $default_satuan = $satuan_row;
             }
         }
-        $satuan_stmt->close();
         
         // If there's no satuan defined, add a default one
         if (empty($satuan_list)) {
+            $fallback_satuan_name = $preferred_satuan_name !== '' ? $preferred_satuan_name : '';
             $satuan_list = array(array(
                 'ps_id' => null,
                 'satuan_id' => null,
-                'nama_satuan' => '',
-                'konversi' => 0,
+                'nama_satuan' => $fallback_satuan_name,
+                'konversi' => 1,
                 'satuan_harga' => $row['harga_jual'],
                 'is_default' => true
             ));
@@ -55,8 +126,9 @@ if ($result && $result->num_rows > 0) {
         }
         
         $row['satuan_list'] = $satuan_list;
-        $row['default_satuan'] = $default_satuan ?? $smallest_satuan;
+        $row['default_satuan'] = $default_by_name ?? $default_satuan ?? $smallest_satuan;
         $row['smallest_satuan'] = $smallest_satuan;
+        $row['tier_rules'] = $tier_map[$product_id] ?? [];
         $products[] = $row;
     }
 }

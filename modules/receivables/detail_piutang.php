@@ -1,10 +1,14 @@
 <?php
 session_start();
 if (!isset($_SESSION['loggedin'])) {
-    header("Location: ../../auth/login.php");
+    header('Location: ../../auth/login.php');
     exit;
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'receivables'
+enforceMenuAccess($conn, 'receivables');
 
 $piutang_id = $_GET['id'] ?? 0;
 $piutang = $conn->query("SELECT p.*, pel.nama as nama_pelanggan, pel.telepon, pel.alamat, u.nama_pengguna as dibuat_oleh_nama 

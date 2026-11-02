@@ -2,10 +2,23 @@
 session_start();
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
+if (!isset($_SESSION['loggedin'])) {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit;
+}
+
+// Check menu access untuk purchases
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+if ($role !== 'admin') {
+    ensureUserMenuAccessTable($conn);
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'purchases', $role)) {
+        echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

@@ -2,10 +2,43 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 
+function get_purchase_detail_column_exists($conn, $column_name) {
+        $sql = "SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = DATABASE()
+                            AND table_name = 'pembelian'
+                            AND column_name = ?
+                        LIMIT 1";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+                return false;
+        }
+        $stmt->bind_param('s', $column_name);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $exists = $result && $result->num_rows > 0;
+        $stmt->close();
+        return $exists;
+}
+
 // Check if logged in
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
+if (!isset($_SESSION['loggedin'])) {
     echo '<div class="alert alert-danger">Unauthorized</div>';
     exit;
+}
+
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Check menu access untuk purchases
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+if ($role !== 'admin') {
+    ensureUserMenuAccessTable($conn);
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'purchases', $role)) {
+        echo '<div class="alert alert-danger">Unauthorized</div>';
+        exit;
+    }
 }
 
 $no_sj = $_GET['no_sj'] ?? '';
@@ -49,9 +82,23 @@ if (!$purchase) {
 
 // Get items - Include related items without nomor_pembelian
 // We need to find items by same supplier, date, and user within a time window
+$has_jumlah_konversi = get_purchase_detail_column_exists($conn, 'jumlah_konversi');
+$has_satuan_digunakan = get_purchase_detail_column_exists($conn, 'satuan_digunakan');
+$jumlah_konversi_select = $has_jumlah_konversi ? 'p.jumlah_konversi' : 'p.jumlah';
+$satuan_select = $has_satuan_digunakan ? 'p.satuan_digunakan' : "''";
+
+    $has_jumlah_konversi = get_purchase_detail_column_exists($conn, 'jumlah_konversi');
+    $has_satuan_digunakan = get_purchase_detail_column_exists($conn, 'satuan_digunakan');
+    $has_nama_produk = get_purchase_detail_column_exists($conn, 'nama_produk');
+    $jumlah_konversi_select = $has_jumlah_konversi ? 'p.jumlah_konversi' : 'p.jumlah';
+    $satuan_select = $has_satuan_digunakan ? 'p.satuan_digunakan' : "''";
+    $produk_select = $has_nama_produk ? 'COALESCE(p.nama_produk, pr.nama)' : 'pr.nama';
+
 $sql_items = "SELECT 
-                pr.nama as product_name,
+                {$produk_select} as product_name,
                 p.jumlah,
+                {$jumlah_konversi_select} as jumlah_konversi,
+                {$satuan_select} as satuan_digunakan,
                 p.biaya,
                 p.total_biaya,
                 p.id
@@ -76,6 +123,31 @@ $stmt_items->close();
 
 $status_class = $purchase['status_pembayaran'] == 'paid' ? 'success' : ($purchase['status_pembayaran'] == 'partial' ? 'warning' : 'danger');
 $status_text = $purchase['status_pembayaran'] == 'paid' ? 'Lunas' : ($purchase['status_pembayaran'] == 'partial' ? 'Sebagian' : 'Pending');
+
+function format_decimal_id($value) {
+    $formatted = number_format((float)$value, 3, ',', '.');
+    $formatted = rtrim(rtrim($formatted, '0'), ',');
+    return $formatted === '' ? '0' : $formatted;
+}
+
+function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
+    $jumlah_display = format_decimal_id($jumlah);
+    $satuan_display = trim((string)$satuan);
+    $konversi_val = (float)$jumlah_konversi;
+
+    if ($satuan_display !== '') {
+        if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+            return $jumlah_display . ' ' . $satuan_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+        }
+        return $jumlah_display . ' ' . $satuan_display;
+    }
+
+    if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+        return $jumlah_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+    }
+
+    return $jumlah_display;
+}
 ?>
 
 <div class="purchase-detail">
@@ -128,10 +200,16 @@ $status_text = $purchase['status_pembayaran'] == 'paid' ? 'Lunas' : ($purchase['
             $total = 0;
             while ($item = $items_result->fetch_assoc()): 
                 $total += $item['total_biaya'];
+
+                $jumlah_display = format_qty_unit_purchase(
+                    $item['jumlah'] ?? 0,
+                    $item['satuan_digunakan'] ?? '',
+                    $item['jumlah_konversi'] ?? 0
+                );
             ?>
             <tr>
                 <td><?php echo htmlspecialchars($item['product_name']); ?></td>
-                <td><?php echo $item['jumlah']; ?></td>
+                <td><?php echo htmlspecialchars($jumlah_display); ?></td>
                 <td>Rp <?php echo number_format($item['biaya'], 0, ',', '.'); ?></td>
                 <td>Rp <?php echo number_format($item['total_biaya'], 0, ',', '.'); ?></td>
             </tr>

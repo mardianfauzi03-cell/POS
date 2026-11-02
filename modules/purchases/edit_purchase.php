@@ -1,4 +1,15 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; ?>
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: ../../auth/login.php');
+    exit;
+}
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'purchases'
+enforceMenuAccess($conn, 'purchases');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>

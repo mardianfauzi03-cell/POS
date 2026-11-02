@@ -1,39 +1,71 @@
 <?php
 session_start();
 if (!isset($_SESSION['loggedin'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode([]);
     exit;
 }
 
 require_once __DIR__ . '/../../config/db.php';
 
-$term = isset($_GET['term']) ? $_GET['term'] : '';
+$term = isset($_GET['term']) ? trim($_GET['term']) : '';
 $check_exact = isset($_GET['check_exact']) ? intval($_GET['check_exact']) : 0;
 
 $customers = [];
 
-if (!empty($term)) {
-    $term = '%' . $term . '%';
-    $query = "SELECT id, nama, telepon FROM pelanggan WHERE aktif = 1 AND (nama LIKE ? OR telepon LIKE ?) ORDER BY nama ASC LIMIT 10";
-    $stmt = $conn->prepare($query);
-    $stmt->bind_param('ss', $term, $term);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    
-    while ($row = $result->fetch_assoc()) {
-        $customers[] = [
-            'id' => $row['id'],
-            'label' => $row['nama'] . ($row['telepon'] ? ' (' . $row['telepon'] . ')' : ''),
-            'value' => $row['nama']
-        ];
+if ($term !== '') {
+    if ($check_exact === 1) {
+        $query = "SELECT p.id, p.nama, p.telepon, p.level_id, COALESCE(lp.nama, 'Eceran') as nama_level, COALESCE(lp.kode, 'ECERAN') as kode_level 
+                  FROM pelanggan p 
+                  LEFT JOIN level_pelanggan lp ON p.level_id = lp.id
+                  WHERE (p.aktif = 1 OR p.aktif IS NULL) AND LOWER(TRIM(p.nama)) = LOWER(TRIM(?)) LIMIT 1";
+        $stmt = $conn->prepare($query);
+        $stmt->bind_param('s', $term);
+    } else {
+        $termLike = '%' . $term . '%';
+        $query = "SELECT p.id, p.nama, p.telepon, p.kota, p.alamat, p.level_id, COALESCE(lp.nama, 'Eceran') as nama_level, COALESCE(lp.kode, 'ECERAN') as kode_level 
+                  FROM pelanggan p 
+                  LEFT JOIN level_pelanggan lp ON p.level_id = lp.id
+                  WHERE (p.aktif = 1 OR p.aktif IS NULL) AND (p.nama LIKE ? OR p.telepon LIKE ?) ORDER BY p.nama ASC LIMIT 15";
+        $stmt = $conn->prepare($query);
+        $stmt->bind_param('ss', $termLike, $termLike);
     }
     
-    $stmt->close();
+    if ($stmt) {
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        while ($row = $result->fetch_assoc()) {
+            $label = $row['nama'];
+            if (!empty($row['nama_level'])) {
+                $label .= ' [' . $row['nama_level'] . ']';
+            }
+            if (!empty($row['telepon'])) {
+                $label .= ' (' . $row['telepon'] . ')';
+            }
+            if (!empty($row['kota'])) {
+                $label .= ' - ' . $row['kota'];
+            }
+            
+            $customers[] = [
+                'id' => $row['id'],
+                'label' => $label,
+                'value' => $row['nama'],
+                'nama' => $row['nama'],
+                'level_id' => $row['level_id'],
+                'nama_level' => $row['nama_level'] ?? 'Eceran',
+                'kode_level' => $row['kode_level'] ?? 'ECERAN',
+                'telepon' => $row['telepon'] ?? '',
+                'kota' => $row['kota'] ?? '',
+                'alamat' => $row['alamat'] ?? ''
+            ];
+        }
+        $stmt->close();
+    }
 }
 
 $conn->close();
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 echo json_encode($customers);
 ?>

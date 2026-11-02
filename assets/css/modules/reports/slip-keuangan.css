@@ -1,12 +1,136 @@
+/* Slip Keuangan Styles */
 .print-container {
     background: #fff;
-    padding: 15px;
-    border-radius: 6px;
+    padding: 18px 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
 }
 
-.print-container table th,
-.print-container table td {
-    padding: 10px;
+.table-slip-keuangan {
+    width: 100%;
+    margin-bottom: 0;
+    border-collapse: collapse;
+}
+
+.table-slip-keuangan th,
+.table-slip-keuangan td {
+    padding: 10px 14px;
+    vertical-align: middle;
+}
+
+.table-slip-keuangan th {
+    text-align: left;
+    width: auto;
+    color: #334155;
+    font-weight: 600;
+}
+
+.table-slip-keuangan td {
+    text-align: right;
+    width: 1%;
+    white-space: nowrap;
+    font-weight: 700;
+}
+
+/* ========================================================= */
+/* TAMPILAN KHUSUS MOBILE (< 768px)                          */
+/* Kolom nama di kiri & nilai rupiah di kanan secara sejajar */
+/* ========================================================= */
+@media screen and (max-width: 767.98px) {
+    .print-container {
+        padding: 14px 10px !important;
+        border-radius: 12px !important;
+    }
+
+    .table-scroll-container,
+    .table-scroll-container.keep-desktop-table,
+    .table-scroll-container:has(.table-slip-keuangan) {
+        overflow-x: auto !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        background: transparent !important;
+        margin-bottom: 0 !important;
+    }
+
+    table.table-slip-keuangan,
+    .print-container table.table-slip-keuangan,
+    .table-scroll-container table.table-slip-keuangan {
+        display: table !important;
+        width: 100% !important;
+        border-collapse: collapse !important;
+        border: 1px solid #dee2e6 !important;
+        background: #ffffff !important;
+        border-radius: 8px !important;
+        overflow: hidden !important;
+        margin-bottom: 0 !important;
+        box-shadow: none !important;
+    }
+
+    table.table-slip-keuangan tbody,
+    .print-container table.table-slip-keuangan tbody,
+    .table-scroll-container table.table-slip-keuangan tbody {
+        display: table-row-group !important;
+        border: none !important;
+        gap: 0 !important;
+    }
+
+    table.table-slip-keuangan tr,
+    .print-container table.table-slip-keuangan tr,
+    .table-scroll-container table.table-slip-keuangan tr {
+        display: table-row !important;
+        border: none !important;
+        border-bottom: 1px solid #dee2e6 !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        gap: 0 !important;
+        background: transparent !important;
+    }
+
+    table.table-slip-keuangan tr:nth-child(even) {
+        background-color: #f8fafc !important;
+    }
+
+    /* Nama Kolom (Kiri) */
+    table.table-slip-keuangan th,
+    .print-container table.table-slip-keuangan th,
+    .table-scroll-container table.table-slip-keuangan th {
+        display: table-cell !important;
+        text-align: left !important;
+        padding: 9px 10px !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        color: #334155 !important;
+        border: 1px solid #dee2e6 !important;
+        vertical-align: middle !important;
+        width: auto !important;
+        line-height: 1.35 !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        box-shadow: none !important;
+    }
+
+    /* Nilai Rupiah (Kanan) */
+    table.table-slip-keuangan td,
+    .print-container table.table-slip-keuangan td,
+    .table-scroll-container table.table-slip-keuangan td {
+        display: table-cell !important;
+        text-align: right !important;
+        padding: 9px 10px !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        border: 1px solid #dee2e6 !important;
+        vertical-align: middle !important;
+        width: 1% !important;
+        white-space: nowrap !important;
+        box-shadow: none !important;
+    }
+
+    table.table-slip-keuangan tr td[data-label]::before,
+    table.table-slip-keuangan tr th[data-label]::before {
+        display: none !important;
+    }
 }
 
 @media print {

@@ -1,10 +1,14 @@
 <?php 
 session_start(); 
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') { 
-    header("Location: ../../auth/login.php"); 
+if (!isset($_SESSION['loggedin'])) { 
+    header('Location: ../../auth/login.php'); 
     exit; 
 } 
-require_once __DIR__ . '/../../config/db.php'; 
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'products'
+enforceMenuAccess($conn, 'products');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -26,6 +30,9 @@ require_once __DIR__ . '/../../config/db.php';
     <div class="main-content" id="main-content">
         <!-- Top Navbar -->
         <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
             <h2>Kelola Kategori</h2>
             <div class="top-info">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
@@ -162,56 +169,7 @@ require_once __DIR__ . '/../../config/db.php';
 
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script>
-        const editModal = new bootstrap.Modal(document.getElementById('editModal'));
-        const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
-        let pendingDeleteId = null;
-
-        function editCategory(data) {
-            document.getElementById('editId').value = data.id;
-            document.getElementById('editNama').value = data.nama_kategori;
-            document.getElementById('editDeskripsi').value = data.deskripsi || '';
-            editModal.show();
-        }
-
-        function showDeleteConfirm(id) {
-            pendingDeleteId = id;
-            deleteConfirmModal.show();
-        }
-
-        function confirmDelete() {
-            if (pendingDeleteId) {
-                window.location = 'process_kategori.php?action=delete&id=' + pendingDeleteId;
-            }
-        }
-        
-        // Event listeners for buttons
-        document.addEventListener('DOMContentLoaded', function() {
-            // Edit buttons
-            document.querySelectorAll('.btn-edit-category').forEach(btn => {
-                btn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const data = JSON.parse(this.getAttribute('data-kategori'));
-                    editCategory(data);
-                });
-            });
-            
-            // Delete buttons
-            document.querySelectorAll('.btn-delete-category').forEach(btn => {
-                btn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const id = this.getAttribute('data-id');
-                    showDeleteConfirm(id);
-                });
-            });
-
-            // Confirm delete button in modal
-            document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
-                confirmDelete();
-            });
-        });
-    </script>
-    <script src="../../assets/js/common.js"></script>
-    <script src="../../assets/js/modules/products/products.js"></script>
+    <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/products/kategori.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

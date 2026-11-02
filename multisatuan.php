@@ -1,5 +1,2 @@
 <?php
-// Wrapper untuk Multisatuan - Redirect ke modules/products/multisatuan.php
-header('Location: modules/products/multisatuan.php');
-exit;
-?>
+require __DIR__ . '/app/root-php/multisatuan.php';

@@ -1,283 +1,44 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; ?>
+<?php 
+session_start(); 
+if (!isset($_SESSION['loggedin'])) { 
+    header('Location: ../../auth/login.php'); 
+    exit; 
+} 
+require_once __DIR__ . '/../../config/db.php'; 
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/store_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'settings'
+enforceMenuAccess($conn, 'settings');
+
+// Include printer layout helper & migration
+require_once __DIR__ . '/../../config/printers/transaction_layout.php';
+require_once __DIR__ . '/../../app/root-php/migrate_add_printer_layout.php';
+require_once __DIR__ . '/../../helpers/printer_helper.php';
+require_once __DIR__ . '/../../helpers/point_helper.php';
+
+// Ensure point settings schema exists and load values
+ensurePointSchema($conn);
+$pointSettings = getPointSettings($conn);
+
+// Fetch current store name for dynamic titles
+$store_name_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
+$store_name_result = $conn->query($store_name_query);
+$store_name = ($store_name_result && $store_name_result->num_rows > 0)
+    ? $store_name_result->fetch_assoc()['nama_toko']
+    : 'POS Toko Beras';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pengaturan - POS Toko Beras</title>
+    <title>Pengaturan - <?php echo htmlspecialchars($store_name); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link href="../../assets/css/common.css" rel="stylesheet">
-    <link href="../../assets/css/modules/settings/settings.css" rel="stylesheet">
-    <style>
-        body {
-            background-color: #f8f9fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        /* Tab Content Optimization */
-        .tab-content {
-            min-height: 400px;
-            background: transparent;
-        }
-
-        .tab-pane {
-            padding: 1rem 0;
-        }
-
-        .tab-pane .card {
-            border: 1px solid #dee2e6;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        }
-
-        .tab-pane .card-body {
-            padding: 1rem;
-        }
-
-        .card {
-            margin-bottom: 1rem;
-        }
-
-        .mb-3 {
-            margin-bottom: 1rem !important;
-        }
-
-        .nav-tabs {
-            margin-bottom: 1.5rem;
-            border-bottom: 2px solid #dee2e6;
-        }
-
-        .nav-tabs .nav-link {
-            color: #495057;
-            border: none;
-            border-bottom: 3px solid transparent;
-            padding: 0.75rem 1.5rem;
-        }
-
-        .nav-tabs .nav-link:hover {
-            border-color: transparent;
-            background-color: #f8f9fa;
-        }
-
-        .nav-tabs .nav-link.active {
-            color: #0d6efd;
-            background-color: transparent;
-            border-bottom-color: #0d6efd;
-        }
-
-        h6 {
-            margin-bottom: 1rem;
-            font-weight: 600;
-            color: #495057;
-        }
-
-        .form-label {
-            display: block;
-            margin-bottom: 0.5rem;
-            font-weight: 500;
-            color: #212529;
-        }
-
-        .form-text {
-            display: block;
-            margin-top: 0.25rem;
-            font-size: 0.875rem;
-            color: #6c757d;
-        }
-
-        .form-control,
-        .form-select {
-            border: 1px solid #ced4da;
-            border-radius: 0.375rem;
-            padding: 0.5rem 0.75rem;
-        }
-
-        .form-control:focus,
-        .form-select:focus {
-            border-color: #86b7fe;
-            box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
-        }
-
-        /* Card in tab panes */
-        .tab-pane .row .card {
-            height: 100%;
-        }
-
-        .tab-pane .card-title {
-            font-size: 1rem;
-            font-weight: 600;
-            color: #212529;
-        }
-
-        hr {
-            margin: 1.5rem 0;
-            border-color: #dee2e6;
-        }
-
-        /* Sidebar Styles */
-        .sidebar {
-            position: fixed;
-            left: 0;
-            top: 0;
-            width: 250px;
-            height: 100vh;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            transition: transform 0.3s ease;
-            z-index: 1000;
-            overflow-y: auto;
-        }
-
-        .sidebar.hidden {
-            transform: translateX(-250px);
-        }
-
-        .sidebar-header {
-            padding: 20px;
-            text-align: center;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .sidebar-header h4 {
-            margin: 0;
-            font-size: 18px;
-            font-weight: 600;
-        }
-
-        .sidebar-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-        }
-
-        .sidebar-menu li {
-            position: relative;
-        }
-
-        .sidebar-menu a {
-            display: block;
-            padding: 15px 20px;
-            color: white;
-            text-decoration: none;
-            transition: background 0.3s ease;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .sidebar-menu a:hover,
-        .sidebar-menu a.active {
-            background: rgba(255,255,255,0.1);
-        }
-
-        .sidebar-menu .dropdown-toggle {
-            cursor: pointer;
-            position: relative;
-        }
-
-        .sidebar-menu .dropdown-toggle::after {
-            content: '\f107';
-            font-family: 'Font Awesome 6 Free';
-            font-weight: 900;
-            float: right;
-            transition: transform 0.3s ease;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-toggle::after {
-            transform: rotate(180deg);
-        }
-
-        .sidebar-menu .dropdown-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            background: #5568d3;
-            display: none;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-menu {
-            display: block;
-            background: #4a5bc5;
-        }
-
-        .sidebar-menu .dropdown-menu li {
-            position: relative;
-        }
-
-        .sidebar-menu .dropdown-menu a {
-            padding: 10px 20px 10px 40px;
-            font-size: 14px;
-            border-bottom: none;
-        }
-
-        .sidebar-footer {
-            position: absolute;
-            bottom: 0;
-            width: 100%;
-            padding: 20px;
-            border-top: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .user-info {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .user-info span {
-            font-weight: 600;
-        }
-
-        .user-info a {
-            color: white;
-            text-decoration: none;
-            margin-left: 10px;
-            transition: color 0.3s ease;
-        }
-
-        .user-info a:hover {
-            color: #ffc107;
-        }
-
-        /* Main Content */
-        .main-content {
-            margin-left: 250px;
-            transition: margin-left 0.3s ease;
-            min-height: 100vh;
-            background: #f8f9fa;
-            padding: 20px;
-        }
-
-        .main-content.full-width {
-            margin-left: 0;
-        }
-
-        /* Top Navbar */
-        .top-navbar {
-            background: white;
-            padding: 15px 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .top-navbar h2 {
-            margin: 0;
-            font-size: 24px;
-            color: #495057;
-        }
-
-        .top-info {
-            font-size: 14px;
-            color: #6c757d;
-        }
-
-        /* Responsive */
-        @media (max-width: 768px) {
-            .top-navbar h2 {
-                font-size: 18px;
-            }
-        }
-    </style>
+    <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <!-- Settings Module CSS (Modular Design) -->
+    <link href="../../assets/css/modules/settings.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -287,7 +48,15 @@
     <div class="main-content" id="main-content">
         <!-- Top Bar -->
         <nav class="top-navbar">
-            <h2>Pengaturan</h2>
+            <div class="top-navbar-left">
+                <a href="../../index.php" class="btn-mobile-back" onclick="if(window.history.length > 1 && document.referrer.indexOf(window.location.host) !== -1){ history.back(); return false; }" title="Kembali ke Dashboard">
+                    <i class="fas fa-chevron-left"></i>
+                </a>
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h2 class="mb-0 text-truncate">Pengaturan</h2>
+            </div>
             <div class="top-info">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
@@ -305,20 +74,23 @@
             <?php unset($_SESSION['alert']); ?>
         <?php endif; ?>
 
-    <div class="container mt-4 mb-4">
+    <div class="container-fluid mt-2 mb-2 ps-3 pe-3 settings-main-container">
         <div class="row">
             <div class="col-md-3">
                 <!-- Menu Pengaturan (Sidebar Kiri) -->
-                <div class="list-group">
-                    <button type="button" class="list-group-item list-group-item-action active" data-bs-toggle="list" onclick="showTab('keamanan')">
-                        <i class="fas fa-lock"></i> Keamanan
+                <div class="list-group settings-primary-nav">
+                    <button type="button" class="list-group-item list-group-item-action active" data-bs-toggle="list" onclick="showTab('keamanan', this)">
+                        <i class="fas fa-lock me-1"></i> Keamanan
                     </button>
-                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('stok')">
-                        <i class="fas fa-boxes"></i> Pengaturan Stok
+                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('stok', this)">
+                        <i class="fas fa-boxes me-1"></i> Pengaturan Stok
+                    </button>
+                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('poin', this)">
+                        <i class="fas fa-coins text-warning me-1"></i> Pengaturan Poin
                     </button>
                     <?php if ($_SESSION['role'] === 'admin'): ?>
-                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('aplikasi')">
-                        <i class="fas fa-cog"></i> Pengaturan Aplikasi
+                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('aplikasi', this)">
+                        <i class="fas fa-cog me-1"></i> Pengaturan Aplikasi
                     </button>
                     <?php endif; ?>
                 </div>
@@ -376,6 +148,124 @@
                     </div>
                 </div>
 
+                <!-- Tab: Pengaturan Poin (Loyalty Points) -->
+                <div id="poin" class="settings-tab" style="display: none;">
+                    <div class="card border-0 shadow-sm" style="border-radius: 12px; overflow: hidden;">
+                        <div class="card-header bg-gradient text-white d-flex align-items-center justify-content-between py-3" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);">
+                            <h5 class="mb-0 fw-bold"><i class="fas fa-coins me-2"></i> Pengaturan Poin Loyalitas Pelanggan</h5>
+                            <span class="badge bg-white text-dark fw-bold px-3 py-2 rounded-pill"><i class="fas fa-star text-warning me-1"></i> Reward System</span>
+                        </div>
+                        <div class="card-body p-4">
+                            <form method="post" action="../../app/root-php/process_app_settings.php">
+                                <input type="hidden" name="save_point_settings" value="1">
+                                
+                                <div class="p-3 mb-4 rounded-3 border" style="background-color: #fefce8; border-color: #fef08a !important;">
+                                    <div class="form-check form-switch fs-5 mb-0 d-flex align-items-center gap-2">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="poin_aktif" name="poin_aktif" value="1" <?php echo ($pointSettings['poin_aktif'] ? 'checked' : ''); ?> style="cursor: pointer;" onchange="hitungSimulasiPoin()">
+                                        <label class="form-check-label fw-bold" for="poin_aktif" style="cursor: pointer; font-size: 1rem; color: #854d0e;">
+                                            Aktifkan Sistem Poin Pelanggan
+                                        </label>
+                                    </div>
+                                    <div class="small text-muted mt-2 ps-1">
+                                        Jika diaktifkan, setiap transaksi kasir dengan nama pelanggan terdaftar akan otomatis menambahkan poin reward sesuai mekanisme di bawah.
+                                    </div>
+                                </div>
+
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded-3 border bg-light h-100">
+                                            <label for="poin_kelipatan" class="form-label fw-bold text-dark">
+                                                <i class="fas fa-money-bill-wave text-success me-1"></i> Kelipatan Transaksi Belanja (Rp)
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text fw-bold">Rp</span>
+                                                <input type="number" min="100" step="100" class="form-control form-control-lg fw-bold" id="poin_kelipatan" name="poin_kelipatan" value="<?php echo htmlspecialchars($pointSettings['poin_kelipatan']); ?>" required oninput="hitungSimulasiPoin()">
+                                            </div>
+                                            <div class="form-text mt-2">
+                                                Pelanggan memperoleh poin setiap kelipatan nominal belanja ini. Contoh: <strong>Rp 10.000</strong>.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded-3 border bg-light h-100">
+                                            <label for="poin_didapat" class="form-label fw-bold text-dark">
+                                                <i class="fas fa-gift text-primary me-1"></i> Poin Didapat per Kelipatan
+                                            </label>
+                                            <div class="input-group">
+                                                <input type="number" min="1" step="1" class="form-control form-control-lg fw-bold" id="poin_didapat" name="poin_didapat" value="<?php echo htmlspecialchars($pointSettings['poin_didapat']); ?>" required oninput="hitungSimulasiPoin()">
+                                                <span class="input-group-text fw-bold">Poin</span>
+                                            </div>
+                                            <div class="form-text mt-2">
+                                                Berapa poin yang diterima untuk setiap kelipatan nominal di samping. Contoh: <strong>1 Poin</strong>.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded-3 border bg-light h-100">
+                                            <label for="poin_min_transaksi" class="form-label fw-bold text-dark">
+                                                <i class="fas fa-shopping-cart text-info me-1"></i> Minimal Transaksi Berhak Poin (Rp)
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text fw-bold">Rp</span>
+                                                <input type="number" min="0" step="500" class="form-control form-control-lg fw-bold" id="poin_min_transaksi" name="poin_min_transaksi" value="<?php echo htmlspecialchars($pointSettings['poin_min_transaksi']); ?>" required oninput="hitungSimulasiPoin()">
+                                            </div>
+                                            <div class="form-text mt-2">
+                                                Transaksi di bawah nominal ini tidak akan mendapatkan poin. Masukkan <strong>0</strong> jika tanpa syarat minimal belanja.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded-3 border bg-light h-100">
+                                            <label for="poin_nilai_rupiah" class="form-label fw-bold text-dark">
+                                                <i class="fas fa-tag text-danger me-1"></i> Nilai Tukar 1 Poin (Rp)
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text fw-bold">Rp</span>
+                                                <input type="number" min="1" step="10" class="form-control form-control-lg fw-bold" id="poin_nilai_rupiah" name="poin_nilai_rupiah" value="<?php echo htmlspecialchars($pointSettings['poin_nilai_rupiah']); ?>" required oninput="hitungSimulasiPoin()">
+                                            </div>
+                                            <div class="form-text mt-2">
+                                                Nilai rupiah jika poin ingin ditukar/dijadikan potongan belanja. Contoh: <strong>Rp 100 per 1 poin</strong>.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Box Simulasi / Contoh Perhitungan Interaktif -->
+                                <div class="card mt-4 border-0" style="background: #f8fafc; border-radius: 10px; border-left: 4px solid #f59e0b !important;">
+                                    <div class="card-body">
+                                        <h6 class="fw-bold text-dark mb-2"><i class="fas fa-calculator text-warning me-1"></i> Simulasi Perhitungan Poin:</h6>
+                                        <div class="row align-items-center g-2">
+                                            <div class="col-md-5">
+                                                <label class="small text-muted">Contoh Belanja Pelanggan:</label>
+                                                <div class="input-group input-group-sm">
+                                                    <span class="input-group-text">Rp</span>
+                                                    <input type="number" class="form-control fw-bold" id="simulasi_belanja" value="75000" oninput="hitungSimulasiPoin()">
+                                                </div>
+                                            </div>
+                                            <div class="col-md-7">
+                                                <div class="p-2 rounded bg-white border text-center shadow-sm">
+                                                    <span class="small text-muted d-block">Poin yang Diterima:</span>
+                                                    <span class="fs-5 fw-bold text-warning" id="simulasi_hasil_poin">7 Poin</span>
+                                                    <span class="small text-muted ms-2">(Setara Rp <span id="simulasi_hasil_rupiah">700</span>)</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 d-flex justify-content-end">
+                                    <button type="submit" class="btn btn-warning btn-lg px-4 fw-bold text-dark shadow-sm">
+                                        <i class="fas fa-save me-1"></i> Simpan Pengaturan Poin
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Tab: Pengaturan Aplikasi (Admin Only) -->
                 <?php if ($_SESSION['role'] === 'admin'): 
                     // Fetch current settings
@@ -389,6 +279,58 @@
                         'gunakan_berat' => 0,
                         'mode_pembulatan' => 'none'
                     ];
+                    // Prepare printer list from Windows Control Panel
+                    $installedPrinters = getWindowsInstalledPrintersList();
+                    $winDefaultPrinter = getWindowsDefaultPrinterName();
+                    if (!empty($installedPrinters)) {
+                        $printerList = $installedPrinters;
+                        $_SESSION['printer_list'] = $installedPrinters;
+                        $_SESSION['printer_list_ts'] = time();
+                    } elseif (isset($_SESSION['printer_list']) && is_array($_SESSION['printer_list'])) {
+                        $printerList = $_SESSION['printer_list'];
+                    } else {
+                        $printerList = [
+                            'Microsoft Print to PDF',
+                            'EPSON TM-T82',
+                            'EPSON TM-U220',
+                            'Brother',
+                            'Canon PIXMA',
+                            'HP LaserJet'
+                        ];
+                    }
+
+                    ensureUserMenuAccessTable($conn);
+                    $menuDefinitions = getMenuAccessDefinitions();
+
+                    $userList = [];
+                    $usersQuery = $conn->query("SELECT id, nama_pengguna, peran FROM pengguna ORDER BY peran DESC, nama_pengguna ASC");
+                    if ($usersQuery) {
+                        while ($u = $usersQuery->fetch_assoc()) {
+                            $userList[] = $u;
+                        }
+                    }
+
+                    $selectedUserId = isset($_GET['target_user_id']) ? (int)$_GET['target_user_id'] : 0;
+                    $selectedUser = null;
+                    foreach ($userList as $u) {
+                        if ((int)$u['id'] === $selectedUserId) {
+                            $selectedUser = $u;
+                            break;
+                        }
+                    }
+                    if (!$selectedUser && !empty($userList)) {
+                        $selectedUser = $userList[0];
+                        $selectedUserId = (int)$selectedUser['id'];
+                    }
+
+                    $selectedUserAllowedMap = [];
+                    if ($selectedUser) {
+                        $selectedUserAllowedMap = getUserAllowedMenuMap(
+                            $conn,
+                            (int)$selectedUser['id'],
+                            (string)$selectedUser['peran']
+                        );
+                    }
                 ?>
                 <div id="aplikasi" class="settings-tab" style="display: none;">
                     <div class="card">
@@ -397,7 +339,7 @@
                         </div>
                         <div class="card-body">
                             <!-- Tab Navigation -->
-                            <ul class="nav nav-tabs mb-3" role="tablist">
+                            <ul class="nav nav-tabs mb-3 settings-subtabs-scroll" role="tablist">
                                 <li class="nav-item" role="presentation">
                                     <button class="nav-link active" id="toko-tab" data-bs-toggle="tab" data-bs-target="#toko-content" type="button" role="tab" aria-controls="toko-content" aria-selected="true">
                                         <i class="fas fa-store"></i> Pengaturan Toko
@@ -424,8 +366,36 @@
                             <div class="tab-content">
                                 <!-- Tab: Pengaturan Toko -->
                                 <div class="tab-pane fade show active" id="toko-content" role="tabpanel" aria-labelledby="toko-tab">
-                                    <form method="post" action="../../process_app_settings.php">
+                                    <form method="post" action="../../app/root-php/process_app_settings.php" enctype="multipart/form-data">
                                     <h6 class="mb-3"><i class="fas fa-edit"></i> Edit Informasi Toko</h6>
+                                    
+                                    <div class="mb-3">
+                                        <label for="logo_toko" class="form-label fw-bold"><i class="fas fa-image me-1"></i> Logo Toko</label>
+                                        <?php 
+                                        $current_logo = $settings['logo_toko'] ?? '';
+                                        $logo_web_url = getStoreLogoUrl($current_logo);
+                                        ?>
+                                        <?php if (!empty($logo_web_url)): ?>
+                                            <div class="d-flex align-items-center gap-3 p-3 border rounded mb-2 bg-light shadow-sm">
+                                                <div style="background: #fff; padding: 6px; border: 1px solid #ddd; border-radius: 6px;">
+                                                    <img src="<?php echo htmlspecialchars($logo_web_url); ?>?v=<?php echo time(); ?>" alt="Logo Toko" style="max-height: 70px; max-width: 160px; object-fit: contain;">
+                                                </div>
+                                                <div>
+                                                    <div class="fw-bold text-success mb-1"><i class="fas fa-check-circle"></i> Logo Toko Aktif</div>
+                                                    <div class="small text-muted mb-2">Logo ini muncul pada header struk kasir, dashboard, dan setiap cetakan dokumen.</div>
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox" id="hapus_logo" name="hapus_logo" value="1">
+                                                        <label class="form-check-label text-danger small fw-semibold" for="hapus_logo">
+                                                            <i class="fas fa-trash-alt me-1"></i> Hapus Logo Toko (Gunakan Nama Toko saja)
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        <?php endif; ?>
+                                        <input type="file" class="form-control" id="logo_toko" name="logo_toko" accept="image/png, image/jpeg, image/jpg, image/webp, image/svg+xml">
+                                        <div class="form-text">Unggah file logo (.png, .jpg, .jpeg, .webp, .svg, max 2MB). Disarankan berlatar belakang transparan (PNG).</div>
+                                    </div>
+
                                     <div class="mb-3">
                                         <label for="nama_toko" class="form-label">Nama Toko</label>
                                         <input type="text" class="form-control" id="nama_toko" name="nama_toko" value="<?php echo htmlspecialchars($settings['nama_toko'] ?? ''); ?>" required>
@@ -481,60 +451,355 @@
                                 
                                 <!-- Tab: Pengaturan Printer -->
                                 <div class="tab-pane fade" id="printer-content" role="tabpanel" aria-labelledby="printer-tab">
-                                    <h6 class="mb-3"><i class="fas fa-print"></i> Pengaturan Ukuran Kertas Printer</h6>
-                                    <form method="post" action="../../process_app_settings.php">
-                                        <div class="row">
-                                            <!-- Kolom Kiri -->
-                                            <div class="col-md-6">
-                                                <div class="mb-3">
-                                                    <label for="nama_printer_penjualan" class="form-label">Nama Printer untuk Penjualan</label>
-                                                    <select class="form-select" id="nama_printer_penjualan" name="nama_printer_penjualan">
-                                                        <option value="">-- Memuat daftar printer --</option>
-                                                    </select>
-                                                    <div class="form-text">Pilih printer yang terinstall di komputer untuk struk penjualan</div>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label for="printer_penjualan" class="form-label">Ukuran Kertas Penjualan</label>
-                                                    <select class="form-select" id="printer_penjualan" name="printer_penjualan">
-                                                        <option value="58" <?php echo ($settings['printer_penjualan'] ?? '58') === '58' ? 'selected' : ''; ?>>58 mm (Thermal Printer Kecil)</option>
-                                                        <option value="65" <?php echo ($settings['printer_penjualan'] ?? '58') === '65' ? 'selected' : ''; ?>>65 mm (Thermal Printer Medium)</option>
-                                                        <option value="80" <?php echo ($settings['printer_penjualan'] ?? '58') === '80' ? 'selected' : ''; ?>>80 mm (Thermal Printer Besar)</option>
-                                                    </select>
-                                                    <div class="form-text">Ukuran kertas untuk struk penjualan</div>
-                                                </div>
-                                            </div>
-                                            
-                                            <!-- Kolom Kanan -->
-                                            <div class="col-md-6">
-                                                <div class="mb-3">
-                                                    <label for="nama_printer_laporan" class="form-label">Nama Printer untuk Laporan & Pembelian</label>
-                                                    <select class="form-select" id="nama_printer_laporan" name="nama_printer_laporan">
-                                                        <option value="">-- Memuat daftar printer --</option>
-                                                    </select>
-                                                    <div class="form-text">Pilih printer yang terinstall di komputer untuk laporan dan pembelian</div>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label for="printer_laporan" class="form-label">Ukuran Kertas Laporan</label>
-                                                    <select class="form-select" id="printer_laporan" name="printer_laporan">
-                                                        <option value="58" <?php echo ($settings['printer_laporan'] ?? 'A4') === '58' ? 'selected' : ''; ?>>58 mm (Thermal Printer)</option>
-                                                        <option value="65" <?php echo ($settings['printer_laporan'] ?? 'A4') === '65' ? 'selected' : ''; ?>>65 mm (Thermal Printer Medium)</option>
-                                                        <option value="80" <?php echo ($settings['printer_laporan'] ?? 'A4') === '80' ? 'selected' : ''; ?>>80 mm (Thermal Printer)</option>
-                                                        <option value="A4" <?php echo ($settings['printer_laporan'] ?? 'A4') === 'A4' ? 'selected' : ''; ?>>A4 (Kertas Standar)</option>
-                                                    </select>
-                                                    <div class="form-text">Ukuran kertas untuk semua laporan dan struk pembelian</div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <hr>
-                                        <div class="d-flex gap-2">
-                                            <button type="submit" class="btn btn-primary">
-                                                <i class="fas fa-save"></i> Simpan Pengaturan Printer
+                                    <h6 class="mb-3"><i class="fas fa-print"></i> Pengaturan Printer</h6>
+                                    
+                                    <!-- Sub-tabs untuk Printer Settings -->
+                                    <ul class="nav nav-pills mb-3 settings-subpills-scroll" role="tablist">
+                                        <li class="nav-item" role="presentation">
+                                            <button class="nav-link active" id="printer-setup-tab" data-bs-toggle="pill" data-bs-target="#printer-setup-content" type="button" role="tab" aria-controls="printer-setup-content" aria-selected="true">
+                                                <i class="fas fa-cog"></i> Setup Printer
                                             </button>
-                                            <button type="reset" class="btn btn-secondary">
-                                                <i class="fas fa-undo"></i> Reset
+                                        </li>
+                                        <li class="nav-item" role="presentation">
+                                            <button class="nav-link" id="printer-layout-tab" data-bs-toggle="pill" data-bs-target="#printer-layout-content" type="button" role="tab" aria-controls="printer-layout-content" aria-selected="false">
+                                                <i class="fas fa-ruler"></i> Layout Printer Transaksi
                                             </button>
+                                        </li>
+                                    </ul>
+
+                                    <!-- Sub-tab Content -->
+                                    <div class="tab-content">
+                                        <!-- Sub-tab: Setup Printer -->
+                                        <div class="tab-pane fade show active" id="printer-setup-content" role="tabpanel" aria-labelledby="printer-setup-tab">
+                                            <form method="post" action="../../app/root-php/process_app_settings.php">
+                                                <!-- Bagian: Nama Printer -->
+                                                <div class="card mb-3">
+                                                    <div class="card-header bg-light">
+                                                        <h6 class="mb-0"><i class="fas fa-print"></i> Data Printer</h6>
+                                                    </div>
+                                                    <div class="card-body">
+                                                        <div class="row">
+                                                            <div class="col-md-12">
+                                                                <div class="mb-3">
+                                                                    <label for="nama_printer" class="form-label fw-bold"><i class="fas fa-desktop text-primary me-1"></i> Nama Printer (Control Panel Windows)</label>
+                                                                    <?php 
+                                                                    $selected_printer = $settings['nama_printer_kecil'] ?? ($settings['nama_printer_penjualan'] ?? ($settings['nama_printer_besar'] ?? '')); 
+                                                                    if (empty($selected_printer) && !empty($winDefaultPrinter)) {
+                                                                        $selected_printer = $winDefaultPrinter;
+                                                                    }
+                                                                    ?>
+                                                                    <select class="form-control" id="nama_printer" name="nama_printer">
+                                                                        <option value="">-- Pilih printer dari Control Panel --</option>
+                                                                        <?php foreach ($printerList as $p): ?>
+                                                                            <?php $isDefault = (!empty($winDefaultPrinter) && strcasecmp($p, $winDefaultPrinter) === 0); ?>
+                                                                            <option value="<?php echo htmlspecialchars($p); ?>" <?php echo ($selected_printer === $p) ? 'selected' : ''; ?>>
+                                                                                <?php echo htmlspecialchars($p) . ($isDefault ? ' (Default Windows / Control Panel)' : ''); ?>
+                                                                            </option>
+                                                                        <?php endforeach; ?>
+                                                                    </select>
+                                                                    <div class="form-text">Membaca printer yang ada di Control Panel Windows. Printer yang dipilih akan otomatis digunakan saat transaksi selesai.</div>
+                                                                </div>
+
+                                                                <div class="mb-1">
+                                                                    <input type="hidden" name="auto_cut_thermal" value="0">
+                                                                    <div class="form-check">
+                                                                        <input class="form-check-input" type="checkbox" id="auto_cut_thermal" name="auto_cut_thermal" value="1" <?php echo ((int)($settings['auto_cut_thermal'] ?? 0) === 1) ? 'checked' : ''; ?>>
+                                                                        <label class="form-check-label" for="auto_cut_thermal">
+                                                                            Auto Cut (khusus printer thermal)
+                                                                        </label>
+                                                                    </div>
+                                                                    <div class="form-text">Jika aktif, sistem akan kirim perintah potong kertas otomatis setelah print thermal.</div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Kiosk Printing Silent Mode (Chrome & Edge) -->
+                                                <div class="card mb-3 border-success shadow-sm">
+                                                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                                                        <h6 class="mb-0 text-white"><i class="fas fa-bolt me-1"></i> Mode Kiosk Printing Otomatis (Chrome & Edge)</h6>
+                                                        <span class="badge bg-light text-success fw-bold">Silent Print</span>
+                                                    </div>
+                                                    <div class="card-body">
+                                                        <p class="mb-2 text-muted" style="font-size: 13.5px;">
+                                                            Dengan mode <strong>Kiosk Silent Printing</strong>, struk transaksi penjualan akan <strong>langsung keluar dari printer thermal tanpa dialog print</strong> begitu pembayaran sukses.
+                                                        </p>
+                                                        <div class="d-flex gap-2 flex-wrap mb-3">
+                                                            <button type="button" class="btn btn-success" id="btnCreateKioskShortcut" onclick="generateKioskShortcuts()">
+                                                                <i class="fas fa-desktop me-1"></i> Buat Shortcut Kiosk di Desktop
+                                                            </button>
+                                                        </div>
+                                                        <div class="alert alert-light border py-2 px-3 mb-0" style="font-size: 12.5px;">
+                                                            <i class="fas fa-info-circle text-primary me-1"></i> Atau jalankan file <code>START_KIOSK_CHROME.bat</code> atau <code>START_KIOSK_EDGE.bat</code> di folder utama POS (<code>d:\laragon\www\pos</code>).
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Tombol Aksi -->
+                                                <div class="card mb-3">
+                                                    <div class="card-body">
+                                                        <div class="d-flex gap-2 flex-wrap">
+                                                            <button type="submit" class="btn btn-primary">
+                                                                <i class="fas fa-save"></i> Simpan Setup Printer
+                                                            </button>
+                                                            <button type="reset" class="btn btn-secondary">
+                                                                <i class="fas fa-undo"></i> Reset
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </form>
                                         </div>
-                                    </form>
+
+                                        <!-- Sub-tab: Layout Printer Transaksi -->
+                                        <div class="tab-pane fade" id="printer-layout-content" role="tabpanel" aria-labelledby="printer-layout-tab">
+                                            <?php 
+                                                // Ambil setting layout printer
+                                                $printer_layout = getTransactionPrinterLayout($settings);
+                                            ?>
+                                            <form method="post" action="../../app/root-php/process_app_settings.php" id="printerLayoutForm">
+                                                <div class="row">
+                                                    <!-- Kolom Kiri: Preview Struk (Diperbesar) -->
+                                                    <div class="col-md-8 order-2 order-md-1">
+                                                        <div class="card mb-3">
+                                                            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                                                                <h6 class="mb-0"><i class="fas fa-receipt"></i> Preview Struk Penjualan</h6>
+                                                                <small class="text-muted">Ukuran sebenarnya</small>
+                                                            </div>
+                                                            <div class="card-body" style="max-height: 600px; overflow-y: auto; background: #f5f5f5; display: flex; justify-content: center; align-items: flex-start; padding: 20px;">
+                                                                <div id="printerLayoutPreview" style="margin: 0 auto; background: white; border: 2px solid #999; box-shadow: 0 2px 8px rgba(0,0,0,0.1); font-family: 'Courier New', monospace; font-size: 10px; line-height: 1.1; padding: 6px; max-width: 350px;">
+                                                                    <!-- Preview struk akan di-render di sini via JavaScript -->
+                                                                    <div style="text-align: center; padding: 30px 20px; color: #999;">
+                                                                        <i class="fas fa-spinner fa-spin fa-3x" style="margin-bottom: 10px;"></i><br>
+                                                                        <strong>Loading preview...</strong>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Kolom Kanan: Setting Ukuran & Margin -->
+                                                    <div class="col-md-4 order-1 order-md-2">
+                                                        <div class="card mb-3">
+                                                            <div class="card-header bg-light">
+                                                                <h6 class="mb-0"><i class="fas fa-ruler"></i> Ukuran & Margin Kertas</h6>
+                                                            </div>
+                                                            <div class="card-body">
+                                                                <!-- Ukuran Kertas -->
+                                                                <div class="mb-4">
+                                                                    <label for="kertas_print_width" class="form-label"><i class="fas fa-square"></i> Lebar Kertas (mm)</label>
+                                                                    <select class="form-select form-select-lg" id="kertas_print_width" name="kertas_print_width" onchange="updatePreview()">
+                                                                        <option value="50" <?php echo ($printer_layout['kertas_width'] === 50) ? 'selected' : ''; ?>>50 mm (Narrow)</option>
+                                                                        <option value="53" <?php echo ($printer_layout['kertas_width'] === 53) ? 'selected' : ''; ?>>53 mm (Medium)</option>
+                                                                        <option value="58" <?php echo ($printer_layout['kertas_width'] === 58) ? 'selected' : ''; ?>>58 mm (Thermal Standar)</option>
+                                                                        <option value="65" <?php echo ($printer_layout['kertas_width'] === 65) ? 'selected' : ''; ?>>65 mm (Wide)</option>
+                                                                        <option value="80" <?php echo ($printer_layout['kertas_width'] === 80) ? 'selected' : ''; ?>>80 mm (A6 Paper)</option>
+                                                                    </select>
+                                                                    <div class="form-text">Pilih ukuran sesuai kertas printer Anda</div>
+                                                                </div>
+
+                                                                <!-- Margin Atas, Bawah, Kiri, Kanan -->
+                                                                <div class="mb-4">
+                                                                    <label class="form-label"><i class="fas fa-border-all"></i> Margin Kertas (mm)</label>
+                                                                    <div class="row g-2 mb-3">
+                                                                        <!-- Margin Atas -->
+                                                                        <div class="col-6">
+                                                                            <label for="margin_print_top" class="form-label small"><i class="fas fa-arrow-up"></i> Atas</label>
+                                                                            <input type="number" step="0.1" min="0" max="10" class="form-control" id="margin_print_top" name="margin_print_top" value="<?php echo number_format($printer_layout['margin_top'], 1); ?>" onchange="updatePreview()">
+                                                                        </div>
+                                                                        <!-- Margin Bawah -->
+                                                                        <div class="col-6">
+                                                                            <label for="margin_print_bottom" class="form-label small"><i class="fas fa-arrow-down"></i> Bawah</label>
+                                                                            <input type="number" step="0.1" min="0" max="10" class="form-control" id="margin_print_bottom" name="margin_print_bottom" value="<?php echo number_format($printer_layout['margin_bottom'], 1); ?>" onchange="updatePreview()">
+                                                                        </div>
+                                                                        <!-- Margin Kiri -->
+                                                                        <div class="col-6">
+                                                                            <label for="margin_print_left" class="form-label small"><i class="fas fa-arrow-left"></i> Kiri</label>
+                                                                            <input type="number" step="0.1" min="0" max="10" class="form-control" id="margin_print_left" name="margin_print_left" value="<?php echo number_format($printer_layout['margin_left'], 1); ?>" onchange="updatePreview()">
+                                                                        </div>
+                                                                        <!-- Margin Kanan -->
+                                                                        <div class="col-6">
+                                                                            <label for="margin_print_right" class="form-label small"><i class="fas fa-arrow-right"></i> Kanan</label>
+                                                                            <input type="number" step="0.1" min="0" max="10" class="form-control" id="margin_print_right" name="margin_print_right" value="<?php echo number_format($printer_layout['margin_right'], 1); ?>" onchange="updatePreview()">
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="form-text mb-3">Atur margin untuk setiap sisi kertas. Max 10mm untuk setiap sisi.</div>
+
+                                                                    <!-- Font Settings untuk berbagai elemen struk -->
+                                                                    <hr class="my-4">
+                                                                    <h6 class="mb-3"><i class="fas fa-font"></i> <strong>Pengaturan Font Struk</strong></h6>
+                                                                    
+                                                                    <!-- Font Header/Judul -->
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label"><i class="fas fa-heading"></i> Header Struk (Nama Toko)</label>
+                                                                        <div class="row g-2">
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <input type="number" min="5" max="16" class="form-control" id="head_font_size" name="head_font_size" placeholder="Ukuran (px)" value="<?php echo $printer_layout['head_font_size']; ?>" onchange="updatePreview()">
+                                                                                <small class="text-muted">Ukuran (px)</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <select class="form-select" id="head_font_weight" name="head_font_weight" onchange="updatePreview()">
+                                                                                    <option value="normal" <?php echo $printer_layout['head_font_weight'] === 'normal' ? 'selected' : ''; ?>>Normal</option>
+                                                                                    <option value="bold" <?php echo $printer_layout['head_font_weight'] === 'bold' ? 'selected' : ''; ?>>Bold</option>
+                                                                                    <option value="600" <?php echo $printer_layout['head_font_weight'] === '600' ? 'selected' : ''; ?>>Semi-Bold (600)</option>
+                                                                                    <option value="700" <?php echo $printer_layout['head_font_weight'] === '700' ? 'selected' : ''; ?>>Bold (700)</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Ketebalan</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4">
+                                                                                <select class="form-select" id="head_font_family" name="head_font_family" onchange="updatePreview()">
+                                                                                    <option value="monospace" <?php echo ($printer_layout['head_font_family'] ?? 'monospace') === 'monospace' ? 'selected' : ''; ?>>Monospace</option>
+                                                                                    <option value="sans-serif" <?php echo ($printer_layout['head_font_family'] ?? 'monospace') === 'sans-serif' ? 'selected' : ''; ?>>Sans-Serif</option>
+                                                                                    <option value="serif" <?php echo ($printer_layout['head_font_family'] ?? 'monospace') === 'serif' ? 'selected' : ''; ?>>Serif</option>
+                                                                                    <option value="courier" <?php echo ($printer_layout['head_font_family'] ?? 'monospace') === 'courier' ? 'selected' : ''; ?>>Courier</option>
+                                                                                    <option value="arial" <?php echo ($printer_layout['head_font_family'] ?? 'monospace') === 'arial' ? 'selected' : ''; ?>>Arial</option>
+                                                                                    <option value="verdana" <?php echo ($printer_layout['head_font_family'] ?? 'monospace') === 'verdana' ? 'selected' : ''; ?>>Verdana</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Jenis Font</small>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <!-- Font Informasi Transaksi -->
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label"><i class="fas fa-receipt"></i> Info Transaksi (No, Tanggal, Kasir)</label>
+                                                                        <div class="row g-2">
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <input type="number" min="5" max="16" class="form-control" id="info_font_size" name="info_font_size" placeholder="Ukuran (px)" value="<?php echo $printer_layout['info_font_size']; ?>" onchange="updatePreview()">
+                                                                                <small class="text-muted">Ukuran (px)</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <select class="form-select" id="info_font_weight" name="info_font_weight" onchange="updatePreview()">
+                                                                                    <option value="normal" <?php echo $printer_layout['info_font_weight'] === 'normal' ? 'selected' : ''; ?>>Normal</option>
+                                                                                    <option value="bold" <?php echo $printer_layout['info_font_weight'] === 'bold' ? 'selected' : ''; ?>>Bold</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Ketebalan</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4">
+                                                                                <select class="form-select" id="info_font_family" name="info_font_family" onchange="updatePreview()">
+                                                                                    <option value="monospace" <?php echo ($printer_layout['info_font_family'] ?? 'monospace') === 'monospace' ? 'selected' : ''; ?>>Monospace</option>
+                                                                                    <option value="sans-serif" <?php echo ($printer_layout['info_font_family'] ?? 'monospace') === 'sans-serif' ? 'selected' : ''; ?>>Sans-Serif</option>
+                                                                                    <option value="serif" <?php echo ($printer_layout['info_font_family'] ?? 'monospace') === 'serif' ? 'selected' : ''; ?>>Serif</option>
+                                                                                    <option value="courier" <?php echo ($printer_layout['info_font_family'] ?? 'monospace') === 'courier' ? 'selected' : ''; ?>>Courier</option>
+                                                                                    <option value="arial" <?php echo ($printer_layout['info_font_family'] ?? 'monospace') === 'arial' ? 'selected' : ''; ?>>Arial</option>
+                                                                                    <option value="verdana" <?php echo ($printer_layout['info_font_family'] ?? 'monospace') === 'verdana' ? 'selected' : ''; ?>>Verdana</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Jenis Font</small>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <!-- Font Daftar Produk -->
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label"><i class="fas fa-list"></i> Nama Produk</label>
+                                                                        <div class="row g-2">
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <input type="number" min="5" max="16" class="form-control" id="product_font_size" name="product_font_size" placeholder="Ukuran (px)" value="<?php echo $printer_layout['product_font_size']; ?>" onchange="updatePreview()">
+                                                                                <small class="text-muted">Ukuran (px)</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <select class="form-select" id="product_font_weight" name="product_font_weight" onchange="updatePreview()">
+                                                                                    <option value="normal" <?php echo $printer_layout['product_font_weight'] === 'normal' ? 'selected' : ''; ?>>Normal</option>
+                                                                                    <option value="bold" <?php echo $printer_layout['product_font_weight'] === 'bold' ? 'selected' : ''; ?>>Bold</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Ketebalan</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4">
+                                                                                <select class="form-select" id="product_font_family" name="product_font_family" onchange="updatePreview()">
+                                                                                    <option value="monospace" <?php echo ($printer_layout['product_font_family'] ?? 'monospace') === 'monospace' ? 'selected' : ''; ?>>Monospace</option>
+                                                                                    <option value="sans-serif" <?php echo ($printer_layout['product_font_family'] ?? 'monospace') === 'sans-serif' ? 'selected' : ''; ?>>Sans-Serif</option>
+                                                                                    <option value="serif" <?php echo ($printer_layout['product_font_family'] ?? 'monospace') === 'serif' ? 'selected' : ''; ?>>Serif</option>
+                                                                                    <option value="courier" <?php echo ($printer_layout['product_font_family'] ?? 'monospace') === 'courier' ? 'selected' : ''; ?>>Courier</option>
+                                                                                    <option value="arial" <?php echo ($printer_layout['product_font_family'] ?? 'monospace') === 'arial' ? 'selected' : ''; ?>>Arial</option>
+                                                                                    <option value="verdana" <?php echo ($printer_layout['product_font_family'] ?? 'monospace') === 'verdana' ? 'selected' : ''; ?>>Verdana</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Jenis Font</small>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <!-- Font Qty dan Subtotal -->
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label"><i class="fas fa-calculator"></i> Qty & Subtotal</label>
+                                                                        <div class="row g-2">
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <input type="number" min="5" max="16" class="form-control" id="qty_font_size" name="qty_font_size" placeholder="Ukuran (px)" value="<?php echo $printer_layout['qty_font_size']; ?>" onchange="updatePreview()">
+                                                                                <small class="text-muted">Ukuran (px)</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <select class="form-select" id="qty_font_weight" name="qty_font_weight" onchange="updatePreview()">
+                                                                                    <option value="normal" <?php echo $printer_layout['qty_font_weight'] === 'normal' ? 'selected' : ''; ?>>Normal</option>
+                                                                                    <option value="bold" <?php echo $printer_layout['qty_font_weight'] === 'bold' ? 'selected' : ''; ?>>Bold</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Ketebalan</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4">
+                                                                                <select class="form-select" id="qty_font_family" name="qty_font_family" onchange="updatePreview()">
+                                                                                    <option value="monospace" <?php echo ($printer_layout['qty_font_family'] ?? 'monospace') === 'monospace' ? 'selected' : ''; ?>>Monospace</option>
+                                                                                    <option value="sans-serif" <?php echo ($printer_layout['qty_font_family'] ?? 'monospace') === 'sans-serif' ? 'selected' : ''; ?>>Sans-Serif</option>
+                                                                                    <option value="serif" <?php echo ($printer_layout['qty_font_family'] ?? 'monospace') === 'serif' ? 'selected' : ''; ?>>Serif</option>
+                                                                                    <option value="courier" <?php echo ($printer_layout['qty_font_family'] ?? 'monospace') === 'courier' ? 'selected' : ''; ?>>Courier</option>
+                                                                                    <option value="arial" <?php echo ($printer_layout['qty_font_family'] ?? 'monospace') === 'arial' ? 'selected' : ''; ?>>Arial</option>
+                                                                                    <option value="verdana" <?php echo ($printer_layout['qty_font_family'] ?? 'monospace') === 'verdana' ? 'selected' : ''; ?>>Verdana</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Jenis Font</small>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <!-- Font Footer -->
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label"><i class="fas fa-shoe-prints"></i> Footer Struk</label>
+                                                                        <div class="row g-2">
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <input type="number" min="5" max="16" class="form-control" id="footer_font_size" name="footer_font_size" placeholder="Ukuran (px)" value="<?php echo $printer_layout['footer_font_size']; ?>" onchange="updatePreview()">
+                                                                                <small class="text-muted">Ukuran (px)</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4 mb-2 mb-sm-0">
+                                                                                <select class="form-select" id="footer_font_weight" name="footer_font_weight" onchange="updatePreview()">
+                                                                                    <option value="normal" <?php echo $printer_layout['footer_font_weight'] === 'normal' ? 'selected' : ''; ?>>Normal</option>
+                                                                                    <option value="bold" <?php echo $printer_layout['footer_font_weight'] === 'bold' ? 'selected' : ''; ?>>Bold</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Ketebalan</small>
+                                                                            </div>
+                                                                            <div class="col-12 col-sm-4">
+                                                                                <select class="form-select" id="footer_font_family" name="footer_font_family" onchange="updatePreview()">
+                                                                                    <option value="monospace" <?php echo ($printer_layout['footer_font_family'] ?? 'monospace') === 'monospace' ? 'selected' : ''; ?>>Monospace</option>
+                                                                                    <option value="sans-serif" <?php echo ($printer_layout['footer_font_family'] ?? 'monospace') === 'sans-serif' ? 'selected' : ''; ?>>Sans-Serif</option>
+                                                                                    <option value="serif" <?php echo ($printer_layout['footer_font_family'] ?? 'monospace') === 'serif' ? 'selected' : ''; ?>>Serif</option>
+                                                                                    <option value="courier" <?php echo ($printer_layout['footer_font_family'] ?? 'monospace') === 'courier' ? 'selected' : ''; ?>>Courier</option>
+                                                                                    <option value="arial" <?php echo ($printer_layout['footer_font_family'] ?? 'monospace') === 'arial' ? 'selected' : ''; ?>>Arial</option>
+                                                                                    <option value="verdana" <?php echo ($printer_layout['footer_font_family'] ?? 'monospace') === 'verdana' ? 'selected' : ''; ?>>Verdana</option>
+                                                                                </select>
+                                                                                <small class="text-muted">Jenis Font</small>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <!-- Tombol Aksi -->
+                                                                    <div class="d-flex gap-2 flex-wrap mb-3">
+                                                                        <button type="submit" class="btn btn-success flex-grow-1">
+                                                                            <i class="fas fa-save"></i> Simpan Layout Printer
+                                                                        </button>
+                                                                        <button type="reset" class="btn btn-secondary">
+                                                                            <i class="fas fa-undo"></i> Reset
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+
+                                                                <!-- Info Box -->
+                                                                <div class="alert alert-info small mb-0">
+                                                                    <i class="fas fa-info-circle"></i>
+                                                                    <strong>Sinkronisasi Otomatis:</strong> Settingan layout ini akan otomatis diterapkan di menu Reprint Transaksi Penjualan. Preview di sini menunjukkan hasil print sesungguhnya.
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
                                 </div>
                                 
                                 <!-- Tab: Backup & Restore -->
@@ -546,9 +811,9 @@
                                                 <div class="card-body p-3">
                                                     <h6 class="card-title mb-2"><i class="fas fa-download"></i> Backup Database</h6>
                                                     <p class="card-text text-muted small mb-2">Download backup database aplikasi ke komputer Anda</p>
-                                                    <a href="../../backup.php" class="btn btn-sm btn-info">
+                                                    <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#backupTypeModal">
                                                         <i class="fas fa-download"></i> Backup Database
-                                                    </a>
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>
@@ -557,7 +822,8 @@
                                                 <div class="card-body p-3">
                                                     <h6 class="card-title mb-2"><i class="fas fa-upload"></i> Restore Database</h6>
                                                     <p class="card-text text-muted small mb-2">Kembalikan database dari file backup</p>
-                                                    <p class="text-warning small mb-0"><i class="fas fa-exclamation-triangle"></i> Hati-hati: Proses ini akan menimpa data saat ini</p>
+                                                    <p class="text-warning small mb-2"><i class="fas fa-exclamation-triangle"></i> Hati-hati: Proses ini akan menimpa data saat ini</p>
+                                                    <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#restoreModal">
                                                 </div>
                                             </div>
                                         </div>
@@ -566,11 +832,116 @@
 
                                 <!-- Tab: Manajemen Pengguna -->
                                 <div class="tab-pane fade" id="user-content" role="tabpanel" aria-labelledby="user-tab">
-                                    <h6 class="mb-2"><i class="fas fa-users"></i> Kelola Pengguna Aplikasi</h6>
-                                    <p class="text-muted small mb-2">Kelola pengguna dan izin akses aplikasi POS</p>
-                                    <a href="../../users.php" class="btn btn-success">
-                                        <i class="fas fa-users"></i> Kelola Pengguna
-                                    </a>
+                                    <h6 class="mb-2"><i class="fas fa-users"></i> Manajemen Akses Menu Pengguna</h6>
+                                    <p class="text-muted small mb-3">Pilih pengguna, lalu checklist menu yang boleh ditampilkan di sidebar pengguna tersebut.</p>
+
+                                    <?php if (empty($userList)): ?>
+                                        <div class="alert alert-warning mb-0">Belum ada data pengguna.</div>
+                                    <?php else: ?>
+                                        <form method="get" action="" class="row g-2 mb-3">
+                                            <div class="col-md-8">
+                                                <label class="form-label">Pilih Pengguna</label>
+                                                <select name="target_user_id" class="form-select" onchange="this.form.submit()">
+                                                    <?php foreach ($userList as $u): ?>
+                                                        <option value="<?php echo (int)$u['id']; ?>" <?php echo ((int)$u['id'] === (int)$selectedUserId) ? 'selected' : ''; ?>>
+                                                            <?php echo htmlspecialchars($u['nama_pengguna']); ?> (<?php echo htmlspecialchars($u['peran']); ?>)
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                                <input type="hidden" name="tab" value="user">
+                                            </div>
+                                            <div class="col-md-4 d-flex align-items-end">
+                                                <a href="../../users.php" class="btn btn-outline-secondary w-100"><i class="fas fa-users"></i> Kelola Data User</a>
+                                            </div>
+                                        </form>
+
+                                        <?php if ($selectedUser): ?>
+                                            <?php if (strtolower((string)$selectedUser['peran']) === 'admin'): ?>
+                                                <div class="alert alert-info">User admin memiliki akses penuh ke semua menu dan tidak perlu checklist manual.</div>
+                                            <?php else: ?>
+                                                <form method="post" action="process_menu_access.php">
+                                                    <input type="hidden" name="target_user_id" value="<?php echo (int)$selectedUser['id']; ?>">
+                                                    
+                                                    <?php 
+                                                    // Ambil SEMUA menu yang tersedia (tidak filter berdasarkan role)
+                                                    // Ini memungkinkan admin untuk memberikan akses ke menu apapun
+                                                    $allMenus = $menuDefinitions;
+                                                    $totalMenus = count($allMenus);
+                                                    $initialCount = 3;
+                                                    ?>
+                                                    
+                                                    <!-- Menu Awal (3 item) -->
+                                                    <div id="initialMenus" class="menu-access-grid mb-3">
+                                                        <?php 
+                                                        $count = 0;
+                                                        foreach ($allMenus as $menuKey => $menuMeta):
+                                                            if ($count >= $initialCount) break;
+                                                            ?>
+                                                            <div class="menu-access-item" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #f0f7ff; border: 1.5px solid #2196F3; transition: all 0.2s;">
+                                                                <input
+                                                                    class="form-check-input"
+                                                                    type="checkbox"
+                                                                    id="menu_<?php echo htmlspecialchars($menuKey); ?>"
+                                                                    name="menu_keys[]"
+                                                                    value="<?php echo htmlspecialchars($menuKey); ?>"
+                                                                    style="margin: 0; cursor: pointer; width: 20px; height: 20px; flex-shrink: 0;"
+                                                                    <?php echo !empty($selectedUserAllowedMap[$menuKey]) ? 'checked' : ''; ?>
+                                                                >
+                                                                <label class="form-check-label" for="menu_<?php echo htmlspecialchars($menuKey); ?>" style="margin: 0; cursor: pointer; flex-grow: 1; font-weight: 500;">
+                                                                    <?php echo htmlspecialchars($menuMeta['label']); ?>
+                                                                </label>
+                                                            </div>
+                                                            <?php $count++; ?>
+                                                        <?php endforeach; ?>
+                                                    </div>
+
+                                                    <!-- Tombol Lihat Semua Menu (jika ada menu lebih dari 3) -->
+                                                    <?php if ($totalMenus > $initialCount): ?>
+                                                        <div class="mt-2 mb-3">
+                                                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#moreMenus" aria-expanded="false" aria-controls="moreMenus">
+                                                                <i class="fas fa-plus"></i> Lihat Semua Menu (<?php echo $totalMenus - $initialCount; ?> lagi)
+                                                            </button>
+                                                        </div>
+
+                                                        <!-- Menu Tambahan (Collapse) -->
+                                                        <div class="collapse" id="moreMenus">
+                                                            <div class="menu-access-grid menu-access-more" style="padding: 12px; background: #faf5ff; border-radius: 8px; border: 1.5px solid #9c27b0; margin-top: 10px; margin-bottom: 12px;">
+                                                                <?php 
+                                                                $count = 0;
+                                                                foreach ($allMenus as $menuKey => $menuMeta):
+                                                                    if ($count < $initialCount) {
+                                                                        $count++;
+                                                                        continue;
+                                                                    }
+                                                                    ?>
+                                                                    <div class="menu-access-item" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #fff0f5; border: 1.5px solid #e91e63; transition: all 0.2s;">
+                                                                        <input
+                                                                            class="form-check-input"
+                                                                            type="checkbox"
+                                                                            id="menu_<?php echo htmlspecialchars($menuKey); ?>"
+                                                                            name="menu_keys[]"
+                                                                            value="<?php echo htmlspecialchars($menuKey); ?>"
+                                                                            style="margin: 0; cursor: pointer; width: 20px; height: 20px; flex-shrink: 0;"
+                                                                            <?php echo !empty($selectedUserAllowedMap[$menuKey]) ? 'checked' : ''; ?>
+                                                                        >
+                                                                        <label class="form-check-label" for="menu_<?php echo htmlspecialchars($menuKey); ?>" style="margin: 0; cursor: pointer; flex-grow: 1;">
+                                                                            <?php echo htmlspecialchars($menuMeta['label']); ?>
+                                                                        </label>
+                                                                    </div>
+                                                                    <?php $count++; ?>
+                                                                <?php endforeach; ?>
+                                                            </div>
+                                                        </div>
+                                                    <?php endif; ?>
+
+                                                    <div class="mt-3 d-flex gap-2">
+                                                        <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Simpan Akses Menu</button>
+                                                        <a href="?tab=user&amp;target_user_id=<?php echo (int)$selectedUser['id']; ?>" class="btn btn-secondary"><i class="fas fa-sync"></i> Muat Ulang</a>
+                                                    </div>
+                                                </form>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
@@ -582,116 +953,183 @@
         </div>
     </div>
 
+    <!-- Modal untuk Pemilihan Tipe Backup -->
+    <div class="modal fade" id="backupTypeModal" tabindex="-1" aria-labelledby="backupTypeModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-0 pb-0">
+                    <h6 class="modal-title" id="backupTypeModalLabel">
+                        <i class="fas fa-database text-primary"></i> Pilih Jenis Backup
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-2">
+                    <div class="d-grid gap-2">
+                        <a href="../../process_backup.php?action=backup&backup_type=structure" class="btn btn-outline-primary text-start">
+                            <div>
+                                <strong><i class="fas fa-table"></i> Struktur Saja</strong>
+                                <div class="small text-muted">CREATE TABLE, tanpa data</div>
+                            </div>
+                        </a>
+                        <a href="../../process_backup.php?action=backup&backup_type=full" class="btn btn-primary text-start">
+                            <div>
+                                <strong><i class="fas fa-database"></i> Backup Lengkap</strong>
+                                <div class="small">Struktur + Semua Data</div>
+                            </div>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
+
+    <!-- Modal untuk Restore Database -->
+    <div class="modal fade" id="restoreModal" tabindex="-1" aria-labelledby="restoreModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-0 pb-0">
+                    <h6 class="modal-title" id="restoreModalLabel">
+                        <i class="fas fa-upload text-warning"></i> Restore Database
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-2">
+                    <div class="alert alert-warning mb-3">
+                        <i class="fas fa-exclamation-triangle"></i> <strong>Perhatian!</strong> Proses ini akan menghapus semua data saat ini dan menggantinya dengan data dari file backup.
+                    </div>
+                    <form method="post" action="../../process_backup.php" enctype="multipart/form-data" id="restoreForm">
+                        <div class="mb-3">
+                            <label for="backupFileRestore" class="form-label small"><strong>Pilih File Backup (.sql)</strong></label>
+                            <input class="form-control form-control-sm" type="file" id="backupFileRestore" name="backupFile" accept=".sql" required>
+                            <small class="text-muted d-block mt-2">
+                                <i class="fas fa-info-circle"></i> Hanya file .sql yang dapat di-restore. Pastikan file backup dari toko ini.
+                            </small>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" form="restoreForm" class="btn btn-warning btn-sm">
+                        <i class="fas fa-upload"></i> Restore Sekarang
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Bootstrap Bundle JS -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Common JS -->
+    <script src="../../assets/js/common.js"></script>
+
+    <!-- POS Base URL for JS -->
     <script>
-        // Store current printer values from PHP
-        const currentPrinterPenjualan = <?php echo json_encode($settings['nama_printer_penjualan'] ?? ''); ?>;
-        const currentPrinterLaporan = <?php echo json_encode($settings['nama_printer_laporan'] ?? ''); ?>;
-        
-        // Load printer list on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            loadPrinterList();
-        });
-        
-        function loadPrinterList() {
-            fetch('get_printers.php')
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success && data.printers && data.printers.length > 0) {
-                        populatePrinterDropdown('nama_printer_penjualan', data.printers, currentPrinterPenjualan);
-                        populatePrinterDropdown('nama_printer_laporan', data.printers, currentPrinterLaporan);
-                        
-                        if (data.fallback) {
-                            console.warn('Menggunakan daftar printer fallback (tidak bisa membaca dari sistem)');
-                        }
+        window.POS_BASE_URL = <?php echo json_encode($base_url ?? '/pos'); ?>;
+    </script>
+    
+    <!-- Settings Module JS (Modular Design) -->
+    <script src="../../assets/js/modules/settings.js?v=<?php echo time(); ?>"></script>
+    
+    <!-- Printer Layout Preview JS - Live preview untuk setting ukran kertas & margin -->
+    <script src="../../assets/js/printer-layout-preview.js?v=<?php echo time(); ?>"></script>
+    
+    <!-- Initialize Settings Module -->
+    <script>
+        // Pass PHP values to JavaScript
+        initSettings(
+            <?php echo json_encode($settings['nama_printer_kecil'] ?? ($settings['nama_printer_penjualan'] ?? ($settings['nama_printer_besar'] ?? ''))); ?>
+        );
+
+        (function() {
+            var params = new URLSearchParams(window.location.search);
+            var tab = params.get('tab');
+            if (tab === 'user') {
+                var trigger = document.getElementById('user-tab');
+                if (trigger && window.bootstrap && bootstrap.Tab) {
+                    var tabInstance = bootstrap.Tab.getOrCreateInstance(trigger);
+                    tabInstance.show();
+                }
+
+                showTab('aplikasi');
+                var menuButtons = document.querySelectorAll('.list-group-item');
+                menuButtons.forEach(function(btn) {
+                    btn.classList.remove('active');
+                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('aplikasi')") !== -1) {
+                        btn.classList.add('active');
+                    }
+                });
+            } else if (tab === 'poin') {
+                showTab('poin');
+                var menuButtons = document.querySelectorAll('.list-group-item');
+                menuButtons.forEach(function(btn) {
+                    btn.classList.remove('active');
+                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('poin')") !== -1) {
+                        btn.classList.add('active');
+                    }
+                });
+            }
+            hitungSimulasiPoin();
+        })();
+
+        function hitungSimulasiPoin() {
+            var belanjaInput = document.getElementById('simulasi_belanja');
+            var aktifInput = document.getElementById('poin_aktif');
+            var kelipatanInput = document.getElementById('poin_kelipatan');
+            var didapatInput = document.getElementById('poin_didapat');
+            var minTransInput = document.getElementById('poin_min_transaksi');
+            var nilaiRupiahInput = document.getElementById('poin_nilai_rupiah');
+
+            if (!belanjaInput) return;
+
+            var belanja = parseFloat(belanjaInput.value) || 0;
+            var aktif = aktifInput ? aktifInput.checked : true;
+            var kelipatan = Math.max(1, parseFloat(kelipatanInput ? kelipatanInput.value : 10000) || 10000);
+            var rate = Math.max(1, parseFloat(didapatInput ? didapatInput.value : 1) || 1);
+            var minTrans = Math.max(0, parseFloat(minTransInput ? minTransInput.value : 0) || 0);
+            var rupiahRate = Math.max(1, parseFloat(nilaiRupiahInput ? nilaiRupiahInput.value : 100) || 100);
+
+            var hasilPoinEl = document.getElementById('simulasi_hasil_poin');
+            var hasilRupiahEl = document.getElementById('simulasi_hasil_rupiah');
+
+            if (!aktif || belanja < minTrans) {
+                if (hasilPoinEl) hasilPoinEl.textContent = '0 Poin' + (!aktif ? ' (Sistem Nonaktif)' : ' (Di Bawah Min. Belanja)');
+                if (hasilRupiahEl) hasilRupiahEl.textContent = '0';
+                return;
+            }
+
+            var poin = Math.floor(belanja / kelipatan) * rate;
+            var rupiah = poin * rupiahRate;
+
+            if (hasilPoinEl) hasilPoinEl.textContent = poin.toLocaleString('id-ID') + ' Poin';
+            if (hasilRupiahEl) hasilRupiahEl.textContent = rupiah.toLocaleString('id-ID');
+        }
+
+        function generateKioskShortcuts() {
+            var btn = document.getElementById('btnCreateKioskShortcut');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Membuat Shortcut...';
+            }
+            fetch('create_kiosk_shortcut.php')
+                .then(function(res) { return res.json(); })
+                .then(function(data) {
+                    if (data && data.success) {
+                        alert(data.message || 'Shortcut berhasil dibuat di Desktop!');
                     } else {
-                        console.error('Gagal memuat daftar printer:', data.error || 'Unknown error');
-                        // Use fallback options
-                        const fallbackPrinters = [
-                            'Microsoft Print to PDF',
-                            'EPSON TM-T82',
-                            'EPSON TM-U220',
-                            'Brother',
-                            'Canon PIXMA',
-                            'HP LaserJet'
-                        ];
-                        populatePrinterDropdown('nama_printer_penjualan', fallbackPrinters, currentPrinterPenjualan);
-                        populatePrinterDropdown('nama_printer_laporan', fallbackPrinters, currentPrinterLaporan);
+                        alert('Gagal membuat shortcut: ' + (data.error || 'Terjadi kesalahan'));
                     }
                 })
-                .catch(error => {
-                    console.error('Error loading printers:', error);
-                    // Use fallback
-                    const fallbackPrinters = [
-                        'Microsoft Print to PDF',
-                        'EPSON TM-T82',
-                        'EPSON TM-U220',
-                        'Brother',
-                        'Canon PIXMA',
-                        'HP LaserJet'
-                    ];
-                    populatePrinterDropdown('nama_printer_penjualan', fallbackPrinters, currentPrinterPenjualan);
-                    populatePrinterDropdown('nama_printer_laporan', fallbackPrinters, currentPrinterLaporan);
+                .catch(function(err) {
+                    alert('Gagal menghubungi server: ' + err.message);
+                })
+                .finally(function() {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-desktop me-1"></i> Buat Shortcut Kiosk di Desktop';
+                    }
                 });
         }
-        
-        function populatePrinterDropdown(selectId, printers, selectedValue) {
-            const select = document.getElementById(selectId);
-            if (!select) return;
-            
-            // Clear existing options
-            select.innerHTML = '';
-            
-            // Add empty option
-            const emptyOption = document.createElement('option');
-            emptyOption.value = '';
-            emptyOption.textContent = '-- Pilih Printer --';
-            select.appendChild(emptyOption);
-            
-            // Add printer options
-            printers.forEach(printer => {
-                const option = document.createElement('option');
-                option.value = printer;
-                option.textContent = printer;
-                if (printer === selectedValue) {
-                    option.selected = true;
-                }
-                select.appendChild(option);
-            });
-            
-            // If current value not in list, add it as selected
-            if (selectedValue && !printers.includes(selectedValue)) {
-                const customOption = document.createElement('option');
-                customOption.value = selectedValue;
-                customOption.textContent = selectedValue + ' (Custom)';
-                customOption.selected = true;
-                select.appendChild(customOption);
-            }
-        }
-        
-        function showTab(tabName) {
-            // Hide all tabs
-            const tabs = document.querySelectorAll('.settings-tab');
-            tabs.forEach(tab => tab.style.display = 'none');
-            
-            // Show selected tab
-            const selectedTab = document.getElementById(tabName);
-            if (selectedTab) {
-                selectedTab.style.display = 'block';
-            }
-            
-            // Update active button
-            const buttons = document.querySelectorAll('.list-group-item');
-            buttons.forEach(btn => btn.classList.remove('active'));
-            event.target.classList.add('active');
-        }
     </script>
-    <script src="../../assets/js/common.js"></script>
-    <!-- QZ Tray untuk printer thermal - dinonaktifkan untuk mode offline -->
-    <!-- Jika ingin menggunakan printer thermal, download qz-tray.js ke assets/vendor/ -->
-    <!-- <script src="https://cdn.jsdelivr.net/npm/qz-tray@2.1.0/qz-tray.js"></script> -->
-    <script src="../../assets/js/modules/settings/printer-agent.js"></script>
-    <script src="../../assets/js/modules/settings/settings.js"></script>
 </body>
 </html>

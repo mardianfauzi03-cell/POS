@@ -1,5 +1,2 @@
 <?php
-// Wrapper untuk Laporan Stok - Redirect ke modules/reports/stock_report.php
-header('Location: modules/reports/stock_report.php');
-exit;
-?>
+require __DIR__ . '/app/root-php/stock_report.php';

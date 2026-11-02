@@ -1,0 +1,445 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: auth/login.php');
+    exit;
+}
+require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'po_barang'
+enforceMenuAccess($conn, 'po_barang');
+
+function ensure_po_detail_columns($conn) {
+    $table_check = $conn->query("SHOW TABLES LIKE 'po_barang_detail'");
+    if (!$table_check || $table_check->num_rows === 0) {
+        return;
+    }
+
+    $column_defs = [
+        'satuan_id' => "ALTER TABLE po_barang_detail ADD COLUMN satuan_id INT NULL AFTER satuan",
+        'konversi_satuan' => "ALTER TABLE po_barang_detail ADD COLUMN konversi_satuan DECIMAL(10,3) NOT NULL DEFAULT 1.000 AFTER satuan_id",
+        'jumlah_konversi' => "ALTER TABLE po_barang_detail ADD COLUMN jumlah_konversi DECIMAL(15,3) NOT NULL DEFAULT 0.000 AFTER jumlah",
+        'nama_produk' => "ALTER TABLE po_barang_detail ADD COLUMN nama_produk VARCHAR(255) NULL AFTER produk_id"
+    ];
+
+    foreach ($column_defs as $column => $alter_sql) {
+        $col_check = $conn->query("SHOW COLUMNS FROM po_barang_detail LIKE '{$column}'");
+        if ($col_check && $col_check->num_rows === 0) {
+            $conn->query($alter_sql);
+        }
+    }
+}
+
+function po_detail_supports_extended_columns($conn) {
+    $required = ['satuan_id', 'konversi_satuan', 'jumlah_konversi'];
+    foreach ($required as $column) {
+        $check = $conn->query("SHOW COLUMNS FROM po_barang_detail LIKE '{$column}'");
+        if (!$check || $check->num_rows === 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function is_duplicate_submission($moduleKey, $fingerprint, $windowSeconds = 8) {
+    if (!isset($_SESSION['_submission_guard']) || !is_array($_SESSION['_submission_guard'])) {
+        $_SESSION['_submission_guard'] = [];
+    }
+
+    $now = time();
+    $last = $_SESSION['_submission_guard'][$moduleKey] ?? null;
+    $_SESSION['_submission_guard'][$moduleKey] = ['fingerprint' => $fingerprint, 'time' => $now];
+
+    if (!$last || !isset($last['fingerprint'], $last['time'])) {
+        return false;
+    }
+
+    return $last['fingerprint'] === $fingerprint && ($now - (int)$last['time']) <= $windowSeconds;
+}
+
+// User sudah divalidasi di awal file dengan enforceMenuAccess
+
+$action = $_GET['action'] ?? $_POST['action'] ?? null;
+
+try {
+    ensure_po_detail_columns($conn);
+    $supports_extended_detail = po_detail_supports_extended_columns($conn);
+
+    if ($action === 'delete') {
+        // Hapus PO
+        $po_id = intval($_GET['id'] ?? 0);
+        $user_id = intval($_SESSION['user_id'] ?? 0);
+        
+        // Get PO data for logging
+        $get_po_query = "SELECT nomor_po FROM po_barang WHERE id = ?";
+        $stmt = $conn->prepare($get_po_query);
+        $stmt->bind_param("i", $po_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $po_data = $result->fetch_assoc();
+        
+        if (!$po_data) {
+            throw new Exception("PO tidak ditemukan");
+        }
+        
+        $nomor_po = $po_data['nomor_po'];
+        
+        $conn->begin_transaction();
+        
+        // Hapus detail PO terlebih dahulu
+        $delete_detail = "DELETE FROM po_barang_detail WHERE po_id = ?";
+        $stmt = $conn->prepare($delete_detail);
+        $stmt->bind_param("i", $po_id);
+        if (!$stmt->execute()) {
+            throw new Exception("Error menghapus detail PO: " . $stmt->error);
+        }
+        
+        // Hapus PO
+        $delete_po = "DELETE FROM po_barang WHERE id = ?";
+        $stmt = $conn->prepare($delete_po);
+        $stmt->bind_param("i", $po_id);
+        if (!$stmt->execute()) {
+            throw new Exception("Error menghapus PO: " . $stmt->error);
+        }
+        
+        // Log aktivitas
+        $log_desc = "Hapus PO Barang - " . $nomor_po;
+        logActivity($conn, $user_id, $log_desc, "po_barang", $po_id);
+        
+        $conn->commit();
+        
+        $_SESSION['alert'] = ['type' => 'success', 'message' => 'PO berhasil dihapus'];
+        header("Location: po_barang.php");
+        exit;
+    }
+    else if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $post_action = $_POST['action'] ?? 'create';
+        
+        if ($post_action === 'update') {
+            // Update PO yang sudah ada
+            $po_id = intval($_POST['po_id'] ?? 0);
+            $supplier_id = intval($_POST['supplier_id'] ?? 0);
+            $tanggal_po = $_POST['tanggal_po'] ?? date('Y-m-d');
+            $keterangan = $_POST['keterangan'] ?? '';
+            $user_id = intval($_SESSION['user_id'] ?? 0);
+            
+            // Ambil biaya tambahan
+            $biaya_sopir = isset($_POST['biaya_sopir']) ? (float)$_POST['biaya_sopir'] : 0;
+            $biaya_kuli = isset($_POST['biaya_kuli']) ? (float)$_POST['biaya_kuli'] : 0;
+            $dp = isset($_POST['dp']) ? (float)$_POST['dp'] : 0;
+            
+            // Get existing PO first for logging
+            $check_query = "SELECT nomor_po FROM po_barang WHERE id = ? AND status = 'Draft'";
+            $stmt = $conn->prepare($check_query);
+            $stmt->bind_param("i", $po_id);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            if ($result->num_rows === 0) {
+                throw new Exception("PO tidak ditemukan atau bukan Draft");
+            }
+            $po_data = $result->fetch_assoc();
+            $nomor_po = $po_data['nomor_po'];
+            
+            $conn->begin_transaction();
+            
+            // Collect items from POST
+            $produk_ids = $_POST['produk_id'] ?? [];
+            $jumlah_arr = $_POST['jumlah'] ?? [];
+            $satuan_arr = $_POST['satuan'] ?? [];
+            $satuan_id_arr = $_POST['satuan_id'] ?? [];
+            $konversi_arr = $_POST['konversi_satuan'] ?? [];
+            $jumlah_konversi_arr = $_POST['jumlah_konversi'] ?? [];
+            $harga_satuan_arr = $_POST['harga_satuan'] ?? [];
+            
+            if (empty($produk_ids)) {
+                throw new Exception("Minimal harus ada 1 barang dalam PO");
+            }
+            
+            // Calculate total
+            $total_harga = 0;
+            foreach ($produk_ids as $idx => $pid) {
+                $jumlah = floatval($jumlah_arr[$idx] ?? 0);
+                $harga = floatval($harga_satuan_arr[$idx] ?? 0);
+                $total_harga += ($jumlah * $harga);
+            }
+            
+            // Update PO header
+            $update_po = "UPDATE po_barang SET supplier_id = ?, tanggal_po = ?, total_harga = ?, keterangan = ?, biaya_sopir = ?, biaya_kuli = ?, dp = ? WHERE id = ?";
+            $stmt = $conn->prepare($update_po);
+            $stmt->bind_param("isdsdddi", $supplier_id, $tanggal_po, $total_harga, $keterangan, $biaya_sopir, $biaya_kuli, $dp, $po_id);
+            if (!$stmt->execute()) {
+                throw new Exception("Error mengupdate PO: " . $stmt->error);
+            }
+            
+            // Delete existing detail
+            $delete_detail = "DELETE FROM po_barang_detail WHERE po_id = ?";
+            $stmt = $conn->prepare($delete_detail);
+            $stmt->bind_param("i", $po_id);
+            if (!$stmt->execute()) {
+                throw new Exception("Error menghapus detail lama: " . $stmt->error);
+            }
+            
+            // Insert new details
+            if ($supports_extended_detail) {
+                $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_satuan, subtotal)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            } else {
+                $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, satuan, harga_satuan, subtotal)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?)";
+            }
+            
+            foreach ($produk_ids as $idx => $produk_id) {
+                $produk_id = intval($produk_id);
+                
+                // Get product name for snapshot
+                $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ?");
+                $prod_query->bind_param("i", $produk_id);
+                $prod_query->execute();
+                $prod_result = $prod_query->get_result();
+                $prod_data = $prod_result->fetch_assoc();
+                $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
+                $prod_query->close();
+                
+                $jumlah = floatval($jumlah_arr[$idx] ?? 0);
+                $satuan = $satuan_arr[$idx] ?? 'unit';
+                $satuan_id = isset($satuan_id_arr[$idx]) && $satuan_id_arr[$idx] !== '' ? intval($satuan_id_arr[$idx]) : null;
+                $konversi_satuan = floatval($konversi_arr[$idx] ?? 1);
+                if ($konversi_satuan <= 0) {
+                    $konversi_satuan = 1;
+                }
+                $jumlah_konversi = floatval($jumlah_konversi_arr[$idx] ?? ($jumlah * $konversi_satuan));
+                $harga_satuan = floatval($harga_satuan_arr[$idx] ?? 0);
+                $subtotal = $jumlah * $harga_satuan;
+                
+                $stmt = $conn->prepare($insert_detail);
+                if ($supports_extended_detail) {
+                    $stmt->bind_param("iisddsiddd", $po_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_satuan, $subtotal);
+                } else {
+                    $stmt->bind_param("iisdsdd", $po_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_satuan, $subtotal);
+                }
+                if (!$stmt->execute()) {
+                    throw new Exception("Error menyimpan detail PO: " . $stmt->error);
+                }
+            }
+            
+            // Log aktivitas update PO
+            $log_desc = "Edit PO Barang - " . $nomor_po;
+            logActivity($conn, $user_id, $log_desc, "po_barang", $po_id);
+            
+            $conn->commit();
+            
+            $_SESSION['alert'] = [
+                'type' => 'success',
+                'message' => 'PO berhasil diupdate'
+            ];
+            
+            header("Location: po_barang.php?tab=list");
+            exit;
+        }
+        
+        // Buat PO baru
+        $supplier_id = intval($_POST['supplier_id'] ?? 0);
+        $tanggal_po = $_POST['tanggal_po'] ?? date('Y-m-d');
+        $keterangan = $_POST['keterangan'] ?? '';
+        $items_json = $_POST['items_json'] ?? '[]';
+        $user_id = intval($_SESSION['user_id'] ?? 0);
+        
+        // Ambil biaya tambahan
+        $biaya_sopir = isset($_POST['biaya_sopir']) ? (float)$_POST['biaya_sopir'] : 0;
+        $biaya_kuli = isset($_POST['biaya_kuli']) ? (float)$_POST['biaya_kuli'] : 0;
+        $dp = isset($_POST['dp']) ? (float)$_POST['dp'] : 0;
+        
+        if ($supplier_id <= 0) {
+            throw new Exception("Supplier tidak valid");
+        }
+        
+        $items = json_decode($items_json, true);
+        if (empty($items)) {
+            throw new Exception("Tidak ada produk dalam PO");
+        }
+
+        $duplicateFingerprint = hash('sha256', json_encode([
+            'module' => 'po_create',
+            'user_id' => $user_id,
+            'supplier_id' => $supplier_id,
+            'tanggal_po' => $tanggal_po,
+            'keterangan' => trim((string)$keterangan),
+            'biaya_sopir' => (float)$biaya_sopir,
+            'biaya_kuli' => (float)$biaya_kuli,
+            'dp' => (float)$dp,
+            'items_json' => $items_json
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+
+        if (is_duplicate_submission('po_create', $duplicateFingerprint)) {
+            if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+                header('Content-Type: application/json');
+                exit(json_encode([
+                    'success' => true,
+                    'duplicate_ignored' => true,
+                    'message' => 'Permintaan duplikat terdeteksi dan diabaikan.'
+                ]));
+            }
+
+            $_SESSION['alert'] = [
+                'type' => 'warning',
+                'message' => 'Permintaan duplikat terdeteksi dan diabaikan.'
+            ];
+            header("Location: po_barang.php?tab=list");
+            exit;
+        }
+        
+        // Generate nomor PO
+        $tanggal_format = date('Ymd', strtotime($tanggal_po));
+        $nomor_po = 'PO' . $tanggal_format;
+        
+        // Hitung counter untuk hari ini
+        $counter_query = "SELECT COUNT(*) as count FROM po_barang WHERE DATE(tanggal_po) = ?";
+        $stmt = $conn->prepare($counter_query);
+        $stmt->bind_param("s", $tanggal_po);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $row = $result->fetch_assoc();
+        $counter = $row['count'] + 1;
+        $nomor_po .= str_pad($counter, 4, '0', STR_PAD_LEFT);
+        
+        // Hitung total harga
+        $total_harga = array_reduce($items, function($sum, $item) {
+            return $sum + ($item['jumlah'] * $item['harga_satuan']);
+        }, 0);
+        
+        $conn->begin_transaction();
+        
+        // Insert PO
+        $insert_po = "INSERT INTO po_barang (nomor_po, supplier_id, tanggal_po, total_harga, keterangan, dibuat_oleh, status, biaya_sopir, biaya_kuli, dp) 
+                      VALUES (?, ?, ?, ?, ?, ?, 'Draft', ?, ?, ?)";
+        $stmt = $conn->prepare($insert_po);
+        $stmt->bind_param("sisdsiddd", $nomor_po, $supplier_id, $tanggal_po, $total_harga, $keterangan, $user_id, $biaya_sopir, $biaya_kuli, $dp);
+        if (!$stmt->execute()) {
+            throw new Exception("Error menyimpan PO: " . $stmt->error);
+        }
+        
+        $po_id = $conn->insert_id;
+        
+        // Insert PO detail
+        if ($supports_extended_detail) {
+            $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_satuan, subtotal)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        } else {
+            $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, satuan, harga_satuan, subtotal)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)";
+        }
+        
+        foreach ($items as $item) {
+            $produk_id = intval($item['produk_id']);
+            
+            // Get product name for snapshot
+            $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ?");
+            $prod_query->bind_param("i", $produk_id);
+            $prod_query->execute();
+            $prod_result = $prod_query->get_result();
+            $prod_data = $prod_result->fetch_assoc();
+            $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
+            $prod_query->close();
+            
+            $jumlah = floatval($item['jumlah']);
+            $satuan = $item['satuan'] ?? 'unit';
+            $satuan_id = isset($item['satuan_id']) && $item['satuan_id'] !== '' ? intval($item['satuan_id']) : null;
+            $konversi_satuan = floatval($item['konversi_satuan'] ?? 1);
+            if ($konversi_satuan <= 0) {
+                $konversi_satuan = 1;
+            }
+            $jumlah_konversi = floatval($item['jumlah_konversi'] ?? ($jumlah * $konversi_satuan));
+            $harga_satuan = floatval($item['harga_satuan']);
+            $subtotal = floatval($item['subtotal']);
+            
+            $stmt = $conn->prepare($insert_detail);
+            if ($supports_extended_detail) {
+                $stmt->bind_param("iisddsiddd", $po_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_satuan, $subtotal);
+            } else {
+                $stmt->bind_param("iisdsdd", $po_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_satuan, $subtotal);
+            }
+            if (!$stmt->execute()) {
+                throw new Exception("Error menyimpan detail PO: " . $stmt->error);
+            }
+        }
+        
+        // Log aktivitas
+        $log_desc = "Tambah PO Barang - " . $nomor_po;
+        logActivity($conn, $user_id, $log_desc, "po_barang", $po_id);
+        
+        $conn->commit();
+        
+        $_SESSION['alert'] = [
+            'type' => 'success',
+            'message' => 'PO berhasil dibuat dengan nomor: ' . $nomor_po
+        ];
+        
+        // If AJAX request, return JSON with PO data
+        if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+            header('Content-Type: application/json');
+            // Get the created PO data for print
+            $get_po = "SELECT pb.id, pb.nomor_po, pb.supplier_id, pb.tanggal_po, pb.total_harga, pb.keterangan, 
+                              pb.biaya_sopir, pb.biaya_kuli, pb.dp, pm.nama as nama_supplier
+                       FROM po_barang pb
+                       LEFT JOIN pemasok pm ON pb.supplier_id = pm.id
+                       WHERE pb.id = ?";
+            $stmt = $conn->prepare($get_po);
+            $stmt->bind_param("i", $po_id);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            $po_data = $result->fetch_assoc();
+            
+            // Get detail items
+            $detail_items = [];
+                $get_detail = "SELECT pbd.produk_id, pr.nama as nama_produk, pr.kode, pr.harga_beli,
+                          pbd.jumlah, pbd.satuan as satuan_display,
+                          pbd.harga_satuan, pbd.subtotal
+                      FROM po_barang_detail pbd
+                      LEFT JOIN produk pr ON pbd.produk_id = pr.id
+                      WHERE pbd.po_id = ?";
+            $stmt = $conn->prepare($get_detail);
+            $stmt->bind_param("i", $po_id);
+            $stmt->execute();
+            $detail_result = $stmt->get_result();
+            while ($row = $detail_result->fetch_assoc()) {
+                $detail_items[] = $row;
+            }
+            
+            exit(json_encode([
+                'success' => true,
+                'message' => $_SESSION['alert']['message'],
+                'po' => $po_data,
+                'items' => $detail_items
+            ]));
+        }
+        
+        header("Location: po_barang.php?tab=list");
+        exit;
+    }
+
+} catch (Exception $e) {
+    if ($conn->in_transaction) {
+        $conn->rollback();
+    }
+    
+    $_SESSION['alert'] = [
+        'type' => 'danger',
+        'message' => 'Error: ' . $e->getMessage()
+    ];
+    
+    // If AJAX request, return JSON
+    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+        header('Content-Type: application/json');
+        http_response_code(500);
+        exit(json_encode([
+            'success' => false,
+            'message' => $e->getMessage()
+        ]));
+    }
+    
+    header("Location: po_barang.php");
+    exit;
+}
+?>

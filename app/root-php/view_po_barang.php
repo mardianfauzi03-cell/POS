@@ -1,0 +1,178 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: auth/login.php');
+    exit;
+}
+require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
+enforceMenuAccess($conn, 'po_barang');
+
+$po_id = intval($_GET['id'] ?? 0);
+if (!$po_id) {
+    header("Location: po_barang.php");
+    exit;
+}
+
+// Get PO data
+$query = "SELECT * FROM po_barang WHERE id = ?";
+$stmt = $conn->prepare($query);
+$stmt->bind_param("i", $po_id);
+$stmt->execute();
+$result = $stmt->get_result();
+$po = $result->fetch_assoc();
+
+if (!$po) {
+    $_SESSION['alert'] = ['type' => 'danger', 'message' => 'PO tidak ditemukan'];
+    header("Location: po_barang.php");
+    exit;
+}
+
+// Get PO detail
+$detail_query = "SELECT pd.*, 
+                        COALESCE(pd.nama_produk, p.nama) as nama_produk,
+                        p.kode as kode_produk, p.harga_beli,
+                        pd.satuan as satuan_display
+                 FROM po_barang_detail pd 
+                 JOIN produk p ON pd.produk_id = p.id
+                 WHERE pd.po_id = ?";
+$detail_stmt = $conn->prepare($detail_query);
+$detail_stmt->bind_param("i", $po_id);
+$detail_stmt->execute();
+$detail_result = $detail_stmt->get_result();
+$detail_items = [];
+while ($row = $detail_result->fetch_assoc()) {
+    $detail_items[] = $row;
+}
+
+// Get supplier name
+$supplier_query = "SELECT nama FROM pemasok WHERE id = ?";
+$supplier_stmt = $conn->prepare($supplier_query);
+$supplier_stmt->bind_param("i", $po['supplier_id']);
+$supplier_stmt->execute();
+$supplier_result = $supplier_stmt->get_result();
+$supplier = $supplier_result->fetch_assoc();
+
+// Helper function untuk mengekstrak kg dari nama produk
+function extractKgFromName($productName) {
+    if (preg_match('/(\d+(?:\.\d+)?)\s*kg/i', $productName, $matches)) {
+        return floatval($matches[1]);
+    }
+    return null;
+}
+
+// Calculate total items
+$total_jumlah = 0;
+foreach ($detail_items as $item) {
+    $total_jumlah += $item['jumlah'] ?? 0;
+}
+
+$nama_toko = 'POS Toko Beras';
+$nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
+$result_toko = $conn->query($nama_toko_query);
+if ($result_toko && $result_toko->num_rows > 0) {
+    $row = $result_toko->fetch_assoc();
+    if ($row['nama_toko']) {
+        $nama_toko = $row['nama_toko'];
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detail PO - <?php echo htmlspecialchars($nama_toko); ?></title>
+    <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="assets/css/common.css" rel="stylesheet">
+</head>
+<body>
+    <?php include 'templates/sidebar.php'; ?>
+
+    <div class="main-content">
+        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
+            <h3 class="h4 mb-0">📋 Detail PO #<?php echo htmlspecialchars($po['nomor_po']); ?></h3>
+            <div class="user-info d-flex align-items-center">
+                <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
+                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
+            </div>
+        </nav>
+
+        <div class="container-fluid px-4">
+            <div class="card">
+                <div class="card-body">
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <p><strong>Nomor PO:</strong> <?php echo htmlspecialchars($po['nomor_po']); ?></p>
+                            <p><strong>Tanggal:</strong> <?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?></p>
+                            <p><strong>Supplier:</strong> <?php echo htmlspecialchars($supplier['nama'] ?? 'Tidak Ada'); ?></p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Status:</strong> <span class="badge bg-info"><?php echo htmlspecialchars($po['status']); ?></span></p>
+                            <p><strong>Total Jumlah:</strong> <?php echo number_format($total_jumlah, 2, ',', '.'); ?> unit</p>
+                            <p><strong>Total Harga:</strong> Rp <?php echo number_format($po['total_harga'] ?? 0, 0, ',', '.'); ?></p>
+                        </div>
+                    </div>
+
+                    <h5>Detail Barang</h5>
+                    <table class="table table-sm table-bordered">
+                        <thead class="table-light">
+                            <tr>
+                                <th>No</th>
+                                <th>Kode Produk</th>
+                                <th>Nama Produk</th>
+                                <th>Jumlah</th>
+                                <th>Satuan</th>
+                                <th>Harga Modal/kg</th>
+                                <th>Harga/Unit</th>
+                                <th>Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($detail_items as $i => $item): 
+                                // Hitung harga modal per kg
+                                $kg = extractKgFromName($item['nama_produk']);
+                                $hargaModalPerKg = '';
+                                if ($kg && $kg > 0 && $item['harga_beli'] > 0) {
+                                    $hargaPerKg = $item['harga_beli'] / $kg;
+                                    $hargaModalPerKg = 'Rp ' . number_format($hargaPerKg, 0, ',', '.');
+                                } else {
+                                    $hargaModalPerKg = '-';
+                                }
+                            ?>
+                            <tr>
+                                <td><?php echo $i + 1; ?></td>
+                                <td><?php echo htmlspecialchars($item['kode_produk']); ?></td>
+                                <td><?php echo htmlspecialchars($item['nama_produk']); ?></td>
+                                <td><?php echo number_format($item['jumlah'] ?? 0, 2, ',', '.'); ?></td>
+                                <td><?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan'] ?? ''); ?></td>
+                                <td><?php echo $hargaModalPerKg; ?></td>
+                                <td>Rp <?php echo number_format($item['harga_satuan'] ?? 0, 0, ',', '.'); ?></td>
+                                <td>Rp <?php echo number_format($item['subtotal'] ?? 0, 0, ',', '.'); ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+
+                    <?php if (!empty($po['keterangan'])): ?>
+                    <div class="alert alert-info">
+                        <strong>Keterangan:</strong> <?php echo htmlspecialchars($po['keterangan']); ?>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="mt-4">
+                        <a href="po_barang.php" class="btn btn-secondary">← Kembali</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/js/common.js"></script>
+</body>
+</html>

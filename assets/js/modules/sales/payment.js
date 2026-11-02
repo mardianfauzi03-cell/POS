@@ -323,9 +323,17 @@ window.closeAndClearReceipt = function closeAndClearReceipt() {
  * Confirm delete
  */
 window.confirmDelete = function confirmDelete() {
-    if (confirm('Yakin ingin membatalkan transaksi?')) {
+    const ask = (message, options) => {
+        if (typeof showConfirmDialog === 'function') {
+            return showConfirmDialog(message, options);
+        }
+        return Promise.resolve(confirm(message));
+    };
+
+    ask('Yakin ingin membatalkan transaksi?', { title: 'Batalkan Transaksi', confirmText: 'Ya, Batalkan', tone: 'warning' }).then((confirmed) => {
+        if (!confirmed) return;
         window.location.href = 'sales.php';
-    }
+    });
 };
 
 // Initialize payment amount input listener

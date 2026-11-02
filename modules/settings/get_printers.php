@@ -7,42 +7,42 @@ if (!isset($_SESSION['loggedin'])) {
 
 header('Content-Type: application/json');
 
+require_once dirname(__DIR__, 2) . '/helpers/printer_helper.php';
+
 try {
-    // Get list of printers from Windows using PowerShell
-    $command = 'powershell.exe -Command "Get-Printer | Select-Object -ExpandProperty Name"';
-    $output = [];
-    $returnVar = 0;
-    
-    exec($command, $output, $returnVar);
-    
-    if ($returnVar === 0 && !empty($output)) {
-        // Filter out empty lines and return as array
-        $printers = array_filter(array_map('trim', $output), function($item) {
-            return !empty($item);
-        });
-        
+    $printers = getWindowsInstalledPrintersList();
+    $winDefault = getWindowsDefaultPrinterName();
+
+    if (!empty($printers)) {
+        $_SESSION['printer_list'] = $printers;
+        $_SESSION['printer_list_ts'] = time();
+
         echo json_encode([
             'success' => true,
-            'printers' => array_values($printers)
+            'printers' => $printers,
+            'default_printer' => $winDefault
         ]);
-    } else {
-        // Fallback to common printer names if command fails
-        echo json_encode([
-            'success' => true,
-            'printers' => [
-                'Microsoft Print to PDF',
-                'EPSON TM-T82',
-                'EPSON TM-U220',
-                'EPSON LX-310',
-                'Star TSP143',
-                'Xprinter XP-58',
-                'Canon PIXMA',
-                'HP LaserJet',
-                'Brother'
-            ],
-            'fallback' => true
-        ]);
+        exit;
     }
+
+    // Fallback if no printer found
+    $fallback = [
+        'Microsoft Print to PDF',
+        'EPSON TM-T82',
+        'EPSON TM-U220',
+        'EPSON LX-310',
+        'Star TSP143',
+        'Xprinter XP-58',
+        'Canon PIXMA',
+        'HP LaserJet',
+        'Brother'
+    ];
+    echo json_encode([
+        'success' => true,
+        'printers' => $fallback,
+        'default_printer' => $winDefault,
+        'fallback' => true
+    ]);
 } catch (Exception $e) {
     echo json_encode([
         'success' => false,
@@ -50,4 +50,3 @@ try {
         'printers' => []
     ]);
 }
-?>

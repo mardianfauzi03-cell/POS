@@ -1,10 +1,14 @@
 <?php 
 session_start(); 
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') { 
+if (!isset($_SESSION['loggedin'])) { 
     header("Location: ../../auth/login.php"); 
     exit; 
-} 
-require_once __DIR__ . '/../../config/db.php'; 
+}
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'suppliers'
+enforceMenuAccess($conn, 'suppliers');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -16,6 +20,7 @@ require_once __DIR__ . '/../../config/db.php';
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
     <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/modules/suppliers/suppliers.css" rel="stylesheet">
 </head>
 <body>
@@ -26,6 +31,9 @@ require_once __DIR__ . '/../../config/db.php';
     <div class="main-content" id="main-content">
         <!-- Top Navbar -->
         <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
             <h2>Kelola Supplier</h2>
             <div class="top-info">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
@@ -63,6 +71,7 @@ require_once __DIR__ . '/../../config/db.php';
 
             <div class="card">
                 <div class="card-body">
+                    <div class="table-scroll-container">
                     <table class="table table-striped">
                             <tr>
                                 <th>ID</th>
@@ -79,15 +88,15 @@ require_once __DIR__ . '/../../config/db.php';
                             if ($result && $result->num_rows > 0) {
                                 while($row = $result->fetch_assoc()) {
                                     echo "<tr>";
-                                    echo "<td>" . $row['id'] . "</td>";
-                                    echo "<td>" . htmlspecialchars($row['nama']) . "</td>";
-                                    echo "<td>" . htmlspecialchars($row['telepon'] ?? '') . "</td>";
-                                    echo "<td>" . htmlspecialchars($row['alamat'] ?? '') . "</td>";
-                                    echo "<td>" . date('d/m/Y', strtotime($row['dibuat_pada'])) . "</td>";
-                                    echo "<td>";
+                                    echo "<td data-label='ID'>#" . $row['id'] . "</td>";
+                                    echo "<td data-label='Nama Supplier'><strong>" . htmlspecialchars($row['nama']) . "</strong></td>";
+                                    echo "<td data-label='Telepon'>" . htmlspecialchars($row['telepon'] ?? '-') . "</td>";
+                                    echo "<td data-label='Alamat'>" . htmlspecialchars($row['alamat'] ?? '-') . "</td>";
+                                    echo "<td data-label='Tanggal'>" . date('d/m/Y', strtotime($row['dibuat_pada'])) . "</td>";
+                                    echo "<td data-label='Aksi'>";
                                     echo "<div class='btn-group'>";
-                                    echo "<button class='btn btn-sm btn-warning btn-edit-supplier' title='Edit' data-supplier='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
-                                    echo "<button class='btn btn-sm btn-danger btn-delete-supplier' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
+                                    echo "<button class='btn btn-sm btn-warning btn-edit-supplier' title='Edit' data-supplier='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i> Edit</button>";
+                                    echo "<button class='btn btn-sm btn-danger btn-delete-supplier' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i> Hapus</button>";
                                     echo "</div>";
                                     echo "</td>";
                                     echo "</tr>";
@@ -98,6 +107,7 @@ require_once __DIR__ . '/../../config/db.php';
                             ?>
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>

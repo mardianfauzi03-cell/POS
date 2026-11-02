@@ -151,23 +151,23 @@ function displayExpenses(expenses) {
 
         const row = `
             <tr>
-                <td><strong>${escapeHtml(expense.nomor_pengeluaran)}</strong></td>
-                <td>${formatDate(expense.tanggal_pengeluaran)}</td>
-                <td>${categoryBadge}</td>
-                <td>${escapeHtml(expense.description)}</td>
-                <td><strong>Rp ${formatCurrency(expense.jumlah)}</strong></td>
-                <td>${methodBadge}</td>
-                <td>${escapeHtml(expense.username || '-')}</td>
-                <td>
+                <td data-label="No Pengeluaran"><strong>${escapeHtml(expense.nomor_pengeluaran)}</strong></td>
+                <td data-label="Tanggal">${formatDate(expense.tanggal_pengeluaran)}</td>
+                <td data-label="Kategori">${categoryBadge}</td>
+                <td data-label="Deskripsi">${escapeHtml(expense.description)}</td>
+                <td data-label="Jumlah" style="color: #dc2626; font-weight: 700;"><strong>Rp ${formatCurrency(expense.jumlah)}</strong></td>
+                <td data-label="Metode Pembayaran">${methodBadge}</td>
+                <td data-label="Pengguna">${escapeHtml(expense.username || '-')}</td>
+                <td data-label="Aksi">
                     <div class="btn-group btn-group-sm" role="group">
                         <button class="btn btn-info" onclick="editExpenseRow(${expense.id})" title="Edit">
-                            <i class="fas fa-edit"></i>
+                            <i class="fas fa-edit"></i> Edit
                         </button>
                         <button class="btn btn-warning" onclick="viewExpenseDetail(${expense.id})" title="Detail">
-                            <i class="fas fa-eye"></i>
+                            <i class="fas fa-eye"></i> Detail
                         </button>
                         <button class="btn btn-danger" onclick="deleteExpenseConfirm(${expense.id})" title="Hapus">
-                            <i class="fas fa-trash"></i>
+                            <i class="fas fa-trash"></i> Hapus
                         </button>
                     </div>
                 </td>
@@ -324,9 +324,21 @@ function viewExpenseDetail(id) {
 
 // Delete expense with confirmation
 function deleteExpenseConfirm(id) {
-    if (confirm('Apakah Anda yakin ingin menghapus pengeluaran ini?')) {
+    const ask = (message, options) => {
+        if (typeof showConfirmDialog === 'function') {
+            return showConfirmDialog(message, options);
+        }
+        return Promise.resolve(confirm(message));
+    };
+
+    ask('Apakah Anda yakin ingin menghapus pengeluaran ini?', {
+        title: 'Konfirmasi Hapus',
+        confirmText: 'Ya, Hapus',
+        tone: 'danger'
+    }).then((confirmed) => {
+        if (!confirmed) return;
         deleteExpense(id);
-    }
+    });
 }
 
 // Delete expense

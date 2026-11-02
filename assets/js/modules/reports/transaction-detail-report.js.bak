@@ -1,0 +1,303 @@
+/* ============================================================================
+ * Transaction Detail Report - Reprint Struk Penjualan
+ * 
+ * DOKUMENTASI SETTING STRUK REPRINT:
+ * ============================================================================
+ * 
+ * FILE YANG TERKAIT:
+ * 1. modules/reports/transaction_detail_report.php - HTML page untuk laporan
+ * 2. assets/js/modules/reports/transaction-detail-report.js - File ini (JS logic)
+ * 3. assets/css/print/receipt-window.css - Styling untuk reprint
+ * 4. utils/get_receipt_by_nomor_struk.php - Fetch data struk by nomor struk
+ * 
+ * FUNGSI GENERATERECEIPTHTML (Baca catatan ini saat customize):
+ * - Membuat HTML struktur struk dengan class-based styling
+ * - Classes: receipt-container, receipt-header, receipt-info, receipt-table, receipt-total, receipt-footer
+ * - Styling references: assets/css/print/receipt-window.css
+ * 
+ * STRUKTUR HTML YANG DIHASILKAN:
+ * <div class="receipt-container">
+ *   <div class="receipt-header">         (Nama toko, alamat, telp)
+ *   <div class="receipt-info">           (No struk, tanggal, kasir, customer, status)
+ *   <table class="receipt-table">        (Daftar produk - nama, qty, harga)
+ *   <div class="receipt-total">          (Subtotal, diskon, total, pembulatan)
+ *   <div class="receipt-footer">         (Pesan terima kasih, timestamp)
+ * 
+ * FONT SIZE:
+ * - Screen (modal): 9px base, 8px detail, 10px header
+ * - Print (cetak): 7px base, 6px detail, 9px header (di receipt-window.css)
+ * 
+ * UNTUK CUSTOMIZE:
+ * 1. Font size di section: Edit di receipt-window.css (bukan di file JS ini)
+ * 2. Paper size: Edit "width: 53mm" di receipt-window.css
+ * 3. Tampilan item: Edit template di function generateReceiptHTML (bawah file)
+ * 
+ * ============================================================================ */
+(function() {
+    'use strict';
+    
+    let currentReceiptHTML = '';
+    const storeSettings = {};
+    const printConfig = window.REPORT_PRINT_CONFIG || {};
+    const salesPrinterConfig = window.SALES_PRINTER_CONFIG || {};
+
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('Transaction Detail Report loaded');
+        initTransactionDetailReport();
+    });
+    
+    function initTransactionDetailReport() {
+        // Fetch store settings
+        fetch('../../utils/get_store_settings.php')
+            .then(r => r.json())
+            .then(data => {
+                Object.assign(storeSettings, data);
+            })
+            .catch(err => console.error('Error fetching store settings:', err));
+
+        // Event listener untuk tombol reprint
+        document.querySelectorAll('.btn-reprint').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const nomorStruk = this.getAttribute('data-nomor-struk');
+                loadReceiptPreview(nomorStruk);
+            });
+        });
+    }
+
+    function loadReceiptPreview(nomorStruk) {
+        fetch(`../../utils/get_receipt_by_nomor_struk.php?nomor_struk=${encodeURIComponent(nomorStruk)}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.error) {
+                    alert(data.error);
+                    return;
+                }
+                generateReceiptHTML(data);
+                const modal = new bootstrap.Modal(document.getElementById('receiptPreviewModal'));
+                modal.show();
+            })
+            .catch(err => {
+                console.error('Error loading receipt:', err);
+                alert('Gagal memuat struk penjualan');
+            });
+    }
+
+    function generateReceiptHTML(receiptData) {
+        // ====================================================================
+        // SETUP: Configure store settings dan calculate totals
+        // ====================================================================
+        const settings = storeSettings || {
+            nama_toko: 'POS Toko Beras',
+            alamat_toko: '',
+            no_tlp_toko: '',
+            footer_struk: 'Terima Kasih Atas Kunjungannya'
+        };
+
+        // Build product items table HTML
+        let itemsHTML = '';
+        let totalAmount = 0;
+        let totalDiscount = 0;
+        let totalGrossAmount = 0;
+
+        if (receiptData.items && Array.isArray(receiptData.items)) {
+            receiptData.items.forEach(item => {
+                const satuanDisplay = item.satuan_digunakan ? ` (${item.satuan_digunakan})` : '';
+                const itemDiscount = parseFloat(item.diskon || 0);
+                const itemSubtotal = parseFloat(item.subtotal || 0);
+                const itemGross = itemSubtotal + itemDiscount;
+                itemsHTML += `
+                    <tr>
+                        <td colspan="3" style="font-weight:bold; border-bottom:1px dashed #000; padding-bottom:2px;">${item.nama_produk.toUpperCase()}${satuanDisplay}</td>
+                    </tr>
+                    <tr>
+                        <td style="width:60%;">Qty: ${item.jumlah}</td>
+                        <td style="width:40%; text-align:right; font-weight:bold;">Rp ${parseInt(itemGross).toLocaleString('id-ID')}</td>
+                    </tr>
+                `;
+                totalAmount += parseInt(itemSubtotal);
+                totalDiscount += parseInt(itemDiscount);
+                totalGrossAmount += parseInt(itemGross);
+            });
+        }
+
+        const date = new Date(receiptData.tanggal_transaksi || new Date());
+        const formattedDate = date.toLocaleDateString('id-ID') + ' ' + date.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
+        const statusPembayaran = (receiptData.metode_pembayaran || '').toLowerCase() === 'piutang' ? 'piutang' : 'cash';
+
+        const pembagi = settings.mode_pembulatan && !isNaN(parseInt(settings.mode_pembulatan, 10))
+            ? parseInt(settings.mode_pembulatan, 10)
+            : 0;
+        const totalRounded = pembagi > 0 ? Math.ceil(totalAmount / pembagi) * pembagi : totalAmount;
+        const roundingAmount = totalRounded - totalAmount;
+
+        const roundingHTML = roundingAmount > 0 ? `
+                    <div style="display:flex; justify-content:space-between; margin-top:2px;">
+                        <span>Pembulatan</span>
+                        <span>Rp ${roundingAmount.toLocaleString('id-ID')}</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-weight:bold;">
+                        <span>Total Akhir</span>
+                        <span>Rp ${totalRounded.toLocaleString('id-ID')}</span>
+                    </div>
+        ` : '';
+
+        currentReceiptHTML = `
+            <div class="receipt-container">
+                <div class="receipt-header">
+                    <h5>${settings.nama_toko}</h5>
+                    <p>${settings.alamat_toko}</p>
+                    ${settings.no_tlp_toko ? `<p>Tel: ${settings.no_tlp_toko}</p>` : ''}
+                </div>
+                <div class="receipt-info">
+                    <table style="width:100%; font-size:inherit;">
+                        <tr><td>No Struk</td><td style="text-align:right">${receiptData.nomor_struk}</td></tr>
+                        <tr><td>Tanggal</td><td style="text-align:right">${formattedDate}</td></tr>
+                        <tr><td>Kasir</td><td style="text-align:right">${receiptData.nama_kasir || 'Admin'}</td></tr>
+                        <tr><td>Pelanggan</td><td style="text-align:right">${receiptData.nama_pelanggan && receiptData.nama_pelanggan.trim() !== '' ? receiptData.nama_pelanggan : 'umum'}</td></tr>
+                        <tr><td>Status</td><td style="text-align:right; font-weight:bold;">${statusPembayaran}</td></tr>
+                    </table>
+                </div>
+                <table class="receipt-table">
+                    <tbody>
+                        ${itemsHTML}
+                    </tbody>
+                </table>
+                <div class="receipt-total">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
+                        <span>TOTAL</span>
+                        <span>Rp ${totalAmount.toLocaleString('id-ID')}</span>
+                    </div>
+                    ${roundingHTML}
+                </div>
+                <div class="receipt-footer">
+                    <p>${settings.footer_struk || 'Terima Kasih'}</p>
+                    <p style="font-size: 7px;">Printed: ${new Date().toLocaleString('id-ID')}</p>
+                </div>
+            </div>
+        `;
+
+        document.getElementById('receiptContent').innerHTML = currentReceiptHTML;
+    }
+
+    function loadLatestSalesPrinterConfig() {
+        return fetch('../../modules/sales/sales.php?get_printer_config=1', {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function(response) {
+            return response.json().catch(function() { return null; }).then(function(data) {
+                return { ok: response.ok, data: data };
+            });
+        })
+        .then(function(result) {
+            if (result.ok && result.data && result.data.success) {
+                return {
+                    printerName: String(result.data.printerName || '').trim(),
+                    paperSize: String(result.data.paperSize || '58')
+                };
+            }
+
+            return {
+                printerName: String(salesPrinterConfig.printerName || '').trim(),
+                paperSize: String(salesPrinterConfig.paperSize || '58')
+            };
+        })
+        .catch(function() {
+            return {
+                printerName: String(salesPrinterConfig.printerName || '').trim(),
+                paperSize: String(salesPrinterConfig.paperSize || '58')
+            };
+        });
+    }
+
+    window.printReceipt = function() {
+        console.log('[printReceipt] Function called');
+        const receiptCssUrl = printConfig.receiptCssUrl || '../../assets/css/print/receipt-window.css';
+        const receiptWidth = printConfig.receiptPaperWidth || '53mm';
+        
+        const htmlContent = `
+            <html>
+            <head>
+                <title>Cetak Struk</title>
+                <link rel="stylesheet" href="${receiptCssUrl}">
+                <style>:root { --receipt-width: ${receiptWidth}; }</style>
+            </head>
+            <body class="receipt-print-window">
+                <div class="receipt">
+                    ${currentReceiptHTML}
+                </div>
+            </body>
+            </html>
+        `;
+
+        const previewModalEl = document.getElementById('receiptPreviewModal');
+        if (previewModalEl) {
+            const modal = bootstrap.Modal.getInstance(previewModalEl);
+            if (modal) {
+                modal.hide();
+            }
+        }
+
+        showPrintPreview(htmlContent);
+    };
+    
+    function showPrintPreview(htmlContent) {
+        if (typeof window.printHtmlWithKiosk === 'function') {
+            window.printHtmlWithKiosk(htmlContent, 'Cetak Struk').then(function(success) {
+                if (!success) {
+                    alert('Gagal memproses cetak struk. Silakan coba lagi.');
+                }
+            });
+            return;
+        }
+
+        window.print();
+    }
+    
+    window.printReportTable = function() {
+        console.log('[printReportTable] Function called');
+        const reportCssUrl = printConfig.reportCssUrl || '/pos%20beras/assets/css/print/report-window.css';
+        const reportPaperWidth = printConfig.reportPaperWidth || '210mm';
+        const reportPageMargin = printConfig.reportPageMargin || '10mm';
+        const reportBodyFontSize = printConfig.reportBodyFontSize || '12px';
+        const reportTableFontSize = printConfig.reportTableFontSize || '12px';
+        
+        // Get the report table HTML
+        const reportContent = document.querySelector('.print-container') || document.querySelector('table');
+        if (!reportContent) {
+            alert('Konten laporan tidak ditemukan!');
+            return;
+        }
+
+        if (typeof window.buildReportPrintHtmlSimple !== 'function') {
+            alert('Fitur cetak belum siap. Silakan muat ulang halaman.');
+            return;
+        }
+
+        const htmlContent = window.buildReportPrintHtmlSimple(
+            'Laporan Transaksi',
+            reportCssUrl,
+            reportPaperWidth,
+            reportPageMargin,
+            reportBodyFontSize,
+            reportTableFontSize,
+            'report-print-window',
+            reportContent.innerHTML
+        );
+        
+        showBrowserPrint(htmlContent);
+    };
+    
+    function showBrowserPrint(htmlContent) {
+        if (typeof window.printHtmlWithKiosk === 'function') {
+            window.printHtmlWithKiosk(htmlContent, 'Laporan Transaksi').then(function(success) {
+                if (!success) {
+                    alert('Gagal memproses cetak laporan transaksi. Silakan coba lagi.');
+                }
+            });
+            return;
+        }
+
+        window.print();
+    }
+    
+})();

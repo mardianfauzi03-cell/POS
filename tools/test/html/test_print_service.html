@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Test Print Service</title>
+    <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h2>Test Print Service</h2>
+        
+        <div class="card mb-3">
+            <div class="card-header">
+                <h5>Printer Config Current</h5>
+            </div>
+            <div class="card-body">
+                <pre id="configOutput"></pre>
+            </div>
+        </div>
+        
+        <div class="card mb-3">
+            <div class="card-header">
+                <h5>Test Print Request</h5>
+            </div>
+            <div class="card-body">
+                <button class="btn btn-primary" id="testButton">Test Print to Canon G3010</button>
+                <div id="testOutput" class="mt-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="assets/js/print-service-client.js"></script>
+    <script>
+        // Simulate purchases.php config
+        window.PRINTER_CONFIG_PURCHASE = {
+            printerName: 'Canon G3010 series',
+            paperSize: '80',
+            printerType: 'large'
+        };
+
+        // Display current config
+        document.getElementById('configOutput').textContent = JSON.stringify(window.PRINTER_CONFIG_PURCHASE, null, 2);
+
+        // Test button
+        document.getElementById('testButton').addEventListener('click', function() {
+            const output = document.getElementById('testOutput');
+            output.innerHTML = '<div class="alert alert-info">Preparing test print...</div>';
+
+            const htmlContent = `
+                <div style="width:80mm; font-family: monospace; padding: 10px;">
+                    <h3 style="text-align: center;">TEST PRINT</h3>
+                    <p>Printer: Canon G3010 series</p>
+                    <p>Type: Large (80mm)</p>
+                    <p>DateTime: ${new Date().toLocaleString()}</p>
+                    <hr />
+                    <p>Jika muncul di Canon G3010, maka config OK!</p>
+                </div>
+            `;
+
+            console.log('Test config:', window.PRINTER_CONFIG_PURCHASE);
+            console.log('PrintServiceClient available:', typeof PrintServiceClient !== 'undefined');
+
+            if (typeof PrintServiceClient !== 'undefined') {
+                output.innerHTML += '<div class="alert alert-warning">PrintServiceClient found, sending...</div>';
+                
+                PrintServiceClient.sendToPrinter({
+                    printerName: window.PRINTER_CONFIG_PURCHASE.printerName,
+                    htmlContent: htmlContent,
+                    printerType: window.PRINTER_CONFIG_PURCHASE.printerType
+                });
+            } else {
+                output.innerHTML += '<div class="alert alert-danger">PrintServiceClient NOT loaded!</div>';
+            }
+        });
+    </script>
+</body>
+</html>

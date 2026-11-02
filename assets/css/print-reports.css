@@ -41,51 +41,58 @@
     
     /* Style untuk judul */
     .print-container h2 {
-        text-align: center;
-        margin-bottom: 30px;
+        text-align: center !important;
+        margin-bottom: 5px;
         font-size: 18px;
-        font-weight: bold;
-        border-bottom: 2px solid #333;
-        padding-bottom: 10px;
+        font-weight: 700;
+        border: none;
+        padding-bottom: 5px;
+        color: #2c3e50;
     }
     
     /* Style untuk tabel - Compact & Auto width */
     .print-container table {
-        width: auto !important;
+        width: 100% !important;
         max-width: 100%;
         border-collapse: collapse;
-        margin: 0 auto 20px;
-        border: 2px solid #333 !important;
+        border-spacing: 0;
+        margin: 0 0 10px 0;
+        border: 2px solid #000 !important;
         table-layout: auto !important;
-        font-size: 11px;
+        font-size: 9px;
     }
     
     .print-container table thead {
-        background-color: #f0f0f0;
-        border: 2px solid #333 !important;
+        background-color: #e8e8e8;
+        color: #000;
+        border: 2px solid #000 !important;
     }
 
     .print-container table tbody,
     .print-container table tfoot {
-        border: 2px solid #333 !important;
+        border: 2px solid #000 !important;
     }
     
     .print-container table th {
-        border: 2px solid #333 !important;
-        padding: 6px 10px !important;
-        text-align: left;
-        font-weight: bold !important;
-        white-space: nowrap;
-        font-size: 11px;
+        border: 1px solid #000 !important;
+        padding: 8px 8px !important;
+        text-align: center;
+        font-weight: bold;
+        white-space: normal;
+        font-size: 9px;
     }
     
     .print-container table td {
-        border: 2px solid #333 !important;
-        padding: 5px 10px !important;
+        border: 1px solid #000 !important;
+        padding: 6px 8px !important;
         font-weight: normal !important;
         color: #000 !important;
-        white-space: nowrap;
-        font-size: 11px;
+        white-space: normal;
+        overflow: visible;
+        font-size: 9px;
+        height: auto;
+        min-height: 24px;
+        vertical-align: middle;
     }
     
     /* Text alignment utilities */
@@ -94,6 +101,7 @@
     .print-container table th.text-end,
     .print-container table td.text-end {
         text-align: right !important;
+        padding-right: 8px !important;
     }
     
     .print-container table th[style*="text-align: center"],
@@ -103,8 +111,18 @@
         text-align: center !important;
     }
     
+    /* Auto align numeric columns to right */
+    .print-container table td:nth-child(n+5) {
+        text-align: right !important;
+        padding-right: 8px !important;
+    }
+    
     .print-container table tbody tr:nth-child(even) {
-        background-color: #f9f9f9;
+        background-color: #fff !important;
+    }
+    
+    .print-container table tbody tr:nth-child(odd) {
+        background-color: #f8f9fa !important;
     }
     
     /* Style untuk total/ringkasan */
@@ -113,7 +131,7 @@
         border-top: 2px solid #333;
         padding-top: 10px;
         text-align: right;
-        font-size: 13px;
+        font-size: 11px;
         font-weight: bold;
     }
     
@@ -127,5 +145,117 @@
         font-size: 14px !important;
         text-align: right;
         margin-top: 15px !important;
+    }
+    
+    /* ===== Retur Report Print Styles ===== */
+    /* Professional print layout for retur reports */
+    .report-header {
+        padding: 0 0 8px 0 !important;
+        margin-bottom: 5px !important;
+        background: transparent !important;
+        border-bottom: 2px solid #333;
+        text-align: center !important;
+        width: 100%;
+    }
+    
+    .report-header h2 {
+        font-size: 18px !important;
+        margin: 0 0 2px 0 !important;
+        border: none !important;
+        font-weight: 700;
+        text-align: center !important;
+        padding: 0 !important;
+    }
+    
+    .report-header p {
+        font-size: 10px !important;
+        margin: 0 !important;
+        color: #555;
+        text-align: center !important;
+    }
+    
+    /* Clean up content wrapper */
+    .content-wrapper {
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    
+    .main-content {
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    
+    /* Ensure only detail table section shows */
+    .table-section {
+        padding: 0 !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        width: 100%;
+    }
+    
+    /* Retur table styling for professional look */
+    .table-section .table {
+        font-size: 9px !important;
+        margin: 5px 0 0 0 !important;
+        width: 100% !important;
+        border-collapse: collapse;
+        border-spacing: 0;
+        border: 2px solid #000 !important;
+    }
+    
+    .table-section .table thead {
+        background-color: #e8e8e8 !important;
+        color: #000 !important;
+        border: 2px solid #000 !important;
+    }
+    
+    .table-section .table thead th {
+        border: 1px solid #000 !important;
+        padding: 8px 8px !important;
+        text-align: center !important;
+        font-weight: bold;
+        font-size: 9px !important;
+        white-space: normal;
+    }
+    
+    .table-section .table tbody {
+        border: 2px solid #000 !important;
+    }
+    
+    .table-section .table tbody tr {
+        background-color: #fff !important;
+        height: auto;
+    }
+    
+    .table-section .table tbody td {
+        border: 1px solid #000 !important;
+        padding: 6px 8px !important;
+        font-size: 9px !important;
+        vertical-align: middle;
+        white-space: normal;
+        overflow: visible;
+        height: auto;
+        min-height: 24px;
+    }
+    
+    /* Right align numeric columns */
+    .table-section .table td:nth-child(5),
+    .table-section .table th:nth-child(5),
+    .table-section .table td:nth-child(7),
+    .table-section .table th:nth-child(7) {
+        text-align: right !important;
+        padding-right: 8px !important;
+    }
+    
+    .table-section .table thead th:nth-child(5),
+    .table-section .table thead th:nth-child(7) {
+        text-align: center !important;
+    }
+    
+    /* Hide Status column (8th column) in retur penjualan */
+    .table-section .table th:nth-child(8),
+    .table-section .table td:nth-child(8) {
+        display: none !important;
+        visibility: hidden !important;
     }
 }

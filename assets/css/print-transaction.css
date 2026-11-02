@@ -1,6 +1,135 @@
-/* Styles for Sales Transaction Print Report Page */
+/**
+ * ============================================================================
+ * REPRINT STRUK PENJUALAN - PRINT STYLING CONFIGURATION
+ * File: assets/css/print-transaction.css
+ * 
+ * ============================================================================
+ * DOKUMENTASI SETTINGAN UNTUK CUSTOMIZATION
+ * ============================================================================
+ * 
+ * 1. UKURAN KERTAS PRINT (THERMAL PRINTER)
+ *    Lokasi: @media print > .receipt-container > width
+ *    Default: 58mm (thermal printer standar Indonesia)
+ *    Opsi lain: 50mm, 53mm, 65mm (tergantung printer thermal yg dipakai)
+ *    CATATAN: Jika hasil cetak terpotong, kurangi ukuran (58mm → 53mm)
+ * 
+ * 2. UKURAN FONT PRINT
+ *    - Header (nama toko): 9px     [.receipt-header h5]
+ *    - Info/Detail: 6px            [.receipt-header p, .receipt-info]
+ *    - Items produk: 6px           [.receipt-table td]
+ *    - Total: 7px                  [.receipt-total]
+ *    - Footer: 6px                 [.receipt-footer p]
+ *    CATATAN: Semakin kecil font, semakin banyak isi yang muat
+ * 
+ * 3. UKURAN FONT PREVIEW (DESKTOP/BROWSER)
+ *    Lokasi: #receiptPreview (tanpa @media print)
+ *    Gunakan ini untuk preview visual sebelum cetak
+ *    Default: 8px base (lebih besar dari print agar mudah dilihat)
+ * 
+ * 4. PADDING DAN MARGIN
+ *    - Container padding: 1.5mm 0mm 1.5mm 0mm  [.receipt-container]
+ *    - Header margin-bottom: 3px               [.receipt-header]
+ *    - Info margin-bottom: 2px                 [.receipt-info]
+ *    - Item margin: 0.5px                      [.receipt-table td]
+ *    CATATAN: Semakin kecil, struk semakin compact
+ * 
+ * 5. LINE HEIGHT
+ *    Default: 1.15 (untuk monospace text rapi)
+ *    Minimal: 1.0 (membuat text rapat)
+ *    Maksimal: 1.3 (membuat text lebih loose)
+ * 
+ * 6. BORDER STYLES
+ *    Single dashed line: 1px dashed #000  (separator antar section)
+ *    Gunakan ini untuk visual separation tanpa membuang banyak ruang
+ * 
+ * 7. TEXT WRAP (UNTUK NAMA PRODUK PANJANG)
+ *    word-wrap: break-word;          (di #receiptPreview)
+ *    word-break: break-all;          (di #receiptPreview)
+ *    CATATAN: Tidak ada di print media (print handle wrapping otomatis)
+ * 
+ * ============================================================================
+ * QUICK CUSTOMIZATION GUIDE
+ * ============================================================================
+ * 
+ * ✓ JIKA HASIL CETAK TERPOTONG DI SISI KANAN:
+ *   1. Buka file ini (print-transaction.css)
+ *   2. Cari: @media print > .receipt-container { width: 58mm;
+ *   3. Ubah 58mm menjadi 53mm atau 50mm
+ *   4. Simpan dan test cetak
+ * 
+ * ✓ JIKA FONT TERLALU BESAR / TERLALU KECIL:
+ *   1. Cari @media print section
+ *   2. Update nilai font-size di selector yang sesuai:
+ *      - h5 untuk nama toko
+ *      - p untuk alamat/detail kecil
+ *      - td untuk items
+ *      - .receipt-total untuk total
+ *   3. Increment/decrement dengan 1px (contoh: 9px → 8px)
+ *   4. Simpan dan test
+ * 
+ * ✓ JIKA INGIN LEBIH RAPI (SPACING/PADDING):
+ *   1. Cari padding, margin di @media print section
+ *   2. Kurangi nilai (contoh: 3px → 2px)
+ *   3. Simpan dan test
+ * 
+ * ✓ MENGUBAH PREVIEW DI BROWSER:
+ *   1. Edit #receiptPreview selector (tanpa @media print)
+ *   2. Ubah width: 230px (untuk preview width)
+ *   3. Ubah font-size: 8px (untuk preview text size)
+ * 
+ * ============================================================================
+ * STRUKTUR CSS
+ * ============================================================================
+ * 
+ * Section 1: Screen Preview Styles (#receiptPreview)
+ * Section 2: Print Media Styles (@media print)
+ * 
+ * Hierarchy (dari outer ke inner):
+ * - .receipt-container       (wrapper utama)
+ *   - .receipt-header        (nama toko, alamat, telp)
+ *   - .receipt-info          (no struk, tanggal, kasir, pelanggan, status)
+ *   - .receipt-table         (daftar produk)
+ *   - .receipt-total         (total, pembulatan, total akhir)
+ *   - .receipt-footer        (pesan terima kasih, timestamp)
+ * 
+ * ============================================================================
+ * FONT FAMILY
+ * ============================================================================
+ * 
+ * Font yang dipakai: 'Courier New', Courier, monospace
+ * PENTING: Jangan diubah! Font monospace diperlukan agar thermal printer
+ *          output rapi dan aligned dengan benar.
+ *          Font ini support karakter khusus & nomor rupiah.
+ * 
+ * ============================================================================
+ * FILE-FILE TERKAIT
+ * ============================================================================
+ * 
+ * - assets/js/modules/reports/transaction-detail-report.js
+ *   (JS logic untuk reprint functionality)
+ * 
+ * - modules/reports/transaction_detail_report.php
+ *   (HTML page untuk laporan detail transaksi)
+ * 
+ * - modules/sales/print_transaction.php
+ *   (Referensi: print menu utama - uses same CSS)
+ * 
+ * - utils/get_receipt_by_nomor_struk.php
+ *   (API: fetch receipt data by nomor struk)
+ * 
+ * ============================================================================
+ */
+
+/* ============================================================================
+   BAGIAN 1: FORM SELECTION & TABLE STYLES (Preview di halaman)
+   Fungsi: Styling untuk form pemilihan transaksi & tabel list transaksi
+   File terkait: modules/reports/transaction_detail_report.php
+   ============================================================================ */
 
 /* Base container for the load transactions form */
+/* FUNGSI: Membungkus form pencarian transaksi & tombol action
+   BAGIAN SISTEM: Form di atas tabel (bukan print, tapi preview area)
+   UNTUK CUSTOMIZE: Ubah background color, shadow, atau radius */
 .print-selection-card {
     background: white;
     border-radius: 12px;
@@ -9,6 +138,10 @@
     overflow: hidden;
 }
 
+/* FUNGSI: Header/judul panel pencarian transaksi
+   BAGIAN SISTEM: Bagian atas form selection (bukan print)
+   CUSTOMIZE: Ubah warna gradient #28a745 & #218838, padding, besar font
+   CATATAN: Color green theme sesuai branding POS */
 .print-selection-header {
     background: linear-gradient(135deg, #28a745 0%, #218838 100%);
     color: white;
@@ -16,11 +149,19 @@
     font-weight: 600;
 }
 
+/* FUNGSI: Container untuk form input & table
+   BAGIAN SISTEM: Area konten dari form selection card
+   CUSTOMIZE: Ubah padding untuk spacing di dalam form
+   CATATAN: 1.5rem ideal untuk balanced spacing */
 .print-selection-body {
     padding: 1.5rem;
 }
 
-/* Custom Table Styles */
+/* KATEGORI: Custom Table Styles - Tabel daftar transaksi untuk dipilih
+   FUNGSI: Styling utama untuk tabel list transaksi
+   BAGIAN SISTEM: Tabel yang menampilkan nomor struk, tanggal, total, dll
+   FILE TERKAIT: modules/reports/transaction_detail_report.php (HTML table)
+   CUSTOMIZE: border-radius (kelengkungan sudut), shadow (bayangan), border */
 #transactionsTable {
     border-radius: 8px;
     overflow: hidden;
@@ -28,36 +169,332 @@
     box-shadow: 0 2px 4px rgba(0,0,0,0.05);
 }
 
+/* FUNGSI: Styling header/judul kolom tabel transaksi
+   BAGIAN SISTEM: Row pertama tabel (nomor struk, tanggal, total, action)
+   CUSTOMIZE: background-color #f8f9fa untuk warna header abu-abu terang
+   CATATAN: Warna terang membedakan header dari data rows */
 #transactionsTable thead {
     background-color: #f8f9fa;
 }
 
+/* FUNGSI: Styling text di header kolom tabel
+   BAGIAN SISTEM: Teks kolom (Nomor Struk, Tanggal, Total, Action)
+   CUSTOMIZE:
+   - font-weight: 600 (ketebalan text)
+   - font-size: 0.75rem (ukuran - kecil, gunakan rem unit)
+   - text-transform: uppercase (ubah semua jadi BESAR)
+   - letter-spacing: 0.05em (jarak antar huruf)
+   - color: #495057 (warna text abu-abu)
+   - border-bottom: garis bawah kolom
+   - padding: 1rem (spacing dalam cell)  */
 #transactionsTable th {
     font-weight: 600;
     text-transform: uppercase;
-    font-size: 0.75rem;
+    font-size: 0.90rem;
     letter-spacing: 0.05em;
     color: #495057;
-    border-bottom: 2px solid #dee2e6;
+    border-bottom: 2px solid #000000fb;
     padding: 1rem;
 }
 
+/* FUNGSI: Styling teks & spacing di data row tabel
+   BAGIAN SISTEM: Setiap baris data transaksi (nomor struk, tanggal, total, dll)
+   CUSTOMIZE:
+   - padding: 1rem (spacing dalam cell - ubah ke 0.75rem untuk compact)
+   - vertical-align: middle (align text di tengah cell secara vertikal)
+   CATATAN: Sama dengan padding header, pastikan konsisten untuk visual alignment */
 #transactionsTable td {
     padding: 1rem;
     vertical-align: middle;
 }
 
+/* ============================================================================
+   BAGIAN 2: RECEIPT PREVIEW STYLES - Tampilan preview struk di browser
+   Fungsi: Styling untuk preview struk sebelum di-print
+   File terkait: modules/reports/transaction_detail_report.php (HTML preview)
+   CATATAN: Ini bukan untuk print! Gunakan @media print untuk print settings
+   ============================================================================ */
+
+/* FUNGSI: Container utama area preview
+   BAGIAN SISTEM: Area backdrop gelap di mana struk preview ditampilkan
+   CUSTOMIZE:
+   - background: #f5f5f5 (warna background - ubah ke #e0e0e0 untuk lebih gelap)
+   - padding: 20px (spacing di dalam container)
+   - gap: 20px (spacing antar struk jika ada multiple)
+   - border-radius: 8px (kelengkungan sudut - ubah ke 4px untuk lebih kotak) */
+#receiptPreview {
+    background: #f5f5f5;
+    padding: 17px;
+    border-radius: 4px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* FUNGSI: Wrapper struk - simulasi ukuran kertas thermal printer
+   BAGIAN SISTEM: Kotak putih yang berisi data struk penjualan
+   CUSTOMIZE:
+   - width: 230px (PENTING! Simulasi lebar kertas 58mm untuk preview - ubah di @media print)
+   - margin: 0 auto (center struk horizontally)
+   - padding: 4px 0.5px (spacing dalam - ganti 4px dengan 2px untuk compact)
+   - font-family: JANGAN DIUBAH (Courier New = monospace fixed-width untuk alignment)
+   - font-size: 8px (ukuran teks preview - lebih besar dari print supaya mudah dilihat)
+   - line-height: 1.15 (jarak baris - 1 = rapat, 1.3 = loose)
+   - background: #fff (putih seperti kertas)
+   - border: 1px solid #ddd (garis tipis simulasi kertas) */
+#receiptPreview .receipt-container {
+    width: 230px;
+    margin: 0 auto;
+    padding: 4px 0.5px 4px 2px;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 8px;
+    line-height: 1.15;
+    color: #000;
+    background: #fff;
+    border: 1px solid #ddd;
+    box-sizing: border-box;
+}
+
+/* FUNGSI: Header struk - bagian nama toko, alamat, kontak
+   BAGIAN SISTEM: Baris paling atas struk dengan identitas toko
+   CUSTOMIZE:
+   - text-align: center (alignment text)
+   - border-bottom: 1px dashed #000 (garis pemisah horizontal)
+   - margin-bottom: 6px (jarak ke elemen berikutnya)
+   - padding-bottom: 6px (ruang dalam sebelum garis bawah) */
+#receiptPreview .receipt-header {
+    text-align: center;
+    border-bottom: 2px dashed #000;
+    margin-bottom: 7px;
+    padding-bottom: 7px;
+}
+
+/* FUNGSI: Judul toko di header struk
+   BAGIAN SISTEM: Nama toko/perusahaan (e.g., "TOKO BERAS SEJAHTERA")
+   CUSTOMIZE:
+   - font-size: 9px (ukuran judul - ubah ke 10px untuk lebih besar)
+   - font-weight: bold (tebal)
+   - line-height: 1.15 (jarak baris)
+   CATATAN: Ini adalah h5 tag, jadi ketebalan harus bold untuk prominent */
+#receiptPreview .receipt-header h5 {
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    font-weight: bold;
+    line-height: 1.12;
+}
+
+/* FUNGSI: Teks detail header (alamat, telpon, jam operasional)
+   BAGIAN SISTEM: Informasi toko di bawah nama (alamat, no telp, email)
+   CUSTOMIZE:
+   - font-size: 6px (SANGAT KECIL supaya fit dalam thermal printer)
+   - margin: 1px 0 (jarak antar baris kecil)
+   - line-height: 1.1 (rapat tapi tetap readable)
+   CATATAN: 6px standar untuk struk thermal 58mm */
+#receiptPreview .receipt-header p {
+    margin: 1px 0;
+    padding: 0;
+    font-size: 10px;
+    line-height: 1.1;
+}
+
+/* FUNGSI: Container info transaksi (no struk, tanggal, kasir, pelanggan)
+   BAGIAN SISTEM: Baris info transaksi sebelum daftar produk
+   CUSTOMIZE:
+   - margin-bottom: 4px (jarak ke daftar produk)
+   - font-size: 6px (kecil seperti detail)
+   - line-height: 1.15 (normal line height)
+   CATATAN: Info penting tapi tidak terlalu besar */
+#receiptPreview .receipt-info {
+    margin-bottom: 4px;
+    font-size: 9px;
+    line-height: 1.15;
+}
+
+/* FUNGSI: Table untuk layout info transaksi
+   BAGIAN SISTEM: Menggunakan table untuk alignment label:value (no struk: STR202401010001, dll)
+   CUSTOMIZE:
+   - width: 100% (full width struk)
+   - border-collapse: collapse (no spacing antar cell)
+   CATATAN: Table digunakan untuk alignment yang rapi */
+#receiptPreview .receipt-info table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0;
+    padding: 0;
+}
+
+/* FUNGSI: Row dalam table info
+   BAGIAN SISTEM: Setiap baris info (nomor struk, tanggal, kasir, dll)
+   CUSTOMIZE: margin, padding dapat disesuaikan untuk spacing
+   CATATAN: Biasanya tidak perlu diubah */
+#receiptPreview .receipt-info table tr {
+    margin: 0;
+    padding: 0;
+}
+
+/* FUNGSI: Cell dalam table info - label dan value
+   BAGIAN SISTEM: Text label ("No Struk:") dan nilai ("STR202401010001")
+   CUSTOMIZE:
+   - font-size: 6px (sama dengan parent)
+   - padding: 0 1px (jarak kecil di dalam cell)
+   - word-wrap: break-word (break text jika terlalu panjang)
+   - word-break: break-all (aggressive break untuk text panjang tanpa space)
+   CATATAN: Kedua word-wrap diperlukan untuk browser compatibility */
+#receiptPreview .receipt-info table td {
+    margin: 0;
+    padding: 0 1px;
+    line-height: 1.15;
+    font-size: 8px;
+    word-wrap: break-word;
+    word-break: break-all;
+}
+
+/* FUNGSI: Table daftar produk - main content struk
+   BAGIAN SISTEM: Tabel berisi nama produk, qty, harga/item, subtotal
+   CUSTOMIZE:
+   - width: 100% (full width)
+   - margin-bottom: 4px (jarak ke bagian total)
+   - font-size: 6px (ukuran teks produk)
+   CATATAN: Ini adalah main product listing area */
+#receiptPreview .receipt-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 4px;
+    font-size: 12px;
+    padding: 0;
+}
+
+/* FUNGSI: Row dalam table produk
+   BAGIAN SISTEM: Setiap baris produk penjualan
+   CUSTOMIZE: Jarang diubah, full width dengan no margin/padding
+   CATATAN: Semua spacing di-handle oleh td */
+#receiptPreview .receipt-table tr {
+    margin: 0;
+    padding: 0;
+}
+
+/* FUNGSI: Cell dalam table produk
+   BAGIAN SISTEM: Setiap cell berisi data produk (nama, qty, harga, subtotal)
+   CUSTOMIZE:
+   - padding: 0.5px 0 (vertical spacing minimal)
+   - font-size: 6px (consistent dengan table)
+   - line-height: 1.15 (rapat tapi readable)
+   - word-wrap/word-break: untuk nama produk panjang (jika lebih dari lebar)
+   CATATAN: 0.5px padding = sangat compact untuk thermal printer */
+#receiptPreview .receipt-table td {
+    padding: 0.5px 0;
+    font-size: 12px;
+    margin: 0;
+    line-height: 1.15;
+    word-wrap: break-word;
+    word-break: break-all;
+}
+
+/* FUNGSI: Container total - sub-total, pajak, total akhir, pembulatan
+   BAGIAN SISTEM: Bagian akhir struk sebelum footer (summary transaksi)
+   CUSTOMIZE:
+   - border-top: 1px dashed #000 (garis pemisah dari daftar produk)
+   - padding-top: 4px (jarak setelah garis)
+   - margin-bottom: 4px (jarak ke footer)
+   - font-size: 7px (sedikit lebih besar dari detail, tapi lebih kecil dari judul)
+   - font-weight: bold (tebal karena penting - total uang)
+   CATATAN: Bold + 7px = highlight untuk total amount yang penting */
+#receiptPreview .receipt-total {
+    border-top: 2px dashed #000;
+    padding-top: 4px;
+    margin-bottom: 4px;
+    font-weight: bold;
+    font-size: 12px;
+    line-height: 1.15;
+}
+
+/* FUNGSI: Setiap line total (Subtotal, Diskon, Pajak, Total Akhir)
+   BAGIAN SISTEM: Tata letak label-value dalam section total
+   CUSTOMIZE:
+   - justify-content: space-between (label kiri, value kanan = right-aligned)
+   - margin-bottom: 2px (spacing antar baris total)
+   - line-height: 1.1 (rapat)
+   CATATAN: Flexbox = otomatis push value ke kanan, label ke kiri */
+#receiptPreview .receipt-total > div {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 2px;
+    line-height: 1.1;
+}
+
+/* FUNGSI: Footer struk - ucapan terima kasih, waktu cetak
+   BAGIAN SISTEM: Bagian paling bawah struk (area finishing)
+   CUSTOMIZE:
+   - text-align: center (center alignment untuk footer)
+   - margin-top: 4px (jarak dari section total)
+   - border-top: 1px dashed #000 (garis pemisah opsional - hapus jika tidak perlu)
+   - font-size: 6px (kecil, ini informasi tambahan/closing)
+   - padding-top: 2px (jarak dari garis ke text)
+   - line-height: 1.1 (rapat)
+   CATATAN: Footer = minimal styling, hanya text biasa */
+#receiptPreview .receipt-footer {
+    text-align: center;
+    margin-top: 4px;
+    border-top: 1px dashed #000;
+    padding-top: 2px;
+    font-size: 9px;
+    line-height: 1.1;
+}
+
+/* FUNGSI: Text paragraf dalam footer (ucapan terima kasih, timestamp)
+   BAGIAN SISTEM: Pesan di bawah struk (e.g., \"Terima Kasih Telah Berbelanja\", waktu cetak)
+   CUSTOMIZE:
+   - margin: 1px 0 (jarak minimal antar line footer)
+   - padding: 0 (no padding)
+   - line-height: 1.1 (rapat)
+   CATATAN: 1px margin = sangat compact karena thermal printer space terbatas */
+#receiptPreview .receipt-footer p {
+    margin: 1px 0;
+    padding: 0;
+    line-height: 1.1;
+}
+
+/* ============================================================================
+   BAGIAN 3: PRINT MEDIA STYLES - Setting REAL print (bukan preview)
+   Fungsi: Styling ketika document diprintkan (Ctrl+P atau Print button)
+   File terkait: modules/reports/transaction_detail_report.php (HTML print area)
+   PENTING: Changes di @media print HANYA berlaku saat PRINT, tidak di preview
+   ============================================================================ */
+
 /* Print Specific Styles - Optimized for 58mm Thermal Printer */
 @media print {
-    /* Hide everything that's not the receipt */
+    /* FUNGSI: Reset browser default settings untuk print
+       BAGIAN SISTEM: Global print settings
+       CUSTOMIZE:\n       - width: 100% (full printer width)\n       - margin: 0 (no margin di semua sisi)\n       - padding: 0 (no padding)\n       - background: white (kertas putih)\n       CATATAN: 0 margin/padding = maksimalkan ukuran cetak */
+    html, body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background: white;
+    }
+
+    * {
+        box-sizing: border-box;
+    }
+
+    /* FUNGSI: Hide non-receipt elements dari print output
+       BAGIAN SISTEM: Menghilangkan tombol, menu, navbar, dll saat print
+       CUSTOMIZE: visibility: hidden (semua element hidden by default)\n       CATATAN: Ini penting! Jika ada button/navbar tercetak, problem di sini */
     body * {
         visibility: hidden;
     }
     
+    /* FUNGSI: Show HANYA receipt print area
+       BAGIAN SISTEM: Hanya #printArea dan child elements yang tercetak
+       CUSTOMIZE: Ubah #printArea ke ID yang berbeda jika mengubah HTML structure\n       CATATAN: #printArea = ID wrapper di HTML yang berisi struk */
     #printArea, #printArea * {
         visibility: visible;
     }
     
+    /* FUNGSI: Positioning print area di atas semua content
+       BAGIAN SISTEM: Container print (biasanya div#printArea di HTML)\n       CUSTOMIZE:\n       - left: 0, top: 0 (positioning)\n       - width: 100% (full width)\n       - margin & padding: 0 (no spacing)\n       CATATAN: position: absolute supaya hanya area ini yang tercetak */
     #printArea {
         position: absolute;
         left: 0;
@@ -67,63 +504,225 @@
         padding: 0;
     }
 
+    /* FUNGSI: Class untuk hide element dari print
+       BAGIAN SISTEM: Utility class di elements yang tidak boleh tercetak
+       CUSTOMIZE: .no-print di HTML tag yang ingin dihide saat print\n       CATATAN: !important = force override other styles */
     .no-print {
         display: none !important;
     }
 
+    /* FUNGSI: Wrapper utama struk untuk PRINT
+       BAGIAN SISTEM: Container struk actual yang dikirim ke printer thermal\n       CUSTOMIZE (PENTING!):\n       - width: 58mm (*** UBAH INI JIKA HASIL CETAK TERPOTONG ***)\n         Opsi: 50mm (narrow), 53mm (medium), 58mm (standard), 65mm (wide)\n       - padding: 1.5mm (spacing dalam - ubah ke 0.5mm untuk lebih compact)\n       - font-size: 9px (base font - kecil dari preview 8px)\n       - line-height: 1.15 (jarak baris)\n       - page-break-inside: avoid (jangan potong struk di page break)\n       FILE CONTROL: Line width ini adalah SETTING PALING PENTING untuk printer thermal */
     .receipt-container {
         width: 58mm;
-        margin: 0 auto;
-        padding: 5mm;
-        font-family: 'Courier New', Courier, monospace;
-        font-size: 11px;
-        line-height: 1.4;
+        margin: 0;
+        padding: 1.5mm 0mm 1.5mm 0mm;
+        font-family: Verdana, Geneva, Tahoma, sans-serif, Courier, monospace;
+        font-size: 12px;
+        font-weight :bold
+        line-height: 1.15;
         color: #000;
         background: #fff;
+        page-break-inside: avoid;
+        box-sizing: border-box;
     }
 
+    /* FUNGSI: Header struk PRINT - nama toko, alamat, kontak
+       BAGIAN SISTEM: Section paling atas struk (identitas toko)\n       CUSTOMIZE:\n       - text-align: center (alignment)\n       - border-bottom: 1px dashed #000 (garis pemisah)\n       - margin-bottom & padding-bottom: 3px (jarak ke section berikutnya)\n       CATATAN: Sama dengan preview, tapi dengan 3px margin (lebih besar) */
     .receipt-header {
         text-align: center;
         border-bottom: 1px dashed #000;
-        margin-bottom: 5px;
-        padding-bottom: 5px;
+        margin-bottom: 3px;
+        padding-bottom: 3px;
     }
 
+    /* FUNGSI: Judul toko di header print
+       BAGIAN SISTEM: Nama toko/perusahaan di struk\n       CUSTOMIZE:\n       - font-size: 9px (lebih besar dari detail)\n       - font-weight: bold (highlight)\n       CATATAN: JANGAN UBAH font-family, harus monospace */
     .receipt-header h5 {
         margin: 0;
+        padding: 0;
         font-size: 14px;
         font-weight: bold;
+        line-height: 1.15;
     }
 
+    /* FUNGSI: Teks detail header print (alamat, telpon)\n       BAGIAN SISTEM: Info toko di bawah nama\n       CUSTOMIZE:\n       - font-size: 6px (kecil untuk detail)\n       - margin: 0.5px 0 (spacing minimal)\n       - line-height: 1 (sangat rapat)\n       CATATAN: 0.5px = lebih rapat dari preview (4px → 0.5px) untuk thermal */
+    .receipt-header p {
+        margin: 0.5px 0;
+        padding: 0;
+        font-size: 10px;
+        line-height: 1;
+    }
+
+    /* FUNGSI: Container info transaksi print (no struk, tanggal, kasir)
+       BAGIAN SISTEM: Info penting transaksi\n       CUSTOMIZE:\n       - margin-bottom: 2px (spacing ke products)\n       - font-size: 6px (kecil)\n       CATATAN: Sama dengan preview structure */
     .receipt-info {
-        margin-bottom: 5px;
+        margin-bottom: 2px;
+        font-size: 10px;
+        line-height: 1.15;
     }
 
+    /* FUNGSI: Table struktur info transaksi
+       BAGIAN SISTEM: Layout table untuk label:value alignment\n       CUSTOMIZE: width 100%, border-collapse (no spacing)\n       CATATAN: Table = alignment rapi tanpa margin */
+    .receipt-info table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* FUNGSI: Row dalam table info
+       BAGIAN SISTEM: Setiap baris info (no struk, tanggal, dll)\n       CUSTOMIZE: Jarang diubah\n       CATATAN: Margin & padding 0 untuk compact */
+    .receipt-info table tr {
+        margin: 0;
+        padding: 0;
+    }
+
+    /* FUNGSI: Cell dalam table info
+       BAGIAN SISTEM: Label dan value dari info transaksi\n       CUSTOMIZE:\n       - font-size: 6px (konsisten)\n       - padding: 0 (no padding)\n       - line-height: 1.1 (rapat)\n       CATATAN: word-wrap untuk text panjang (optional untuk HTML table) */
+    .receipt-info table td {
+        margin: 0;
+        padding: 0;
+        line-height: 1.1;
+        font-size: 9px;
+        word-wrap: break-word;
+    }
+
+    /* FUNGSI: Table daftar produk PRINT - main content transaksi
+       BAGIAN SISTEM: Daftar semua produk yang dijual\n       CUSTOMIZE:\n       - width: 100% (full width)\n       - margin-bottom: 2px (jarak ke total)\n       - font-size: 6px (ukuran teks produk)\n       - border-collapse: collapse (no cell spacing)\n       CATATAN: Ini adalah product listing utama */
     .receipt-table {
         width: 100%;
         border-collapse: collapse;
-        margin-bottom: 5px;
+        margin-bottom: 2px;
+        font-size: 12px;
+        padding: 0;
     }
 
+    /* FUNGSI: Row dalam table produk
+       BAGIAN SISTEM: Setiap baris produk\n       CUSTOMIZE: Jarang diubah\n       CATATAN: Semua spacing di-handle oleh td */
+    .receipt-table tr {
+        margin: 0;
+        padding: 0;
+    }
+
+    /* FUNGSI: Header kolom table produk (Produk, Qty, Harga, Subtotal)
+       BAGIAN SISTEM: Baris judul kolom\n       CUSTOMIZE:\n       - font-size: 6px (header kecil)\n       - border-bottom: 1px dashed #000 (garis pemisah)\n       - padding: 1px 0 (spacing minimal)\n       - font-weight: bold (tebal untuk header)\n       CATATAN: Ini adalah header row (TH, bukan TD) */
     .receipt-table th {
         border-bottom: 1px dashed #000;
         text-align: left;
+        padding: 1px 0;
+        font-size: 12px;
+        margin: 0;
+        font-weight: bold;
+        line-height: 1;
     }
 
+    /* FUNGSI: Cell data produk (nama, qty, harga unit, subtotal)
+       BAGIAN SISTEM: Data setiap produk di struk\n       CUSTOMIZE:\n       - padding: 0.5px 0 (sangat minimal vertical spacing)\n       - font-size: 6px (ukuran normal)\n       - line-height: 1.05 (rapat tapi bisa dibaca)\n       - word-wrap & word-break: untuk nama produk panjang\n       - overflow-wrap: fallback untuk browser modern\n       CATATAN: Kombinasi 3 word properties = robust text wrapping */
     .receipt-table td {
-        padding: 2px 0;
+        padding: 0.5px 0;
+        font-size: 12px;
+        margin: 0;
+        line-height: 1.05;
+        word-wrap: break-word;
+        word-break: break-all;
+        overflow-wrap: break-word;
     }
 
+    /* FUNGSI: Cell khusus yang right-aligned (untuk values numerik)\n       BAGIAN SISTEM: Harga/subtotal cells yang butuh alignment kanan\n       CUSTOMIZE:\n       - font-size: 7px (sedikit lebih besar dari 6px untuk numbers)\n       - padding-right: 0 (no right padding untuk alignment)\n       CATATAN: Selector [style*=\"text-align:right\"] = CSS targeting inline styles */
+    .receipt-table td[style*=\"text-align:right\"] {
+        font-size: 8px;
+        padding-right: 0;
+    }
+
+    /* FUNGSI: Container total - subtotal, pajak, total akhir (PRINT version)
+       BAGIAN SISTEM: Summary uang transaksi\n       CUSTOMIZE:\n       - border-top: 1px dashed #000 (garis pemisah dari produk)\n       - padding-top: 2px (jarak dari garis)\n       - font-size: 7px (lebih besar dari detail, highlight penting)\n       - font-weight: bold (tebal untuk emphasis)\n       - margin-bottom: 2px (jarak ke footer)\n       CATATAN: Bold + 7px = visually important total amount */
     .receipt-total {
         border-top: 1px dashed #000;
-        padding-top: 5px;
+        padding-top: 2px;
+        margin-bottom: 2px;
         font-weight: bold;
+        font-size: 12px;
+        line-height: 1.1;
     }
 
+    /* FUNGSI: Setiap line dalam total (Subtotal:, Diskon:, Pajak:, TOTAL:)
+       BAGIAN SISTEM: Layout label-value di section total
+       CUSTOMIZE:
+       - justify-content: space-between (label kiri, value kanan)
+       - margin-bottom: 1px (spacing antar line)
+       - line-height: 1.05 (rapat tapi readable)
+       - word-break & overflow-wrap: untuk value panjang
+       CATATAN: Flexbox = label kiri, value kanan auto */
+    .receipt-total > div {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 1px;
+        line-height: 1.05;
+        word-break: break-all;
+        overflow-wrap: break-word;
+    }
+
+    /* FUNGSI: Value di total (angka rupiah yang right-aligned)
+       BAGIAN SISTEM: Angka uang di setiap line total
+       CUSTOMIZE:
+       - font-size: 7px (highlight penting)
+       - flex-shrink: 0 (jangan shrink jika text panjang)
+       - text-align: right (alignment)
+       - margin-left: 1px (spacing dari label)
+       CATATAN: span:last-child = span terakhir di div (value numerik) */
+    .receipt-total span:last-child {
+        font-size: 12px;
+        flex-shrink: 0;
+        text-align: right;
+        margin-left: 1px;
+    }
+
+    /* FUNGSI: Footer struk PRINT - ucapan terima kasih
+       BAGIAN SISTEM: Bagian finishing struk (area paling bawah)
+       CUSTOMIZE:
+       - text-align: center (centered message)
+       - margin-top: 2px (jarak dari total)
+       - border-top: 1px dashed #000 (garis pemisah)
+       - font-size: 9px (kecil, info secondary)
+       - padding-top: 1px (jarak dari garis)
+       - line-height: 1 (sangat rapat)
+       CATATAN: Footer = minimal styling, hanya pesan closing */
     .receipt-footer {
         text-align: center;
-        margin-top: 10px;
+        margin-top: 3px;
         border-top: 1px dashed #000;
-        padding-top: 5px;
+        padding-top: 1px;
+        font-size: 9px;
+        line-height: 1;
+    }
+
+    /* FUNGSI: Paragraph text di footer PRINT (terima kasih, timestamp)
+       BAGIAN SISTEM: Text message di footer (ucapan atau info)
+       CUSTOMIZE:
+       - margin: 0.5px 0 (spacing minimal antar line)
+       - padding: 0 (no padding)
+       - line-height: 1 (rapat sempurna)
+       CATATAN: 0.5px = thermal printer compact mode, no wasted space */
+    .receipt-footer p {
+        margin: 0.5px 0;
+        padding: 0;
+        line-height: 1;
+    }
+
+    /* FUNGSI: Page size untuk printer thermal
+       BAGIAN SISTEM: CRITICAL SETTING untuk ukuran kertas saat print
+       CUSTOMIZE (PENTING!!!):
+       - size: 58mm auto (*** HARUS MATCH DENGAN width .receipt-container ***)
+         Jika .receipt-container width: 53mm, ubah jadi "size: 53mm auto"
+       - margin: 0 & padding: 0 (gunakan seluruh area kertas)
+       CATATAN: @page rule = browser akan format halaman ke size ini
+               size: auto = height otomatis sesuai content
+               CRITICAL: width di @page HARUS = width di .receipt-container
+                        Jika tidak cocok, hasil cetak akan mis-aligned */
+    @page {
+        size: 58mm auto;
+        margin: 0;
+        padding: 0;
     }
 }

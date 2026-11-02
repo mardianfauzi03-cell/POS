@@ -40,14 +40,28 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
+if (!isset($_SESSION['loggedin'])) {
     ob_end_clean();
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit;
 }
 
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
+
+// Check menu access untuk expenses
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+if ($role !== 'admin') {
+    ensureUserMenuAccessTable($conn);
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'expenses', $role)) {
+        ob_end_clean();
+        echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+}
 
 // Handle different actions
 $action = isset($_POST['action']) ? $_POST['action'] : '';

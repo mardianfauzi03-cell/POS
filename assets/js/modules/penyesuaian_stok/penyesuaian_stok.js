@@ -3,7 +3,7 @@
  * Handles stock adjustments with add/edit/delete operations
  */
 
-const BASE_URL = '/pos%20beras/';
+const BASE_URL = '/pos/';
 let adjustmentModal = null;
 let selectedProductId = null;
 
@@ -223,7 +223,19 @@ function editAdjustment(id) {
  * @param {number} id - Adjustment ID
  */
 function deleteAdjustment(id) {
-    if (confirm('Apakah Anda yakin ingin menghapus penyesuaian stok ini?')) {
+    const ask = (message, options) => {
+        if (typeof showConfirmDialog === 'function') {
+            return showConfirmDialog(message, options);
+        }
+        return Promise.resolve(confirm(message));
+    };
+
+    ask('Apakah Anda yakin ingin menghapus penyesuaian stok ini?', {
+        title: 'Konfirmasi Hapus',
+        confirmText: 'Ya, Hapus',
+        tone: 'danger'
+    }).then((confirmed) => {
+        if (!confirmed) return;
         fetch(BASE_URL + 'modules/penyesuaian_stok/process_penyesuaian_stok.php', {
             method: 'POST',
             body: new URLSearchParams({
@@ -244,7 +256,7 @@ function deleteAdjustment(id) {
                 console.error('Delete error:', error);
                 alert('Terjadi kesalahan: ' + error.message);
             });
-    }
+    });
 }
 
 /**

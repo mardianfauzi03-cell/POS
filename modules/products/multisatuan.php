@@ -1,4 +1,19 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; ?>
+<?php 
+session_start(); 
+if (!isset($_SESSION['loggedin'])) { 
+    header("Location: ../../auth/login.php"); 
+    exit; 
+} 
+require_once __DIR__ . '/../../config/db.php'; 
+
+// Pastikan kolom konversi tersedia di tabel satuan
+try {
+    $colKonv = $conn->query("SHOW COLUMNS FROM satuan LIKE 'konversi'");
+    if (!$colKonv || $colKonv->num_rows === 0) {
+        $conn->query("ALTER TABLE satuan ADD COLUMN konversi DECIMAL(10,3) NOT NULL DEFAULT 1.000 AFTER nama_satuan");
+    }
+} catch (Exception $e) {}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,264 +24,11 @@
     <link rel="stylesheet" href="../../assets/vendor/fontawesome/css/all.min.css">
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/modules/products/multisatuan.css" rel="stylesheet">
-    <style>
-        /* Sidebar Styles */
-        .sidebar {
-            position: fixed;
-            left: 0;
-            top: 0;
-            width: 250px;
-            height: 100vh;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            transition: transform 0.3s ease;
-            z-index: 1000;
-            overflow-y: auto;
-        }
 
-        .sidebar.hidden {
-            transform: translateX(-250px);
-        }
-
-        .sidebar-header {
-            padding: 20px;
-            text-align: center;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .sidebar-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-        }
-
-        .sidebar-menu li {
-            position: relative;
-        }
-
-        .sidebar-menu a {
-            display: block;
-            padding: 12px 20px;
-            color: white;
-            text-decoration: none;
-            transition: background 0.3s;
-        }
-
-        .sidebar-menu a:hover,
-        .sidebar-menu a.active {
-            background: rgba(255, 255, 255, 0.1);
-        }
-
-        .sidebar-menu .dropdown-toggle {
-            cursor: pointer;
-            position: relative;
-        }
-
-        .sidebar-menu .dropdown-toggle::after {
-            content: '\f107';
-            font-family: 'Font Awesome 6 Free';
-            font-weight: 900;
-            float: right;
-            transition: transform 0.3s;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-toggle::after {
-            transform: rotate(180deg);
-        }
-
-        .sidebar-menu .dropdown-menu {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            background: #5568d3;
-            display: none;
-        }
-
-        .sidebar-menu .dropdown.open .dropdown-menu {
-            display: block;
-            background: #4a5bc5;
-        }
-
-        .sidebar-menu .dropdown-menu a {
-            padding: 10px 40px;
-            font-size: 14px;
-        }
-
-        .sidebar-menu .dropdown-menu a:hover {
-            background: rgba(255, 255, 255, 0.2);
-        }
-
-        .sidebar-footer {
-            position: absolute;
-            bottom: 0;
-            width: 100%;
-            padding: 15px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .main-content {
-            margin-left: 250px;
-            padding: 20px;
-            transition: margin-left 0.3s ease;
-        }
-
-        .sidebar.hidden + .main-content {
-            margin-left: 0;
-        }
-
-        .top-navbar {
-            background: white;
-            padding: 15px 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-
-        .menu-toggle {
-            background: none;
-            border: none;
-            font-size: 20px;
-            cursor: pointer;
-            color: #333;
-        }
-
-        /* Custom Alert Styling */
-        .alert {
-            border: none;
-            border-left: 4px solid;
-            border-radius: 8px;
-            padding: 16px 20px;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            animation: slideInDown 0.3s ease;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            position: relative;
-        }
-
-        @keyframes slideInDown {
-            from {
-                opacity: 0;
-                transform: translateY(-20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .alert-success {
-            background-color: #d4edda;
-            color: #155724;
-            border-color: #28a745;
-        }
-
-        .alert-success i {
-            color: #28a745;
-            font-size: 20px;
-        }
-
-        .alert-danger {
-            background-color: #f8d7da;
-            color: #721c24;
-            border-color: #dc3545;
-        }
-
-        .alert-danger i {
-            color: #dc3545;
-            font-size: 20px;
-        }
-
-        .alert-warning {
-            background-color: #fff3cd;
-            color: #856404;
-            border-color: #ffc107;
-        }
-
-        .alert-warning i {
-            color: #ffc107;
-            font-size: 20px;
-        }
-
-        .alert-info {
-            background-color: #d1ecf1;
-            color: #0c5460;
-            border-color: #0dcaf0;
-        }
-
-        .alert-info i {
-            color: #0dcaf0;
-            font-size: 20px;
-        }
-
-        .alert-dismissible {
-            padding-right: 48px;
-        }
-
-        .alert .btn-close {
-            position: absolute;
-            right: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-        }
-
-        @media (max-width: 768px) {
-            .sidebar {
-                transform: translateX(-250px);
-            }
-            
-            .sidebar.show {
-                transform: translateX(0);
-            }
-            
-            .main-content {
-                margin-left: 0;
-            }
-        }
-    </style>
 </head>
 <body>
     <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <h4>POS Toko Beras</h4>
-        </div>
-        <ul class="sidebar-menu">
-            <li><a href="../../index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
-            <li class="dropdown">
-                <a href="#" class="dropdown-toggle"><i class="fas fa-cogs"></i> Manajemen</a>
-                <ul class="dropdown-menu">
-                    <li><a href="../../products.php">Produk</a></li>
-                    <li><a href="../../kategori.php">Kategori</a></li>
-                    <li><a href="../../multisatuan.php" class="active">Multisatuan</a></li>
-                    <li><a href="../../suppliers.php">Supplier</a></li>
-                    <li><a href="../../purchases.php">Pembelian</a></li>
-                </ul>
-            </li>
-            <li><a href="../../sales.php"><i class="fas fa-shopping-cart"></i> Penjualan</a></li>
-            <li class="dropdown">
-                <a href="#" class="dropdown-toggle"><i class="fas fa-chart-bar"></i> Laporan</a>
-                <ul class="dropdown-menu">
-                    <li><a href="../reports/sales_report.php">Laporan Penjualan</a></li>
-                    <li><a href="../reports/purchases_report.php">Laporan Pembelian</a></li>
-                    <li><a href="../reports/receivables_report.php">Laporan Piutang</a></li>
-                    <li><a href="../reports/profit_report.php">Laporan Keuntungan</a></li>
-                    <li><a href="../reports/stock_report.php">Laporan Stok</a></li>
-                </ul>
-            </li>
-            <li><a href="../../backup.php"><i class="fas fa-database"></i> Backup Database</a></li>
-        </ul>
-        <div class="sidebar-footer">
-            <div class="user-info">
-                <span><?php echo $_SESSION['username']; ?></span>
-                <a href="../../settings.php"><i class="fas fa-cog"></i></a>
-                <a href="../../logout.php"><i class="fas fa-sign-out-alt"></i></a>
-            </div>
-        </div>
-    </div>
+    <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
 
     <!-- Main Content -->
     <div class="main-content">
@@ -297,18 +59,15 @@
             </div>
             <div class="card-body">
                 <form method="post" action="process_satuan.php">
-                    <div class="row">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-4">
+                            <input type="text" class="form-control" name="nama_satuan" placeholder="Nama Satuan (cth: Dus, Pack, Karung)" required>
+                        </div>
                         <div class="col-md-3">
-                            <input type="text" class="form-control" name="nama_satuan" placeholder="Nama Satuan" required>
+                            <input type="number" class="form-control" name="konversi" placeholder="Konversi (cth: 12)" step="0.001" value="1" required title="Faktor konversi ke satuan terkecil (1 satuan = X unit terkecil)">
                         </div>
-                        <div class="col-md-2">
-                            <input type="number" class="form-control" name="berat_kg" placeholder="" step="0.001" required>
-                        </div>
-                        <div class="col-md-2">
-                            <input type="number" class="form-control" name="konversi" placeholder="Konversi" step="0.001" value="1" required title="Faktor konversi ke satuan terkecil (1 satuan = X unit terkecil)">
-                        </div>
-                        <div class="col-md-2">
-                            <input type="text" class="form-control" name="deskripsi" placeholder="Deskripsi">
+                        <div class="col-md-3">
+                            <input type="text" class="form-control" name="deskripsi" placeholder="Deskripsi (Opsional)">
                         </div>
                         <div class="col-md-2">
                             <button type="submit" name="action" value="add" class="btn btn-primary w-100">Tambah</button>
@@ -329,7 +88,6 @@
                         <tr>
                             <th>ID</th>
                             <th>Nama Satuan</th>
-                            <th></th>
                             <th>Konversi</th>
                             <th>Deskripsi</th>
                             <th>Status</th>
@@ -340,32 +98,30 @@
                         <?php
                         $sql = "SELECT * FROM satuan ORDER BY nama_satuan";
                         $result = $conn->query($sql);
-                        while ($row = $result->fetch_assoc()) {
-                            $status = $row['is_active'] ? 'Aktif' : 'Tidak Aktif';
-                            $statusClass = $row['is_active'] ? 'success' : 'danger';
-                            
-                            // Format berat: hapus trailing zeros dan titik jika tidak ada desimal
-                            $berat = (float)$row['berat_kg'];
-                            $beratDisplay = ($berat == floor($berat)) ? (string)intval($berat) : rtrim(rtrim(number_format($berat, 3, '.', ''), '0'), '.');
-                            
-                            // Format konversi: hapus trailing zeros dan titik jika tidak ada desimal
-                            $konversi = (float)($row['konversi'] ?? 1);
-                            $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
-                            
-                            echo "<tr>";
-                            echo "<td>" . $row['id'] . "</td>";
-                            echo "<td>" . $row['nama_satuan'] . "</td>";
-                            echo "<td>" . $beratDisplay . "</td>";
-                            echo "<td>" . $konversiDisplay . "</td>";
-                            echo "<td>" . ($row['deskripsi'] ?: '-') . "</td>";
-                            echo "<td><span class='badge bg-$statusClass'>$status</span></td>";
-                            echo "<td>";
-                            echo "<div class='btn-group'>";
-                            echo "<button class='btn btn-sm btn-warning btn-edit-unit' title='Edit' data-unit='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
-                            echo "<button class='btn btn-sm btn-danger btn-delete-unit' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
-                            echo "</div>";
-                            echo "</td>";
-                            echo "</tr>";
+                        if ($result) {
+                            while ($row = $result->fetch_assoc()) {
+                                $isActive = isset($row['is_active']) ? ((int)$row['is_active'] === 1) : true;
+                                $status = $isActive ? 'Aktif' : 'Tidak Aktif';
+                                $statusClass = $isActive ? 'success' : 'danger';
+                                
+                                // Format konversi: hapus trailing zeros dan titik jika tidak ada desimal
+                                $konversi = (float)($row['konversi'] ?? (isset($row['berat_kg']) ? $row['berat_kg'] : 1));
+                                $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
+                                
+                                echo "<tr>";
+                                echo "<td>" . $row['id'] . "</td>";
+                                echo "<td><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
+                                echo "<td>" . $konversiDisplay . "</td>";
+                                echo "<td>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
+                                echo "<td><span class='badge bg-$statusClass'>$status</span></td>";
+                                echo "<td>";
+                                echo "<div class='btn-group'>";
+                                echo "<button class='btn btn-sm btn-warning btn-edit-unit' title='Edit' data-unit='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
+                                echo "<button class='btn btn-sm btn-danger btn-delete-unit' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
+                                echo "</div>";
+                                echo "</td>";
+                                echo "</tr>";
+                            }
                         }
                         ?>
                     </tbody>
@@ -413,16 +169,13 @@
                                     $hasActiveSatuan = true;
                                 }
                                 $whereSatuan = $hasActiveSatuan ? "WHERE is_active = 1" : "";
-                                $sql = "SELECT id, nama_satuan, berat_kg, konversi FROM satuan $whereSatuan ORDER BY nama_satuan";
+                                $sql = "SELECT * FROM satuan $whereSatuan ORDER BY nama_satuan";
                                 if ($result = $conn->query($sql)) {
                                     while ($row = $result->fetch_assoc()) {
-                                        $konversi_val = (float)($row['konversi'] ?? 1);
+                                        $konversi_val = (float)($row['konversi'] ?? (isset($row['berat_kg']) ? $row['berat_kg'] : 1));
                                         $konversi_info = ($konversi_val != 1) ? " (×" . (($konversi_val == floor($konversi_val)) ? (string)intval($konversi_val) : rtrim(rtrim(number_format($konversi_val, 3, '.', ''), '0'), '.')) . ")" : "";
                                         
-                                        $berat = (float)$row['berat_kg'];
-                                        $beratDisplay = ($berat == floor($berat)) ? (string)intval($berat) : rtrim(rtrim(number_format($berat, 3, '.', ''), '0'), '.');
-                                        
-                                        echo "<option value='" . $row['id'] . "' data-berat='" . $row['berat_kg'] . "' data-konversi='" . $row['konversi'] . "'>" . $row['nama_satuan'] . $konversi_info . " (" . $beratDisplay . "kg)</option>";
+                                        echo "<option value='" . $row['id'] . "' data-konversi='" . $konversi_val . "'>" . htmlspecialchars($row['nama_satuan']) . $konversi_info . "</option>";
                                     }
                                     $result->free();
                                 }
@@ -467,10 +220,6 @@
                         <div class="mb-3">
                             <label class="form-label">Nama Satuan</label>
                             <input type="text" class="form-control" name="nama_satuan" id="editNamaSatuan" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label"></label>
-                            <input type="number" class="form-control" name="berat_kg" id="editBeratKg" step="0.001" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Konversi (faktor ke satuan terkecil)</label>
@@ -572,154 +321,8 @@
     </div>
 
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script>
-        let basePricePerKg = 0;
-        let autoCalculate = true;
-        const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
-        const deleteUnitModal = new bootstrap.Modal(document.getElementById('deleteUnitModal'));
-        const setDefaultModal = new bootstrap.Modal(document.getElementById('setDefaultModal'));
-        let pendingDeleteId = null;
-        let pendingDeleteUnitId = null;
-        let pendingSetDefaultId = null;
-
-        function editUnit(data) {
-            document.getElementById('editUnitId').value = data.id;
-            document.getElementById('editNamaSatuan').value = data.nama_satuan;
-            document.getElementById('editBeratKg').value = data.berat_kg;
-            document.getElementById('editUnitDeskripsi').value = data.deskripsi;
-            document.getElementById('editKonversi').value = data.konversi || 1;
-            new bootstrap.Modal(document.getElementById('editUnitModal')).show();
-        }
-
-        function showDeleteConfirm(id) {
-            pendingDeleteId = id;
-            deleteConfirmModal.show();
-        }
-
-        function confirmDelete() {
-            if (pendingDeleteId) {
-                window.location = 'process_satuan.php?action=delete&id=' + pendingDeleteId;
-            }
-        }
-        
-        // Event listeners for buttons
-        document.addEventListener('DOMContentLoaded', function() {
-            // Edit buttons
-            document.querySelectorAll('.btn-edit-unit').forEach(btn => {
-                btn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const data = JSON.parse(this.getAttribute('data-unit'));
-                    editUnit(data);
-                });
-            });
-            
-            // Delete buttons
-            document.querySelectorAll('.btn-delete-unit').forEach(btn => {
-                btn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const id = this.getAttribute('data-id');
-                    showDeleteConfirm(id);
-                });
-            });
-
-            // Confirm delete button in modal
-            document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
-                confirmDelete();
-            });
-        });
-
-        function loadProductUnits() {
-            const produkId = document.getElementById('produkSelect').value;
-            if (produkId) {
-                fetch(`get_produk_satuan.php?produk_id=${produkId}`)
-                    .then(response => response.text())
-                    .then(data => {
-                        document.getElementById('productUnitsTable').innerHTML = data;
-                        
-                        // Re-attach event listeners for dynamically loaded buttons
-                        attachProductUnitListeners();
-                        
-                        // Get base price per kg
-                        fetch(`get_produk_harga.php?id=${produkId}`)
-                            .then(response => response.json())
-                            .then(product => {
-                                basePricePerKg = product.harga_jual / 1; // assuming 1kg base
-                                calculatePrice();
-                            });
-                    });
-            } else {
-                document.getElementById('productUnitsTable').innerHTML = '';
-            }
-        }
-        
-        function attachProductUnitListeners() {
-            // Set default buttons
-            document.querySelectorAll('.btn-set-default').forEach(btn => {
-                btn.addEventListener('click', function() {
-                    const id = this.getAttribute('data-id');
-                    setDefault(id);
-                });
-            });
-            
-            // Delete product unit buttons
-            document.querySelectorAll('.btn-delete-product-unit').forEach(btn => {
-                btn.addEventListener('click', function() {
-                    const id = this.getAttribute('data-id');
-                    deleteProductUnit(id);
-                });
-            });
-        }
-
-        function calculatePrice() {
-            if (!autoCalculate) return;
-
-            const satuanSelect = document.getElementById('satuanSelect');
-            const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
-            const berat = selectedOption ? selectedOption.getAttribute('data-berat') : 0;
-            
-            if (berat && basePricePerKg) {
-                const calculatedPrice = basePricePerKg * berat;
-                // Format: hapus trailing zeros
-                const formattedPrice = (calculatedPrice === Math.floor(calculatedPrice)) 
-                    ? Math.floor(calculatedPrice).toString() 
-                    : calculatedPrice.toFixed(2).replace(/\.?0+$/, '');
-                document.getElementById('hargaJual').value = formattedPrice;
-            }
-        }
-
-        function toggleAutoCalculate() {
-            autoCalculate = document.getElementById('autoCalculate').checked;
-            if (autoCalculate) {
-                calculatePrice();
-            }
-        }
-
-        function deleteProductUnit(id) {
-            pendingDeleteUnitId = id;
-            deleteUnitModal.show();
-        }
-
-        function setDefault(id) {
-            pendingSetDefaultId = id;
-            setDefaultModal.show();
-        }
-        
-        // Confirm delete unit button
-        document.getElementById('confirmDeleteUnitBtn').addEventListener('click', function() {
-            if (pendingDeleteUnitId) {
-                window.location = 'process_produk_satuan.php?action=delete&id=' + pendingDeleteUnitId;
-            }
-        });
-        
-        // Confirm set default button
-        document.getElementById('confirmSetDefaultBtn').addEventListener('click', function() {
-            if (pendingSetDefaultId) {
-                window.location = 'process_produk_satuan.php?action=set_default&id=' + pendingSetDefaultId;
-            }
-        });
-    </script>
-    <script src="../../assets/js/common.js"></script>
-    <script src="../../assets/js/modules/products/multisatuan.js"></script>
+    <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/products/multisatuan.js?v=<?php echo time(); ?>"></script>
     </div> <!-- End main-content -->
 </body>
 </html>

@@ -24,7 +24,8 @@ if (!empty($term)) {
         $customers[] = [
             'id' => $row['id'],
             'label' => $row['nama'] . ($row['telepon'] ? ' (' . $row['telepon'] . ')' : ''),
-            'value' => $row['nama']
+            'value' => $row['nama'],
+            'telepon' => $row['telepon'] ?? ''
         ];
     }
     

@@ -1,0 +1,269 @@
+<?php
+
+function getMenuAccessDefinitions() {
+    return [
+        'dashboard' => [
+            'label' => 'Dashboard',
+            'roles' => ['user', 'admin']
+        ],
+        'sales' => [
+            'label' => 'Penjualan',
+            'roles' => ['user', 'admin']
+        ],
+        'receivables' => [
+            'label' => 'Piutang',
+            'roles' => ['user', 'admin']
+        ],
+        'products' => [
+            'label' => 'Manajemen - Produk',
+            'roles' => ['admin']
+        ],
+        'customers' => [
+            'label' => 'Manajemen - Pelanggan',
+            'roles' => ['admin']
+        ],
+        'customer_levels' => [
+            'label' => 'Manajemen - Level Pelanggan',
+            'roles' => ['admin']
+        ],
+        'smart_pricing' => [
+            'label' => 'Manajemen - Harga Bertingkat',
+            'roles' => ['admin']
+        ],
+        'suppliers' => [
+            'label' => 'Manajemen - Supplier',
+            'roles' => ['admin']
+        ],
+        'users' => [
+            'label' => 'Manajemen - Pengguna',
+            'roles' => ['admin']
+        ],
+        'purchases' => [
+            'label' => 'Manajemen - Pembelian',
+            'roles' => ['admin']
+        ],
+        'discounts' => [
+            'label' => 'Manajemen - Pengaturan Diskon',
+            'roles' => ['admin']
+        ],
+        'sales_report' => [
+            'label' => 'Laporan - Penjualan',
+            'roles' => ['admin']
+        ],
+        'transaction_detail_report' => [
+            'label' => 'Laporan - Detail Transaksi',
+            'roles' => ['admin']
+        ],
+        'purchases_report' => [
+            'label' => 'Laporan - Pembelian',
+            'roles' => ['admin']
+        ],
+        'stock_report' => [
+            'label' => 'Laporan - Stok',
+            'roles' => ['admin']
+        ],
+        'receivables_report' => [
+            'label' => 'Laporan - Piutang',
+            'roles' => ['admin']
+        ],
+        'profit_report' => [
+            'label' => 'Laporan - Keuntungan',
+            'roles' => ['admin']
+        ],
+        'slip_keuangan' => [
+            'label' => 'Laporan - Slip Pemasukan & Pengeluaran',
+            'roles' => ['admin']
+        ],
+        'activity_log' => [
+            'label' => 'Administrasi - Log Aktivitas',
+            'roles' => ['admin']
+        ],
+        'stock_adjustment' => [
+            'label' => 'Administrasi - Penyesuaian Stok',
+            'roles' => ['admin']
+        ],
+        'po_barang' => [
+            'label' => 'Pengiriman - PO Barang',
+            'roles' => ['admin']
+        ],
+        'pengiriman_antar_toko' => [
+            'label' => 'Pengiriman - Antar Toko',
+            'roles' => ['admin']
+        ],
+        'laporan_pengiriman' => [
+            'label' => 'Pengiriman - Laporan Pengiriman',
+            'roles' => ['admin']
+        ],
+        'settings' => [
+            'label' => 'Pengaturan',
+            'roles' => ['admin']
+        ],
+        'expenses' => [
+            'label' => 'Pengeluaran',
+            'roles' => ['admin']
+        ],
+        'retur_penjualan' => [
+            'label' => 'Manajemen Retur - Retur Penjualan',
+            'roles' => ['admin']
+        ],
+        'retur_pembelian' => [
+            'label' => 'Manajemen Retur - Retur Pembelian',
+            'roles' => ['admin']
+        ],
+        'retur_penjualan_report' => [
+            'label' => 'Laporan Retur Penjualan',
+            'roles' => ['admin']
+        ],
+        'retur_pembelian_report' => [
+            'label' => 'Laporan Retur Pembelian',
+            'roles' => ['admin']
+        ]
+    ];
+}
+
+function ensureUserMenuAccessTable($conn) {
+    $sql = "CREATE TABLE IF NOT EXISTS user_menu_access (
+        user_id INT NOT NULL,
+        allowed_menu_keys TEXT NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id),
+        CONSTRAINT fk_user_menu_access_user FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+
+    return $conn->query($sql) === true;
+}
+
+function getDefaultAllowedMenuKeysForRole($role) {
+    $definitions = getMenuAccessDefinitions();
+    $role = strtolower((string)$role);
+    $defaults = [];
+
+    foreach ($definitions as $key => $meta) {
+        if (in_array($role, $meta['roles'], true)) {
+            $defaults[] = $key;
+        }
+    }
+
+    return $defaults;
+}
+
+function getUserAllowedMenuMap($conn, $userId, $role) {
+    $role = strtolower((string)$role);
+    $definitions = getMenuAccessDefinitions();
+
+    // Default menu sesuai role jika tidak ada custom access
+    $allowedKeys = getDefaultAllowedMenuKeysForRole($role);
+
+    if ($role === 'admin') {
+        return array_fill_keys(array_keys($definitions), true);
+    }
+
+    // Ambil custom menu access dari database
+    $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? LIMIT 1");
+    if ($stmt) {
+        $stmt->bind_param('i', $userId);
+        if ($stmt->execute()) {
+            $result = $stmt->get_result();
+            if ($result && $result->num_rows > 0) {
+                $row = $result->fetch_assoc();
+                $csv = trim((string)($row['allowed_menu_keys'] ?? ''));
+                if ($csv !== '') {
+                    // Parse CSV dan gunakan sebagai allowed keys
+                    $allowedKeys = array_filter(array_map('trim', explode(',', $csv)));
+                }
+            }
+        }
+        $stmt->close();
+    }
+
+    // Buat map untuk semua menu (tidak filter berdasarkan role)
+    // Ini memungkinkan user melihat menu yang admin berikan, sekalipun bukan default untuk role mereka
+    $allowedMap = [];
+    foreach ($definitions as $key => $meta) {
+        $allowedMap[$key] = in_array($key, $allowedKeys, true);
+    }
+
+    return $allowedMap;
+}
+
+function saveUserAllowedMenuKeys($conn, $userId, $selectedKeys, $role) {
+    $definitions = getMenuAccessDefinitions();
+    $role = strtolower((string)$role);
+
+    if ($role === 'admin') {
+        return true;
+    }
+
+    // Validasi dan kumpulkan menu keys yang dipilih
+    // Hanya check apakah key ada di definitions, tidak perlu check role
+    // Karena admin memiliki kontrol penuh untuk memberikan akses apapun
+    $validKeys = [];
+    foreach ((array)$selectedKeys as $key) {
+        $k = trim((string)$key);
+        if ($k !== '' && isset($definitions[$k])) {
+            $validKeys[] = $k;
+        }
+    }
+
+    $validKeys = array_values(array_unique($validKeys));
+    $csv = implode(',', $validKeys);
+
+    $stmt = $conn->prepare("INSERT INTO user_menu_access (user_id, allowed_menu_keys) VALUES (?, ?) ON DUPLICATE KEY UPDATE allowed_menu_keys = VALUES(allowed_menu_keys), updated_at = CURRENT_TIMESTAMP");
+    if (!$stmt) {
+        return false;
+    }
+
+    $stmt->bind_param('is', $userId, $csv);
+    $ok = $stmt->execute();
+    $stmt->close();
+
+    return $ok;
+}
+
+function canUserAccessMenu($allowedMap, $menuKey, $role) {
+    if (strtolower((string)$role) === 'admin') {
+        return true;
+    }
+
+    return !empty($allowedMap[$menuKey]);
+}
+
+function denyMenuAccess($menuKey = '') {
+    http_response_code(403);
+    $menuText = trim((string)$menuKey);
+    $extra = $menuText !== '' ? (' untuk menu: ' . htmlspecialchars($menuText)) : '';
+
+    echo '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">';
+    echo '<title>Akses Ditolak</title>';
+    echo '<style>body{font-family:Arial,sans-serif;background:#f8f9fa;color:#222;padding:24px} .box{max-width:560px;margin:40px auto;background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px} a{color:#0d6efd;text-decoration:none}</style>';
+    echo '</head><body><div class="box">';
+    echo '<h3>Akses Ditolak</h3>';
+    echo '<p>Anda tidak memiliki izin untuk membuka halaman ini' . $extra . '.</p>';
+    echo '<p><a href="javascript:history.back()">Kembali</a> | <a href="/pos/logout.php">Logout</a></p>';
+    echo '</div></body></html>';
+    exit;
+}
+
+function enforceMenuAccess($conn, $menuKey) {
+    if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
+        return;
+    }
+
+    $role = strtolower((string)($_SESSION['role'] ?? ''));
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+
+    if ($role === 'admin') {
+        return;
+    }
+
+    if ($userId <= 0) {
+        denyMenuAccess($menuKey);
+    }
+
+    ensureUserMenuAccessTable($conn);
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+
+    if (!canUserAccessMenu($allowedMap, $menuKey, $role)) {
+        denyMenuAccess($menuKey);
+    }
+}

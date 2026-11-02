@@ -1,11 +1,118 @@
 <?php
 session_start();
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
-    header("Location: ../../auth/login.php");
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: ../../auth/login.php');
     exit;
 }
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'products'
+enforceMenuAccess($conn, 'products');
 require_once __DIR__ . '/../../helpers/log_helper.php';
+
+function syncDefaultSatuanProdukInline(mysqli $conn, int $produkId, string $satuanDefault, float $hargaJual, string $barcode): bool
+{
+    $satuanName = trim($satuanDefault) !== '' ? trim($satuanDefault) : 'pcs';
+
+    $satuanId = null;
+    $checkSatuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1");
+    if (!$checkSatuan) {
+        return false;
+    }
+    $checkSatuan->bind_param("s", $satuanName);
+    $checkSatuan->execute();
+    $resultSatuan = $checkSatuan->get_result();
+    if ($resultSatuan && $resultSatuan->num_rows > 0) {
+        $satuanId = (int)$resultSatuan->fetch_assoc()['id'];
+    }
+    $checkSatuan->close();
+
+    if (!$satuanId) {
+        $hasBeratKg = false;
+        $colCheckBerat = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
+        if ($colCheckBerat && $colCheckBerat->num_rows > 0) {
+            $hasBeratKg = true;
+        }
+
+        if ($hasBeratKg) {
+            $stmtNewSatuan = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
+        } else {
+            $stmtNewSatuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
+        }
+
+        if (!$stmtNewSatuan) {
+            return false;
+        }
+
+        $stmtNewSatuan->bind_param("s", $satuanName);
+        if (!$stmtNewSatuan->execute()) {
+            $stmtNewSatuan->close();
+            return false;
+        }
+        $satuanId = (int)$conn->insert_id;
+        $stmtNewSatuan->close();
+    }
+
+    $oldDefaultId = 0;
+    $oldDefaultSatuanId = 0;
+    $oldDefaultStmt = $conn->prepare("SELECT id, satuan_id FROM produk_satuan WHERE produk_id = ? AND is_default = 1 ORDER BY id ASC LIMIT 1");
+    if ($oldDefaultStmt) {
+        $oldDefaultStmt->bind_param('i', $produkId);
+        $oldDefaultStmt->execute();
+        $oldDefaultRes = $oldDefaultStmt->get_result();
+        if ($oldDefaultRes && $oldDefaultRes->num_rows > 0) {
+            $oldDefault = $oldDefaultRes->fetch_assoc();
+            $oldDefaultId = (int)($oldDefault['id'] ?? 0);
+            $oldDefaultSatuanId = (int)($oldDefault['satuan_id'] ?? 0);
+        }
+        $oldDefaultStmt->close();
+    }
+
+    $resetDefaultStmt = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ?");
+    if (!$resetDefaultStmt) {
+        return false;
+    }
+    $resetDefaultStmt->bind_param('i', $produkId);
+    $resetOk = $resetDefaultStmt->execute();
+    $resetDefaultStmt->close();
+    if (!$resetOk) {
+        return false;
+    }
+
+    $hasKonversiOverride = false;
+    $checkKonversiOverride = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
+    if ($checkKonversiOverride && $checkKonversiOverride->num_rows > 0) {
+        $hasKonversiOverride = true;
+    }
+
+    if ($hasKonversiOverride) {
+        $stmtPs = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, 1) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), konversi_override = 1, updated_at = CURRENT_TIMESTAMP");
+    } else {
+        $stmtPs = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), updated_at = CURRENT_TIMESTAMP");
+    }
+
+    if (!$stmtPs) {
+        return false;
+    }
+    $stmtPs->bind_param("iids", $produkId, $satuanId, $hargaJual, $barcode);
+    $upsertOk = $stmtPs->execute();
+    $stmtPs->close();
+    if (!$upsertOk) {
+        return false;
+    }
+
+    if ($oldDefaultId > 0 && $oldDefaultSatuanId !== $satuanId) {
+        $deleteOldStmt = $conn->prepare("DELETE FROM produk_satuan WHERE id = ? AND produk_id = ?");
+        if ($deleteOldStmt) {
+            $deleteOldStmt->bind_param('ii', $oldDefaultId, $produkId);
+            $deleteOldStmt->execute();
+            $deleteOldStmt->close();
+        }
+    }
+
+    return true;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Ensure kode_bar column exists
@@ -76,38 +183,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmt->bind_param("sssddisi", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $satuan_default, $id);
 
     if ($stmt->execute()) {
-        // Sync default satuan price with updated harga_jual
-        $satuan_default_name = $satuan_default ?: 'pcs';
-        $satuan_id = null;
-        $check_satuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1");
-        $check_satuan->bind_param("s", $satuan_default_name);
-        $check_satuan->execute();
-        $result_satuan = $check_satuan->get_result();
-        if ($result_satuan && $result_satuan->num_rows > 0) {
-            $satuan_id = (int)$result_satuan->fetch_assoc()['id'];
-        } else {
-            $colCheckBerat = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
-            if ($colCheckBerat && $colCheckBerat->num_rows > 0) {
-                $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
-                $stmt_new_satuan->bind_param("s", $satuan_default_name);
-            } else {
-                $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
-                $stmt_new_satuan->bind_param("s", $satuan_default_name);
-            }
-            if ($stmt_new_satuan->execute()) {
-                $satuan_id = (int)$conn->insert_id;
-            }
-            $stmt_new_satuan->close();
-        }
-        $check_satuan->close();
-
-        if ($satuan_id) {
-            // Reset defaults then upsert default unit with updated harga_jual
-            $conn->query("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = $id");
-            $stmt_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), updated_at = CURRENT_TIMESTAMP");
-            $stmt_ps->bind_param("iids", $id, $satuan_id, $harga_jual, $kode_bar);
-            $stmt_ps->execute();
-            $stmt_ps->close();
+        $syncOk = syncDefaultSatuanProdukInline($conn, $id, $satuan_default, $harga_jual, $kode_bar);
+        if (!$syncOk) {
+            $_SESSION['alert'] = [
+                'type' => 'danger',
+                'message' => '❌ Gagal sinkronisasi satuan default produk.'
+            ];
+            echo "<script>window.location='products.php';</script>";
+            exit;
         }
         // Log aktivitas
         $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;

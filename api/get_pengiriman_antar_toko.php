@@ -1,0 +1,60 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    http_response_code(401);
+    exit(json_encode(['success' => false, 'message' => 'Unauthorized']));
+}
+
+header('Content-Type: application/json');
+require_once __DIR__ . '/../config/db.php';
+
+$pengiriman_id = intval($_GET['id'] ?? 0);
+if ($pengiriman_id <= 0) {
+    http_response_code(400);
+    exit(json_encode(['success' => false, 'message' => 'ID pengiriman tidak valid']));
+}
+
+try {
+    $get_pengiriman = "SELECT id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan
+                      FROM pengiriman_antar_toko WHERE id = ? LIMIT 1";
+    $stmt = $conn->prepare($get_pengiriman);
+    $stmt->bind_param("i", $pengiriman_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $pengiriman_data = $result->fetch_assoc();
+
+    if (!$pengiriman_data) {
+        http_response_code(404);
+        exit(json_encode(['success' => false, 'message' => 'Pengiriman tidak ditemukan']));
+    }
+
+    $detail_items = [];
+        $get_detail = "SELECT pd.produk_id, 
+                  COALESCE(pd.nama_produk, pr.nama) as nama_produk,
+                  pr.kode, pr.harga_beli, pd.jumlah, pd.satuan, 
+                  pd.satuan as satuan_display,
+                  pd.harga_per_unit, pd.subtotal
+              FROM pengiriman_antar_toko_detail pd
+              LEFT JOIN produk pr ON pd.produk_id = pr.id
+              WHERE pd.pengiriman_id = ?";
+    $stmt = $conn->prepare($get_detail);
+    $stmt->bind_param("i", $pengiriman_id);
+    $stmt->execute();
+    $detail_result = $stmt->get_result();
+    while ($row = $detail_result->fetch_assoc()) {
+        $detail_items[] = $row;
+    }
+
+    echo json_encode([
+        'success' => true,
+        'pengiriman' => $pengiriman_data,
+        'items' => $detail_items
+    ]);
+} catch (Exception $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'message' => $e->getMessage()
+    ]);
+}
+?>

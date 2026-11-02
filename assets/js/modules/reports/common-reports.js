@@ -31,7 +31,38 @@ function filterByDateRange(startDate, endDate) {
  * Print report
  */
 function printReport() {
-    window.print();
+    const content = document.querySelector('.print-container') || document.body;
+    const htmlContent = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Cetak Laporan</title></head><body>' + content.innerHTML + '</body></html>';
+
+    if (typeof window.printHtmlWithKiosk === 'function') {
+        window.printHtmlWithKiosk(htmlContent, 'Cetak Laporan').then(function(success) {
+            if (!success) {
+                alert('Gagal memproses cetak laporan. Silakan coba lagi.');
+            }
+        });
+        return;
+    }
+
+    // Create a temporary window for printing with auto-close
+    const printWindow = window.open('', 'print-window');
+    if (!printWindow) {
+        alert('Popup print window terblokir. Silakan izinkan popup di browser.');
+        return;
+    }
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+
+    // Auto-close after print dialog completes
+    printWindow.onafterprint = function() {
+        printWindow.close();
+    };
+
+    // Trigger print dialog
+    setTimeout(function() {
+        printWindow.focus();
+        printWindow.print();
+    }, 250);
 }
 
 /**

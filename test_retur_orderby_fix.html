@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Retur Date Loading Fix</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h1 { color: #333; border-bottom: 2px solid #007bff; padding-bottom: 10px; }
+        .test { margin: 15px 0; padding: 15px; border-left: 4px solid #ddd; }
+        .test.success { background: #d4edda; border-left-color: #28a745; }
+        .test.error { background: #f8d7da; border-left-color: #dc3545; }
+        .test.pending { background: #cce5ff; border-left-color: #007bff; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; border: none; border-radius: 4px; }
+        .btn-primary { background: #007bff; color: white; }
+        .btn-primary:hover { background: #0056b3; }
+        .output { background: #f4f4f4; padding: 10px; margin: 10px 0; border-radius: 4px; font-family: monospace; font-size: 12px; max-height: 300px; overflow-y: auto; }
+        .success-text { color: #28a745; font-weight: bold; }
+        .error-text { color: #dc3545; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Test Retur API - ORDER BY Fix</h1>
+        
+        <div class="test pending">
+            <h3>✓ Perbaikan yang Diterapkan:</h3>
+            <ul>
+                <li>✅ <strong>get_sj_by_date.php (penjualan)</strong> - Tambah GROUP BY dan MIN/SUM untuk ONLY_FULL_GROUP_BY compliance</li>
+                <li>✅ <strong>get_items_by_sj.php</strong> - Query by nomor_struk untuk penjualan, bukan by id</li>
+                <li>✅ Kedua file sekarang handle line-item tables dengan benar</li>
+            </ul>
+        </div>
+        
+        <div class="test">
+            <h3>📋 Test Details:</h3>
+            <button class="btn-primary" onclick="testAPI('penjualan')">Test Penjualan API</button>
+            <button class="btn-primary" onclick="testAPI('pembelian')">Test Pembelian API</button>
+            <div id="api-output" class="output" style="display:none;"></div>
+        </div>
+        
+        <div class="test">
+            <h3>🧪 Browser Console Test:</h3>
+            <button class="btn-primary" onclick="openReturPage()">Buka Retur Pembelian Page</button>
+            <button class="btn-primary" onclick="openReturPenjualanPage()">Buka Retur Penjualan Page</button>
+            <p style="font-size: 12px; color: #666;">Setelah halaman terbuka, buka browser console (F12) dan lakukan test:</p>
+            <ol style="font-size: 12px;">
+                <li>Klik "Tambah Retur" button</li>
+                <li>Lihat console untuk "[API Response]" logs</li>
+                <li>Pilih tanggal - harus muncul list transaksi tanpa error</li>
+                <li>Jika error muncul, console akan menunjukkan response preview</li>
+            </ol>
+        </div>
+        
+        <div class="test">
+            <h3>📊 Hasil yang Diharapkan:</h3>
+            <div class="output">
+✅ [API Response] {status: 200, ok: true, textLength: XXX, preview: "{\"sj_list\":[...]}"}
+✅ Tangal muncul di dropdown
+✅ Transaksi muncul saat tangal dipilih
+✅ Item muncul saat transaksi dipilih
+❌ NO ERROR: "Expression #1 of ORDER BY clause..."
+❌ NO ERROR: "Uncaught SyntaxError: JSON.parse..."
+            </div>
+        </div>
+
+        <div class="test">
+            <h3>ℹ️ Informasi Teknis:</h3>
+            <p><strong>Problem yang Diperbaiki:</strong></p>
+            <p>MySQL 8.0.30 dengan ONLY_FULL_GROUP_BY mode ON (default) memerlukan:</p>
+            <ul style="font-size: 12px;">
+                <li>Semua non-aggregated columns harus di GROUP BY</li>
+                <li>Aggregated columns harus menggunakan MIN(), MAX(), SUM(), dll</li>
+            </ul>
+            <p><strong>Query Sebelum (ERROR):</strong></p>
+            <div class="output error-text">
+SELECT id, nomor_struk, nama_pelanggan, total, tanggal_penjualan
+FROM penjualan 
+WHERE DATE(tanggal_penjualan) = ?
+ORDER BY nomor_struk
+
+❌ MySQL Error: Expression #1 of ORDER BY clause is not in GROUP BY clause
+            </div>
+            <p><strong>Query Sesudah (FIXED):</strong></p>
+            <div class="output success-text">
+SELECT MIN(id) as id, nomor_struk, MIN(nama_pelanggan) as nama_pelanggan,
+       SUM(total) as total, DATE(tanggal_penjualan) as tanggal_penjualan
+FROM penjualan 
+WHERE DATE(tanggal_penjualan) = ?
+GROUP BY nomor_struk
+ORDER BY nomor_struk DESC
+
+✅ Compliant dengan ONLY_FULL_GROUP_BY mode
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function testAPI(type) {
+            const output = document.getElementById('api-output');
+            output.style.display = 'block';
+            output.innerHTML = `Testing ${type}...`;
+            
+            try {
+                // Test dates first
+                const datesUrl = `../../modules/retur/api/get_transaction_dates.php?type=${type}`;
+                console.log(`Fetching: ${datesUrl}`);
+                
+                const datesResp = await fetch(datesUrl);
+                const datesText = await datesResp.text();
+                
+                let datesData;
+                try {
+                    datesData = JSON.parse(datesText);
+                } catch (e) {
+                    throw new Error(`Invalid JSON: ${e.message}\n\nResponse: ${datesText.substring(0, 200)}`);
+                }
+                
+                if (!datesData.dates || datesData.dates.length === 0) {
+                    throw new Error('No dates returned');
+                }
+                
+                const firstDate = datesData.dates[0].tanggal;
+                console.log(`First date: ${firstDate}`);
+                
+                // Test SJ by date
+                const sjUrl = `../../modules/retur/api/get_sj_by_date.php?type=${type}&tanggal=${encodeURIComponent(firstDate)}`;
+                console.log(`Fetching: ${sjUrl}`);
+                
+                const sjResp = await fetch(sjUrl);
+                const sjText = await sjResp.text();
+                
+                let sjData;
+                try {
+                    sjData = JSON.parse(sjText);
+                } catch (e) {
+                    throw new Error(`Invalid JSON: ${e.message}\n\nResponse: ${sjText.substring(0, 200)}`);
+                }
+                
+                if (!sjData.sj_list || sjData.sj_list.length === 0) {
+                    throw new Error('No transactions returned for this date');
+                }
+                
+                output.className = 'output success';
+                output.innerHTML = `
+<span class="success-text">✅ TEST PASSED!</span>
+
+<strong>Dates API:</strong> ✓ 200 OK - ${datesData.dates.length} dates loaded
+<strong>SJ API:</strong> ✓ 200 OK - ${sjData.sj_list.length} transactions for ${firstDate}
+
+Sample Transaction:
+${JSON.stringify(sjData.sj_list[0], null, 2).substring(0, 300)}...
+                `;
+            } catch (error) {
+                output.className = 'output error';
+                output.innerHTML = `
+<span class="error-text">❌ TEST FAILED!</span>
+
+${error.message}
+
+<strong>Steps to debug:</strong>
+1. Open browser console (F12)
+2. Try the API URL directly in browser
+3. Check PHP error log at: D:\\laragon\\logs\\php-error.log
+                `;
+            }
+        }
+        
+        function openReturPage() {
+            window.open('../../modules/retur/retur_pembelian.php', '_blank');
+        }
+        
+        function openReturPenjualanPage() {
+            window.open('../../modules/retur/retur_penjualan.php', '_blank');
+        }
+    </script>
+</body>
+</html>

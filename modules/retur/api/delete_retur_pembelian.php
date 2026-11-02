@@ -1,0 +1,83 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header("HTTP/1.1 401 Unauthorized");
+    exit;
+}
+
+require_once '../../../config/db.php';
+require_once '../../../helpers/menu_access_helper.php';
+require_once '../../../helpers/log_helper.php';
+
+// Check menu access untuk retur pembelian
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+if ($role !== 'admin') {
+    ensureUserMenuAccessTable($conn);
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'retur_pembelian', $role)) {
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+}
+
+header('Content-Type: application/json');
+
+$data = json_decode(file_get_contents('php://input'), true);
+$id = isset($data['id']) ? (int)$data['id'] : 0;
+$user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+
+if ($id <= 0) {
+    echo json_encode(['success' => false, 'message' => 'ID tidak valid']);
+    exit;
+}
+
+// Get retur details for logging and stok reversal
+$stmt = $conn->prepare("SELECT nomor_retur, nomor_pembelian, produk_id, jumlah_retur FROM retur_pembelian WHERE id = ?");
+$stmt->bind_param('i', $id);
+$stmt->execute();
+$result = $stmt->get_result();
+
+if ($result->num_rows === 0) {
+    $stmt->close();
+    echo json_encode(['success' => false, 'message' => 'Data tidak ditemukan']);
+    exit;
+}
+
+$retur = $result->fetch_assoc();
+$stmt->close();
+
+// Delete retur
+$stmt = $conn->prepare("DELETE FROM retur_pembelian WHERE id = ?");
+$stmt->bind_param('i', $id);
+
+if (!$stmt->execute()) {
+    $stmt->close();
+    echo json_encode(['success' => false, 'message' => 'Gagal menghapus retur']);
+    exit;
+}
+$stmt->close();
+
+// CRITICAL: Reverse stok that was removed when retur was created
+// Retur pembelian: create mengurangi stok, delete harus menambah balik stok
+$jumlah_retur = (int)($retur['jumlah_retur'] ?? 0);
+$produk_id = (int)($retur['produk_id'] ?? 0);
+
+if ($jumlah_retur > 0 && $produk_id > 0) {
+    $reverse_stmt = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
+    if ($reverse_stmt) {
+        $reverse_stmt->bind_param('ii', $jumlah_retur, $produk_id);
+        $reverse_stmt->execute();
+        $reverse_stmt->close();
+    }
+}
+
+// Log activity
+if ($user_id) {
+    $desc = "Hapus retur pembelian - {$retur['nomor_retur']} dari nomor {$retur['nomor_pembelian']} | Stok +{$jumlah_retur}";
+    logActivity($conn, $user_id, $desc, "retur_pembelian", $id);
+}
+
+echo json_encode(['success' => true, 'message' => 'Retur berhasil dihapus']);
+?>

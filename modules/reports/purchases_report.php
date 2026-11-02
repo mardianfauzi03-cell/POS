@@ -1,10 +1,21 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } if ($_SESSION['role'] !== 'admin') { header("Location: ../../index.php"); exit; } require_once __DIR__ . '/../../config/db.php'; 
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'purchases_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; 
 
-// Fetch printer settings
+// Ambil setting printer laporan PEMBELIAN dari helper terpusat.
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
 $settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? ['printer_laporan' => 'A4'];
-$ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
+$settings = $settings_result->fetch_assoc() ?? [];
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+$alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
+$report_printer = getReportPrinterSettings($settings, 'purchases');
+$ukuran_kertas = $report_printer['paper_size'];
+
+$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' || (int)($_SERVER['SERVER_PORT'] ?? 80) === 443) ? 'https://' : 'http://';
+$base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
+$report_print_css_url = $base_url . '/assets/css/print/report-window.css';
+
+function format_rupiah_id($value) {
+    return 'Rp ' . number_format((float)$value, 0, ',', '.');
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -14,43 +25,11 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
     <title>Laporan Pembelian - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
-    <link href="../../assets/css/modules/reports/purchases-report.css" rel="stylesheet">
-    
-    <!-- Dynamic Print Styles Based on Settings -->
-    <style>
-        @media print {
-            @page {
-                size: <?php echo $ukuran_kertas; ?>mm auto;
-                margin: <?php echo $ukuran_kertas == '80' ? '5mm' : '3mm'; ?>;
-            }
-
-            body {
-                font-size: <?php echo $ukuran_kertas == '58' ? '10px' : ($ukuran_kertas == '65' ? '11px' : '12px'); ?>;
-                width: <?php echo $ukuran_kertas; ?>mm;
-                margin: 0 auto;
-            }
-
-            .print-container {
-                width: 100%;
-                padding: <?php echo $ukuran_kertas == '58' ? '2mm' : ($ukuran_kertas == '65' ? '3mm' : '4mm'); ?>;
-            }
-
-            .print-container h2 {
-                font-size: <?php echo $ukuran_kertas == '58' ? '14px' : ($ukuran_kertas == '65' ? '16px' : '18px'); ?>;
-                text-align: center;
-            }
-
-            table {
-                font-size: <?php echo $ukuran_kertas == '58' ? '9px' : ($ukuran_kertas == '65' ? '10px' : '11px'); ?>;
-            }
-
-            th, td {
-                padding: <?php echo $ukuran_kertas == '58' ? '2px' : ($ukuran_kertas == '65' ? '3px' : '4px'); ?> !important;
-            }
-        }
-    </style>
+    <link href="../../assets/css/modules/reports/purchases-report.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -60,13 +39,16 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
     <div class="main-content" id="main-content">
         <!-- Top Bar -->
         <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
             <h2>Laporan Pembelian</h2>
             <div class="top-info">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
         <!-- Filter Card -->
-        <div class="filter-card" style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+        <div class="filter-card">
             <form method="GET" action="">
                 <div class="row g-3">
                     <div class="col-md-3">
@@ -77,17 +59,15 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
                         <label class="form-label">Tanggal Akhir</label>
                         <input type="date" class="form-control" name="end_date" value="<?php echo isset($_GET['end_date']) ? htmlspecialchars($_GET['end_date']) : ''; ?>">
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label">&nbsp;</label>
-                        <button type="submit" class="btn btn-primary w-100">
-                            <i class="fas fa-search"></i> Filter
-                        </button>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">&nbsp;</label>
-                        <a href="" class="btn btn-secondary w-100">
-                            <i class="fas fa-redo"></i> Reset
-                        </a>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="filter-btn-group w-100">
+                            <button type="submit" class="btn btn-primary flex-fill">
+                                <i class="fas fa-search"></i> Filter
+                            </button>
+                            <a href="" class="btn btn-secondary flex-fill">
+                                <i class="fas fa-redo"></i> Reset
+                            </a>
+                        </div>
                     </div>
                 </div>
             </form>
@@ -100,13 +80,23 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         ?>
         
         <?php if ($show_report): ?>
-        <div class="no-print mb-3">
-            <button class="btn btn-primary" onclick="printPage({title: 'Laporan Pembelian'})"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
+        <div class="no-print mb-3 d-flex flex-wrap gap-2 align-items-center">
+            <button id="btn-print-purchases-report" class="btn btn-primary" type="button"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
         </div>
         <div class="print-container">
+            <?php if (!empty($settings['logo_toko'])): ?>
+                <?php echo renderStoreLogoReportHtml($settings['logo_toko']); ?>
+            <?php endif; ?>
             <h2>Laporan Pembelian</h2>
+            <div style="text-align: center; margin-bottom: 12px;">
+                <div style="font-weight: 700;"><?php echo htmlspecialchars($nama_toko_report); ?></div>
+                <?php if ($alamat_toko_report !== ''): ?>
+                    <div style="font-size: 0.9rem; color: #666;"><?php echo nl2br(htmlspecialchars($alamat_toko_report)); ?></div>
+                <?php endif; ?>
+            </div>
             <p style="text-align: right; margin-bottom: 15px; color: #666;">Periode: <?php echo date('d/m/Y', strtotime($start_date)); ?> - <?php echo date('d/m/Y', strtotime($end_date)); ?></p>
-            <table class="table table-striped">
+            <div class="table-scroll-container">
+                <table class="table table-striped">
                 <thead>
                     <tr>
                         <th>Supplier</th>
@@ -123,8 +113,13 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
                     $total_biaya = 0;
                     if ($result->num_rows > 0) {
                         while($row = $result->fetch_assoc()) {
-                            $tanggal_formatted = date('d-m-Y H:i:s', strtotime($row["tanggal_pembelian"]));
-                            echo "<tr><td>" . $row["supplier"]. "</td><td>" . $row["product"]. "</td><td style='text-align: center;'>" . $row["jumlah"]. "</td><td style='text-align: right;'>Rp " . number_format($row["total_cost"], 0, ',', '.') . "</td><td>" . $tanggal_formatted . "</td></tr>";
+                            echo "<tr>
+                                <td data-label='Produk'><strong>" . htmlspecialchars($row["product"]) . "</strong></td>
+                                <td data-label='Supplier'>" . htmlspecialchars($row["supplier"]) . "</td>
+                                <td data-label='Jumlah' style='text-align: center;'>" . htmlspecialchars($row["jumlah"]) . "</td>
+                                <td data-label='Biaya Total' style='text-align: right; font-weight: 700; color: #4f46e5;'>" . format_rupiah_id($row["total_cost"]) . "</td>
+                                <td data-label='Tanggal'>" . htmlspecialchars($tanggal_formatted) . "</td>
+                            </tr>";
                             $total_biaya += $row["total_cost"];
                         }
                     } else {
@@ -133,8 +128,9 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
                     ?>
                 </tbody>
             </table>
+            </div>
             <div class="print-summary">
-                <div class="total-line">Total Biaya Pembelian: Rp <?php echo number_format($total_biaya, 0, ',', '.'); ?></div>
+                <div class="total-line">Total Biaya Pembelian: <?php echo format_rupiah_id($total_biaya); ?></div>
             </div>
         </div>
         <?php else: ?>
@@ -144,25 +140,23 @@ $ukuran_kertas = $settings['printer_laporan'] ?? 'A4';
         <?php endif; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     
-    <!-- QZ Tray Dependencies -->
-    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
-        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
-        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
-        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
-    <?php endif; ?>
-    
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/report-kiosk-print.js"></script>
     <script src="../../assets/js/qz-print-helper.js"></script>
+    <script id="purchases-report-print-config" type="application/json"><?php
+        echo json_encode([
+            'settingKey' => (string)($report_printer['setting_key'] ?? ''),
+            'printerName' => (string)($report_printer['printer_name'] ?? ''),
+            'printerType' => (string)($report_printer['printer_type'] ?? ''),
+            'cssUrl' => (string)$report_print_css_url,
+            'paperWidth' => (string)($report_printer['paper_width'] ?? '210mm'),
+            'pageMargin' => (string)($report_printer['page_margin'] ?? '10mm'),
+            'bodyFontSize' => (string)($report_printer['body_font_size'] ?? '12px'),
+            'tableFontSize' => (string)($report_printer['table_font_size'] ?? '11px')
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    ?></script>
+    <!-- Print Service Client for server-side printer support -->
+    <script src="../../assets/js/print-service-client.js"></script>
     <script src="../../assets/js/modules/reports/purchases-report.js"></script>
-    <?php
-    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-    $settings_result = $conn->query($settings_query);
-    $settings = $settings_result->fetch_assoc() ?? [];
-    ?>
-    <script>
-        window.PRINTER_CONFIG = {
-            printerName: <?php echo json_encode($settings['nama_printer_laporan'] ?? ''); ?>
-        };
-    </script>
 </body>
 </html>

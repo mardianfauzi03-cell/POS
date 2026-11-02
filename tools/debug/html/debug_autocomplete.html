@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debug Autocomplete - POS Beras</title>
+    <link rel="stylesheet" href="assets/vendor/jquery-ui/jquery-ui.css">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            background: #f5f5f5;
+        }
+        .debug-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h2 {
+            color: #667eea;
+            margin-top: 0;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: monospace;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        
+        /* Autocomplete styling */
+        .ui-autocomplete {
+            max-height: 300px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 10000 !important;
+            background: white !important;
+            border: 2px solid #667eea !important;
+            list-style: none;
+            padding: 0 !important;
+            margin: 2px 0 0 0 !important;
+        }
+        
+        .ui-menu-item-wrapper {
+            padding: 10px 12px;
+            cursor: pointer;
+            font-size: 14px;
+            display: block;
+            color: #495057;
+        }
+        
+        .ui-state-active {
+            background: #667eea !important;
+            color: white !important;
+            border: none !important;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔍 Debug Autocomplete - POS Beras</h1>
+    
+    <div class="debug-section">
+        <h2>1. Library Check</h2>
+        <div id="library-status"></div>
+    </div>
+    
+    <div class="debug-section">
+        <h2>2. Data Loading Test</h2>
+        <div id="data-status"></div>
+    </div>
+    
+    <div class="debug-section">
+        <h2>3. Autocomplete Test</h2>
+        <label><strong>Cari Produk:</strong></label>
+        <input type="text" id="product_search" placeholder="Ketik nama produk atau kode...">
+        <div id="autocomplete-status" style="margin-top: 15px;"></div>
+    </div>
+    
+    <div class="debug-section">
+        <h2>4. Console Log</h2>
+        <div id="console-log" style="max-height: 300px; overflow-y: auto; background: #f9f9f9; padding: 10px; border-radius: 5px; font-family: monospace; font-size: 12px;"></div>
+    </div>
+    
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script src="assets/vendor/jquery-ui/jquery-ui.min.js"></script>
+    
+    <script>
+        // Console logging
+        var logDiv = document.getElementById('console-log');
+        function log(msg, type) {
+            type = type || 'info';
+            console.log(msg);
+            var time = new Date().toLocaleTimeString();
+            logDiv.innerHTML += '<div style="color: ' + (type === 'error' ? '#dc3545' : type === 'success' ? '#28a745' : '#666') + '">[' + time + '] ' + msg + '</div>';
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        // 1. Library Check
+        log('Checking libraries...', 'info');
+        var libraryStatus = '';
+        
+        if (typeof jQuery === 'undefined') {
+            libraryStatus += '<div class="status error">❌ jQuery NOT LOADED</div>';
+            log('ERROR: jQuery not loaded', 'error');
+        } else {
+            libraryStatus += '<div class="status success">✅ jQuery v' + jQuery.fn.jquery + ' loaded</div>';
+            log('jQuery v' + jQuery.fn.jquery + ' loaded', 'success');
+        }
+        
+        if (typeof jQuery === 'undefined' || typeof jQuery.ui === 'undefined') {
+            libraryStatus += '<div class="status error">❌ jQuery UI NOT LOADED</div>';
+            log('ERROR: jQuery UI not loaded', 'error');
+        } else {
+            libraryStatus += '<div class="status success">✅ jQuery UI v' + jQuery.ui.version + ' loaded</div>';
+            log('jQuery UI v' + jQuery.ui.version + ' loaded', 'success');
+        }
+        
+        if (typeof jQuery === 'undefined' || typeof jQuery.fn.autocomplete === 'undefined') {
+            libraryStatus += '<div class="status error">❌ Autocomplete NOT AVAILABLE</div>';
+            log('ERROR: Autocomplete not available', 'error');
+        } else {
+            libraryStatus += '<div class="status success">✅ Autocomplete plugin available</div>';
+            log('Autocomplete plugin available', 'success');
+        }
+        
+        document.getElementById('library-status').innerHTML = libraryStatus;
+        
+        // 2. Load data from get_products.php
+        log('Loading product data...', 'info');
+        var dataBarang = [];
+        
+        $.ajax({
+            url: 'modules/sales/get_products.php',
+            method: 'GET',
+            dataType: 'json',
+            success: function(data) {
+                dataBarang = data;
+                var status = '<div class="status success">✅ Data loaded: ' + dataBarang.length + ' products</div>';
+                if (dataBarang.length > 0) {
+                    status += '<div class="status info">Sample: ' + dataBarang[0].nama + ' (Kode: ' + dataBarang[0].kode + ')</div>';
+                }
+                document.getElementById('data-status').innerHTML = status;
+                log('Product data loaded: ' + dataBarang.length + ' items', 'success');
+                
+                // 3. Setup autocomplete
+                setupAutocomplete();
+            },
+            error: function(xhr, status, error) {
+                var msg = '<div class="status error">❌ Failed to load data<br>Status: ' + xhr.status + '<br>Error: ' + error + '</div>';
+                document.getElementById('data-status').innerHTML = msg;
+                log('ERROR loading data: ' + error, 'error');
+            }
+        });
+        
+        // 3. Setup autocomplete
+        function setupAutocomplete() {
+            log('Setting up autocomplete...', 'info');
+            
+            var $input = $('#product_search');
+            
+            if ($input.length === 0) {
+                log('ERROR: Input element not found!', 'error');
+                return;
+            }
+            
+            log('Input element found', 'success');
+            
+            try {
+                $input.autocomplete({
+                    source: function(request, response) {
+                        log('Search term: "' + request.term + '"', 'info');
+                        var term = request.term.toLowerCase();
+                        var results = [];
+                        
+                        for (var i = 0; i < dataBarang.length; i++) {
+                            var item = dataBarang[i];
+                            var name = (item.nama || '').toLowerCase();
+                            var code = (item.kode || '').toLowerCase();
+                            
+                            if (name.indexOf(term) !== -1 || code.indexOf(term) !== -1) {
+                                results.push({
+                                    label: item.nama + ' - Rp ' + parseInt(item.harga_jual).toLocaleString('id-ID'),
+                                    value: item.nama,
+                                    data: item
+                                });
+                            }
+                            if (results.length >= 15) break;
+                        }
+                        
+                        log('Found ' + results.length + ' matches', results.length > 0 ? 'success' : 'info');
+                        response(results);
+                    },
+                    select: function(event, ui) {
+                        log('Selected: ' + ui.item.value, 'success');
+                        var status = '<div class="status success">✅ Selected: ' + ui.item.value + '</div>';
+                        document.getElementById('autocomplete-status').innerHTML = status;
+                        return true;
+                    },
+                    minLength: 1,
+                    delay: 200,
+                    open: function() {
+                        log('Dropdown opened', 'success');
+                    },
+                    close: function() {
+                        log('Dropdown closed', 'info');
+                    }
+                });
+                
+                log('Autocomplete initialized successfully!', 'success');
+                var status = '<div class="status success">✅ Autocomplete ready - ketik untuk mencoba</div>';
+                document.getElementById('autocomplete-status').innerHTML = status;
+                
+            } catch(err) {
+                log('ERROR initializing autocomplete: ' + err.message, 'error');
+                var status = '<div class="status error">❌ Error: ' + err.message + '</div>';
+                document.getElementById('autocomplete-status').innerHTML = status;
+            }
+        }
+    </script>
+</body>
+</html>

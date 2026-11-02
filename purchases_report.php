@@ -1,5 +1,2 @@
 <?php
-// Wrapper untuk Laporan Pembelian - Redirect ke modules/reports/purchases_report.php
-header('Location: modules/reports/purchases_report.php');
-exit;
-?>
+require __DIR__ . '/app/root-php/purchases_report.php';

@@ -1,11 +1,15 @@
 <?php
 session_start();
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
-    header("Location: ../../auth/login.php");
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: ../../auth/login.php');
     exit;
 }
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'suppliers'
+enforceMenuAccess($conn, 'suppliers');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
@@ -53,11 +57,26 @@ if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])
         exit;
     }
 
+    // Get supplier name for logging BEFORE deleting
+    $getStmt = $conn->prepare("SELECT nama FROM pemasok WHERE id = ?");
+    $getStmt->bind_param("i", $id);
+    $getStmt->execute();
+    $getResult = $getStmt->get_result();
+    $supplier = $getResult->fetch_assoc();
+    $getStmt->close();
+
     $sql = "DELETE FROM pemasok WHERE id = ?";
     $stmt = $conn->prepare($sql);
     $stmt->bind_param("i", $id);
 
     if ($stmt->execute()) {
+        if ($stmt->affected_rows > 0) {
+            // Log aktivitas
+            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            if ($user_id && $supplier) {
+                logSupplier($conn, $user_id, 'Hapus', $supplier['nama'], $id);
+            }
+        }
         header("Location: suppliers.php?success=2");
     } else {
         header("Location: suppliers.php?error=2");

@@ -1,158 +1,234 @@
 /**
  * Multisatuan Module - Specific JavaScript Functions
+ * POS System - Toko Beras
  */
 
-/**
- * Calculate price based on conversion
- * @param {number} basePriceInput - Base price input element
- * @param {number} conversionInput - Conversion ratio input element
- * @param {number} targetPriceInput - Target price input element
- */
-function calculateConversionPrice(basePriceInput, conversionInput, targetPriceInput) {
-    const basePrice = parseFloat(basePriceInput.value) || 0;
-    const conversion = parseFloat(conversionInput.value) || 1;
-    
-    const calculatedPrice = basePrice * conversion;
-    targetPriceInput.value = removeTrailingZeros(calculatedPrice, 2);
-    
-    // Show calculation result
-    showCalculationResult(basePrice, conversion, calculatedPrice);
-}
+let basePricePerKg = 0;
+let autoCalculate = true;
+let deleteConfirmModal = null;
+let deleteUnitModal = null;
+let setDefaultModal = null;
+let pendingDeleteId = null;
+let pendingDeleteUnitId = null;
+let pendingSetDefaultId = null;
 
-/**
- * Show calculation result
- * @param {number} basePrice - Base price
- * @param {number} conversion - Conversion ratio
- * @param {number} result - Calculated price
- */
-function showCalculationResult(basePrice, conversion, result) {
-    const resultDiv = document.getElementById('calculationResult');
-    if (!resultDiv) return;
-    
-    resultDiv.innerHTML = `
-        <strong>Perhitungan:</strong><br>
-        Harga Dasar: Rp ${formatRupiah(basePrice)}<br>
-        Konversi: ${removeTrailingZeros(conversion, 3)}<br>
-        <strong>Harga Jual: Rp ${formatRupiah(result)}</strong>
-    `;
-    resultDiv.style.display = 'block';
-}
-
-/**
- * Edit multisatuan
- * @param {Object} data - Multisatuan data
- */
-function editMultisatuan(data) {
-    document.getElementById('edit_id').value = data.id;
-    document.getElementById('edit_produk_id').value = data.produk_id;
-    document.getElementById('edit_satuan_id').value = data.satuan_id;
-    document.getElementById('edit_konversi').value = removeTrailingZeros(data.konversi, 3);
-    document.getElementById('edit_harga_jual').value = removeTrailingZeros(data.harga_jual, 2);
-    document.getElementById('edit_berat_kg').value = removeTrailingZeros(data.berat_kg, 3);
-    
-    const modal = new bootstrap.Modal(document.getElementById('editMultisatuanModal'));
-    modal.show();
-}
-
-/**
- * Delete multisatuan with confirmation
- * @param {number} id - Multisatuan ID
- */
-function deleteMultisatuan(id) {
-    if (!confirmAction('Hapus satuan ini?')) {
-        return;
-    }
-    
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = 'process_produk_satuan.php';
-    
-    const actionInput = document.createElement('input');
-    actionInput.type = 'hidden';
-    actionInput.name = 'action';
-    actionInput.value = 'delete';
-    
-    const idInput = document.createElement('input');
-    idInput.type = 'hidden';
-    idInput.name = 'id';
-    idInput.value = id;
-    
-    form.appendChild(actionInput);
-    form.appendChild(idInput);
-    document.body.appendChild(form);
-    form.submit();
-}
-
-/**
- * Search multisatuan by product name or unit
- * @param {string} query - Search query
- */
-function searchMultisatuan(query) {
-    const rows = document.querySelectorAll('.multisatuan-table tbody tr');
-    const lowerQuery = query.toLowerCase();
-    
-    rows.forEach(row => {
-        const productName = row.cells[0].textContent.toLowerCase();
-        const unitName = row.cells[1].textContent.toLowerCase();
-        
-        if (productName.includes(lowerQuery) || unitName.includes(lowerQuery)) {
-            row.style.display = '';
-        } else {
-            row.style.display = 'none';
+function getDeleteConfirmModal() {
+    if (!deleteConfirmModal) {
+        const el = document.getElementById('deleteConfirmModal');
+        if (el && typeof bootstrap !== 'undefined') {
+            deleteConfirmModal = bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
         }
+    }
+    return deleteConfirmModal;
+}
+
+function getDeleteUnitModal() {
+    if (!deleteUnitModal) {
+        const el = document.getElementById('deleteUnitModal');
+        if (el && typeof bootstrap !== 'undefined') {
+            deleteUnitModal = bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
+        }
+    }
+    return deleteUnitModal;
+}
+
+function getSetDefaultModal() {
+    if (!setDefaultModal) {
+        const el = document.getElementById('setDefaultModal');
+        if (el && typeof bootstrap !== 'undefined') {
+            setDefaultModal = bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
+        }
+    }
+    return setDefaultModal;
+}
+
+function editUnit(data) {
+    const editUnitId = document.getElementById('editUnitId');
+    const editNamaSatuan = document.getElementById('editNamaSatuan');
+    const editUnitDeskripsi = document.getElementById('editUnitDeskripsi');
+    const editKonversi = document.getElementById('editKonversi');
+
+    if (editUnitId) editUnitId.value = data.id || '';
+    if (editNamaSatuan) editNamaSatuan.value = data.nama_satuan || '';
+    if (editUnitDeskripsi) editUnitDeskripsi.value = data.deskripsi || '';
+    if (editKonversi) editKonversi.value = data.konversi || data.berat_kg || 1;
+
+    const modalEl = document.getElementById('editUnitModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+        modal.show();
+    }
+}
+
+function showDeleteConfirm(id) {
+    pendingDeleteId = id;
+    const modal = getDeleteConfirmModal();
+    if (modal) {
+        modal.show();
+    } else if (confirm('Apakah Anda yakin ingin menghapus satuan ini?')) {
+        confirmDelete();
+    }
+}
+
+function confirmDelete() {
+    if (pendingDeleteId) {
+        window.location.href = 'process_satuan.php?action=delete&id=' + pendingDeleteId;
+    }
+}
+
+function loadProductUnits() {
+    const select = document.getElementById('produkSelect');
+    const produkId = select ? select.value : null;
+    const container = document.getElementById('productUnitsTable');
+
+    if (produkId) {
+        fetch(`get_produk_satuan.php?produk_id=${produkId}`)
+            .then(response => response.text())
+            .then(data => {
+                if (container) {
+                    container.innerHTML = data;
+                }
+                
+                // Re-attach event listeners for dynamically loaded buttons
+                attachProductUnitListeners();
+                
+                // Get base price per kg
+                fetch(`get_produk_harga.php?id=${produkId}`)
+                    .then(response => response.json())
+                    .then(product => {
+                        basePricePerKg = product.harga_jual ? (parseFloat(product.harga_jual) / 1) : 0;
+                        calculatePrice();
+                    })
+                    .catch(err => console.error('Error fetching base price:', err));
+            })
+            .catch(err => {
+                console.error('Error loading product units:', err);
+                if (container) {
+                    container.innerHTML = '<div class="alert alert-danger">Gagal memuat satuan produk.</div>';
+                }
+            });
+    } else if (container) {
+        container.innerHTML = '';
+    }
+}
+
+function attachProductUnitListeners() {
+    // Set default buttons
+    document.querySelectorAll('.btn-set-default').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            const id = this.getAttribute('data-id');
+            setDefault(id);
+        });
+    });
+    
+    // Delete product unit buttons
+    document.querySelectorAll('.btn-delete-product-unit').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            const id = this.getAttribute('data-id');
+            deleteProductUnit(id);
+        });
     });
 }
 
-// Initialize multisatuan page
+function calculatePrice() {
+    if (!autoCalculate) return;
+
+    const satuanSelect = document.getElementById('satuanSelect');
+    if (!satuanSelect) return;
+
+    const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
+    const berat = selectedOption ? parseFloat(selectedOption.getAttribute('data-berat')) : 0;
+    
+    if (berat && basePricePerKg) {
+        const calculatedPrice = basePricePerKg * berat;
+        const formattedPrice = (calculatedPrice === Math.floor(calculatedPrice)) 
+            ? Math.floor(calculatedPrice).toString() 
+            : calculatedPrice.toFixed(2).replace(/\.?0+$/, '');
+        const hargaJualInput = document.getElementById('hargaJual');
+        if (hargaJualInput) {
+            hargaJualInput.value = formattedPrice;
+        }
+    }
+}
+
+function toggleAutoCalculate() {
+    const chk = document.getElementById('autoCalculate');
+    autoCalculate = chk ? chk.checked : true;
+    if (autoCalculate) {
+        calculatePrice();
+    }
+}
+
+function deleteProductUnit(id) {
+    pendingDeleteUnitId = id;
+    const modal = getDeleteUnitModal();
+    if (modal) {
+        modal.show();
+    } else if (confirm('Hapus satuan produk ini?')) {
+        window.location.href = 'process_produk_satuan.php?action=delete&id=' + id;
+    }
+}
+
+function setDefault(id) {
+    pendingSetDefaultId = id;
+    const modal = getSetDefaultModal();
+    if (modal) {
+        modal.show();
+    } else if (confirm('Jadikan satuan ini sebagai default?')) {
+        window.location.href = 'process_produk_satuan.php?action=set_default&id=' + id;
+    }
+}
+
+// Global DOM Initialization
 document.addEventListener('DOMContentLoaded', function() {
-    // Search functionality
-    const searchInput = document.getElementById('searchMultisatuan');
-    if (searchInput) {
-        searchInput.addEventListener('input', function() {
-            searchMultisatuan(this.value);
+    // Edit buttons
+    document.querySelectorAll('.btn-edit-unit').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            try {
+                const data = JSON.parse(this.getAttribute('data-unit'));
+                editUnit(data);
+            } catch (err) {
+                console.error('Error parsing unit data:', err);
+            }
+        });
+    });
+    
+    // Delete buttons
+    document.querySelectorAll('.btn-delete-unit').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            const id = this.getAttribute('data-id');
+            showDeleteConfirm(id);
+        });
+    });
+
+    // Confirm delete button in modal
+    const confirmDelBtn = document.getElementById('confirmDeleteBtn');
+    if (confirmDelBtn) {
+        confirmDelBtn.addEventListener('click', function() {
+            confirmDelete();
+        });
+    }
+
+    // Confirm delete unit button
+    const confirmDelUnitBtn = document.getElementById('confirmDeleteUnitBtn');
+    if (confirmDelUnitBtn) {
+        confirmDelUnitBtn.addEventListener('click', function() {
+            if (pendingDeleteUnitId) {
+                window.location.href = 'process_produk_satuan.php?action=delete&id=' + pendingDeleteUnitId;
+            }
         });
     }
     
-    // Auto-calculate price in add form
-    const addBasePrice = document.getElementById('add_harga_dasar');
-    const addConversion = document.getElementById('add_konversi');
-    const addTargetPrice = document.getElementById('add_harga_jual');
-    
-    if (addBasePrice && addConversion && addTargetPrice) {
-        addBasePrice.addEventListener('input', () => {
-            calculateConversionPrice(addBasePrice, addConversion, addTargetPrice);
-        });
-        
-        addConversion.addEventListener('input', () => {
-            calculateConversionPrice(addBasePrice, addConversion, addTargetPrice);
-        });
-    }
-    
-    // Auto-calculate price in edit form
-    const editBasePrice = document.getElementById('edit_harga_dasar');
-    const editConversion = document.getElementById('edit_konversi');
-    const editTargetPrice = document.getElementById('edit_harga_jual');
-    
-    if (editBasePrice && editConversion && editTargetPrice) {
-        editBasePrice.addEventListener('input', () => {
-            calculateConversionPrice(editBasePrice, editConversion, editTargetPrice);
-        });
-        
-        editConversion.addEventListener('input', () => {
-            calculateConversionPrice(editBasePrice, editConversion, editTargetPrice);
-        });
-    }
-    
-    // Validate forms before submit
-    const addForm = document.querySelector('#addMultisatuanModal form');
-    if (addForm) {
-        addForm.addEventListener('submit', function(e) {
-            const konversi = parseFloat(document.getElementById('add_konversi').value);
-            
-            if (konversi <= 0) {
-                e.preventDefault();
-                alert('Konversi harus lebih dari 0');
-                return false;
+    // Confirm set default button
+    const confirmSetDefBtn = document.getElementById('confirmSetDefaultBtn');
+    if (confirmSetDefBtn) {
+        confirmSetDefBtn.addEventListener('click', function() {
+            if (pendingSetDefaultId) {
+                window.location.href = 'process_produk_satuan.php?action=set_default&id=' + pendingSetDefaultId;
             }
         });
     }

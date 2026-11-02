@@ -5,6 +5,10 @@ if (!isset($_SESSION['loggedin'])) {
     exit; 
 } 
 require_once __DIR__ . '/../../config/db.php'; 
+require_once dirname(__DIR__, 2) . '/config/printers/sales.php';
+require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
+require_once dirname(__DIR__, 2) . '/app/root-php/migrate_add_printer_layout.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
 // Fetch store settings INCLUDING printer format
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
@@ -17,9 +21,15 @@ $settings = $settings_result->fetch_assoc() ?? [
     'printer_penjualan' => '58',
     'nama_printer_penjualan' => ''
 ];
+$settings['logo_html'] = !empty($settings['logo_toko']) ? renderStoreLogoReceiptHtml($settings['logo_toko']) : '';
 
-// Get paper size from settings for print CSS (use printer_penjualan)
-$ukuran_kertas = $settings['printer_penjualan'] ?? '58';
+// Setting printer halaman CETAK TRANSAKSI PENJUALAN.
+// Ubah key ini melalui tabel pengaturan -> printer_penjualan / nama_printer_penjualan.
+$sales_printer = getSalesPrinterSettings($settings);
+$printer_layout = getTransactionPrinterLayout($settings);
+$ukuran_kertas = (string)$printer_layout['kertas_width'];
+$dynamic_printer_css = generatePrinterLayoutCSS($printer_layout);
+$dynamic_font_css = generatePrinterFontCSS($printer_layout);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -31,37 +41,181 @@ $ukuran_kertas = $settings['printer_penjualan'] ?? '58';
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/modules/sales/sales.css" rel="stylesheet">
-    <link href="../../assets/css/print-transaction.css" rel="stylesheet">
-    
-    <!-- Dynamic Print Styles Based on Settings -->
+    <link href="../../assets/css/print/print-transaction.css" rel="stylesheet">
+
+    <!-- PRINTER LAYOUT & FONT SETTINGS - Dynamic CSS dari Pengaturan Transaksi -->
     <style>
+        <?php echo $dynamic_printer_css; ?>
+        <?php echo $dynamic_font_css; ?>
+    </style>
+    <style>
+        /* ============================================================================
+         * INLINE PRINT STYLES untuk Cetak Transaksi Penjualan
+         * 
+         * DOKUMENTASI SETTING STRUK:
+         * ============================================================================
+         * 
+         * FILE YANG TERKAIT:
+         * 1. modules/sales/print_transaction.php - File ini (Cetak transaksi penjualan)
+         * 2. assets/css/print-transaction.css - CSS eksternal (preview + print media)
+         * 3. assets/css/print/print-transaction.css - Chrome-specific styling
+         * 4. assets/css/print/receipt-window.css - Reprint dari laporan detail
+         * 
+         * SPESIFIKASI PRINTER:
+         * - Paper Size: 53mm (thermal printer - jangan diubah kecuali ada printer berbeda)
+         * - Font Family: 'Courier New' (monospace - untuk alignment termal printer)
+         * - Line Height: 1.15 (compact spacing untuk fit dalam 53mm)
+         * 
+         * UKURAN FONT:
+         * Screen (Modal Preview): 9px-10px untuk header, 8px untuk detail
+         * Print (@media print): 7px base, 6px detail (lebih kecil agar fit)
+         * 
+         * PADDING & MARGIN:
+         * - Container: 1.5mm top/bottom, 0mm left/right
+         * - Sections: 2px margin (header, info, table)
+         * - Cells: 0.5px padding (minimal/compact)
+         * 
+         * UNTUK CUSTOM/REVISI:
+         * 1. Ubah Paper Size: Cari "size: 53mm" ganti ke 58mm/65mm/80mm
+         * 2. Ubah Font Size: Edit nilai px di setiap section font-size
+         * 3. Kurangi/Tambah Padding: Edit margin/padding di section masing-masing
+         * 
+         * ============================================================================ */
+
+        /* Screen Preview Styles - Ukuran normal untuk dibaca di layar modal */
+        .receipt-container {
+            max-width: 250px;        /* Width modal preview (proportional 53mm) */
+            margin: 10px auto;
+            border: 1px solid #ddd;
+            background: white;
+            font-family: 'Courier New', monospace;   /* Font: Courier untuk alignment */
+            padding: 6px 0px 6px 2px;               /* Padding: top/bottom 6px, left/right 0px */
+        }
+
+        /* Print Styles - override dengan ukuran lebih kecil untuk cetak */
         @media print {
-            .receipt-container {
-                width: <?php echo $ukuran_kertas; ?>mm;
-                margin: 0 auto;
-                padding: <?php echo $ukuran_kertas == '58' ? '5mm' : ($ukuran_kertas == '65' ? '6mm' : '7mm'); ?>;
-                font-family: 'Courier New', Courier, monospace;
-                font-size: <?php echo $ukuran_kertas == '58' ? '11px' : ($ukuran_kertas == '65' ? '12px' : '13px'); ?>;
-                line-height: 1.4;
-                color: #000;
-                background: #fff;
+            @page {
+                size: 53mm auto;                     /* PAPER SIZE untuk thermal printer */
+                margin: 0;
+                padding: 0;
+            }
+
+            html, body {
+                width: 100%;
+                margin: 0;
+                padding: 0;
+                background: white;
+            }
+
+            body * {
+                visibility: hidden;
+            }
+
+            #printArea, #printArea * {
+                visibility: visible;
+            }
+
+            .receipt-header {
+                text-align: center;
+                border-bottom: 1px dashed #000;
+                margin-bottom: 2px;
+                padding-bottom: 2px;
             }
 
             .receipt-header h5 {
-                font-size: <?php echo $ukuran_kertas == '58' ? '14px' : ($ukuran_kertas == '65' ? '16px' : '18px'); ?>;
+                margin: 0;
+                padding: 0;
+                font-size: 9px;
+                font-weight: bold;
+                line-height: 1.15;
             }
 
             .receipt-header p {
-                font-size: <?php echo $ukuran_kertas == '58' ? '10px' : ($ukuran_kertas == '65' ? '11px' : '12px'); ?>;
+                margin: 0.5px 0;
+                padding: 0;
+                font-size: 6px;
+                line-height: 1;
+            }
+
+            .receipt-info {
+                margin-bottom: 2px;
+                font-size: 6px;
+                line-height: 1.15;
+            }
+
+            .receipt-info table {
+                width: 100%;
+                border-collapse: collapse;
+                margin: 0;
+                padding: 0;
+            }
+
+            .receipt-info table td {
+                margin: 0;
+                padding: 0;
+                line-height: 1.1;
+                font-size: 6px;
+            }
+
+            .receipt-table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-bottom: 2px;
+                font-size: 6px;
+                padding: 0;
+            }
+
+            .receipt-table td {
+                padding: 0.5px 0;
+                font-size: 6px;
+                margin: 0;
+                line-height: 1.05;
+                word-break: break-all;
+                overflow-wrap: break-word;
             }
 
             .receipt-total {
-                font-size: <?php echo $ukuran_kertas == '58' ? '12px' : ($ukuran_kertas == '65' ? '13px' : '14px'); ?>;
+                border-top: 1px dashed #000;
+                padding-top: 2px;
+                margin-bottom: 2px;
+                font-weight: bold;
+                font-size: 7px;
+                line-height: 1.1;
             }
 
-            @page {
-                size: <?php echo $ukuran_kertas; ?>mm auto;
-                margin: 0;
+            .receipt-total > div {
+                display: flex;
+                justify-content: space-between;
+                margin-bottom: 1px;
+                line-height: 1.05;
+            }
+
+            .receipt-footer {
+                text-align: center;
+                margin-top: 2px;
+                border-top: 1px dashed #000;
+                padding-top: 1px;
+                font-size: 6px;
+                line-height: 1;
+            }
+
+            .receipt-footer p {
+                margin: 0.5px 0;
+                padding: 0;
+                line-height: 1;
+            }
+
+            .receipt-cutter-feed {
+                display: block;
+                height: 45mm;
+                min-height: 45mm;
+                line-height: 11mm;
+                font-size: 8px;
+                color: #ffffff;
+                background: #ffffff;
+                clear: both;
+                overflow: hidden;
+                user-select: none;
             }
         }
     </style>
@@ -242,7 +396,7 @@ $ukuran_kertas = $settings['printer_penjualan'] ?? '58';
                         <td class="text-center"><input type="checkbox" class="form-check-input transaction-checkbox" name="selected_transactions[]" value="${t.id}"></td>
                         <td>${formattedDate}</td>
                         <td class="fw-bold text-primary">${t.receipt_number}</td>
-                        <td>${t.customer_name || 'umum'}</td>
+                        <td>${t.customer_name || 'umum'}${t.nama_level_pelanggan ? ' <span class="badge bg-light text-secondary border" style="font-size:10.5px;">' + t.nama_level_pelanggan + '</span>' : ''}</td>
                         <td>${t.product_name}</td>
                         <td class="text-center">${t.quantity}</td>
                         <td class="text-end fw-bold text-success">Rp ${parseInt(t.total).toLocaleString('id-ID')}</td>
@@ -290,7 +444,36 @@ $ukuran_kertas = $settings['printer_penjualan'] ?? '58';
         });
 
         document.getElementById('modalPrintBtn').addEventListener('click', function() {
-            window.print();
+            // Give browser time to fully render the printArea content
+            setTimeout(function() {
+                // For Chrome: ensure print dialog appears
+                const printWindow = window.open('', '', 'width=1200,height=900');
+                if (printWindow) {
+                    // Print via popup window for better Chrome compatibility
+                    printWindow.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8">');
+                    printWindow.document.write('<title>Cetak Struk</title>');
+                    printWindow.document.write('<link href="../../assets/css/print-transaction.css" rel="stylesheet">');
+                    printWindow.document.write('<link href="../../assets/css/print/print-transaction.css" rel="stylesheet">');
+                    printWindow.document.write('</head><body>');
+                    printWindow.document.write(document.getElementById('printArea').innerHTML);
+                    printWindow.document.write('</body></html>');
+                    printWindow.document.close();
+                    
+                    // Wait for content to load before printing
+                    printWindow.onload = function() {
+                        setTimeout(function() {
+                            printWindow.print();
+                            // Auto-close popup after print
+                            setTimeout(function() {
+                                printWindow.close();
+                            }, 1000);
+                        }, 500);
+                    };
+                } else {
+                    // Fallback to direct window.print() if popup blocked
+                    window.print();
+                }
+            }, 100);
         });
 
         function buildReceiptHtml(t) {
@@ -302,62 +485,83 @@ $ukuran_kertas = $settings['printer_penjualan'] ?? '58';
                 ? parseInt(storeSettings.mode_pembulatan, 10)
                 : 0;
             const totalRaw = parseInt(t.total) || 0;
+            const biayaOngkir = parseInt(t.biaya_ongkir) || 0;
+            const diskonTransaksi = parseInt(t.diskon_transaksi) || 0;
+            const subtotalGross = diskonTransaksi > 0 ? (totalRaw + diskonTransaksi) : totalRaw;
             const totalRounded = pembagi > 0 ? Math.ceil(totalRaw / pembagi) * pembagi : totalRaw;
             const roundingAmount = totalRounded - totalRaw;
+            
+            const diskonHTML = diskonTransaksi > 0 ? `
+                        <div style="display:flex; justify-content:space-between; margin-top:2px;">
+                            <span>Sub Total</span>
+                            <span>${subtotalGross.toLocaleString('id-ID')}</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; margin-top:2px;">
+                            <span>Diskon Transaksi</span>
+                            <span>- ${diskonTransaksi.toLocaleString('id-ID')}</span>
+                        </div>
+            ` : '';
+
+            const ongkirHTML = biayaOngkir > 0 ? `
+                        <div style="display:flex; justify-content:space-between; margin-top:2px;">
+                            <span>Ongkos Kirim</span>
+                            <span>+ ${biayaOngkir.toLocaleString('id-ID')}</span>
+                        </div>
+            ` : '';
+            
             const roundingHTML = roundingAmount > 0 ? `
-                        <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:2px;">
+                        <div style="display:flex; justify-content:space-between; margin-top:2px;">
                             <span>Pembulatan</span>
-                            <span>Rp ${roundingAmount.toLocaleString('id-ID')}</span>
+                            <span>${roundingAmount.toLocaleString('id-ID')}</span>
                         </div>
                         <div style="display:flex; justify-content:space-between; font-weight:bold;">
                             <span>Total Akhir</span>
-                            <span>Rp ${totalRounded.toLocaleString('id-ID')}</span>
+                            <span>${totalRounded.toLocaleString('id-ID')}</span>
                         </div>
             ` : '';
 
             return `
                 <div class="receipt-container">
                     <div class="receipt-header">
+                        ${storeSettings.logo_html ? storeSettings.logo_html : ''}
                         <h5>${storeSettings.nama_toko}</h5>
                         <p>${storeSettings.alamat_toko}</p>
                         ${storeSettings.no_tlp_toko ? `<p>Tel: ${storeSettings.no_tlp_toko}</p>` : ''}
                     </div>
                     <div class="receipt-info">
-                        <table style="width:100%">
-                            <tr><td>No Struk:</td><td style="text-align:right">${t.receipt_number}</td></tr>
-                            <tr><td>Tanggal:</td><td style="text-align:right">${formattedDate}</td></tr>
-                            <tr><td>Kasir:</td><td style="text-align:right">${t.kasir_name || '<?php echo $_SESSION['username']; ?>'}</td></tr>
-                            <tr><td>Pelanggan:</td><td style="text-align:right">${t.customer_name || 'umum'}</td></tr>
-                            <tr><td>Status:</td><td style="text-align:right; font-weight:bold;">${statusPembayaran}</td></tr>
+                        <table style="width:100%; font-size:inherit;">
+                            <tr><td>No Struk</td><td style="text-align:right">${t.receipt_number}</td></tr>
+                            <tr><td>Tanggal</td><td style="text-align:right">${formattedDate}</td></tr>
+                            <tr><td>Kasir</td><td style="text-align:right">${t.kasir_name || '<?php echo $_SESSION['username']; ?>'}</td></tr>
+                            <tr><td>Pelanggan</td><td style="text-align:right">${t.customer_name || 'umum'}${t.nama_level_pelanggan ? ' (' + t.nama_level_pelanggan + ')' : ''}</td></tr>
+                            <tr><td>Status</td><td style="text-align:right; font-weight:bold;">${statusPembayaran}</td></tr>
                         </table>
                     </div>
                     <table class="receipt-table">
-                        <thead>
-                            <tr>
-                                <th>Produk</th>
-                                <th style="text-align:center">Qty</th>
-                                <th style="text-align:right">Total</th>
-                            </tr>
-                        </thead>
                         <tbody>
                             <tr>
-                                <td>${t.product_name}</td>
-                                <td style="text-align:center">${t.quantity}</td>
-                                <td style="text-align:right">Rp ${parseInt(t.total).toLocaleString('id-ID')}</td>
+                                <td colspan="3" style="font-weight:bold; border-bottom:1px dashed #000; padding-bottom:2px;">${t.product_name}</td>
+                            </tr>
+                            <tr>
+                                <td style="width:60%;">Qty: ${t.quantity}</td>
+                                <td style="width:40%; text-align:right; font-weight:bold;">${parseInt(t.total).toLocaleString('id-ID')}</td>
                             </tr>
                         </tbody>
                     </table>
                     <div class="receipt-total">
-                        <div style="display:flex; justify-content:space-between">
+                        ${diskonHTML}
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-weight:bold;">
                             <span>TOTAL</span>
-                            <span>Rp ${totalRaw.toLocaleString('id-ID')}</span>
+                            <span>${totalRaw.toLocaleString('id-ID')}</span>
                         </div>
+                        ${ongkirHTML}
                         ${roundingHTML}
                     </div>
                     <div class="receipt-footer">
                         <p>${storeSettings.footer_struk || 'Terima Kasih'}</p>
-                        <p style="font-size: 8px;">Printed: ${new Date().toLocaleString('id-ID')}</p>
+                        <p style="font-size: 7px;">Printed: ${new Date().toLocaleString('id-ID')}</p>
                     </div>
+                    <div class="receipt-cutter-feed" style="height: 45mm; min-height: 45mm; line-height: 11mm; font-size: 8px; color: #ffffff; background: #ffffff; text-align: center; clear: both; overflow: hidden; user-select: none;">.<br>.<br>.<br>.</div>
                 </div>
             `;
         }

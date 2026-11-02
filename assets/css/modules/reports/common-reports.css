@@ -79,10 +79,13 @@
 .report-table {
     font-size: 14px;
     margin-bottom: 0;
+    border: 1px solid #333;
+    border-collapse: collapse;
 }
 
 .report-table thead {
     background: #f8f9fa;
+    border: 1px solid #333;
 }
 
 .report-table thead th {
@@ -90,20 +93,38 @@
     color: #495057;
     white-space: nowrap;
     padding: 15px 10px;
+    border: 1px solid #333;
+    text-align: left;
+}
+
+.report-table tbody {
+    border: 1px solid #333;
 }
 
 .report-table tbody td {
     padding: 12px 10px;
     vertical-align: middle;
+    border: 1px solid #333;
+    color: #000;
+}
+
+.report-table tbody tr:nth-child(even) {
+    background-color: #f8f8f8;
+}
+
+.report-table tbody tr:nth-child(odd) {
+    background-color: #ffffff;
 }
 
 .report-table tfoot {
     background: #f8f9fa;
     font-weight: 600;
+    border: 1px solid #333;
 }
 
 .report-table tfoot td {
     padding: 15px 10px;
+    border: 1px solid #333;
     border-top: 2px solid #667eea;
 }
 
@@ -177,21 +198,297 @@
     }
 }
 
-/* Responsive */
+/* Responsive Styles for Mobile (< 768px) */
 @media (max-width: 768px) {
-    .filter-row {
-        flex-direction: column;
+    .main-content {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        padding: 10px !important;
+        box-sizing: border-box !important;
     }
     
-    .report-actions {
-        flex-direction: column;
+    .top-navbar {
+        padding: 10px 14px !important;
+        margin-bottom: 12px !important;
+        border-radius: 10px !important;
+        min-height: 48px !important;
     }
-    
-    .report-table {
-        font-size: 12px;
+
+    .top-navbar h2 {
+        font-size: 16px !important;
+        text-align: center !important;
+        flex: 1 !important;
+        margin: 0 !important;
     }
-    
-    .report-summary {
-        grid-template-columns: 1fr;
+
+    /* Modern Responsive Filter Card */
+    .filter-card {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 14px 12px !important;
+        margin-bottom: 14px !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+    }
+
+    .filter-card .form-label {
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        color: #475569 !important;
+        margin-bottom: 4px !important;
+    }
+
+    .filter-card input.form-control {
+        font-size: 14.5px !important;
+        padding: 8px 10px !important;
+        border-radius: 8px !important;
+        border-color: #cbd5e1 !important;
+    }
+
+    .filter-btn-group,
+    .filter-actions {
+        display: flex !important;
+        gap: 8px !important;
+        width: 100% !important;
+        margin-top: 4px !important;
+    }
+
+    .filter-btn-group .btn,
+    .filter-actions .btn {
+        flex: 1 !important;
+        padding: 8px 12px !important;
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        border-radius: 8px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    /* Action bar on mobile (print button, search bar) */
+    .no-print.d-flex,
+    .no-print.mb-3 {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+    }
+
+    .no-print .btn {
+        width: 100% !important;
+        padding: 9px 14px !important;
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        border-radius: 8px !important;
+    }
+
+    .no-print .d-flex[style*="max-width"],
+    .no-print div[style*="max-width"] {
+        max-width: 100% !important;
+        width: 100% !important;
+    }
+
+    /* Print Container On Screen */
+    .print-container {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 14px 12px !important;
+        margin-bottom: 15px !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04) !important;
+    }
+
+    .print-container h2 {
+        font-size: 17px !important;
+        margin-bottom: 8px !important;
+    }
+
+    .print-container p {
+        font-size: 12px !important;
+        margin-bottom: 10px !important;
+    }
+
+    /* Tables on Mobile -> Card View */
+    .table-scroll-container,
+    .report-table-container,
+    .table-responsive {
+        width: 100% !important;
+        overflow-x: visible !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        margin-bottom: 14px !important;
+    }
+
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table),
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table),
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) {
+        display: block !important;
+        width: 100% !important;
+        border: none !important;
+        background: transparent !important;
+        margin-bottom: 0 !important;
+    }
+
+    /* Hide desktop table header on mobile */
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) thead,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) thead,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) thead {
+        display: none !important;
+    }
+
+    /* Transform tbody into vertical card stack */
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+        width: 100% !important;
+        border: none !important;
+    }
+
+    /* Each row transformed into a vertical card */
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr {
+        display: flex !important;
+        flex-direction: column !important;
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 14px !important;
+        padding: 14px 16px !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+        gap: 6px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        position: relative !important;
+        transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+    }
+
+    /* Cells inside the card */
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        padding: 6px 0 !important;
+        border: none !important;
+        border-bottom: 1px dashed #f1f5f9 !important;
+        font-size: 13px !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        text-align: right !important;
+        background: transparent !important;
+        color: #1e293b !important;
+    }
+
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td:last-child,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td:last-child,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td:last-child {
+        border-bottom: none !important;
+    }
+
+    /* First cell: Item Title / Primary Info */
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td:first-child,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td:first-child,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td:first-child {
+        font-weight: 700 !important;
+        font-size: 15px !important;
+        color: #0f172a !important;
+        border-bottom: 1.5px solid #e2e8f0 !important;
+        padding-bottom: 8px !important;
+        margin-bottom: 2px !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
+    }
+
+    /* Auto-label with ::before if data-label is present */
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td[data-label]::before,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td[data-label]::before,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tbody tr td[data-label]::before {
+        content: attr(data-label);
+        font-weight: 600 !important;
+        color: #64748b !important;
+        font-size: 11.5px !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.3px !important;
+        margin-right: 12px !important;
+        flex-shrink: 0 !important;
+        text-align: left !important;
+    }
+
+    /* Card Footer / Totals */
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot {
+        display: block !important;
+        margin-top: 14px !important;
+        border: none !important;
+    }
+
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot tr,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot tr,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot tr {
+        display: flex !important;
+        flex-direction: column !important;
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+        border-radius: 12px !important;
+        padding: 14px 16px !important;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15) !important;
+        gap: 6px !important;
+        border: none !important;
+        color: #ffffff !important;
+    }
+
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot td,
+    .print-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot th,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot td,
+    .report-table-container .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot th,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot td,
+    .table-scroll-container:not(.keep-desktop-table) .table:not(.stock-card-table):not(.table-slip-keuangan):not(.slip-table):not(.keep-desktop-table) tfoot th {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        padding: 4px 0 !important;
+        border: none !important;
+        background: transparent !important;
+        color: #ffffff !important;
+        font-size: 13.5px !important;
+    }
+
+    .print-container .table:not(.stock-card-table) tfoot td:empty,
+    .print-container .table:not(.stock-card-table) tfoot th:empty,
+    .report-table-container .table:not(.stock-card-table) tfoot td:empty,
+    .report-table-container .table:not(.stock-card-table) tfoot th:empty,
+    .table-scroll-container .table:not(.stock-card-table) tfoot td:empty,
+    .table-scroll-container .table:not(.stock-card-table) tfoot th:empty {
+        display: none !important;
+    }
+
+    /* Summary cards & statistics */
+    .stock-summary-grid {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+
+    .stock-summary-card {
+        padding: 12px !important;
+    }
+
+    .profit-summary {
+        padding: 12px 14px !important;
+        font-size: 13px !important;
+        border-radius: 10px !important;
+    }
+
+    .total-card {
+        padding: 14px 16px !important;
+        border-radius: 10px !important;
+    }
+
+    .total-amount {
+        font-size: 22px !important;
     }
 }

@@ -4,18 +4,32 @@
     font-weight: normal;
     color: #000;
 }
+
 /* Stock Report Specific Styles */
 body {
     background-color: #f8f9fa;
     margin: 0;
 }
 
-.main-content {
-    margin-left: 250px;
-    padding: 20px;
+@media (min-width: 769px) {
+    .main-content {
+        margin-left: 250px;
+        padding: 20px;
+    }
 }
 
 .no-print {
+    display: block;
+}
+
+/* General / Desktop styles for mobile helper elements */
+.mobile-card-label,
+.mobile-total-label,
+.hide-in-desktop {
+    display: none;
+}
+
+.hide-in-mobile {
     display: block;
 }
 
@@ -43,5 +57,503 @@ body {
     .stock-habis {
         background-color: #f8d7da;
         color: #721c24;
+    }
+    
+    .stock-badge-status {
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 20px;
+        text-align: center;
+    }
+    
+    .badge-status-tersedia {
+        background-color: #dcfce7;
+        color: #15803d;
+        border: 1px solid #bbf7d0;
+    }
+    
+    .badge-status-sedikit {
+        background-color: #fef3c7;
+        color: #b45309;
+        border: 1px solid #fde68a;
+    }
+    
+    .badge-status-habis {
+        background-color: #fee2e2;
+        color: #b91c1c;
+        border: 1px solid #fecaca;
+    }
+}
+
+.stock-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.stock-summary-card {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stock-summary-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.12);
+}
+
+.stock-summary-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.7rem;
+    color: #fff;
+    font-size: 0.95rem;
+}
+
+.stock-summary-icon.produk {
+    background: linear-gradient(135deg, #0ea5e9, #0284c7);
+}
+
+.stock-summary-icon.stok {
+    background: linear-gradient(135deg, #10b981, #059669);
+}
+
+.stock-summary-icon.total-modal {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+}
+
+.stock-summary-value {
+    color: #0f172a;
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-bottom: 0.2rem;
+}
+
+.stock-summary-label {
+    color: #475569;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+/* ========================================================= */
+/* VISIBILITY TOGGLES FOR DESKTOP & MOBILE                   */
+/* ========================================================= */
+@media screen and (min-width: 768px) {
+    .hide-in-desktop {
+        display: none !important;
+    }
+    .desktop-stock-table {
+        display: block !important;
+    }
+    .mobile-stock-container {
+        display: none !important;
+    }
+}
+
+/* ========================================================= */
+/* MOBILE ITEM LIST VIEW FOR STOCK REPORT (< 768px)          */
+/* (Identik dengan Tampilan Produk POS & Sesuai Screenshot)  */
+/* ========================================================= */
+@media screen and (max-width: 767.98px) {
+    .stock-summary-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .hide-in-mobile {
+        display: none !important;
+    }
+
+    .hide-in-desktop {
+        display: block !important;
+    }
+
+    .desktop-stock-table {
+        display: none !important;
+    }
+
+    .mobile-stock-container {
+        display: block !important;
+        background: #ffffff;
+        border-radius: 16px;
+        padding: 14px 14px 20px 14px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+        border: 1px solid #e2e8f0;
+    }
+
+    /* Toolbar: Search & Filter Pills */
+    .mobile-stock-toolbar {
+        margin-bottom: 12px;
+    }
+
+    .mobile-stock-search-wrap {
+        position: relative;
+        margin-bottom: 10px;
+    }
+
+    .mobile-stock-search-wrap .search-icon {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #94a3b8;
+        font-size: 13.5px;
+        pointer-events: none;
+    }
+
+    .mobile-stock-search-wrap input.form-control {
+        padding-left: 36px;
+        padding-right: 34px;
+        border-radius: 20px;
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-size: 13.5px;
+        height: 38px;
+        transition: all 0.2s ease;
+    }
+
+    .mobile-stock-search-wrap input.form-control:focus {
+        background-color: #ffffff;
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+
+    .mobile-stock-search-wrap .btn-clear-search {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: none;
+        border: none;
+        color: #94a3b8;
+        font-size: 13px;
+        padding: 4px;
+        cursor: pointer;
+    }
+
+    /* Filter Pills Carousel */
+    .mobile-filter-pills {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        white-space: nowrap;
+        padding-bottom: 4px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    .mobile-filter-pills::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mobile-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: #f8fafc;
+        color: #475569;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 5px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .mobile-pill.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: #ffffff;
+        border-color: transparent;
+        box-shadow: 0 2px 6px rgba(102, 126, 234, 0.35);
+    }
+
+    .mobile-pill .badge-count {
+        background: rgba(255, 255, 255, 0.25);
+        color: inherit;
+        padding: 1px 6px;
+        border-radius: 10px;
+        font-size: 10.5px;
+    }
+
+    /* List of Items */
+    .mobile-stock-list {
+        background: #ffffff;
+    }
+
+    /* Item Card Row (Identik dengan Screenshot Pengguna) */
+    .mobile-prod-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 2px;
+        border-bottom: 1px solid #f1f5f9;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mobile-prod-item:last-child {
+        border-bottom: none;
+    }
+
+    .mobile-prod-item:active {
+        background-color: #f8fafc;
+    }
+
+    /* Rounded Avatar with Initials */
+    .prod-avatar {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        border-radius: 9px;
+        background-color: rgba(102, 126, 234, 0.09);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15.5px;
+        font-weight: 700;
+        color: #4f46e5;
+        margin-right: 12px;
+        flex-shrink: 0;
+        text-transform: capitalize;
+        letter-spacing: -0.3px;
+    }
+
+    /* Middle Info Column (Title + Badge Hrg Dasar, TANPA KODE BARANG) */
+    .prod-info {
+        flex: 1;
+        min-width: 0;
+        padding-right: 10px;
+    }
+
+    .prod-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        color: #1e293b;
+        margin: 0 0 3px 0;
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .badge-hrg-dasar {
+        display: inline-block;
+        background-color: #f1f5f9;
+        color: #64748b;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 7px;
+        border-radius: 4px;
+        line-height: 1.4;
+    }
+
+    /* Right Meta Column (Stock + Price) */
+    .prod-meta-right {
+        text-align: right;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+    }
+
+    .prod-stock {
+        font-size: 15px;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.2;
+        margin-bottom: 2px;
+    }
+
+    .prod-stock.stock-empty {
+        color: #dc3545;
+    }
+
+    .prod-stock.stock-warning {
+        color: #f59e0b;
+    }
+
+    .prod-price {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #4f46e5;
+        line-height: 1.2;
+    }
+
+    /* Empty State */
+    .mobile-empty-state {
+        text-align: center;
+        padding: 40px 15px;
+        color: #94a3b8;
+    }
+
+    .mobile-empty-state i {
+        font-size: 40px;
+        margin-bottom: 12px;
+        opacity: 0.5;
+    }
+
+    .mobile-empty-state h6 {
+        font-weight: 700;
+        color: #475569;
+        margin-bottom: 4px;
+    }
+}
+
+/* ========================================================= */
+/* MODAL DETAIL LENGKAP PRODUK STOK                          */
+/* ========================================================= */
+.stock-detail-sheet .modal-content {
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+@media (max-width: 767.98px) {
+    .stock-detail-sheet {
+        padding: 0 !important;
+    }
+
+    .stock-detail-sheet .modal-dialog {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        margin: 0;
+        max-width: 100%;
+        transform: translateY(100%);
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .stock-detail-sheet.show .modal-dialog {
+        transform: translateY(0);
+    }
+
+    .stock-detail-sheet .modal-content {
+        border-radius: 20px 20px 0 0 !important;
+        max-height: 85vh;
+    }
+
+    .sheet-handle-bar {
+        width: 44px;
+        height: 5px;
+        background: #cbd5e1;
+        border-radius: 3px;
+        margin: 10px auto 4px auto;
+    }
+}
+
+.stock-modal-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.stock-modal-card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+}
+
+.stock-modal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+}
+
+.stock-modal-field {
+    display: flex;
+    flex-direction: column;
+}
+
+.stock-modal-field .field-label {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 500;
+    margin-bottom: 2px;
+}
+
+.stock-modal-field .field-value {
+    font-size: 13.5px;
+    color: #1e293b;
+    word-break: break-all;
+}
+
+.stat-highlight-box {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+}
+
+.stat-highlight-box.bg-stock {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+.stat-highlight-box.bg-price {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.stat-highlight-box.bg-cost {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+.stat-highlight-box.bg-margin {
+    background: #faf5ff;
+    border-color: #e9d5ff;
+}
+
+.stat-highlight-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: #64748b;
+    margin-bottom: 3px;
+}
+
+.stat-highlight-value {
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.text-indigo {
+    color: #6366f1 !important;
+}
+
+/* ========================================================= */
+/* PRINT VIEW OVERRIDES                                      */
+/* ========================================================= */
+@media print {
+    .hide-in-print,
+    .mobile-stock-container,
+    .mobile-stock-toolbar,
+    .mobile-stock-list,
+    .modal {
+        display: none !important;
+    }
+
+    .desktop-stock-table {
+        display: block !important;
     }
 }

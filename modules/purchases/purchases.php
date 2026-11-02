@@ -3,12 +3,80 @@ session_start();
 if (!isset($_SESSION['loggedin'])) { 
     header("Location: ../../auth/login.php"); 
     exit; 
-} 
-if ($_SESSION['role'] !== 'admin') { 
-    header("Location: ../../index.php"); 
-    exit; 
-} 
-require_once __DIR__ . '/../../config/db.php'; 
+}
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'purchases'
+enforceMenuAccess($conn, 'purchases');
+
+function purchase_column_exists($conn, $column_name) {
+        $sql = "SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = DATABASE()
+                            AND table_name = 'pembelian'
+                            AND column_name = ?
+                        LIMIT 1";
+        $stmt = $conn->prepare($sql);
+    if (!$stmt) {
+        return false;
+    }
+    $stmt->bind_param('s', $column_name);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $exists = $result && $result->num_rows > 0;
+    $stmt->close();
+    return $exists;
+}
+
+function format_decimal_id_purchase($value) {
+    $formatted = number_format((float)$value, 3, ',', '.');
+    $formatted = rtrim(rtrim($formatted, '0'), ',');
+    return $formatted === '' ? '0' : $formatted;
+}
+
+function format_purchase_summary_qty($total_original, $unit_count, $unit_name, $total_converted, $total_rows) {
+    $converted_text = format_decimal_id_purchase($total_converted) . ' pcs';
+
+    if ((int)$unit_count === 1 && trim((string)$unit_name) !== '') {
+        return format_decimal_id_purchase($total_original) . ' ' . strtoupper(trim((string)$unit_name)) . ' = ' . $converted_text;
+    }
+
+    if ((int)$unit_count > 1) {
+        return 'Campuran (' . (int)$total_rows . ' baris) = ' . $converted_text;
+    }
+
+    return $converted_text;
+}
+
+function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digunakan) {
+    if (!$has_satuan_digunakan || trim((string)$nomor_pembelian) === '') {
+        return '';
+    }
+
+    $sql = "SELECT UPPER(COALESCE(NULLIF(TRIM(satuan_digunakan), ''), 'PCS')) as unit_name,
+                   SUM(jumlah) as qty_total
+            FROM pembelian
+            WHERE nomor_pembelian = ?
+            GROUP BY UPPER(COALESCE(NULLIF(TRIM(satuan_digunakan), ''), 'PCS'))
+            ORDER BY unit_name ASC";
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) {
+        return '';
+    }
+
+    $stmt->bind_param('s', $nomor_pembelian);
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    $parts = [];
+    while ($row = $result->fetch_assoc()) {
+        $parts[] = format_decimal_id_purchase($row['qty_total'] ?? 0) . ' ' . ($row['unit_name'] ?? 'PCS');
+    }
+    $stmt->close();
+
+    return implode(' + ', $parts);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -19,41 +87,78 @@ require_once __DIR__ . '/../../config/db.php';
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
-    <link href="../../assets/css/common.css" rel="stylesheet">
-    <link href="../../assets/css/modules/purchases/purchases.css" rel="stylesheet">
+    <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/sticky-header-scroll-body.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/purchases/purchases.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         /* Cart table styling dengan scroll container */
         #cartTable {
-            table-layout: fixed;
             width: 100%;
             margin-bottom: 0;
             font-size: 0.9rem;
         }
         
         #cartTable td, #cartTable th {
-            padding: 0.5rem 0.75rem !important;
+            padding: 0.45rem 0.6rem !important;
             vertical-align: middle;
             word-wrap: break-word;
         }
+
+        #cartTable th {
+            font-size: 0.8rem;
+            line-height: 1.1;
+            white-space: nowrap;
+            word-wrap: normal;
+        }
         
-        /* Column widths - consistent sizing */
-        #cartTable th:nth-child(1),
-        #cartTable td:nth-child(1) { width: 36%; }
-        
-        #cartTable th:nth-child(2),
-        #cartTable td:nth-child(2) { width: 8%; }
-        
-        #cartTable th:nth-child(3),
-        #cartTable td:nth-child(3) { width: 18%; }
-        
-        #cartTable th:nth-child(4),
-        #cartTable td:nth-child(4) { width: 18%; }
-        
-        #cartTable th:nth-child(5),
-        #cartTable td:nth-child(5) { width: 15%; }
-        
-        #cartTable th:nth-child(6),
-        #cartTable td:nth-child(6) { width: 5%; }
+        /* Column widths - desktop */
+        @media (min-width: 769px) {
+            #cartTable {
+                table-layout: fixed;
+            }
+            #cartTable th:nth-child(1),
+            #cartTable td:nth-child(1) { width: 32%; }
+            
+            #cartTable th:nth-child(2),
+            #cartTable td:nth-child(2) { width: 12%; }
+            
+            #cartTable th:nth-child(3),
+            #cartTable td:nth-child(3) { width: 18%; }
+            
+            #cartTable th:nth-child(4),
+            #cartTable td:nth-child(4) { width: 18%; }
+            
+            #cartTable th:nth-child(5),
+            #cartTable td:nth-child(5) { width: 14%; }
+            
+            #cartTable th:nth-child(6),
+            #cartTable td:nth-child(6) { width: 6%; }
+        }
+
+        @media (max-width: 768px) {
+            #cartTable {
+                min-width: 620px;
+                table-layout: auto;
+            }
+            #cartTable th:nth-child(1),
+            #cartTable td:nth-child(1) { min-width: 160px; }
+            
+            #cartTable th:nth-child(2),
+            #cartTable td:nth-child(2) { min-width: 80px; }
+            
+            #cartTable th:nth-child(3),
+            #cartTable td:nth-child(3) { min-width: 110px; }
+            
+            #cartTable th:nth-child(4),
+            #cartTable td:nth-child(4) { min-width: 110px; }
+            
+            #cartTable th:nth-child(5),
+            #cartTable td:nth-child(5) { min-width: 100px; }
+            
+            #cartTable th:nth-child(6),
+            #cartTable td:nth-child(6) { min-width: 50px; }
+        }
 
         #cartTable .qty-input {
             width: 70px;
@@ -86,6 +191,59 @@ require_once __DIR__ . '/../../config/db.php';
             scrollbar-width: thin;
             scrollbar-color: #888 #f1f1f1;
         }
+
+        /* Modal pembelian: lebih lebar, lebih ringkas */
+        #addPurchaseModal .modal-dialog {
+            max-width: 980px;
+        }
+
+        #addPurchaseModal .modal-header,
+        #addPurchaseModal .modal-footer {
+            padding: 0.5rem 0.85rem;
+        }
+
+        #addPurchaseModal .modal-body {
+            padding: 0.5rem 0.85rem;
+        }
+
+        #addPurchaseModal .modal-body .row.mb-4 {
+            margin-bottom: 0.5rem !important;
+        }
+
+        #addPurchaseModal .modal-body .card {
+            margin-bottom: 0.5rem;
+        }
+
+        #addPurchaseModal .modal-body .card-header {
+            padding: 0.4rem 0.75rem;
+        }
+
+        #addPurchaseModal .modal-body .card-body {
+            padding: 0.6rem 0.75rem;
+        }
+
+        #addPurchaseModal .form-label {
+            margin-bottom: 0.2rem;
+        }
+
+        #addPurchaseModal .form-control,
+        #addPurchaseModal .form-select {
+            padding: 0.3rem 0.5rem;
+        }
+
+        #addPurchaseModal .input-group-text {
+            padding: 0.3rem 0.5rem;
+        }
+
+        #addPurchaseModal .btn {
+            padding: 0.35rem 0.65rem;
+        }
+
+        .qty-summary-hover {
+            cursor: help;
+            text-decoration: underline dotted;
+            text-underline-offset: 2px;
+        }
     </style>
 </head>
 <body>
@@ -96,6 +254,9 @@ require_once __DIR__ . '/../../config/db.php';
     <div class="main-content" id="main-content">
         <!-- Top Navbar -->
         <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
             <h2>Manajemen Pembelian</h2>
             <div class="top-info">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
@@ -103,14 +264,29 @@ require_once __DIR__ . '/../../config/db.php';
         </nav>
         
         <div class="container-fluid mt-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2>Manajemen Pembelian</h2>
-                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addPurchaseModal">
-                    <i class="fas fa-plus"></i> Tambah Pembelian Baru
-                </button>
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h2 class="mb-0">Manajemen Pembelian</h2>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addPurchaseModal">
+                        <i class="fas fa-plus"></i> Tambah Pembelian Baru
+                    </button>
+                </div>
             </div>
 
-            <table class="table table-striped table-hover">
+            <!-- Search filter with camera barcode scanner -->
+            <div class="row mb-3 g-2">
+                <div class="col-md-4 col-sm-6">
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="searchPurchaseTable" placeholder="Cari No SJ / Supplier / Barcode...">
+                        <button type="button" class="btn btn-outline-primary btn-barcode-scan" id="btnScanPurchaseSearch" title="Scan Barcode Kamera">
+                            <i class="fas fa-camera"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-scroll-container">
+            <table class="table table-striped table-hover" id="purchaseMainTable">
                 <thead class="table-dark">
                     <tr>
                         <th>No SJ</th>
@@ -125,11 +301,30 @@ require_once __DIR__ . '/../../config/db.php';
                 <tbody>
                     <?php
                     // Group purchases by nomor_pembelian
+                    $has_jumlah_konversi = purchase_column_exists($conn, 'jumlah_konversi');
+                    $has_satuan_digunakan = purchase_column_exists($conn, 'satuan_digunakan');
+
+                    $total_converted_expr = $has_jumlah_konversi
+                        ? "SUM(CASE WHEN p.jumlah_konversi > 0 THEN p.jumlah_konversi ELSE p.jumlah END)"
+                        : "SUM(p.jumlah)";
+
+                    $unit_count_expr = $has_satuan_digunakan
+                        ? "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(p.satuan_digunakan, '')) <> '' THEN UPPER(TRIM(p.satuan_digunakan)) END)"
+                        : "0";
+
+                    $unit_name_expr = $has_satuan_digunakan
+                        ? "COALESCE(MAX(CASE WHEN TRIM(COALESCE(p.satuan_digunakan, '')) <> '' THEN p.satuan_digunakan END), '')"
+                        : "''";
+
                     $sql = "SELECT 
                                 p.nomor_pembelian as nomor_pembelian,
                                 p.tanggal_pembelian as tanggal_pembelian,
                                 s.nama as supplier,
                                 COUNT(p.id) as total_items,
+                                SUM(p.jumlah) as total_qty_original,
+                                {$total_converted_expr} as total_qty_converted,
+                                {$unit_count_expr} as total_unit_types,
+                                {$unit_name_expr} as unit_name,
                                 SUM(p.total_biaya) as total_cost,
                                 p.status_pembayaran as status_pembayaran
                             FROM pembelian p 
@@ -143,15 +338,24 @@ require_once __DIR__ . '/../../config/db.php';
                         while($row = $result->fetch_assoc()) {
                             $status_class = $row['status_pembayaran'] == 'paid' ? 'success' : ($row['status_pembayaran'] == 'partial' ? 'warning' : 'danger');
                             $status_text = $row['status_pembayaran'] == 'paid' ? 'Lunas' : ($row['status_pembayaran'] == 'partial' ? 'Sebagian' : 'Pending');
+                            $qty_summary = format_purchase_summary_qty(
+                                $row['total_qty_original'] ?? 0,
+                                $row['total_unit_types'] ?? 0,
+                                $row['unit_name'] ?? '',
+                                $row['total_qty_converted'] ?? 0,
+                                $row['total_items'] ?? 0
+                            );
+                            $qty_breakdown = build_purchase_unit_breakdown($conn, $row['nomor_pembelian'] ?? '', $has_satuan_digunakan);
+                            $tooltip_text = $qty_breakdown !== '' ? ('Detail satuan: ' . $qty_breakdown) : ('Ringkasan qty: ' . $qty_summary);
                             
                             echo "<tr>";
-                            echo "<td><strong>" . htmlspecialchars($row["nomor_pembelian"]) . "</strong></td>";
-                            echo "<td>" . date('d/m/Y H:i:s', strtotime($row["tanggal_pembelian"])) . "</td>";
-                            echo "<td>" . htmlspecialchars($row["supplier"]) . "</td>";
-                            echo "<td>" . $row["total_items"] . " item</td>";
-                            echo "<td><strong>Rp " . number_format($row["total_cost"], 0, ',', '.') . "</strong></td>";
-                            echo "<td><span class='badge bg-{$status_class}'>{$status_text}</span></td>";
-                            echo "<td>
+                            echo "<td data-label='No SJ'><strong>" . htmlspecialchars($row["nomor_pembelian"]) . "</strong></td>";
+                            echo "<td data-label='Tanggal'>" . date('d/m/Y H:i:s', strtotime($row["tanggal_pembelian"])) . "</td>";
+                            echo "<td data-label='Supplier'>" . htmlspecialchars($row["supplier"]) . "</td>";
+                            echo "<td data-label='Total Item'><span class='qty-summary-hover' data-bs-toggle='tooltip' data-bs-placement='top' data-bs-title='" . htmlspecialchars($tooltip_text, ENT_QUOTES, 'UTF-8') . "'>" . htmlspecialchars($qty_summary) . "</span></td>";
+                            echo "<td data-label='Total Biaya'><strong style='color: #4f46e5;'>Rp " . number_format($row["total_cost"], 0, ',', '.') . "</strong></td>";
+                            echo "<td data-label='Status'><span class='badge bg-{$status_class}'>{$status_text}</span></td>";
+                            echo "<td data-label='Action'>
                                     <div class='btn-group'>
                                         <button class='btn btn-info btn-sm' onclick='viewPurchaseDetail(\"" . htmlspecialchars($row["nomor_pembelian"]) . "\")' title='Detail'>
                                             <i class='fas fa-eye'></i>
@@ -169,12 +373,13 @@ require_once __DIR__ . '/../../config/db.php';
                     ?>
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 
     <!-- Modal Form Pembelian -->
     <div class="modal fade" id="addPurchaseModal" tabindex="-1" aria-labelledby="addPurchaseModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title" id="addPurchaseModalLabel">
@@ -191,7 +396,7 @@ require_once __DIR__ . '/../../config/db.php';
                                 <input type="text" class="form-control" id="noSJ" name="no_sj" placeholder="Contoh: SJ-20260118-001" required>
                                 <small class="text-info">✓ Nomor digunakan apa adanya. Pastikan UNIK!</small>
                                 <div class="form-check mt-2">
-                                    <input class="form-check-input" type="checkbox" id="autoNoSJ">
+                                    <input class="form-check-input" type="checkbox" id="autoNoSJ" checked>
                                     <label class="form-check-label" for="autoNoSJ">Buat otomatis</label>
                                 </div>
                             </div>
@@ -234,9 +439,18 @@ require_once __DIR__ . '/../../config/db.php';
                             </div>
                             <div class="card-body">
                                 <div class="row">
-                                    <div class="col-md-4">
-                                        <label class="form-label">Produk</label>
-                                        <select class="form-control" id="productSelect">
+                                    <div class="col-md-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <label class="form-label mb-0"><strong>Produk</strong></label>
+                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-barcode-scan" id="btnScanPurchaseProduct" title="Scan Barcode Kamera HP">
+                                                <i class="fas fa-camera"></i> <span style="font-size: 11px;">Scan</span>
+                                            </button>
+                                        </div>
+                                        <div class="position-relative">
+                                            <input type="text" class="form-control" id="productSearchInput" placeholder="Ketik nama produk / scan..." autocomplete="off">
+                                            <div id="productSuggestions" class="list-group position-absolute w-100 shadow-sm" style="display: none; z-index: 1050; max-height: 250px; overflow-y: auto; top: 100%; left: 0;"></div>
+                                        </div>
+                                        <select class="form-control d-none" id="productSelect">
                                             <option value="">-- Pilih Produk --</option>
                                             <?php
                                               // Some installations may not have 'berat_kg' column in 'satuan' table.
@@ -247,7 +461,7 @@ require_once __DIR__ . '/../../config/db.php';
                                                   $berat_select = ", s.berat_kg";
                                               }
 
-                                              $sql = "SELECT p.id, p.nama, p.harga_beli, p.harga_jual,
+                                              $sql = "SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_beli, p.harga_jual, p.satuan_default,
                                                         ps.id as ps_id, ps.harga_jual as ms_harga,
                                                         s.nama_satuan, s.konversi" . $berat_select . "\n"
                                                      . "FROM produk p\n"
@@ -261,8 +475,11 @@ require_once __DIR__ . '/../../config/db.php';
                                                     $ms_unit = $row["nama_satuan"] ?? '';
                                                     $ms_konv = $row["konversi"] ?? '';
                                                     $ps_id = $row["ps_id"] ?? '';
-                                                    $unitInfo = $ms_unit ? $ms_unit : 'Satuan terkecil';
-                                                    echo "<option value='" . $row["id"] . "' data-name='" . htmlspecialchars($row["nama"]) . "' data-cost='" . $row["harga_beli"] . "' data-sell='" . $row["harga_jual"] . "' data-msprice='" . $ms_harga . "' data-msunit='" . htmlspecialchars($ms_unit) . "' data-mskonv='" . $ms_konv . "' data-psid='" . $ps_id . "' data-unit='" . htmlspecialchars($unitInfo) . "' data-beratkg='" . ($row["berat_kg"] ?? '') . "'>" . htmlspecialchars($row["nama"]) . "</option>";
+                                                    $default_unit = trim($row["satuan_default"] ?? '');
+                                                    $unitInfo = $ms_unit ? $ms_unit : ($default_unit !== '' ? $default_unit : 'Satuan terkecil');
+                                                    $bKode = htmlspecialchars($row["kode"] ?? '');
+                                                    $bBarcode = htmlspecialchars($row["kode_bar"] ?? '');
+                                                    echo "<option value='" . $row["id"] . "' data-kode='" . $bKode . "' data-barcode='" . $bBarcode . "' data-name='" . htmlspecialchars($row["nama"]) . "' data-cost='" . $row["harga_beli"] . "' data-sell='" . $row["harga_jual"] . "' data-msprice='" . $ms_harga . "' data-msunit='" . htmlspecialchars($ms_unit) . "' data-mskonv='" . $ms_konv . "' data-psid='" . $ps_id . "' data-unit='" . htmlspecialchars($unitInfo) . "' data-beratkg='" . ($row["berat_kg"] ?? '') . "'>" . htmlspecialchars($row["nama"]) . "</option>";
                                                 }
                                             }
                                             ?>
@@ -271,6 +488,12 @@ require_once __DIR__ . '/../../config/db.php';
                                     <div class="col-md-2">
                                         <label class="form-label">Jumlah</label>
                                         <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">Satuan</label>
+                                        <select class="form-control" id="productUnit">
+                                            <option value="">-- Pilih Satuan --</option>
+                                        </select>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">Harga Beli</label>
@@ -305,16 +528,16 @@ require_once __DIR__ . '/../../config/db.php';
                             </div>
                             <div class="card-body">
                                 <div class="table-responsive">
-                                    <div class="cart-scroll-wrapper" style="max-height: 400px; overflow-y: auto; position: relative;">
-                                        <table class="table table-bordered" id="cartTable">
+                                    <div class="cart-scroll-wrapper" style="max-height: 400px; overflow-y: auto; overflow-x: auto; -webkit-overflow-scrolling: touch; position: relative;">
+                                        <table class="table table-bordered align-middle" id="cartTable">
                                             <thead class="table-light" style="position: sticky; top: 0; z-index: 10; background: white;">
                                                 <tr>
-                                                    <th width="36%">Produk</th>
-                                                    <th width="8%">Jumlah</th>
-                                                    <th width="18%">Harga Beli</th>
-                                                    <th width="18%">Harga Jual</th>
-                                                    <th width="15%">Subtotal</th>
-                                                    <th width="5%">Aksi</th>
+                                                    <th>Produk</th>
+                                                    <th class="text-center">Jumlah</th>
+                                                    <th class="text-end">Harga Beli</th>
+                                                    <th class="text-end">Harga Jual</th>
+                                                    <th class="text-end">Subtotal</th>
+                                                    <th class="text-center">Aksi</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="cartBody">
@@ -347,6 +570,22 @@ require_once __DIR__ . '/../../config/db.php';
                             <div class="col-md-6">
                                 <label class="form-label">Catatan</label>
                                 <textarea class="form-control" id="notes" name="notes" rows="2" placeholder="Catatan tambahan (opsional)"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Biaya Tambahan -->
+                        <div class="row mt-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Biaya Sopir</label>
+                                <input type="number" class="form-control" id="biayaSopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Biaya Kuli</label>
+                                <input type="number" class="form-control" id="biayaKuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">DP (Down Payment)</label>
+                                <input type="number" class="form-control" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
                             </div>
                         </div>
                     </form>
@@ -465,8 +704,10 @@ require_once __DIR__ . '/../../config/db.php';
         $settings_result = $conn->query($settings_query);
         $settings = $settings_result->fetch_assoc() ?? [];
         
-        $ukuran_kertas = $settings['printer_laporan'] ?? '80';
-        $nama_printer = $settings['nama_printer_laporan'] ?? '';
+        // Use new printer type system for purchases
+        $printer_type = $settings['printer_pembelian_type'] ?? 'small';
+        $nama_printer = ($printer_type === 'small') ? ($settings['nama_printer_kecil'] ?? '') : ($settings['nama_printer_besar'] ?? '');
+        $ukuran_kertas = ($printer_type === 'small') ? '58' : '80';
         
         // Get supplier name
         $supplier_name = 'Unknown';
@@ -482,85 +723,172 @@ require_once __DIR__ . '/../../config/db.php';
     ?>
     <!-- Hidden receipt for printing -->
     <div id="receiptPurchase" style="display: none;">
-        <div style="width: <?php echo $ukuran_kertas; ?>mm; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.4;">
-            <!-- Header Toko -->
-            <div style="text-align: center; margin-bottom: 8px;">
-                <div style="font-weight: bold; margin-bottom: 4px; font-size: 12px;"><?php echo strtoupper($settings['nama_toko'] ?? 'TOKO'); ?></div>
+        <div style="width: 200mm; max-width: 100%; font-family: Arial, sans-serif; font-size: 11px; line-height: 1.4; padding: 10px; background: white;">
+            <div style="text-align: center; margin-bottom: 12px; border-bottom: 1px solid #000; padding-bottom: 8px;">
+                <div style="font-size: 13px; font-weight: 700;"><?php echo htmlspecialchars($settings['nama_toko'] ?? 'POS Toko Beras'); ?></div>
                 <?php if (!empty($settings['alamat_toko'])): ?>
-                    <div style="font-size: 10px;">
-                    <?php 
-                    $alamat_lines = explode("\n", $settings['alamat_toko']);
-                    foreach ($alamat_lines as $line): 
-                        if (trim($line) !== ''):
-                    ?>
-                        <?php echo trim($line); ?><br>
-                    <?php 
-                        endif;
-                    endforeach; 
-                    ?>
-                    </div>
-                <?php endif; ?>
-                <?php if (!empty($settings['no_tlp_toko'])): ?>
-                    <div style="font-size: 10px; margin-top: 2px;"><?php echo $settings['no_tlp_toko']; ?></div>
+                    <div style="font-size: 10px; color: #666;"><?php echo nl2br(htmlspecialchars($settings['alamat_toko'])); ?></div>
                 <?php endif; ?>
             </div>
             
-            <div style="text-align: center; font-size: 11px; margin: 6px 0; font-weight: bold;">NOTA PEMBELIAN</div>
-            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
-            
-            <!-- Info Transaksi -->
-            <div style="font-size: 10px; margin-bottom: 4px;">
-                <div style="margin-bottom: 2px;">No SJ: <?php echo htmlspecialchars($_SESSION['last_purchase']['no_sj']); ?></div>
-                <div style="margin-bottom: 2px;">Tanggal: <?php echo date('d/m/Y H:i:s', strtotime($_SESSION['last_purchase']['date'])); ?></div>
-                <div style="margin-bottom: 2px;">Supplier: <?php echo htmlspecialchars($supplier_name); ?></div>
-                <div style="margin-bottom: 2px;">Admin: <?php echo $_SESSION['username']; ?></div>
+            <!-- Header Info -->
+            <div style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #000;">
+                <div style="font-size: 10px; margin-bottom: 2px;">
+                    <strong>No SJ:</strong> <?php echo htmlspecialchars($_SESSION['last_purchase']['no_sj']); ?>
+                </div>
+                <div style="font-size: 10px; margin-bottom: 2px;">
+                    <strong>Supplier:</strong> <?php echo strtoupper(htmlspecialchars($supplier_name)); ?>
+                </div>
+                <div style="font-size: 10px;">
+                    <strong>Tanggal:</strong> <?php echo date('d/m/Y H:i', strtotime($_SESSION['last_purchase']['date'])); ?>
+                </div>
             </div>
             
-            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
-            
-            <!-- Items -->
-            <?php if (isset($_SESSION['last_purchase']['items'])): ?>
-                <?php 
-                $grand_total = 0;
-                foreach ($_SESSION['last_purchase']['items'] as $item): 
-                    $subtotal = (float)$item['harga_beli'] * (int)$item['jumlah'];
-                    $grand_total += $subtotal;
-                ?>
-                    <div style="margin-bottom: 5px;">
-                        <div style="font-weight: bold; margin-bottom: 2px;"><?php echo strtoupper($item['nama_produk']); ?></div>
-                        <div style="display: flex; justify-content: space-between; font-size: 10px;">
-                            <span><?php echo $item['jumlah']; ?> x Rp <?php echo number_format($item['harga_beli'], 0, ',', '.'); ?></span>
-                            <span>Rp <?php echo number_format($subtotal, 0, ',', '.'); ?></span>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
+            <!-- Items Table -->
+            <?php 
+            $grand_total = 0;
+            $total_qty = 0;
+
+            $format_decimal_id = function($value) {
+                $formatted = number_format((float)$value, 3, ',', '.');
+                $formatted = rtrim(rtrim($formatted, '0'), ',');
+                return $formatted === '' ? '0' : $formatted;
+            };
+
+            $format_qty_unit_purchase = function($jumlah, $satuan, $jumlah_konversi) use ($format_decimal_id) {
+                $jumlah_display = $format_decimal_id($jumlah);
+                $satuan_display = trim((string)$satuan);
+                $konversi_val = (float)$jumlah_konversi;
+
+                if ($satuan_display !== '') {
+                    if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+                        return $jumlah_display . ' ' . $satuan_display . ' = ' . $format_decimal_id($konversi_val) . ' pcs';
+                    }
+                    return $jumlah_display . ' ' . $satuan_display;
+                }
+
+                if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+                    return $jumlah_display . ' = ' . $format_decimal_id($konversi_val) . ' pcs';
+                }
+
+                return $jumlah_display;
+            };
+
+            if (isset($_SESSION['last_purchase']['items']) && is_array($_SESSION['last_purchase']['items'])): 
+            ?>
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10px; border: 1px solid #000;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid #000;">
+                            <th style="text-align: left; padding: 5px 5px; font-weight: bold; word-wrap: break-word; border-right: 1px solid #000;">Produk</th>
+                            <th style="text-align: center; padding: 5px 5px; width: 12%; font-weight: bold; border-right: 1px solid #000;">Jumlah</th>
+                            <th style="text-align: right; padding: 5px 5px; width: 22%; font-weight: bold; border-right: 1px solid #000;">Harga Beli</th>
+                            <th style="text-align: right; padding: 5px 5px; width: 22%; font-weight: bold;">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php 
+                    foreach ($_SESSION['last_purchase']['items'] as $item): 
+                        $harga_beli = isset($item['price']) ? (float)$item['price'] : (isset($item['cost']) ? (float)$item['cost'] : (float)($item['harga_beli'] ?? 0));
+                        $jumlah = isset($item['qty']) ? (float)$item['qty'] : (float)($item['jumlah'] ?? 0);
+                        $jumlah_konversi = isset($item['qty_konversi']) ? (float)$item['qty_konversi'] : (float)($item['jumlah_konversi'] ?? 0);
+                        $satuan_digunakan = $item['satuan'] ?? ($item['satuan_digunakan'] ?? '');
+                        $nama_produk = isset($item['name']) ? $item['name'] : ($item['nama_produk'] ?? ($item['nama'] ?? 'Produk'));
+                        $subtotal = $harga_beli * $jumlah;
+                        $grand_total += $subtotal;
+                        $total_qty += ($jumlah_konversi > 0 ? $jumlah_konversi : $jumlah);
+                        $qty_display = $format_qty_unit_purchase($jumlah, $satuan_digunakan, $jumlah_konversi);
+                    ?>
+                        <tr style="border-bottom: 1px solid #e0e0e0;">
+                            <td style="padding: 4px 5px; word-wrap: break-word; border-right: 1px solid #e0e0e0;"><?php echo htmlspecialchars($nama_produk); ?></td>
+                            <td style="text-align: center; padding: 4px 5px; border-right: 1px solid #e0e0e0;"><?php echo htmlspecialchars($qty_display); ?></td>
+                            <td style="text-align: right; padding: 4px 5px; border-right: 1px solid #e0e0e0;">Rp <?php echo number_format($harga_beli, 0, ',', '.'); ?></td>
+                            <td style="text-align: right; padding: 4px 5px;">Rp <?php echo number_format($subtotal, 0, ',', '.'); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php else: ?>
+                <div style="text-align: center; font-size: 10px; margin: 10px 0; color: #999;">
+                    (Tidak ada item)
+                </div>
             <?php endif; ?>
-            
-            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
             
             <!-- Total -->
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 11px; font-weight: bold;">
-                <span>TOTAL</span>
-                <span>Rp <?php echo number_format($grand_total, 0, ',', '.'); ?></span>
+            <?php 
+            // Ambil biaya tambahan dari session
+            $biaya_sopir = isset($_SESSION['last_purchase']['biaya_sopir']) ? (float)$_SESSION['last_purchase']['biaya_sopir'] : 0;
+            $biaya_kuli = isset($_SESSION['last_purchase']['biaya_kuli']) ? (float)$_SESSION['last_purchase']['biaya_kuli'] : 0;
+            $dp = isset($_SESSION['last_purchase']['dp']) ? (float)$_SESSION['last_purchase']['dp'] : 0;
+            
+            // Hitung total bayar
+            $total_bayar = $grand_total - $biaya_sopir - $biaya_kuli - $dp;
+            ?>
+            <div style="margin-bottom: 12px; border: 1px solid #000; border-top: 2px solid #000;">
+                <div style="display: grid; grid-template-columns: 1fr 12% 22% 22%; gap: 0; font-weight: bold; font-size: 11px;">
+                    <div style="padding: 6px 5px; border-right: 1px solid #000; text-align: left;">Total</div>
+                    <div style="padding: 6px 5px; border-right: 1px solid #000; text-align: center;"><?php echo $format_decimal_id($total_qty); ?> pcs</div>
+                    <div style="padding: 6px 5px; border-right: 1px solid #000;">&nbsp;</div>
+                    <div style="padding: 6px 5px; text-align: right;">Rp <?php echo number_format($grand_total, 0, ',', '.'); ?></div>
+                </div>
+                <?php if ($biaya_sopir > 0 || $biaya_kuli > 0 || $dp > 0): ?>
+                <div style="border-top: 1px solid #000; padding: 6px 5px; font-size: 10px;">
+                    <?php if ($biaya_sopir > 0): ?>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+                        <span>Biaya Sopir</span>
+                        <span>- Rp <?php echo number_format($biaya_sopir, 0, ',', '.'); ?></span>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($biaya_kuli > 0): ?>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+                        <span>Biaya Kuli</span>
+                        <span>- Rp <?php echo number_format($biaya_kuli, 0, ',', '.'); ?></span>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($dp > 0): ?>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+                        <span>DP (Down Payment)</span>
+                        <span>- Rp <?php echo number_format($dp, 0, ',', '.'); ?></span>
+                    </div>
+                    <?php endif; ?>
+                    <div style="border-top: 1px solid #000; padding-top: 4px; display: flex; justify-content: space-between; font-weight: bold; font-size: 11px;">
+                        <span>Total Bayar</span>
+                        <span>Rp <?php echo number_format($total_bayar, 0, ',', '.'); ?></span>
+                    </div>
+                </div>
+                <?php endif; ?>
             </div>
             
-            <!-- Status Pembayaran -->
-            <div style="text-align: center; margin-bottom: 4px; font-size: 10px;">
-                Status: <?php echo strtoupper($_SESSION['last_purchase']['payment_status'] ?? 'PAID'); ?>
+            <!-- Status -->
+            <div style="text-align: center; font-size: 10px; margin-bottom: 12px;">
+                <strong>Status: <?php echo strtoupper($_SESSION['last_purchase']['payment_status'] ?? 'PAID'); ?></strong>
             </div>
             
+            <!-- Catatan -->
             <?php if (!empty($_SESSION['last_purchase']['notes'])): ?>
-            <div style="font-size: 10px; margin-bottom: 4px;">
-                Catatan: <?php echo htmlspecialchars($_SESSION['last_purchase']['notes']); ?>
-            </div>
+                <div style="font-size: 9px; margin-bottom: 12px;">
+                    <strong>Catatan:</strong><br>
+                    <?php echo nl2br(htmlspecialchars($_SESSION['last_purchase']['notes'])); ?>
+                </div>
             <?php endif; ?>
             
-            <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
-            
-            <!-- Footer -->
-            <div style="text-align: center; font-size: 10px; margin-bottom: 4px;">
-                <div><?php echo $settings['footer_struk'] ?? 'Terima Kasih'; ?></div>
+            <!-- Signature Section -->
+            <div style="margin-top: 30px;">
+                <div style="display: flex; justify-content: space-between; gap: 20px;">
+                    <!-- Pengirim -->
+                    <div style="flex: 1; text-align: center;">
+                        <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Pengirim</div>
+                        <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
+                        <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+                    </div>
+                    <!-- Penerima -->
+                    <div style="flex: 1; text-align: center;">
+                        <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Penerima</div>
+                        <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
+                        <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+                    </div>
+                </div>
             </div>
+            
         </div>
     </div>
     
@@ -588,35 +916,25 @@ require_once __DIR__ . '/../../config/db.php';
             
             const htmlContent = receiptContent.innerHTML;
             const printerName = window.PRINTER_CONFIG_PURCHASE.printerName;
-            
-            // Check if QZ Tray is available
-            if (typeof qz !== 'undefined' && qz.websocket) {
-                qz.websocket.connect()
-                    .then(function() {
-                        console.log('QZ Tray connected for purchase receipt');
-                        return printerName ? qz.printers.find(printerName) : qz.printers.getDefault();
-                    })
-                    .then(function(printer) {
-                        console.log('Printing to:', printer);
-                        const config = qz.configs.create(printer, { scaleContent: false });
-                        const data = [{ type: 'html', format: 'plain', data: htmlContent }];
-                        return qz.print(config, data);
-                    })
-                    .then(function() {
-                        console.log('Print successful');
-                        window.location.href = 'purchases.php';
-                    })
-                    .catch(function(err) {
-                        console.warn('QZ Tray error, using browser print:', err);
-                        // Show info dialog
-                        alert('QZ Tray tidak aktif.\n\nMenggunakan browser print dialog sebagai alternatif.\n\nTip: Install dan jalankan QZ Tray untuk direct print ke printer thermal.');
-                        fallbackBrowserPrintPurchase(htmlContent);
-                    });
+            const printerType = window.PRINTER_CONFIG_PURCHASE.printerType;
+
+            if (printerType === 'large' && !printerName) {
+                alert('Nama printer besar belum dipilih di Pengaturan Printer. Silakan pilih printer besar terlebih dahulu.');
+                return;
+            }
+
+            if (typeof PrintServiceClient !== 'undefined' && printerName) {
+                console.log('[printPurchaseReceipt] Sending to PrintServiceClient');
+                PrintServiceClient.sendToPrinter({
+                    printerName: printerName,
+                    htmlContent: htmlContent,
+                    printerType: printerType
+                });
                 return;
             }
             
-            // QZ Tray not available - use browser print
-            console.log('QZ Tray not available, using browser print');
+            // PrintServiceClient not available - use browser print fallback
+            console.log('[printPurchaseReceipt] PrintServiceClient not available, using browser print');
             fallbackBrowserPrintPurchase(htmlContent);
         }
         
@@ -651,13 +969,16 @@ require_once __DIR__ . '/../../config/db.php';
     $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
     $settings_result = $conn->query($settings_query);
     $settings = $settings_result->fetch_assoc() ?? [];
-    $ukuran_kertas = $settings['printer_laporan'] ?? '80';
-    $nama_printer = $settings['nama_printer_laporan'] ?? '';
+    // Use new printer type system for purchases
+    $printer_type = $settings['printer_pembelian_type'] ?? 'small';
+    $nama_printer = ($printer_type === 'small') ? ($settings['nama_printer_kecil'] ?? '') : ($settings['nama_printer_besar'] ?? '');
+    $ukuran_kertas = ($printer_type === 'small') ? '58' : '80';
     ?>
     <script>
         window.PRINTER_CONFIG_PURCHASE = {
             printerName: <?php echo json_encode($nama_printer); ?>,
-            paperSize: <?php echo json_encode($ukuran_kertas); ?>
+            paperSize: <?php echo json_encode($ukuran_kertas); ?>,
+            printerType: <?php echo json_encode($printer_type); ?>
         };
     </script>
 
@@ -702,20 +1023,20 @@ require_once __DIR__ . '/../../config/db.php';
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     
-    <!-- QZ Tray Dependencies (REQUIRED before qz-tray.js) - LOCAL FILES (OFFLINE) -->
-    <?php if (file_exists(__DIR__ . '/../../assets/vendor/qz-tray/qz-tray.js')): ?>
-        <!-- RSVP.js untuk Promises (LOCAL) -->
-        <script src="../../assets/vendor/qz-tray/rsvp.min.js"></script>
-        <!-- Sha256 untuk signing (LOCAL) -->
-        <script src="../../assets/vendor/qz-tray/sha256.min.js"></script>
-        <!-- QZ Tray library -->
-        <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
-        <!-- QZ Tray Checker (auto-detect & notify) -->
-        <script src="../../assets/js/qz-tray-checker.js"></script>
-    <?php endif; ?>
-    
     <script src="../../assets/js/common.js"></script>
-    <script src="../../assets/js/modules/purchases/purchases.js"></script>
+    <script src="../../assets/js/print-service-client.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+            tooltipTriggerList.forEach(function (tooltipTriggerEl) {
+                new bootstrap.Tooltip(tooltipTriggerEl, {
+                    trigger: 'hover focus',
+                    delay: { show: 150, hide: 50 }
+                });
+            });
+        });
+    </script>
+    <script src="../../assets/js/modules/purchases/purchases.js?v=<?php echo time(); ?>"></script>
     <script>
         // Handler untuk menyimpan supplier baru
         document.getElementById('btnSimpanSupplier').addEventListener('click', function() {
@@ -759,6 +1080,98 @@ require_once __DIR__ . '/../../config/db.php';
                 alert('Terjadi kesalahan saat menyimpan supplier');
             });
         });
+
+        // Barcode Scanner Handler in Purchases Modal
+        document.addEventListener('DOMContentLoaded', function() {
+            // Scanner in Add Purchase Modal
+            const btnScanProduct = document.getElementById('btnScanPurchaseProduct');
+            if (btnScanProduct) {
+                btnScanProduct.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    if (typeof window.openCameraBarcodeScanner === 'function') {
+                        window.openCameraBarcodeScanner({
+                            closeOnScan: true,
+                            onScan: function(barcode) {
+                                const cleanBarcode = (barcode || '').trim().toLowerCase();
+                                const selectEl = document.getElementById('productSelect');
+                                if (!selectEl) return;
+
+                                let matchedOption = null;
+                                for (let i = 0; i < selectEl.options.length; i++) {
+                                    const opt = selectEl.options[i];
+                                    const bCode = (opt.getAttribute('data-barcode') || '').toLowerCase();
+                                    const kCode = (opt.getAttribute('data-kode') || '').toLowerCase();
+                                    const text = (opt.textContent || '').toLowerCase();
+
+                                    if (bCode === cleanBarcode || kCode === cleanBarcode || text.indexOf(cleanBarcode) !== -1) {
+                                        matchedOption = opt;
+                                        break;
+                                    }
+                                }
+
+                                if (matchedOption) {
+                                    selectEl.value = matchedOption.value;
+                                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                                    const qtyInput = document.getElementById('productQty');
+                                    if (qtyInput) {
+                                        qtyInput.focus();
+                                        if (parseInt(qtyInput.value || 0) === 0) qtyInput.value = 1;
+                                    }
+                                } else {
+                                    alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+
+            // Scanner in Purchase Table Filter
+            const btnScanSearch = document.getElementById('btnScanPurchaseSearch');
+            const searchInput = document.getElementById('searchPurchaseTable');
+            const mainTable = document.getElementById('purchaseMainTable');
+
+            function filterPurchases(query) {
+                if (!mainTable) return;
+                const filter = (query || '').toLowerCase().trim();
+                const rows = mainTable.querySelectorAll('tbody tr');
+                rows.forEach(row => {
+                    const text = (row.textContent || '').toLowerCase();
+                    if (!filter || text.indexOf(filter) !== -1) {
+                        row.style.display = '';
+                    } else {
+                        row.style.display = 'none';
+                    }
+                });
+            }
+
+            if (searchInput) {
+                searchInput.addEventListener('input', function() {
+                    filterPurchases(this.value);
+                });
+            }
+
+            if (btnScanSearch) {
+                btnScanSearch.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    if (typeof window.openCameraBarcodeScanner === 'function') {
+                        window.openCameraBarcodeScanner({
+                            targetInput: '#searchPurchaseTable',
+                            closeOnScan: true,
+                            onScan: function(code) {
+                                if (searchInput) {
+                                    searchInput.value = code;
+                                    filterPurchases(code);
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
     </script>
+    <!-- Barcode Scanner Dependencies & Implementation -->
+    <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=3.0"></script>
 </body>
 </html>

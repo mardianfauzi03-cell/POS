@@ -1,0 +1,975 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header("Location: auth/login.php");
+    exit;
+}
+require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
+enforceMenuAccess($conn, 'po_barang');
+
+$nama_toko = 'POS Toko Beras';
+$alamat_toko = '';
+if (isset($conn)) {
+    $nama_toko_query = "SELECT nama_toko, alamat_toko FROM pengaturan WHERE id = 1 LIMIT 1";
+    $result = $conn->query($nama_toko_query);
+    if ($result && $result->num_rows > 0) {
+        $row = $result->fetch_assoc();
+        if (isset($row['nama_toko']) && $row['nama_toko'] !== '') {
+            $nama_toko = $row['nama_toko'];
+        }
+        if (isset($row['alamat_toko']) && $row['alamat_toko'] !== '') {
+            $alamat_toko = $row['alamat_toko'];
+        }
+    }
+}
+
+// Helper untuk cek kolom/tabel (agar kompatibel jika struktur berbeda)
+function table_exists($table_name) {
+    global $conn;
+    $query = "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1";
+    $stmt = $conn->prepare($query);
+    $stmt->bind_param("s", $table_name);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    return $result && $result->num_rows > 0;
+}
+
+function column_exists($table_name, $column_name) {
+    global $conn;
+    $query = "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1";
+    $stmt = $conn->prepare($query);
+    $stmt->bind_param("ss", $table_name, $column_name);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    return $result && $result->num_rows > 0;
+}
+
+function format_qty_no_trailing($value) {
+    $formatted = number_format((float)$value, 3, ',', '.');
+    $formatted = rtrim(rtrim($formatted, '0'), ',');
+    return $formatted === '' ? '0' : $formatted;
+}
+
+// Get suppliers untuk dropdown
+$suppliers = [];
+$supplier_query = "SELECT id, nama FROM pemasok";
+if (column_exists('pemasok', 'is_active')) {
+    $supplier_query .= " WHERE is_active = 1";
+}
+$supplier_query .= " ORDER BY nama ASC";
+$supplier_result = $conn->query($supplier_query);
+if ($supplier_result) {
+    while ($row = $supplier_result->fetch_assoc()) {
+        $suppliers[] = $row;
+    }
+}
+
+// Get filter parameters
+$search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
+$filter_supplier = isset($_GET['supplier_id']) ? intval($_GET['supplier_id']) : 0;
+$filter_status = isset($_GET['status']) ? trim($_GET['status']) : '';
+$filter_date_start = isset($_GET['date_start']) ? trim($_GET['date_start']) : '';
+$filter_date_end = isset($_GET['date_end']) ? trim($_GET['date_end']) : '';
+
+// Get data PO untuk ditampilkan
+$po_list = [];
+$po_detail_qty_expr = column_exists('po_barang_detail', 'jumlah_konversi')
+    ? "COALESCE(NULLIF(d.jumlah_konversi, 0), d.jumlah)"
+    : "d.jumlah";
+
+$po_where = [];
+$po_params = [];
+$po_types = '';
+
+if ($search_query !== '') {
+    $po_where[] = "(p.nomor_po LIKE ? OR pm.nama LIKE ? OR p.keterangan LIKE ?)";
+    $search_param = '%' . $search_query . '%';
+    $po_params[] = $search_param;
+    $po_params[] = $search_param;
+    $po_params[] = $search_param;
+    $po_types .= 'sss';
+}
+
+if ($filter_supplier > 0) {
+    $po_where[] = "p.supplier_id = ?";
+    $po_params[] = $filter_supplier;
+    $po_types .= 'i';
+}
+
+if ($filter_status !== '') {
+    $po_where[] = "p.status = ?";
+    $po_params[] = $filter_status;
+    $po_types .= 's';
+}
+
+if ($filter_date_start !== '') {
+    $po_where[] = "DATE(p.tanggal_po) >= ?";
+    $po_params[] = $filter_date_start;
+    $po_types .= 's';
+}
+
+if ($filter_date_end !== '') {
+    $po_where[] = "DATE(p.tanggal_po) <= ?";
+    $po_params[] = $filter_date_end;
+    $po_types .= 's';
+}
+
+$where_clause = !empty($po_where) ? ('WHERE ' . implode(' AND ', $po_where)) : '';
+
+$po_query = "SELECT p.*, pm.nama as nama_supplier, COALESCE(pd.total_barang, 0) as total_barang
+             FROM po_barang p
+             LEFT JOIN pemasok pm ON p.supplier_id = pm.id
+             LEFT JOIN (
+                SELECT d.po_id, SUM({$po_detail_qty_expr}) AS total_barang
+                FROM po_barang_detail d
+                GROUP BY d.po_id
+             ) pd ON pd.po_id = p.id
+             {$where_clause}
+             ORDER BY p.tanggal_po DESC LIMIT 200";
+
+if (!empty($po_params)) {
+    $stmt = $conn->prepare($po_query);
+    $stmt->bind_param($po_types, ...$po_params);
+    $stmt->execute();
+    $po_result = $stmt->get_result();
+} else {
+    $po_result = $conn->query($po_query);
+}
+
+if ($po_result) {
+    while ($row = $po_result->fetch_assoc()) {
+        $po_list[] = $row;
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PO BARANG - <?php echo htmlspecialchars($nama_toko); ?></title>
+    <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="assets/css/sticky-header-scroll-body.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <style>
+        /* Modern Sticky Header Scroll Body container */
+        .table-scroll-container {
+            max-height: 520px;
+            overflow-y: auto;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            background: #fff;
+            position: relative;
+        }
+
+        .table-scroll-container table {
+            margin-bottom: 0;
+            width: 100%;
+        }
+
+        .table-scroll-container thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background-color: #f1f5f9 !important;
+            color: #1e293b !important;
+            box-shadow: inset 0 -2px 0 #cbd5e1;
+            white-space: nowrap;
+        }
+
+        /* Cart & Section Layout like Pembelian Baru */
+        .card-header-clean {
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            font-weight: 600;
+        }
+
+        #poCartTable {
+            width: 100%;
+            margin-bottom: 0;
+            font-size: 0.9rem;
+        }
+        
+        #poCartTable td, #poCartTable th {
+            padding: 0.5rem 0.65rem !important;
+            vertical-align: middle;
+        }
+
+        .cart-scroll-wrapper {
+            max-height: 380px;
+            overflow-y: auto;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            position: relative;
+        }
+
+        .cart-scroll-wrapper thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #f8fafc !important;
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        .status-draft { background: #e2e3e5; color: #383d41; }
+        .status-sent { background: #cce5ff; color: #004085; }
+        .status-confirmed { background: #d4edda; color: #155724; }
+        .status-received { background: #d1ecf1; color: #0c5460; }
+        .status-cancelled { background: #f8d7da; color: #721c24; }
+        .table-po {
+            font-size: 0.9rem;
+        }
+
+        /* Mobile Responsive Layout for PO Barang */
+        @media (max-width: 768px) {
+            .po-items-header {
+                display: none !important;
+            }
+            .po-items-body {
+                max-height: none !important;
+                padding: 6px !important;
+            }
+            .po-item-row {
+                padding: 12px !important;
+                margin-bottom: 12px !important;
+                box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+                border: 1px solid #c7d2fe !important;
+            }
+            .po-item-row .row > div {
+                display: block !important;
+                width: 100% !important;
+                margin-bottom: 8px !important;
+            }
+            .po-item-row .mobile-label {
+                display: block !important;
+                font-size: 11px !important;
+                font-weight: 700 !important;
+                color: #4b5563 !important;
+                margin-bottom: 3px !important;
+                text-transform: uppercase !important;
+            }
+            .po-item-row .remove-item-btn {
+                width: 100% !important;
+                padding: 6px !important;
+                margin-top: 4px !important;
+            }
+            .table-responsive {
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+            }
+            .table-po {
+                min-width: 650px !important;
+            }
+        }
+
+        @media (min-width: 769px) {
+            .po-item-row .mobile-label {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Sidebar Template -->
+    <?php include 'templates/sidebar.php'; ?>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Top Navbar -->
+        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
+            <h3 class="h4 mb-0">📦 PO BARANG</h3>
+            <div class="user-info d-flex align-items-center">
+                <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
+                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
+            </div>
+        </nav>
+
+        <!-- Content -->
+        <div class="container-fluid px-4">
+            <!-- Tab Navigation -->
+            <ul class="nav nav-tabs mb-4" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="form-tab" data-bs-toggle="tab" data-bs-target="#form-content" type="button" role="tab" aria-controls="form-content" aria-selected="true">
+                        <i class="fas fa-plus-circle"></i> Buat PO Baru
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="list-tab" data-bs-toggle="tab" data-bs-target="#list-content" type="button" role="tab" aria-controls="list-content" aria-selected="false">
+                        <i class="fas fa-list"></i> Daftar PO (<?php echo count($po_list); ?>)
+                    </button>
+                </li>
+            </ul>
+
+            <!-- Tab Content -->
+            <div class="tab-content">
+                <!-- Form Tab -->
+                <div class="tab-pane fade show active" id="form-content" role="tabpanel" aria-labelledby="form-tab">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0"><i class="fas fa-file-invoice"></i> Form Purchase Order (PO) Baru</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="po-form" method="POST" action="process_po_barang.php">
+                                <!-- Header Info -->
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label for="supplier_id" class="form-label"><strong>Supplier</strong> <span class="text-danger">*</span></label>
+                                        <select class="form-select" id="supplier_id" name="supplier_id" required>
+                                            <option value="">-- Pilih Supplier --</option>
+                                            <?php foreach ($suppliers as $supplier): ?>
+                                                <option value="<?php echo $supplier['id']; ?>">
+                                                    <?php echo htmlspecialchars($supplier['nama']); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="tanggal_po" class="form-label"><strong>Tanggal PO</strong> <span class="text-danger">*</span></label>
+                                        <input type="date" class="form-control" id="tanggal_po" name="tanggal_po" value="<?php echo date('Y-m-d'); ?>" required>
+                                    </div>
+                                </div>
+
+                                <!-- Card Tambah Produk ke PO (Persis Form Pembelian Baru) -->
+                                <div class="card mb-3 border">
+                                    <div class="card-header bg-light">
+                                        <strong><i class="fas fa-box-open me-1"></i> Tambah Produk ke PO</strong>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="row g-2">
+                                            <div class="col-md-4">
+                                                <label class="form-label mb-1"><strong>Produk</strong></label>
+                                                <div class="position-relative">
+                                                    <input type="text" class="form-control" id="entryPoSearchInput" placeholder="Ketik nama / kode produk..." autocomplete="off">
+                                                    <div id="entryPoSuggestions" class="list-group position-absolute w-100 shadow-sm" style="display: none; z-index: 1050; max-height: 250px; overflow-y: auto; top: 100%; left: 0;"></div>
+                                                </div>
+                                                <select class="form-select d-none" id="entryPoProductSelect">
+                                                    <option value="">-- Pilih Produk --</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label mb-1"><strong>Jumlah</strong></label>
+                                                <input type="number" class="form-control" id="entryPoQty" placeholder="0" min="0.01" step="0.01">
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label mb-1"><strong>Satuan</strong></label>
+                                                <select class="form-select" id="entryPoUnit">
+                                                    <option value="">-- Satuan --</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label mb-1"><strong>Harga Satuan</strong></label>
+                                                <input type="number" class="form-control" id="entryPoPrice" placeholder="0" min="0" step="100">
+                                            </div>
+                                            <div class="col-md-2 d-flex align-items-end">
+                                                <button type="button" class="btn btn-success w-100" id="entryPoAddBtn">
+                                                    <i class="fas fa-plus"></i> Tambah
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="row mt-1">
+                                            <div class="col-12">
+                                                <small id="entryPoPriceInfo" class="text-info" style="font-style: italic;"></small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Cart Table Section (Persis Pembelian Baru) -->
+                                <div class="card mb-3 border">
+                                    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                                        <strong><i class="fas fa-shopping-basket me-1"></i> Daftar Barang PO</strong>
+                                        <span class="badge bg-primary" id="poCartCount">0 item</span>
+                                    </div>
+                                    <div class="card-body p-0">
+                                        <div class="cart-scroll-wrapper">
+                                            <table class="table table-bordered table-hover align-middle mb-0" id="poCartTable">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th style="width: 32%;">Produk</th>
+                                                        <th class="text-center" style="width: 12%;">Jumlah</th>
+                                                        <th class="text-center" style="width: 12%;">Satuan</th>
+                                                        <th class="text-center" style="width: 16%;">Harga Modal/kg</th>
+                                                        <th class="text-end" style="width: 14%;">Harga Satuan</th>
+                                                        <th class="text-end" style="width: 14%;">Subtotal</th>
+                                                        <th class="text-center" style="width: 6%;">Aksi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="poCartBody">
+                                                    <tr id="emptyPoCartRow">
+                                                        <td colspan="7" class="text-center text-muted py-3">Belum ada produk yang ditambahkan ke PO</td>
+                                                    </tr>
+                                                </tbody>
+                                                <tfoot>
+                                                    <tr class="table-secondary" style="position: sticky; bottom: 0; z-index: 10; background: #e9ecef;">
+                                                        <td colspan="5" class="text-end"><strong>Total Pembelian PO:</strong></td>
+                                                        <td colspan="2"><strong id="poTotalSummary" style="color: #4f46e5; font-size: 1.05rem;">Rp 0</strong></td>
+                                                    </tr>
+                                                </tfoot>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label for="keterangan" class="form-label">Keterangan</label>
+                                        <textarea class="form-control" id="keterangan" name="keterangan" rows="3" placeholder="Catatan atau keterangan PO..."></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label">Total Nilai Barang</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">Rp</span>
+                                            <input type="text" class="form-control fw-bold" id="total_harga" readonly value="0">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Biaya Tambahan -->
+                                <div class="row mb-3">
+                                    <div class="col-md-4">
+                                        <label for="biaya_sopir" class="form-label">Biaya Sopir</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">Rp</span>
+                                            <input type="number" class="form-control" id="biaya_sopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="biaya_kuli" class="form-label">Biaya Kuli</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">Rp</span>
+                                            <input type="number" class="form-control" id="biaya_kuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="dp" class="form-label">DP (Down Payment)</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">Rp</span>
+                                            <input type="number" class="form-control" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row">
+                                    <div class="col-md-12">
+                                        <button type="submit" class="btn btn-primary px-4" id="simpan-po-btn">
+                                            <i class="fas fa-save me-1"></i> Simpan PO
+                                        </button>
+                                        <button type="button" class="btn btn-secondary ms-2" id="reset-po-btn">
+                                            <i class="fas fa-redo me-1"></i> Reset
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- List Tab -->
+                <div class="tab-pane fade" id="list-content" role="tabpanel" aria-labelledby="list-tab">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body">
+                            <!-- Filter & Search Bar -->
+                            <form method="GET" action="po_barang.php" id="filterPoForm" class="row g-2 mb-3 align-items-end">
+                                <input type="hidden" name="tab" value="list">
+                                <div class="col-md-3 col-sm-6">
+                                    <label class="form-label small fw-bold mb-1">Cari PO / Supplier</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" class="form-control" name="search" id="searchPoTable" value="<?php echo htmlspecialchars($search_query); ?>" placeholder="No PO / Supplier...">
+                                        <button type="button" class="btn btn-outline-secondary" id="btnClearSearchPo" title="Bersihkan">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="col-md-2 col-sm-6">
+                                    <label class="form-label small fw-bold mb-1">Supplier</label>
+                                    <select class="form-select form-select-sm" name="supplier_id" id="filterSupplierPo">
+                                        <option value="">Semua Supplier</option>
+                                        <?php foreach ($suppliers as $s): ?>
+                                            <option value="<?php echo $s['id']; ?>" <?php echo $filter_supplier == $s['id'] ? 'selected' : ''; ?>>
+                                                <?php echo htmlspecialchars($s['nama']); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 col-sm-4">
+                                    <label class="form-label small fw-bold mb-1">Status</label>
+                                    <select class="form-select form-select-sm" name="status" id="filterStatusPo">
+                                        <option value="">Semua Status</option>
+                                        <option value="Draft" <?php echo $filter_status === 'Draft' ? 'selected' : ''; ?>>Draft</option>
+                                        <option value="Sent" <?php echo $filter_status === 'Sent' ? 'selected' : ''; ?>>Sent</option>
+                                        <option value="Confirmed" <?php echo $filter_status === 'Confirmed' ? 'selected' : ''; ?>>Confirmed</option>
+                                        <option value="Received" <?php echo $filter_status === 'Received' ? 'selected' : ''; ?>>Received</option>
+                                        <option value="Cancelled" <?php echo $filter_status === 'Cancelled' ? 'selected' : ''; ?>>Cancelled</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 col-sm-4">
+                                    <label class="form-label small fw-bold mb-1">Dari Tgl</label>
+                                    <input type="date" class="form-control form-control-sm" name="date_start" value="<?php echo htmlspecialchars($filter_date_start); ?>">
+                                </div>
+                                <div class="col-md-2 col-sm-4">
+                                    <label class="form-label small fw-bold mb-1">Sampai Tgl</label>
+                                    <input type="date" class="form-control form-control-sm" name="date_end" value="<?php echo htmlspecialchars($filter_date_end); ?>">
+                                </div>
+                                <div class="col-md-1 col-sm-12 d-flex gap-1">
+                                    <button type="submit" class="btn btn-sm btn-primary w-100" title="Terapkan Filter">
+                                        <i class="fas fa-filter"></i>
+                                    </button>
+                                    <a href="po_barang.php?tab=list" class="btn btn-sm btn-outline-secondary" title="Reset Filter">
+                                        <i class="fas fa-sync"></i>
+                                    </a>
+                                </div>
+                            </form>
+
+                            <!-- Table Scroll Container (Sticky Header) -->
+                            <div class="table-scroll-container">
+                                <table class="table table-hover table-po align-middle mb-0" id="poMainTable">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>No PO</th>
+                                            <th>Tanggal</th>
+                                            <th>Supplier</th>
+                                            <th>Status</th>
+                                            <th>Total Barang</th>
+                                            <th>Total Harga</th>
+                                            <th class="text-center">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php if (empty($po_list)): ?>
+                                            <tr>
+                                                <td colspan="7" class="text-center text-muted py-4">Belum ada data PO yang sesuai filter</td>
+                                            </tr>
+                                        <?php else: ?>
+                                            <?php foreach ($po_list as $po): ?>
+                                                <tr>
+                                                    <td><strong><?php echo htmlspecialchars($po['nomor_po']); ?></strong></td>
+                                                    <td><?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?></td>
+                                                    <td><?php echo htmlspecialchars($po['nama_supplier'] ?? '-'); ?></td>
+                                                    <td>
+                                                        <span class="status-badge status-<?php echo strtolower($po['status']); ?>">
+                                                            <?php echo $po['status']; ?>
+                                                        </span>
+                                                    </td>
+                                                    <td><?php echo format_qty_no_trailing($po['total_barang'] ?? 0); ?> pcs</td>
+                                                    <td><strong style="color: #4f46e5;">Rp <?php echo number_format($po['total_harga'], 0, ',', '.'); ?></strong></td>
+                                                    <td class="text-center">
+                                                        <div class="btn-group">
+                                                            <a href="view_po_barang.php?id=<?php echo $po['id']; ?>" class="btn btn-sm btn-info" title="Lihat">
+                                                                <i class="fas fa-eye"></i>
+                                                            </a>
+                                                            <button class="btn btn-sm btn-secondary print-po-btn" data-id="<?php echo $po['id']; ?>" title="Print">
+                                                                <i class="fas fa-print"></i>
+                                                            </button>
+                                                            <?php if ($po['status'] === 'Draft'): ?>
+                                                                <a href="edit_po_barang.php?id=<?php echo $po['id']; ?>" class="btn btn-sm btn-warning" title="Edit">
+                                                                    <i class="fas fa-edit"></i>
+                                                                </a>
+                                                                <button class="btn btn-sm btn-danger delete-po-btn" data-id="<?php echo $po['id']; ?>" title="Hapus">
+                                                                    <i class="fas fa-trash"></i>
+                                                                </button>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Print PO Barang -->
+    <div class="modal fade" id="printPoModal" tabindex="-1" aria-labelledby="printPoLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="printPoLabel">
+                        <i class="fas fa-print"></i> Pratinjau & Cetak PO Barang
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="printPreviewContent" style="background: white; padding: 20px; border: 1px solid #ddd; border-radius: 4px; max-height: 500px; overflow-y: auto;">
+                        <!-- Print preview akan diisi dengan JavaScript -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i> Tutup
+                    </button>
+                    <button type="button" class="btn btn-primary" id="printBtnModal">
+                        <i class="fas fa-print"></i> Cetak dengan Browser
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="assets/js/modules/delivery/po-barang.js?v=<?php echo time(); ?>"></script>
+    
+    <script>
+        // Print functionality untuk PO Barang
+        let currentPoData = null;
+        let isPoSubmitting = false;
+
+        function parsePoNumber(value, fallback = 0) {
+            const parsed = parseFloat(value);
+            return Number.isFinite(parsed) ? parsed : fallback;
+        }
+
+        function openBrowserPrintDialog(htmlContent) {
+            const popup = window.open('', '_blank', 'width=900,height=700');
+            if (!popup) {
+                alert('Popup diblokir browser. Izinkan popup untuk melanjutkan cetak.');
+                return;
+            }
+
+            popup.document.open();
+            popup.document.write(htmlContent);
+            popup.document.close();
+            popup.focus();
+
+            const doPrint = function() {
+                try {
+                    let autoClosed = false;
+                    const closePopup = function() {
+                        if (autoClosed) return;
+                        autoClosed = true;
+                        try {
+                            popup.close();
+                        } catch (e) {}
+                    };
+
+                    popup.onafterprint = closePopup;
+                    setTimeout(closePopup, 2500);
+                    popup.print();
+                } catch (error) {
+                    console.error('Gagal membuka dialog print browser:', error);
+                }
+            };
+
+            if (popup.document.readyState === 'complete') {
+                doPrint();
+            } else {
+                popup.onload = doPrint;
+            }
+        }
+
+        function buildPoItemsFromForm() {
+            const items = [];
+
+            $('#po-items-container').find('.po-item-row').each(function() {
+                const produkId = $(this).find('.produk-select').val();
+                const jumlah = parsePoNumber($(this).find('.jumlah-input').val(), 0);
+                const $satuanOption = $(this).find('.satuan-input option:selected');
+                const satuan = $satuanOption.val() || '';
+                const satuanIdRaw = $satuanOption.data('satuan-id');
+                const satuanId = (satuanIdRaw === '' || typeof satuanIdRaw === 'undefined' || satuanIdRaw === null) ? null : parseInt(satuanIdRaw, 10);
+                const konversi = parsePoNumber($satuanOption.data('konversi'), 1);
+                const hargaSatuan = parsePoNumber($(this).find('.harga-satuan-input').val(), 0);
+
+                if (produkId && jumlah > 0 && hargaSatuan > 0) {
+                    items.push({
+                        produk_id: parseInt(produkId, 10),
+                        jumlah: jumlah,
+                        satuan: satuan,
+                        satuan_id: Number.isFinite(satuanId) ? satuanId : null,
+                        konversi_satuan: konversi > 0 ? konversi : 1,
+                        jumlah_konversi: jumlah * (konversi > 0 ? konversi : 1),
+                        harga_satuan: hargaSatuan,
+                        subtotal: jumlah * hargaSatuan
+                    });
+                }
+            });
+
+            return items;
+        }
+        
+        // Override form submission untuk AJAX
+        $(function() {
+            $('#po-form').off('submit').on('submit', function(e) {
+                e.preventDefault();
+
+                if (isPoSubmitting) {
+                    return;
+                }
+
+                const items = buildPoItemsFromForm();
+                if (items.length === 0) {
+                    alert('❌ Lengkapi data produk (produk, jumlah, dan harga satuan wajib diisi)!');
+                    return;
+                }
+
+                isPoSubmitting = true;
+                const $submitBtn = $('#simpan-po-btn');
+                $submitBtn.prop('disabled', true);
+
+                $(this).find('input[name="items_json"]').remove();
+                $(this).append(
+                    $('<input>', {
+                        type: 'hidden',
+                        name: 'items_json',
+                        value: JSON.stringify(items)
+                    })
+                );
+            
+                const formData = new FormData(this);
+            
+                $.ajax({
+                    url: 'process_po_barang.php',
+                    type: 'POST',
+                    dataType: 'json',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    success: function(response) {
+                        if (response.success) {
+                            currentPoData = response;
+                            showPrintModal(response.po, response.items);
+                            
+                            // Show success message
+                            alert('✅ ' + response.message);
+                        } else {
+                            alert('❌ Error: ' + response.message);
+                        }
+                    },
+                    error: function(xhr) {
+                        let errorMsg = 'Terjadi kesalahan saat menyimpan PO';
+                        try {
+                            const response = JSON.parse(xhr.responseText);
+                            errorMsg = response.message || errorMsg;
+                        } catch(e) {}
+                        alert('❌ ' + errorMsg);
+                    },
+                    complete: function() {
+                        isPoSubmitting = false;
+                        $submitBtn.prop('disabled', false);
+                    }
+                });
+            });
+        });
+
+        // Print dari daftar PO
+        $(document).on('click', '.print-po-btn', function(e) {
+            e.preventDefault();
+            const poId = $(this).data('id');
+
+            if (!poId) {
+                alert('Data PO tidak ditemukan');
+                return;
+            }
+
+            $.ajax({
+                url: 'api/get_po_barang.php',
+                type: 'GET',
+                dataType: 'json',
+                data: { id: poId },
+                success: function(response) {
+                    if (response.success) {
+                        currentPoData = response;
+                        showPrintModal(response.po, response.items);
+                    } else {
+                        alert('❌ Error: ' + (response.message || 'Gagal memuat data PO'));
+                    }
+                },
+                error: function() {
+                    alert('❌ Gagal memuat data PO');
+                }
+            });
+        });
+        
+        function showPrintModal(po, items) {
+            // Build HTML for print preview
+            let html = generatePrintHTML(po, items);
+            $('#printPreviewContent').html(html);
+            
+            // Show modal
+            const modal = new bootstrap.Modal(document.getElementById('printPoModal'));
+            modal.show();
+        }
+        
+        function generatePrintHTML(po, items) {
+            const tanggal = new Date(po.tanggal_po).toLocaleDateString('id-ID');
+            const nama_toko = <?php echo json_encode($nama_toko, JSON_UNESCAPED_UNICODE); ?>;
+            const alamat_toko = <?php echo json_encode($alamat_toko, JSON_UNESCAPED_UNICODE); ?>;
+
+            const extractKgFromName = (productName) => {
+                const match = String(productName || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
+                return match ? parseFloat(match[1]) : null;
+            };
+            
+            let itemsHTML = '';
+            let totalSubtotal = 0;
+            
+            items.forEach((item, index) => {
+                const subtotal = parseFloat(item.subtotal || 0);
+                const jumlah = parseFloat(item.jumlah || 0);
+                const hargaBeli = parseFloat(item.harga_beli || 0);
+                const kg = extractKgFromName(item.nama_produk);
+                const hargaModalPerKg = (kg && kg > 0 && hargaBeli > 0)
+                    ? `Rp ${(hargaBeli / kg).toLocaleString('id-ID')}`
+                    : '-';
+                totalSubtotal += subtotal;
+                
+                itemsHTML += `
+                    <tr>
+                        <td>${index + 1}</td>
+                        <td>${item.kode || '-'}</td>
+                        <td>${item.nama_produk || '-'}</td>
+                        <td style="text-align: right; padding-right: 14px; white-space: nowrap;">${jumlah.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
+                        <td style="padding-left: 14px; white-space: nowrap;">${item.satuan_display || item.satuan || 'unit'}</td>
+                        <td>${hargaModalPerKg}</td>
+                        <td style="text-align: right;">Rp ${parseFloat(item.harga_satuan || 0).toLocaleString('id-ID')}</td>
+                        <td style="text-align: right;">Rp ${parseInt(subtotal).toLocaleString('id-ID')}</td>
+                    </tr>
+                `;
+            });
+            
+            // Get additional costs
+            const biayaSopir = parseFloat(po.biaya_sopir || 0);
+            const biayaKuli = parseFloat(po.biaya_kuli || 0);
+            const dp = parseFloat(po.dp || 0);
+            const totalBayar = totalSubtotal - biayaSopir - biayaKuli - dp;
+            
+            // Build costs HTML if any costs exist
+            let costsHTML = '';
+            if (biayaSopir > 0 || biayaKuli > 0 || dp > 0) {
+                costsHTML = `
+                    <tr>
+                        <td colspan="8" style="padding: 10px 5px;">
+                            <div style="border: 1px solid #000; padding: 8px; font-size: 11px;">
+                                <div style="font-weight: bold; margin-bottom: 5px;">Rincian Biaya:</div>
+                                <div style="margin-bottom: 3px;">Subtotal Items: <span style="float: right;">Rp ${parseInt(totalSubtotal).toLocaleString('id-ID')}</span></div>
+                                ${biayaSopir > 0 ? `<div style="color: #dc3545; margin-bottom: 3px;">Biaya Sopir: <span style="float: right;">- Rp ${parseInt(biayaSopir).toLocaleString('id-ID')}</span></div>` : ''}
+                                ${biayaKuli > 0 ? `<div style="color: #dc3545; margin-bottom: 3px;">Biaya Kuli: <span style="float: right;">- Rp ${parseInt(biayaKuli).toLocaleString('id-ID')}</span></div>` : ''}
+                                ${dp > 0 ? `<div style="color: #dc3545; margin-bottom: 5px;">DP: <span style="float: right;">- Rp ${parseInt(dp).toLocaleString('id-ID')}</span></div>` : ''}
+                                <div style="border-top: 2px solid #000; padding-top: 5px; font-weight: bold; font-size: 12px;">
+                                    TOTAL BAYAR: <span style="float: right; color: #28a745;">Rp ${parseInt(totalBayar).toLocaleString('id-ID')}</span>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }
+            
+            return `
+                <div style="font-family: Arial, sans-serif; font-size: 12px; line-height: 1.4;">
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        <h3 style="margin: 0; font-size: 14px;">${nama_toko}</h3>
+                        ${alamat_toko ? `<p style="margin: 4px 0; font-size: 10px;">${alamat_toko}</p>` : ''}
+                        <p style="margin: 5px 0; font-size: 11px;">PURCHASE ORDER BARANG</p>
+                    </div>
+                    
+                    <div style="border-bottom: 2px solid #000; margin-bottom: 15px;"></div>
+                    
+                    <table style="width: 100%; margin-bottom: 15px;">
+                        <tr>
+                            <td style="width: 50%;"><strong>Nomor PO:</strong></td>
+                            <td>${po.nomor_po}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tanggal PO:</strong></td>
+                            <td>${tanggal}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Supplier:</strong></td>
+                            <td>${po.nama_supplier || '-'}</td>
+                        </tr>
+                    </table>
+                    
+                    <div style="border-bottom: 1px solid #000; margin-bottom: 10px;"></div>
+                    
+                    <table style="width: 100%; margin-bottom: 15px; border-collapse: collapse;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #000;">
+                                <th style="text-align: left; padding: 5px;">No</th>
+                                <th style="text-align: left; padding: 5px;">Kode Produk</th>
+                                <th style="text-align: left; padding: 5px;">Nama Produk</th>
+                                <th style="text-align: right; padding: 5px 14px 5px 5px; width: 80px;">Qty</th>
+                                <th style="text-align: left; padding: 5px 5px 5px 14px; width: 90px;">Satuan</th>
+                                <th style="text-align: left; padding: 5px;">Harga Modal/kg</th>
+                                <th style="text-align: right; padding: 5px;">Harga/Unit</th>
+                                <th style="text-align: right; padding: 5px;">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${itemsHTML}
+                            <tr style="border-top: 1px solid #000; font-weight: bold;">
+                                <td colspan="7" style="text-align: right; padding: 10px 5px;">TOTAL:</td>
+                                <td style="text-align: right; padding: 10px 5px;">Rp ${parseInt(totalSubtotal).toLocaleString('id-ID')}</td>
+                            </tr>
+                            ${costsHTML}
+                        </tbody>
+                    </table>
+                    
+                    <div style="border-bottom: 2px solid #000; margin-bottom: 15px;"></div>
+                    
+                    ${po.keterangan ? `<p><strong>Keterangan:</strong> ${po.keterangan}</p>` : ''}
+                    
+                    <div style="text-align: center; margin-top: 30px; font-size: 10px; color: #666;">
+                        <p>Dicetak: ${new Date().toLocaleDateString('id-ID')} ${new Date().toLocaleTimeString('id-ID')}</p>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Browser print button
+        $('#printBtnModal').on('click', function() {
+            const previewEl = document.getElementById('printPreviewContent');
+            const printContent = previewEl ? previewEl.innerHTML : '';
+
+            if (!printContent || printContent.trim() === '') {
+                alert('Konten PO tidak ditemukan!');
+                return;
+            }
+
+            const htmlContent = `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="UTF-8">
+                    <title>PO Barang</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; margin: 20px; }
+                    </style>
+                </head>
+                <body>
+                    ${printContent}
+                </body>
+                </html>
+            `;
+
+            const modalEl = document.getElementById('printPoModal');
+            const modalInstance = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);
+            modalInstance.hide();
+
+            setTimeout(function() {
+                openBrowserPrintDialog(htmlContent);
+            }, 220);
+        });
+    </script>
+</body>
+</html>

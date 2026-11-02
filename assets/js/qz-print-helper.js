@@ -15,14 +15,20 @@
  * @param {function} options.onError - Callback when print fails
  * @param {boolean} options.silent - If true, don't show confirmation dialogs (default: false)
  */
-function qzPrint(htmlContent, options = {}) {
-    const {
-        title = 'Print Document',
-        printerName = window.PRINTER_CONFIG?.printerName || '',
-        onSuccess = null,
-        onError = null,
-        silent = false
-    } = options;
+function qzPrint(htmlContent, options) {
+    if (!options) options = {};
+    
+    if (!htmlContent) {
+        console.error('qzPrint: No HTML content provided');
+        alert('Tidak ada konten untuk dicetak');
+        return;
+    }
+    
+    var title = options.title || 'Print Document';
+    var printerName = options.printerName || (window.PRINTER_CONFIG ? window.PRINTER_CONFIG.printerName : '');
+    var onSuccess = options.onSuccess || null;
+    var onError = options.onError || null;
+    var silent = options.silent || false;
 
     // Try QZ Tray first for direct print
     if (typeof qz !== 'undefined' && qz.websocket) {
@@ -33,27 +39,48 @@ function qzPrint(htmlContent, options = {}) {
             })
             .then(function(printer) {
                 console.log('Printing to:', printer);
-                const config = qz.configs.create(printer, { scaleContent: false });
-                const data = [{ type: 'html', format: 'plain', data: htmlContent }];
-                return qz.print(config, data);
+                var config = qz.configs.create(printer, { scaleContent: false });
+                var printData = [{ 
+                    type: 'html', 
+                    format: 'plain', 
+                    data: htmlContent 
+                }];
+                return qz.print(config, printData);
             })
             .then(function() {
                 console.log('Print successful via QZ Tray');
                 if (!silent) {
                     alert('Dokumen berhasil dicetak!');
                 }
-                if (onSuccess) onSuccess();
+                if (onSuccess && typeof onSuccess === 'function') {
+                    onSuccess();
+                }
             })
             .catch(function(err) {
                 console.error('QZ Tray error:', err);
                 
                 // Fallback to browser print
                 if (!silent) {
-                    if (confirm('QZ Tray tidak aktif.\n\nGunakan browser print dialog?\n\nTip: Jalankan QZ Tray untuk direct print otomatis.')) {
-                        browserPrint(htmlContent, title);
-                    } else {
-                        if (onError) onError(err);
-                    }
+                    const ask = (message, options) => {
+                        if (typeof showConfirmDialog === 'function') {
+                            return showConfirmDialog(message, options);
+                        }
+                        return Promise.resolve(confirm(message));
+                    };
+
+                    ask('QZ Tray tidak aktif. Gunakan browser print dialog?', {
+                        title: 'Konfirmasi Cetak',
+                        confirmText: 'Ya, Cetak',
+                        tone: 'warning'
+                    }).then((confirmed) => {
+                        if (confirmed) {
+                            browserPrint(htmlContent, title);
+                            return;
+                        }
+                        if (onError && typeof onError === 'function') {
+                            onError(err);
+                        }
+                    });
                 } else {
                     // Silent mode - auto fallback
                     browserPrint(htmlContent, title);
@@ -64,11 +91,26 @@ function qzPrint(htmlContent, options = {}) {
         console.log('QZ Tray not available, using browser print');
         
         if (!silent) {
-            if (confirm('QZ Tray tidak tersedia.\n\nGunakan browser print dialog?')) {
-                browserPrint(htmlContent, title);
-            } else {
-                if (onError) onError(new Error('Print cancelled by user'));
-            }
+            const ask = (message, options) => {
+                if (typeof showConfirmDialog === 'function') {
+                    return showConfirmDialog(message, options);
+                }
+                return Promise.resolve(confirm(message));
+            };
+
+            ask('QZ Tray tidak tersedia. Gunakan browser print dialog?', {
+                title: 'Konfirmasi Cetak',
+                confirmText: 'Ya, Cetak',
+                tone: 'warning'
+            }).then((confirmed) => {
+                if (confirmed) {
+                    browserPrint(htmlContent, title);
+                    return;
+                }
+                if (onError && typeof onError === 'function') {
+                    onError(new Error('Print cancelled by user'));
+                }
+            });
         } else {
             // Silent mode - auto fallback
             browserPrint(htmlContent, title);
@@ -82,39 +124,49 @@ function qzPrint(htmlContent, options = {}) {
  * @param {string} htmlContent - HTML content to print
  * @param {string} title - Document title
  */
-function browserPrint(htmlContent, title = 'Print') {
-    const printWindow = window.open('', '', 'width=800,height=600');
+function browserPrint(htmlContent, title) {
+    if (!title) {
+        title = 'Print';
+    }
+    
+    if (!htmlContent) {
+        console.error('browserPrint: No HTML content provided');
+        alert('Tidak ada konten untuk dicetak');
+        return;
+    }
+    
+    var printWindow = window.open('', '', 'width=800,height=600');
     
     if (!printWindow) {
         alert('Popup diblokir. Mohon izinkan popup untuk mencetak.');
         return;
     }
     
-    printWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <title>${title}</title>
-            <style>
-                body { 
-                    margin: 20px; 
-                    font-family: Arial, sans-serif; 
-                }
-                @media print {
-                    body { margin: 10px; }
-                }
-            </style>
-        </head>
-        <body>
-            ${htmlContent}
-        </body>
-        </html>
-    `);
+    var htmlDoc = '<!DOCTYPE html>' +
+        '<html>' +
+        '<head>' +
+        '<meta charset="UTF-8">' +
+        '<title>' + title + '</title>' +
+        '<style>' +
+        'body { margin: 20px; font-family: Arial, sans-serif; }' +
+        '@media print { body { margin: 10px; } }' +
+        '</style>' +
+        '</head>' +
+        '<body>' +
+        htmlContent +
+        '</body>' +
+        '</html>';
     
+    printWindow.document.write(htmlDoc);
     printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+    
+    if (printWindow.focus) {
+        printWindow.focus();
+    }
+    
+    if (printWindow.print) {
+        printWindow.print();
+    }
     
     // Auto-close after print dialog
     setTimeout(function() {
@@ -128,10 +180,12 @@ function browserPrint(htmlContent, title = 'Print') {
  * 
  * @param {object} options - Print options
  */
-function printPage(options = {}) {
+function printPage(options) {
+    if (!options) options = {};
+    
     // Find printable content
-    const printContainer = document.querySelector('.print-container');
-    const contentToPrint = printContainer || document.body;
+    var printContainer = document.querySelector('.print-container');
+    var contentToPrint = printContainer || document.body;
     
     if (!contentToPrint) {
         alert('Konten untuk dicetak tidak ditemukan!');
@@ -139,35 +193,57 @@ function printPage(options = {}) {
     }
     
     // Build HTML with styles
-    const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <title>${options.title || 'Laporan'}</title>
-            <style>
-                body { font-family: Arial, sans-serif; margin: 20px; }
-                h2 { text-align: center; margin-bottom: 10px; }
-                p { margin-bottom: 15px; }
-                table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-                th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-                th { background-color: #f2f2f2; font-weight: bold; }
-                tfoot td { font-weight: bold; background-color: #f9f9f9; }
-                .text-center { text-align: center; }
-                .text-right { text-align: right; }
-                @media print {
-                    body { margin: 10px; }
-                    .no-print { display: none !important; }
-                }
-            </style>
-        </head>
-        <body>
-            ${contentToPrint.innerHTML}
-        </body>
-        </html>
-    `;
+    var htmlContent = '<!DOCTYPE html>' +
+        '<html>' +
+        '<head>' +
+        '<meta charset="UTF-8">' +
+        '<title>' + (options.title || 'Laporan') + '</title>' +
+        '<style>' +
+        'body { font-family: Arial, sans-serif; margin: 20px; }' +
+        'h2 { text-align: center; margin-bottom: 10px; }' +
+        'p { margin-bottom: 15px; }' +
+        'table { width: 100%; border-collapse: collapse; margin-top: 10px; }' +
+        'th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }' +
+        'th { background-color: #f2f2f2; font-weight: bold; }' +
+        'tfoot td { font-weight: bold; background-color: #f9f9f9; }' +
+        '.text-center { text-align: center; }' +
+        '.text-right { text-align: right; }' +
+        '@media print { body { margin: 10px; } .no-print { display: none !important; } }' +
+        '</style>' +
+        '</head>' +
+        '<body>' +
+        contentToPrint.innerHTML +
+        '</body>' +
+        '</html>';
     
-    qzPrint(htmlContent, options);
+    var printerConfig = window.PRINTER_CONFIG || {};
+    var printerName = options.printerName || printerConfig.printerName || '';
+    var printerType = printerConfig.printerType || 'large';
+
+    if (typeof PrintServiceClient !== 'undefined' && printerName) {
+        PrintServiceClient.sendToPrinter({
+            printer_name: printerName,
+            html_content: htmlContent,
+            printer_type: printerType
+        })
+        .then(function(response) {
+            if (response && (response.success || response.status === 'success')) {
+                if (!options.silent) {
+                    alert('Dokumen berhasil dicetak!');
+                }
+                if (typeof options.onSuccess === 'function') {
+                    options.onSuccess();
+                }
+            } else {
+                qzPrint(htmlContent, options);
+            }
+        })
+        .catch(function() {
+            qzPrint(htmlContent, options);
+        });
+    } else {
+        qzPrint(htmlContent, options);
+    }
 }
 
 /**
@@ -176,33 +252,31 @@ function printPage(options = {}) {
  * @param {string} htmlContent - Receipt HTML content
  * @param {object} options - Print options
  */
-function printReceipt(htmlContent, options = {}) {
-    const receiptHtml = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <title>${options.title || 'Receipt'}</title>
-            <style>
-                body { 
-                    margin: 0; 
-                    padding: 5px; 
-                    font-family: "Courier New", monospace; 
-                    font-size: 12px;
-                }
-                @media print {
-                    body { padding: 0; }
-                }
-            </style>
-        </head>
-        <body>
-            ${htmlContent}
-        </body>
-        </html>
-    `;
+function printReceipt(htmlContent, options) {
+    if (!options) options = {};
     
-    qzPrint(receiptHtml, {
-        ...options,
-        silent: options.silent !== undefined ? options.silent : false
-    });
+    var receiptHtml = '<!DOCTYPE html>' +
+        '<html>' +
+        '<head>' +
+        '<meta charset="UTF-8">' +
+        '<title>' + (options.title || 'Receipt') + '</title>' +
+        '<style>' +
+        'body { margin: 0; padding: 5px; font-family: "Courier New", monospace; font-size: 12px; }' +
+        '@media print { body { padding: 0; } }' +
+        '</style>' +
+        '</head>' +
+        '<body>' +
+        htmlContent +
+        '</body>' +
+        '</html>';
+    
+    var printOptions = {};
+    for (var key in options) {
+        printOptions[key] = options[key];
+    }
+    if (printOptions.silent === undefined) {
+        printOptions.silent = false;
+    }
+    
+    qzPrint(receiptHtml, printOptions);
 }

@@ -1,13 +1,55 @@
 <?php
 session_start();
-if (!isset($_SESSION['loggedin'])) { http_response_code(401); exit('Unauthorized'); }
+if (!isset($_SESSION['loggedin'])) {
+    http_response_code(401);
+    exit('Unauthorized');
+}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Check menu access untuk purchases
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+if ($role !== 'admin') {
+    ensureUserMenuAccessTable($conn);
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'purchases', $role)) {
+        http_response_code(403);
+        exit('Forbidden');
+    }
+}
+
+function purchase_detail_column_exists($conn, $column_name) {
+        $sql = "SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = DATABASE()
+                            AND table_name = 'pembelian'
+                            AND column_name = ?
+                        LIMIT 1";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+                return false;
+        }
+        $stmt->bind_param('s', $column_name);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $exists = $result && $result->num_rows > 0;
+        $stmt->close();
+        return $exists;
+}
 
 $no_sj = $_GET['no_sj'] ?? '';
 if ($no_sj === '') { http_response_code(400); exit('No SJ tidak valid'); }
 
-$stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.jumlah, p.biaya, p.total_biaya, p.status_pembayaran, p.notes,
-                               pr.nama AS produk, s.nama AS supplier
+$has_jumlah_konversi = purchase_detail_column_exists($conn, 'jumlah_konversi');
+$has_satuan_digunakan = purchase_detail_column_exists($conn, 'satuan_digunakan');
+$has_nama_produk = purchase_detail_column_exists($conn, 'nama_produk');
+$jumlah_konversi_select = $has_jumlah_konversi ? 'p.jumlah_konversi' : 'p.jumlah';
+$satuan_select = $has_satuan_digunakan ? 'p.satuan_digunakan' : "''";
+$produk_select = $has_nama_produk ? 'COALESCE(p.nama_produk, pr.nama)' : 'pr.nama';
+
+$stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.jumlah, {$jumlah_konversi_select} AS jumlah_konversi, {$satuan_select} AS satuan_digunakan, p.biaya, p.total_biaya, p.status_pembayaran, p.notes,
+                               {$produk_select} AS produk, s.nama AS supplier
                         FROM pembelian p
                         LEFT JOIN produk pr ON pr.id = p.produk_id
                         LEFT JOIN pemasok s ON s.id = p.pemasok_id
@@ -24,6 +66,31 @@ if ($result->num_rows === 0) {
 }
 
 $rows = $result->fetch_all(MYSQLI_ASSOC);
+
+function format_decimal_id($value) {
+    $formatted = number_format((float)$value, 3, ',', '.');
+    $formatted = rtrim(rtrim($formatted, '0'), ',');
+    return $formatted === '' ? '0' : $formatted;
+}
+
+function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
+    $jumlah_display = format_decimal_id($jumlah);
+    $satuan_display = trim((string)$satuan);
+    $konversi_val = (float)$jumlah_konversi;
+
+    if ($satuan_display !== '') {
+        if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+            return $jumlah_display . ' ' . $satuan_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+        }
+        return $jumlah_display . ' ' . $satuan_display;
+    }
+
+    if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+        return $jumlah_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+    }
+
+    return $jumlah_display;
+}
 
 $total = 0;
 ob_start();
@@ -54,7 +121,7 @@ ob_start();
         ?>
         <tr>
             <td><?php echo htmlspecialchars($row['produk'] ?? '-'); ?></td>
-            <td class="text-end"><?php echo number_format($row['jumlah'], 0, ',', '.'); ?></td>
+            <td class="text-end"><?php echo htmlspecialchars(format_qty_unit_purchase($row['jumlah'], $row['satuan_digunakan'] ?? '', $row['jumlah_konversi'] ?? 0)); ?></td>
             <td class="text-end">
                 Rp <?php echo number_format($row['biaya'], 0, ',', '.'); ?>
                 <?php if ($harga_per_kg !== null): ?>

@@ -1,10 +1,14 @@
 <?php 
 session_start(); 
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') { 
-    header("Location: ../../auth/login.php"); 
+if (!isset($_SESSION['loggedin'])) { 
+    header('Location: ../../auth/login.php'); 
     exit; 
 } 
-require_once __DIR__ . '/../../config/db.php'; 
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'users'
+enforceMenuAccess($conn, 'users'); 
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -26,6 +30,9 @@ require_once __DIR__ . '/../../config/db.php';
     <div class="main-content" id="main-content">
         <!-- Top Navbar -->
         <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
             <h2>Kelola Pengguna</h2>
             <div class="top-info">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
@@ -77,14 +84,14 @@ require_once __DIR__ . '/../../config/db.php';
                             if ($result && $result->num_rows > 0) {
                                 while ($row = $result->fetch_assoc()) {
                                     echo "<tr>";
-                                    echo "<td>" . $row['id'] . "</td>";
-                                    echo "<td>" . htmlspecialchars($row['nama_pengguna']) . "</td>";
-                                    echo "<td>" . ucfirst($row['peran']) . "</td>";
-                                    echo "<td>" . date('d/m/Y', strtotime($row['dibuat_pada'])) . "</td>";
-                                    echo "<td>";
+                                    echo "<td data-label='ID'>#" . $row['id'] . "</td>";
+                                    echo "<td data-label='Username'><strong>" . htmlspecialchars($row['nama_pengguna']) . "</strong></td>";
+                                    echo "<td data-label='Role'><span class='badge bg-info text-dark'>" . ucfirst($row['peran']) . "</span></td>";
+                                    echo "<td data-label='Dibuat'>" . date('d/m/Y', strtotime($row['dibuat_pada'])) . "</td>";
+                                    echo "<td data-label='Aksi'>";
                                     echo "<div class='btn-group'>";
-                                    echo "<button class='btn btn-sm btn-warning btn-edit-user' title='Edit' data-user='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
-                                    echo "<button class='btn btn-sm btn-danger btn-delete-user' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
+                                    echo "<button class='btn btn-sm btn-warning btn-edit-user' title='Edit' data-user='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i> Edit</button>";
+                                    echo "<button class='btn btn-sm btn-danger btn-delete-user' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i> Hapus</button>";
                                     echo "</div>";
                                     echo "</td>";
                                     echo "</tr>";
@@ -101,7 +108,7 @@ require_once __DIR__ . '/../../config/db.php';
     </div>
 
     <!-- Add/Edit User Modal -->
-    <div class="modal fade" id="userModal" tabindex="-1">
+    <div class="modal fade" id="editUserModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
@@ -109,20 +116,20 @@ require_once __DIR__ . '/../../config/db.php';
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <form action="process_user.php" method="POST">
-                    <input type="hidden" name="id" id="user_id">
+                    <input type="hidden" name="id" id="edit_id">
                     <div class="modal-body">
                         <div class="mb-3">
-                            <label for="username" class="form-label">Username</label>
-                            <input type="text" class="form-control" id="username" name="username" required>
+                            <label for="edit_username" class="form-label">Username</label>
+                            <input type="text" class="form-control" id="edit_username" name="username" required>
                         </div>
                         <div class="mb-3" id="passwordGroup">
-                            <label for="password" class="form-label">Password</label>
-                            <input type="password" class="form-control" id="password" name="password">
+                            <label for="edit_password" class="form-label">Password</label>
+                            <input type="password" class="form-control" id="edit_password" name="password">
                             <small class="text-muted" id="passwordHelp">Kosongkan jika tidak ingin mengubah password.</small>
                         </div>
                         <div class="mb-3">
-                            <label for="role" class="form-label">Role</label>
-                            <select class="form-control" id="role" name="role" required>
+                            <label for="edit_role" class="form-label">Role</label>
+                            <select class="form-control" id="edit_role" name="role" required>
                                 <option value="user">User</option>
                                 <option value="admin">Admin</option>
                             </select>
@@ -159,32 +166,20 @@ require_once __DIR__ . '/../../config/db.php';
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script>
-        const userModal = new bootstrap.Modal(document.getElementById('userModal'));
         const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
         let pendingDeleteId = null;
 
         function addUser() {
             document.getElementById('modalTitle').innerText = 'Tambah Pengguna';
-            document.getElementById('user_id').value = '';
-            document.getElementById('username').value = '';
-            document.getElementById('password').value = '';
-            document.getElementById('password').required = true;
+            document.getElementById('edit_id').value = '';
+            document.getElementById('edit_username').value = '';
+            document.getElementById('edit_password').value = '';
+            document.getElementById('edit_password').required = true;
             document.getElementById('passwordHelp').style.display = 'none';
-            document.getElementById('role').value = 'user';
+            document.getElementById('edit_role').value = 'user';
             document.getElementById('btnSubmit').innerText = 'Simpan';
-            userModal.show();
-        }
-
-        function editUser(data) {
-            document.getElementById('modalTitle').innerText = 'Edit Pengguna';
-            document.getElementById('user_id').value = data.id;
-            document.getElementById('username').value = data.nama_pengguna;
-            document.getElementById('password').value = '';
-            document.getElementById('password').required = false;
-            document.getElementById('passwordHelp').style.display = 'block';
-            document.getElementById('role').value = data.peran;
-            document.getElementById('btnSubmit').innerText = 'Update';
-            userModal.show();
+            const modal = new bootstrap.Modal(document.getElementById('editUserModal'));
+            modal.show();
         }
 
         function showDeleteConfirm(id) {

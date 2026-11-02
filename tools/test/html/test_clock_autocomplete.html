@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Clock & Autocomplete</title>
+    <link rel="stylesheet" href="assets/vendor/jquery-ui/jquery-ui.css">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        #clock-display {
+            text-align: center;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+        }
+        #time-display {
+            font-size: 48px;
+            font-weight: bold;
+        }
+        #date-display {
+            font-size: 18px;
+            margin-top: 10px;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            font-size: 16px;
+            border: 2px solid #667eea;
+            border-radius: 5px;
+        }
+        .ui-autocomplete {
+            max-height: 300px;
+            overflow-y: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 10000 !important;
+            background: white !important;
+            border: 2px solid #667eea !important;
+        }
+        .ui-menu-item-wrapper {
+            padding: 10px;
+            cursor: pointer;
+        }
+        .ui-state-active {
+            background: #667eea !important;
+            color: white !important;
+        }
+    </style>
+</head>
+<body>
+    <h1>Test Clock & Autocomplete</h1>
+    
+    <div class="test-section">
+        <h2>1. Clock Display Test</h2>
+        <div id="clock-display">
+            <div id="time-display">00:00:00</div>
+            <div id="date-display">-</div>
+        </div>
+        <p style="margin-top: 10px;"><strong>Expected:</strong> Real-time clock should update every second</p>
+    </div>
+    
+    <div class="test-section">
+        <h2>2. Autocomplete Test</h2>
+        <label>Search Product:</label>
+        <input type="text" id="product_search" placeholder="Ketik nama produk...">
+        <p style="margin-top: 10px;"><strong>Expected:</strong> Dropdown should appear when typing</p>
+        <div id="log" style="margin-top: 20px; padding: 10px; background: #f9f9f9; border-radius: 5px; font-family: monospace; font-size: 12px;"></div>
+    </div>
+    
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script src="assets/vendor/jquery-ui/jquery-ui.min.js"></script>
+    
+    <script>
+        var logDiv = document.getElementById('log');
+        function log(msg) {
+            console.log(msg);
+            logDiv.innerHTML += msg + '<br>';
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        // ===== CLOCK TEST =====
+        function updateClock() {
+            try {
+                const now = new Date();
+                
+                const hours = String(now.getHours()).padStart(2, '0');
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const seconds = String(now.getSeconds()).padStart(2, '0');
+                const timeString = hours + ':' + minutes + ':' + seconds;
+                
+                const daysId = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+                const monthsId = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
+                
+                const dayName = daysId[now.getDay()];
+                const dayNum = String(now.getDate()).padStart(2, '0');
+                const monthName = monthsId[now.getMonth()];
+                const year = now.getFullYear();
+                const dateString = dayName + ', ' + dayNum + ' ' + monthName + ' ' + year;
+                
+                document.getElementById('time-display').textContent = timeString;
+                document.getElementById('date-display').textContent = dateString;
+            } catch (err) {
+                log('Clock error: ' + err.message);
+            }
+        }
+        
+        // Start clock
+        log('[Clock] Starting...');
+        updateClock();
+        setInterval(updateClock, 1000);
+        log('[Clock] Started successfully');
+        
+        // ===== AUTOCOMPLETE TEST =====
+        $(document).ready(function() {
+            log('[jQuery] Version: ' + $.fn.jquery);
+            log('[jQuery UI] Available: ' + (typeof $.ui !== 'undefined'));
+            log('[Autocomplete] Available: ' + (typeof $.fn.autocomplete !== 'undefined'));
+            
+            // Sample data
+            var sampleProducts = [
+                {kode: 'BR001', nama: 'Beras Premium', harga_jual: 15000, stok: 100},
+                {kode: 'BR002', nama: 'Beras Merah', harga_jual: 18000, stok: 50},
+                {kode: 'BR003', nama: 'Beras Organik', harga_jual: 25000, stok: 30},
+                {kode: 'BR004', nama: 'Beras Putih Biasa', harga_jual: 12000, stok: 200},
+                {kode: 'BR005', nama: 'Beras Ketan Hitam', harga_jual: 22000, stok: 40}
+            ];
+            
+            log('[Data] Loaded ' + sampleProducts.length + ' products');
+            
+            // Setup autocomplete
+            $("#product_search").autocomplete({
+                source: function(request, response) {
+                    log('[Autocomplete] Search: "' + request.term + '"');
+                    var term = request.term.toLowerCase();
+                    var results = [];
+                    
+                    for (var i = 0; i < sampleProducts.length; i++) {
+                        var item = sampleProducts[i];
+                        var name = item.nama.toLowerCase();
+                        var code = item.kode.toLowerCase();
+                        
+                        if (name.indexOf(term) !== -1 || code.indexOf(term) !== -1) {
+                            results.push({
+                                label: item.nama + ' - Rp ' + item.harga_jual.toLocaleString('id-ID'),
+                                value: item.nama,
+                                data: item
+                            });
+                        }
+                    }
+                    
+                    log('[Autocomplete] Found ' + results.length + ' matches');
+                    response(results);
+                },
+                select: function(event, ui) {
+                    log('[Autocomplete] Selected: ' + ui.item.value);
+                    return true;
+                },
+                minLength: 1,
+                delay: 200,
+                open: function() {
+                    log('[Autocomplete] Dropdown opened');
+                },
+                close: function() {
+                    log('[Autocomplete] Dropdown closed');
+                }
+            });
+            
+            log('[Autocomplete] Initialized successfully');
+        });
+    </script>
+</body>
+</html>

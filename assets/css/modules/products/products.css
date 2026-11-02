@@ -2,6 +2,43 @@
  * Products Module - Specific Styles
  */
 
+/* Font lebih jelas untuk modal tambah & halaman produk */
+.font-aria-readable,
+.font-aria-readable .form-control,
+.font-aria-readable .form-select,
+.font-aria-readable .btn,
+.font-aria-readable label,
+.font-aria-readable h2,
+.font-aria-readable h5,
+.font-aria-readable h6,
+.font-aria-readable small,
+.font-aria-readable .modal-title,
+.font-aria-readable table,
+.font-aria-readable .alert,
+.font-aria-readable span,
+.font-aria-readable p {
+    font-family: Arial, sans-serif;
+}
+
+/* Nested modal fix: Modal kategori harus lebih tinggi dari modal produk */
+.modal.show {
+    z-index: 1050;
+}
+.modal-backdrop {
+    z-index: 1049;
+}
+/* Modal kategori ketika nested - lebih tinggi dari backdrop kategori */
+#modalTambahKategoriGlobal.show {
+    z-index: 1060 !important;
+}
+/* Pastikan modal produk tidak terblock pointer-events */
+#modalTambahProduk {
+    pointer-events: auto !important;
+}
+#modalTambahProduk .modal-dialog {
+    pointer-events: auto !important;
+}
+
 /* Product Grid */
 .product-grid {
     display: grid;
@@ -81,18 +118,51 @@
     font-size: 14px;
 }
 
-/* Product Table View */
+/* Product Table View - Modern Styling */
 .product-table {
     font-size: 14px;
+    border-collapse: collapse;
+    border: 1px solid #f0f0f0 !important;
 }
 
 .product-table tbody tr {
     cursor: pointer;
-    transition: background 0.3s ease;
+    transition: background 0.2s ease;
+    border-bottom: 1px solid #f0f0f0 !important;
 }
 
 .product-table tbody tr:hover {
-    background: #f8f9fa;
+    background: #f8f9ff;
+}
+
+.product-table tbody tr td {
+    border-right: 1px solid #f0f0f0 !important;
+    padding: 14px 12px !important;
+    vertical-align: middle;
+}
+
+.product-table tbody tr td:last-child {
+    border-right: none !important;
+}
+
+.product-table thead th {
+    border-right: 1px solid #764ba2 !important;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+    color: white !important;
+    font-weight: 600;
+    padding: 16px 12px !important;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.product-table thead th:last-child {
+    border-right: none !important;
+}
+
+.table-responsive {
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
 }
 
 /* View Toggle */
@@ -104,7 +174,7 @@
 
 .view-toggle-btn {
     padding: 8px 16px;
-    border: 2px solid #e9ecef;
+    border: 2px solid #f0f0f0;
     background: white;
     border-radius: 6px;
     cursor: pointer;
@@ -158,3 +228,734 @@
         align-items: stretch;
     }
 }
+
+/* Modal table styling */
+.card .table-responsive .product-table tbody tr td {
+    border-right: 1px solid #f0f0f0 !important;
+    padding: 8px 10px !important;
+}
+
+.card .table-responsive .product-table tbody tr td:last-child {
+    border-right: none !important;
+}
+
+.card .table-responsive .product-table tbody tr:hover {
+    background-color: #f8f9ff !important;
+    transition: background-color 0.2s ease;
+}
+
+/* Excel Import & Export Styles */
+.excel-dropzone {
+    border: 2px dashed #0d6efd;
+    background-color: #f8fbff;
+    border-radius: 10px;
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease-in-out;
+}
+
+.excel-dropzone:hover,
+.excel-dropzone.dropzone-active {
+    background-color: #eaf2ff;
+    border-color: #0b5ed7;
+    transform: scale(1.01);
+}
+
+.excel-preview-scroll {
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+}
+
+.excel-preview-table th {
+    position: sticky;
+    top: 0;
+    background-color: #f1f5f9;
+    z-index: 2;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.excel-preview-table td {
+    font-size: 0.82rem;
+    vertical-align: middle;
+}
+
+.stat-card-mini {
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+    border: 1px solid transparent;
+}
+
+/* ==========================================================================
+   MOBILE VIEWPORT STYLES (Kasir Pintar Style - POS Toko Beras Colors)
+   ========================================================================== */
+
+/* Brand & Default POS Color Tokens */
+:root {
+    --pos-mobile-brand: #667eea;
+    --pos-mobile-brand-dark: #5a67d8;
+    --pos-mobile-brand-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    --pos-mobile-text: #1e293b;
+    --pos-mobile-text-muted: #64748b;
+    --pos-mobile-bg-badge: #f1f5f9;
+    --pos-mobile-border: #e2e8f0;
+}
+
+/* Desktop Top Navbar */
+.desktop-top-navbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #fff;
+    padding: 15px 30px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+    border-radius: 10px;
+    margin-bottom: 25px;
+}
+.desktop-top-navbar h2 {
+    font-size: 24px;
+    color: #333;
+    margin: 0;
+    font-weight: 600;
+}
+.desktop-top-navbar .top-info {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    color: #666;
+}
+.desktop-top-navbar .menu-toggle {
+    background: none;
+    border: none;
+    font-size: 20px;
+    cursor: pointer;
+    color: #333;
+    padding: 5px;
+}
+
+/* Default state untuk mobile layout */
+.mobile-product-layout {
+    display: none;
+    width: 100%;
+    background: #ffffff;
+    min-height: 100vh;
+}
+
+.mobile-product-layout {
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.mobile-product-layout * {
+    box-sizing: border-box;
+}
+
+/* Pastikan icon Font Awesome tidak tertimpa oleh font-family */
+.mobile-product-layout .fa,
+.mobile-product-layout .fas,
+.mobile-product-layout .far,
+.mobile-product-layout [class*="fa-"],
+.mobile-action-sheet .fa,
+.mobile-action-sheet .fas,
+.mobile-action-sheet .far,
+.mobile-action-sheet [class*="fa-"] {
+    font-family: "Font Awesome 6 Free", "Font Awesome 5 Free", "FontAwesome" !important;
+    font-style: normal;
+}
+
+.mobile-product-layout a {
+    text-decoration: none !important;
+}
+
+/* Desktop Only Container */
+@media (max-width: 767.98px) {
+    .desktop-product-view,
+    .desktop-top-navbar,
+    #desktopTopNavbar {
+        display: none !important;
+    }
+    .mobile-product-layout {
+        display: block !important;
+    }
+}
+
+/* Mobile Only Container */
+@media (min-width: 768px) {
+    .mobile-product-layout,
+    .mobile-prod-header,
+    .mobile-bottom-bar {
+        display: none !important;
+    }
+    .desktop-product-view {
+        display: block !important;
+    }
+    .desktop-top-navbar {
+        display: flex !important;
+    }
+}
+
+/* Mobile Specific Adjustments */
+@media (max-width: 767.98px) {
+    body {
+        background-color: #ffffff !important;
+    }
+
+    .main-content {
+        padding: 0 !important;
+        margin-left: 0 !important;
+        margin-top: 0 !important;
+        background: #ffffff !important;
+        min-height: 100vh !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .mobile-floating-menu-btn {
+        display: none !important;
+    }
+
+    /* Top Mobile App Header */
+    .mobile-prod-header {
+        position: sticky;
+        top: 0;
+        z-index: 1030;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        border-bottom: 1px solid #f1f5f9;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    }
+
+    .mobile-head-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .mobile-head-btn {
+        width: 36px;
+        height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        background: transparent;
+        border-radius: 8px;
+        color: var(--pos-mobile-brand);
+        font-size: 18px;
+        text-decoration: none !important;
+        cursor: pointer;
+        padding: 0;
+        transition: background-color 0.15s ease;
+    }
+
+    .mobile-head-btn:active {
+        background-color: rgba(102, 126, 234, 0.1);
+        color: var(--pos-mobile-brand-dark);
+    }
+
+    .mobile-head-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--pos-mobile-text);
+        letter-spacing: -0.2px;
+    }
+
+    .mobile-head-btn.no-caret::after {
+        display: none !important;
+    }
+
+    /* Search & Filter Toolbar */
+    .mobile-toolbar {
+        background: #ffffff;
+        padding: 10px 14px 6px 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .btn-mobile-tool {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1.5px solid var(--pos-mobile-border);
+        background: #ffffff;
+        border-radius: 8px;
+        color: var(--pos-mobile-brand);
+        font-size: 15px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        padding: 0;
+        position: relative;
+    }
+
+    .btn-mobile-tool:active,
+    .btn-mobile-tool.active {
+        border-color: var(--pos-mobile-brand);
+        background-color: rgba(102, 126, 234, 0.08);
+        color: var(--pos-mobile-brand-dark);
+    }
+
+    .btn-mobile-tool .filter-active-dot {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: #ef4444;
+    }
+
+    .mobile-search-input-wrapper {
+        flex: 1;
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .mobile-search-icon {
+        position: absolute;
+        left: 12px;
+        color: #94a3b8;
+        font-size: 13.5px;
+        pointer-events: none;
+    }
+
+    .mobile-search-input {
+        width: 100%;
+        height: 38px;
+        padding-left: 34px;
+        padding-right: 32px;
+        border-radius: 8px;
+        border: 1.5px solid var(--pos-mobile-border);
+        font-size: 13px;
+        color: var(--pos-mobile-text);
+        background: #ffffff;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .mobile-search-input:focus {
+        border-color: var(--pos-mobile-brand);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.12);
+    }
+
+    .mobile-search-input::placeholder {
+        color: #94a3b8;
+        font-size: 13px;
+    }
+
+    .mobile-search-clear {
+        position: absolute;
+        right: 8px;
+        background: transparent;
+        border: none;
+        color: #94a3b8;
+        font-size: 14px;
+        cursor: pointer;
+        padding: 4px 6px;
+        display: none;
+    }
+
+    .btn-mobile-barcode {
+        font-size: 17px;
+        letter-spacing: -1px;
+    }
+
+    /* Horizontally Scrollable Category Pills */
+    .mobile-category-scroll {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px 10px 14px;
+        background: #ffffff;
+        overflow-x: auto;
+        white-space: nowrap;
+        scrollbar-width: none; /* Firefox */
+        -webkit-overflow-scrolling: touch;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .mobile-category-scroll::-webkit-scrollbar {
+        display: none; /* Chrome, Safari */
+    }
+
+    .mobile-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--pos-mobile-text-muted);
+        background: #ffffff;
+        border: 1.5px solid var(--pos-mobile-border);
+        cursor: pointer;
+        text-decoration: none;
+        user-select: none;
+        transition: all 0.15s ease;
+        flex-shrink: 0;
+    }
+
+    .mobile-pill:active {
+        transform: scale(0.96);
+    }
+
+    .mobile-pill.active {
+        border-color: var(--pos-mobile-brand);
+        color: #ffffff;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        font-weight: 600;
+        box-shadow: 0 2px 6px rgba(102, 126, 234, 0.25);
+    }
+
+    /* Product List */
+    .mobile-product-list {
+        background: #ffffff;
+        padding: 0 16px 100px 16px;
+    }
+
+    .mobile-prod-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 13px 0;
+        border-bottom: 1px solid #f1f5f9;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mobile-prod-item:last-child {
+        border-bottom: none;
+    }
+
+    .mobile-prod-item:active {
+        background-color: #f8fafc;
+    }
+
+    .prod-avatar {
+        width: 46px;
+        height: 46px;
+        min-width: 46px;
+        border-radius: 8px;
+        background-color: rgba(102, 126, 234, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--pos-mobile-brand);
+        margin-right: 12px;
+        flex-shrink: 0;
+        text-transform: capitalize;
+        letter-spacing: -0.5px;
+    }
+
+    .prod-info {
+        flex: 1;
+        min-width: 0;
+        padding-right: 10px;
+    }
+
+    .prod-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        color: var(--pos-mobile-text);
+        margin: 0 0 2px 0;
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .prod-code {
+        display: none;
+        font-size: 12.5px;
+        color: var(--pos-mobile-text-muted);
+        margin: 0 0 4px 0;
+        line-height: 1.2;
+    }
+
+    .badge-hrg-dasar {
+        display: inline-block;
+        background-color: var(--pos-mobile-bg-badge);
+        color: var(--pos-mobile-text-muted);
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 8px;
+        border-radius: 4px;
+        line-height: 1.4;
+    }
+
+    .prod-meta-right {
+        text-align: right;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+    }
+
+    .prod-stock {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--pos-mobile-text);
+        line-height: 1.2;
+        margin-bottom: 2px;
+    }
+
+    .prod-stock.stock-empty {
+        color: #dc3545;
+    }
+
+    .prod-stock.stock-warning {
+        color: #f59e0b;
+    }
+
+    .prod-price {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--pos-mobile-brand);
+        line-height: 1.2;
+    }
+
+    /* Empty state */
+    .mobile-empty-state {
+        text-align: center;
+        padding: 50px 20px;
+        color: var(--pos-mobile-text-muted);
+    }
+
+    .mobile-empty-state i {
+        font-size: 40px;
+        margin-bottom: 12px;
+        color: #cbd5e1;
+    }
+
+    /* Fixed Bottom Action Bar */
+    .mobile-bottom-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: #ffffff;
+        padding: 12px 16px;
+        border-top: 1px solid #f1f5f9;
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+        z-index: 1020;
+        padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .btn-tambah-barang-mobile {
+        width: 100%;
+        height: 48px;
+        border-radius: 10px;
+        font-size: 15.5px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+        border: none;
+        color: #ffffff !important;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.35) !important;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-tambah-barang-mobile:active {
+        transform: scale(0.98);
+        box-shadow: 0 2px 6px rgba(102, 126, 234, 0.25) !important;
+    }
+
+    /* Mobile Action Sheet / Drawer Modal */
+    .mobile-action-sheet .modal-dialog {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        margin: 0;
+        max-width: 100%;
+        transform: translate(0, 100%);
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mobile-action-sheet.show .modal-dialog {
+        transform: translate(0, 0);
+    }
+
+    .mobile-action-sheet .modal-content {
+        border-radius: 16px 16px 0 0;
+        border: none;
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.15);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .sheet-handle-bar {
+        width: 40px;
+        height: 4px;
+        border-radius: 2px;
+        background-color: #cbd5e1;
+        margin: 10px auto 4px auto;
+    }
+
+    .sheet-header-info {
+        padding: 10px 18px 14px 18px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .sheet-options-list {
+        padding: 10px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .sheet-option-btn {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        border: none;
+        background: transparent;
+        color: var(--pos-mobile-text);
+        font-size: 14.5px;
+        font-weight: 500;
+        text-align: left;
+        width: 100%;
+        text-decoration: none;
+        transition: background-color 0.15s ease;
+    }
+
+    .sheet-option-btn:active {
+        background-color: #f1f5f9;
+    }
+
+    .sheet-option-btn i {
+        font-size: 17px;
+        width: 22px;
+        text-align: center;
+    }
+}
+
+/* ======================================================== */
+/* Modal Mobile Kelola Multi Satuan & Harga                 */
+/* ======================================================== */
+#modalMobileKelolaSatuan .modal-dialog {
+    max-width: 580px;
+    margin: 1.75rem auto;
+}
+
+#modalMobileKelolaSatuan .modal-content {
+    border-radius: 16px;
+    border: none;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    overflow: hidden;
+    background-color: #ffffff;
+}
+
+#modalMobileKelolaSatuan .modal-body {
+    background-color: #f8fafc;
+    padding: 16px;
+    max-height: 80vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.mobile-satuan-card {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.mobile-satuan-card-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1e293b;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+}
+
+.mobile-satuan-footer {
+    position: sticky;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #ffffff;
+    padding: 14px 16px;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1055;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.btn-simpan-satuan-center {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: 30px;
+    padding: 10px 52px;
+    font-size: 15px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px rgba(102, 126, 234, 0.4);
+    transition: all 0.2s ease;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.btn-simpan-satuan-center:hover,
+.btn-simpan-satuan-center:active {
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(102, 126, 234, 0.5);
+}
+
+@media (max-width: 767.98px) {
+    #modalMobileKelolaSatuan.modal {
+        padding: 0 !important;
+    }
+    #modalMobileKelolaSatuan .modal-dialog {
+        margin: 0;
+        max-width: 100%;
+        width: 100%;
+        height: 100%;
+        min-height: 100%;
+    }
+    #modalMobileKelolaSatuan .modal-content {
+        height: 100%;
+        min-height: 100vh;
+        border-radius: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    #modalMobileKelolaSatuan .modal-body {
+        flex: 1 1 auto;
+        max-height: none;
+        padding: 14px 12px 24px 12px;
+    }
+}

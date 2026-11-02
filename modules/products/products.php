@@ -3,11 +3,11 @@ session_start();
 if (!isset($_SESSION['loggedin'])) { 
     header("Location: ../../auth/login.php"); 
     exit; 
-} 
-if ($_SESSION['role'] !== 'admin') { 
-    header("Location: ../../index.php"); 
-    exit; 
-} 
+}
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'products'
+enforceMenuAccess($conn, 'products'); 
 // Load DB config directly
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/price_calculator.php';
@@ -21,8 +21,24 @@ try {
     if (!$colKat || $colKat->num_rows === 0) {
         $conn->query("ALTER TABLE produk ADD COLUMN kategori_id INT NULL AFTER stok");
     }
+    $colActive = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
+    if (!$colActive || $colActive->num_rows === 0) {
+        $conn->query("ALTER TABLE produk ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER stok");
+    }
 } catch (Exception $e) {
     // silently ignore; page will still render
+}
+
+if (!function_exists('getProductInitials')) {
+    function getProductInitials($name) {
+        $name = trim(strip_tags((string)$name));
+        if (empty($name)) return 'Pr';
+        $clean = preg_replace('/^[^\p{L}\p{N}]+/u', '', $name);
+        if (empty($clean)) return 'Pr';
+        $first = mb_substr($clean, 0, 1, 'UTF-8');
+        $second = mb_substr($clean, 1, 1, 'UTF-8');
+        return mb_strtoupper($first, 'UTF-8') . mb_strtolower($second, 'UTF-8');
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -33,28 +49,11 @@ try {
     <title>Produk - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Common CSS -->
-    <link href="../../assets/css/common.css" rel="stylesheet">
-    <link href="../../assets/css/modules/products/products.css" rel="stylesheet">
-    <style>
-        /* Font lebih jelas untuk modal tambah & halaman produk */
-        .font-aria-readable,
-        .font-aria-readable .form-control,
-        .font-aria-readable .form-select,
-        .font-aria-readable .btn,
-        .font-aria-readable label,
-        .font-aria-readable h2,
-        .font-aria-readable h5,
-        .font-aria-readable h6,
-        .font-aria-readable small,
-        .font-aria-readable .modal-title,
-        .font-aria-readable table,
-        .font-aria-readable .alert,
-        .font-aria-readable span,
-        .font-aria-readable p {
-            font-family: Arial, sans-serif;
-        }
-    </style>
+    <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/products/products.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
     <!-- Sidebar -->
@@ -62,96 +61,181 @@ try {
 
     <!-- Main Content -->
     <div class="main-content" id="main-content">
-        <!-- Top Navbar -->
-        <nav class="top-navbar">
-            <h2>Manajemen Produk</h2>
-            <div class="top-info">
-                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
-            </div>
-        </nav>
-        
-        <div class="container mt-4">
+        <?php
+        // Ambil kategori untuk filter desktop & pills mobile
+        $categories_list = [];
+        $res_kat_filter = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama");
+        if ($res_kat_filter) {
+            while ($k_filter = $res_kat_filter->fetch_assoc()) {
+                $categories_list[] = $k_filter;
+            }
+        }
+        $selected_kategori = isset($_GET['kategori_filter']) ? (string)$_GET['kategori_filter'] : '';
 
-            <!-- Alert Display -->
-            <?php if (isset($_SESSION['alert'])): ?>
-                <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show" role="alert">
-                    <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?>"></i>
-                    <?php echo $_SESSION['alert']['message']; ?>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        // Siapkan kondisi pencarian & filter
+        $whereConditions = array();
+        if (isset($_GET['q']) && $_GET['q'] !== '') {
+            $q = $conn->real_escape_string($_GET['q']);
+            $whereConditions[] = "(p.kode LIKE '%$q%' OR p.kode_bar LIKE '%$q%' OR p.nama LIKE '%$q%' OR k.nama LIKE '%$q%')";
+        }
+        if ($selected_kategori !== '') {
+            $kategori_id = (int)$selected_kategori;
+            $whereConditions[] = "p.kategori_id = $kategori_id";
+        }
+        if (isset($_GET['status_filter']) && $_GET['status_filter'] !== '') {
+            $st = (int)$_GET['status_filter'];
+            $whereConditions[] = "p.is_active = $st";
+        }
+
+        $where = "";
+        if (!empty($whereConditions)) {
+            $where = "WHERE " . implode(" AND ", $whereConditions);
+        }
+
+        // Ordering berdasarkan parameter sort
+        $orderBy = "p.id DESC"; // Default: terbaru
+        $sort = isset($_GET['sort']) ? $_GET['sort'] : 'terbaru';
+        if ($sort === 'nama') {
+            $orderBy = "p.nama ASC";
+        } elseif ($sort === 'nama_desc') {
+            $orderBy = "p.nama DESC";
+        } elseif ($sort === 'kategori') {
+            $orderBy = "k.nama ASC, p.nama ASC";
+        } elseif ($sort === 'stok_desc') {
+            $orderBy = "p.stok DESC";
+        } elseif ($sort === 'stok_asc') {
+            $orderBy = "p.stok ASC";
+        } elseif ($sort === 'harga_desc') {
+            $orderBy = "p.harga_jual DESC";
+        } elseif ($sort === 'harga_asc') {
+            $orderBy = "p.harga_jual ASC";
+        }
+
+        $sql = "SELECT p.*, k.nama as kategori_nama FROM produk p LEFT JOIN kategori k ON p.kategori_id = k.id $where ORDER BY $orderBy";
+        $result = $conn->query($sql);
+        $products = [];
+        if ($result && $result->num_rows > 0) {
+            while ($r = $result->fetch_assoc()) {
+                $products[] = $r;
+            }
+        }
+
+        $count = 0;
+        $rc = $conn->query("SELECT COUNT(*) AS cnt FROM produk");
+        if ($rc && ($rowc = $rc->fetch_assoc())) { $count = (int)$rowc['cnt']; }
+        ?>
+
+        <!-- ======================================================== -->
+        <!-- TAMPILAN KHUSUS DESKTOP (Tabel Lengkap Tidak Berubah)    -->
+        <!-- ======================================================== -->
+        <div class="desktop-product-view d-none d-md-block">
+            <!-- Top Navbar (Desktop Only) -->
+            <nav class="desktop-top-navbar" id="desktopTopNavbar">
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h2>Manajemen Produk</h2>
+                <div class="top-info">
+                    <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
                 </div>
-                <?php unset($_SESSION['alert']); ?>
-            <?php endif; ?>
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2>Daftar Produk</h2>
-                <div class="d-flex gap-2">
-                    <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalTambahProduk">
-                        <i class="fa fa-plus"></i> Tambah Produk
-                    </button>
-                </div>
-            </div>
+            </nav>
 
-            
-
-            <!-- Pencarian Produk -->
-            <form class="mb-3" method="get" action="">
-                <div class="row g-2 align-items-center">
-                    <div class="col-md-4">
-                        <input type="text" class="form-control" name="q" placeholder="Cari kode, barcode, atau nama barang..." value="<?php echo isset($_GET['q']) ? htmlspecialchars($_GET['q']) : ''; ?>">
+            <div class="container mt-4">
+                <!-- Alert Display -->
+                <?php if (isset($_SESSION['alert'])): ?>
+                    <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show" role="alert">
+                        <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?>"></i>
+                        <?php echo $_SESSION['alert']['message']; ?>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                     </div>
-                    <div class="col-md-2">
-                        <button type="submit" class="btn btn-primary w-100"><i class="fa fa-search"></i> Cari</button>
+                <?php endif; ?>
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <h2>Daftar Produk</h2>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-success" id="btnExportExcel" onclick="exportDataBarang()" title="Ekspor seluruh atau data hasil filter ke file Excel (.xlsx)">
+                            <i class="fas fa-file-excel me-1"></i> Export Excel
+                        </button>
+                        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalImportExcel" title="Import data barang dari file Excel (.xlsx, .xls, .csv)">
+                            <i class="fas fa-file-import me-1"></i> Import Excel
+                        </button>
+                        <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalTambahProduk">
+                            <i class="fa fa-plus me-1"></i> Tambah Produk
+                        </button>
                     </div>
                 </div>
-            </form>
 
-            <?php
-            $count = 0;
-            $rc = $conn->query("SELECT COUNT(*) AS cnt FROM produk");
-            if ($rc && ($rowc = $rc->fetch_assoc())) { $count = (int)$rowc['cnt']; }
-            echo "<div class='mb-3'><span class='badge bg-info'>Jumlah Produk: $count</span></div>";
-            ?>
-
-            <div class="table-responsive" style="max-height: 600px; overflow-y: auto; position: relative;">
-                <table class="table table-striped table-hover" style="width: 100%; table-layout: auto;">
-                    <thead class="table-light" style="position: sticky; top: 0; z-index: 10; background-color: #f8f9fa;">
-                        <tr>
-                            <th style="min-width: 80px;">Kode</th>
-                            <th style="min-width: 120px;">Barcode</th>
-                            <th style="min-width: 200px;">Nama</th>
-                            <th style="min-width: 120px;">Kategori</th>
-                            <th style="min-width: 80px;">Satuan</th>
-                            <th style="min-width: 120px;">Harga Beli (Rp)</th>
-                            <th style="min-width: 120px;">Harga Jual (Rp)</th>
-                            <th style="min-width: 60px;">Stok</th>
-                            <th style="min-width: 150px;">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php
-                        $where = "";
-                        if (isset($_GET['q']) && $_GET['q'] !== '') {
-                            $q = $conn->real_escape_string($_GET['q']);
-                            $where = "WHERE p.kode LIKE '%$q%' OR p.kode_bar LIKE '%$q%' OR p.nama LIKE '%$q%' OR k.nama LIKE '%$q%'";
-                        }
-                        $sql = "SELECT p.*, k.nama as kategori_nama FROM produk p LEFT JOIN kategori k ON p.kategori_id = k.id $where ORDER BY p.id DESC";
-                        $result = $conn->query($sql);
-                        if ($result === false) {
-                            echo "<tr><td colspan='9' class='text-center text-danger'>Terjadi kesalahan query: " . htmlspecialchars($conn->error) . "</td></tr>";
-                        } elseif ($result->num_rows > 0) {
-                            while($row = $result->fetch_assoc()) {
-                                $id = (int)$row['id'];
+                <!-- Pencarian Produk Desktop -->
+                <form class="mb-3" method="get" action="">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-3">
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="productSearchInput" name="q" placeholder="Cari kode, barcode, atau nama barang..." value="<?php echo isset($_GET['q']) ? htmlspecialchars($_GET['q']) : ''; ?>">
+                                <button type="button" class="btn btn-outline-primary btn-barcode-scan" id="btnScanProductSearch" data-barcode-target="#productSearchInput" data-barcode-autosubmit="true" title="Scan Barcode Kamera HP">
+                                    <i class="fas fa-camera"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <select class="form-select" name="kategori_filter" id="kategoriFilter">
+                                <option value="">-- Semua Kategori --</option>
+                                <?php
+                                foreach ($categories_list as $k_filter) {
+                                    $selected = ($k_filter['id'] == $selected_kategori) ? 'selected' : '';
+                                    echo "<option value='" . $k_filter['id'] . "' $selected>" . htmlspecialchars($k_filter['nama']) . "</option>";
+                                }
                                 ?>
-                                <tr id="row-<?php echo $id; ?>">
-                                    <td><?php echo htmlspecialchars($row["kode"]); ?></td>
-                                    <td><?php echo htmlspecialchars($row["kode_bar"] ?? '-'); ?></td>
-                                    <td><?php echo htmlspecialchars($row["nama"]); ?></td>
-                                    <td><?php echo htmlspecialchars($row["kategori_nama"] ?? '-'); ?></td>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <select class="form-select" name="sort" id="sortProduk">
+                                <option value="terbaru" <?php echo (!isset($_GET['sort']) || $_GET['sort'] === 'terbaru') ? 'selected' : ''; ?>>Terbaru</option>
+                                <option value="nama" <?php echo isset($_GET['sort']) && $_GET['sort'] === 'nama' ? 'selected' : ''; ?>>Nama A-Z</option>
+                                <option value="kategori" <?php echo isset($_GET['sort']) && $_GET['sort'] === 'kategori' ? 'selected' : ''; ?>>Kategori</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary w-100"><i class="fa fa-search"></i> Cari</button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class='mb-3'><span class='badge bg-info'>Jumlah Produk: <?php echo $count; ?></span></div>
+
+                <div class="table-responsive" style="max-height: 600px; overflow-y: auto; position: relative; border-radius: 8px;">
+                    <table class="table product-table" style="width: 100%; table-layout: auto; margin-bottom: 0;">
+                        <thead style="position: sticky; top: 0; z-index: 10;">
+                            <tr>
+                                <th style="min-width: 80px;">Kode</th>
+                                <th style="min-width: 120px;">Barcode</th>
+                                <th style="min-width: 200px;">Nama</th>
+                                <th style="min-width: 120px;">Kategori</th>
+                                <th style="min-width: 80px;">Satuan</th>
+                                <th style="min-width: 120px;">Harga Beli (Rp)</th>
+                                <th style="min-width: 120px;">Harga Jual (Rp)</th>
+                                <th style="min-width: 60px;">Stok</th>
+                                <th style="min-width: 150px;">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php
+                            if ($result === false) {
+                                echo "<tr><td colspan='9' class='text-center text-danger'>Terjadi kesalahan query: " . htmlspecialchars($conn->error) . "</td></tr>";
+                            } elseif (!empty($products)) {
+                                foreach ($products as $row) {
+                                    $id = (int)$row['id'];
+                                    $is_active = isset($row['is_active']) ? ((int)$row['is_active'] === 1) : true;
+                                    ?>
+                                    <tr id="row-<?php echo $id; ?>">
+                                        <td><?php echo htmlspecialchars($row["kode"]); ?></td>
+                                        <td><?php echo htmlspecialchars($row["kode_bar"] ?? '-'); ?></td>
+                                        <td><?php echo htmlspecialchars($row["nama"]); ?></td>
+                                        <td><?php echo htmlspecialchars($row["kategori_nama"] ?? '-'); ?></td>
                                     <td><?php echo htmlspecialchars($row["satuan_default"] ?? '-'); ?></td>
                                     <td>Rp <?php echo number_format($row["harga_beli"], 0, ',', '.'); ?></td>
                                     <td>Rp <?php echo number_format($row["harga_jual"], 0, ',', '.'); ?></td>
                                     <td><?php echo $row["stok"]; ?></td>
                                     <td class="text-nowrap">
-                                        <div class="btn-group">
+                                        <div class="btn-group mb-1">
                                             <a class="btn btn-warning btn-sm" href="edit_product.php?id=<?php echo $id; ?>" title="Edit">
                                                 <i class="fas fa-edit"></i>
                                             </a>
@@ -159,6 +243,16 @@ try {
                                                 <i class="fas fa-trash"></i>
                                             </button>
                                         </div>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm px-2 py-1 text-nowrap <?php echo $is_active ? 'btn-outline-success' : 'btn-outline-secondary'; ?>"
+                                            style="font-size: 0.75rem;"
+                                            onclick="toggleStatusProduk(<?php echo $id; ?>, <?php echo $is_active ? 0 : 1; ?>, '<?php echo htmlspecialchars(addslashes($row['nama'])); ?>')"
+                                            title="<?php echo $is_active ? 'Nonaktifkan produk' : 'Aktifkan produk'; ?>"
+                                        >
+                                            <i class="fas <?php echo $is_active ? 'fa-toggle-on' : 'fa-toggle-off'; ?> me-1"></i>
+                                            <?php echo $is_active ? 'Aktif' : 'Nonaktif'; ?>
+                                        </button>
                                     </td>
                                 </tr>
                                 <tr id="edit-row-<?php echo $id; ?>" class="d-none">
@@ -170,7 +264,10 @@ try {
                                             <div class="row g-2">
                                                 <div class="col-md-3">
                                                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Kode</label>
-                                                    <input type="text" class="form-control form-control-sm" name="kode" value="<?php echo htmlspecialchars($row['kode']); ?>" required>
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" class="form-control form-control-sm" name="kode" value="<?php echo htmlspecialchars($row['kode']); ?>" required>
+                                                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="autoGenerateProductCode(this)" title="Buat kode otomatis">Auto</button>
+                                                    </div>
                                                 </div>
                                                 <div class="col-md-3">
                                                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Nama</label>
@@ -312,8 +409,8 @@ try {
                                                 </div>
                                                 <div class="card-body" style="padding: 0.75rem;">
                                                     <div class="table-responsive">
-                                                        <table class="table table-sm table-bordered mb-0" id="tableSatuanEditKP<?php echo $id; ?>" style="font-size: 0.85rem;">
-                                                            <thead class="table-light">
+                                                        <table class="table table-sm product-table mb-0" id="tableSatuanEditKP<?php echo $id; ?>" style="font-size: 0.85rem; border: none;">
+                                                            <thead class="table-light" style="background: #f8f9fa;">
                                                                 <tr>
                                                                     <th width="25%">Satuan</th>
                                                                     <th width="12%">Jml</th>
@@ -390,13 +487,151 @@ try {
                                 <?php
                             }
                         } else {
-                            echo "<tr><td colspan='7' class='text-center'>Tidak ada produk</td></tr>";
+                            echo "<tr><td colspan='9' class='text-center'>Tidak ada produk</td></tr>";
                         }
                         ?>
                     </tbody>
                 </table>
             </div>
-        </div>
+            </div> <!-- /.container -->
+        </div> <!-- /.desktop-product-view -->
+
+        <!-- ======================================================== -->
+        <!-- TAMPILAN KHUSUS MOBILE (Kasir Pintar Style - POS Colors) -->
+        <!-- ======================================================== -->
+        <div class="mobile-product-layout d-block d-md-none" id="mobileProductLayout">
+            <!-- Top Header (Mobile - Kasir Pintar Style) -->
+            <header class="mobile-prod-header">
+                <div class="mobile-head-left">
+                    <a href="../../index.php" class="mobile-head-btn" title="Kembali ke Dashboard">
+                        <i class="fas fa-chevron-left"></i>
+                    </a>
+                    <button type="button" class="mobile-head-btn" onclick="toggleSidebarMenuMobile()" title="Buka Menu Sidebar" aria-label="Buka Menu Sidebar">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <h1 class="mobile-head-title">Barang</h1>
+                </div>
+                <div class="dropdown">
+                    <button class="mobile-head-btn no-caret dropdown-toggle" type="button" id="mobileMenuMore" data-bs-toggle="dropdown" aria-expanded="false" title="Menu Lainnya">
+                        <i class="fas fa-ellipsis-v"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="mobileMenuMore" style="border-radius: 10px; font-size: 14px;">
+                        <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="toggleSidebarMenuMobile()"><i class="fas fa-bars me-2 text-primary"></i> Menu Utama (Sidebar)</a></li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="exportDataBarang()"><i class="fas fa-file-excel me-2 text-success"></i> Export Excel</a></li>
+                        <li><a class="dropdown-item py-2" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#modalImportExcel"><i class="fas fa-file-import me-2 text-primary"></i> Import Excel</a></li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li><a class="dropdown-item py-2" href="products.php"><i class="fas fa-sync-alt me-2 text-secondary"></i> Muat Ulang Halaman</a></li>
+                    </ul>
+                </div>
+            </header>
+
+            <!-- Alert Display Mobile -->
+            <?php if (isset($_SESSION['alert'])): ?>
+                <div class="px-3 pt-2">
+                    <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show py-2 mb-0" role="alert" style="font-size: 13px;">
+                        <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?> me-1"></i>
+                        <?php echo $_SESSION['alert']['message']; ?>
+                        <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+                    </div>
+                </div>
+                <?php unset($_SESSION['alert']); ?>
+            <?php endif; ?>
+
+            <!-- Toolbar: Filter, Urutkan, Pencarian, Barcode -->
+            <div class="mobile-toolbar">
+                <button type="button" class="btn-mobile-tool <?php echo (!empty($selected_kategori) || (isset($_GET['status_filter']) && $_GET['status_filter'] !== '')) ? 'active' : ''; ?>" data-bs-toggle="modal" data-bs-target="#modalMobileFilter" title="Filter Produk">
+                    <i class="fas fa-filter"></i>
+                    <?php if (!empty($selected_kategori) || (isset($_GET['status_filter']) && $_GET['status_filter'] !== '')): ?>
+                        <span class="filter-active-dot"></span>
+                    <?php endif; ?>
+                </button>
+
+                <button type="button" class="btn-mobile-tool <?php echo (isset($_GET['sort']) && $_GET['sort'] !== 'terbaru') ? 'active' : ''; ?>" data-bs-toggle="modal" data-bs-target="#modalMobileSort" title="Urutkan Produk">
+                    <i class="fas fa-sort-amount-down-alt"></i>
+                </button>
+
+                <div class="mobile-search-input-wrapper">
+                    <i class="fas fa-search mobile-search-icon"></i>
+                    <input type="text" class="mobile-search-input" id="mobileProductSearch" placeholder="Cari nama atau kode barang" value="<?php echo isset($_GET['q']) ? htmlspecialchars($_GET['q']) : ''; ?>" autocomplete="off">
+                    <button type="button" class="mobile-search-clear" id="btnMobileSearchClear" title="Hapus"><i class="fas fa-times"></i></button>
+                </div>
+
+                <button type="button" class="btn-mobile-tool btn-mobile-barcode" id="btnMobileBarcodeScan" title="Scan Barcode Kamera">
+                    <i class="fas fa-barcode"></i>
+                </button>
+            </div>
+
+            <!-- Pills Kategori yang dapat digeser secara horizontal -->
+            <div class="mobile-category-scroll" id="mobileCategoryScroll">
+                <a href="javascript:void(0)" class="mobile-pill <?php echo empty($selected_kategori) ? 'active' : ''; ?>" data-kategori-id="" onclick="filterKategoriMobile('')">
+                    Semua item
+                </a>
+                <?php foreach ($categories_list as $kat): ?>
+                    <a href="javascript:void(0)" class="mobile-pill <?php echo ($selected_kategori == $kat['id']) ? 'active' : ''; ?>" data-kategori-id="<?php echo $kat['id']; ?>" onclick="filterKategoriMobile('<?php echo $kat['id']; ?>')">
+                        <?php echo htmlspecialchars($kat['nama']); ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+
+            <!-- Daftar Item Produk (Card / Row Layout) -->
+            <div class="mobile-product-list" id="mobileProductList">
+                <?php if (!empty($products)): ?>
+                    <?php foreach ($products as $row): 
+                        $id = (int)$row['id'];
+                        $is_active = isset($row['is_active']) ? ((int)$row['is_active'] === 1) : true;
+                        $initials = getProductInitials($row['nama']);
+                        $stokVal = (float)$row['stok'];
+                        $stock_class = '';
+                        if ($stokVal <= 0) {
+                            $stock_class = 'stock-empty';
+                        } elseif ($stokVal <= 5) {
+                            $stock_class = 'stock-warning';
+                        }
+                        $codeDisplay = !empty($row['kode_bar']) ? $row['kode_bar'] : $row['kode'];
+                    ?>
+                    <div class="mobile-prod-item"
+                         id="mobile-item-<?php echo $id; ?>"
+                         data-id="<?php echo $id; ?>"
+                         data-nama="<?php echo htmlspecialchars($row['nama']); ?>"
+                         data-kode="<?php echo htmlspecialchars($row['kode']); ?>"
+                         data-barcode="<?php echo htmlspecialchars($row['kode_bar'] ?? ''); ?>"
+                         data-kategori="<?php echo htmlspecialchars($row['kategori_nama'] ?? '-'); ?>"
+                         data-kategori-id="<?php echo $row['kategori_id'] ?? ''; ?>"
+                         data-satuan="<?php echo htmlspecialchars($row['satuan_default'] ?? 'pcs'); ?>"
+                         data-stok="<?php echo $row['stok']; ?>"
+                         data-harga-beli="<?php echo $row['harga_beli']; ?>"
+                         data-harga-jual="<?php echo $row['harga_jual']; ?>"
+                         data-is-active="<?php echo $is_active ? '1' : '0'; ?>"
+                         onclick="openMobileActionSheet(this)">
+                        <div class="prod-avatar"><?php echo htmlspecialchars($initials); ?></div>
+                        <div class="prod-info">
+                            <div class="prod-title"><?php echo htmlspecialchars($row['nama']); ?></div>
+                            <div class="prod-code"><?php echo htmlspecialchars($codeDisplay); ?></div>
+                            <div class="badge-hrg-dasar">Hrg Dasar Rp <?php echo number_format($row['harga_beli'], 0, ',', '.'); ?></div>
+                        </div>
+                        <div class="prod-meta-right">
+                            <div class="prod-stock <?php echo $stock_class; ?>"><?php echo number_format($row['stok'], 0, ',', '.'); ?></div>
+                            <div class="prod-price">Rp <?php echo number_format($row['harga_jual'], 0, ',', '.'); ?></div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+
+                <div class="mobile-empty-state" id="mobileEmptyState" style="<?php echo empty($products) ? 'display:block;' : 'display:none;'; ?>">
+                    <i class="fas fa-box-open"></i>
+                    <h6>Tidak ada produk ditemukan</h6>
+                    <p class="small text-muted">Coba ubah kata kunci pencarian atau pilih kategori lain.</p>
+                </div>
+            </div>
+
+            <!-- Tombol Bawah Melayang (Tambah Barang) -->
+            <div class="mobile-bottom-bar">
+                <button type="button" class="btn-tambah-barang-mobile" data-bs-toggle="modal" data-bs-target="#modalTambahProduk">
+                    <i class="fas fa-plus"></i> Tambah Barang
+                </button>
+            </div>
+        </div> <!-- /.mobile-product-layout -->
     </div>
 
     <!-- Modal Tambah Kategori Global -->
@@ -445,7 +680,10 @@ try {
             <div class="row g-2">
                 <div class="col-md-6">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Kode <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control form-control-sm" name="kode" placeholder="BR001" required>
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control form-control-sm" name="kode" id="kodeTambahProduk" placeholder="BR001" required>
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="autoGenerateProductCode(this)" title="Buat kode otomatis">Auto</button>
+                    </div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Nama Produk <span class="text-danger">*</span></label>
@@ -453,7 +691,11 @@ try {
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Barcode</label>
-                    <input type="text" class="form-control form-control-sm" name="barcode" placeholder="Barcode">
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control form-control-sm" name="barcode" id="barcodeTambahProduk" placeholder="Barcode">
+                        <button type="button" class="btn btn-outline-secondary btn-sm btn-barcode-scan" data-barcode-target="#barcodeTambahProduk" title="Scan Barcode Kamera"><i class="fas fa-camera"></i></button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="autoGenerateProductBarcode(this)" title="Buat barcode otomatis">Auto</button>
+                    </div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Kategori</label>
@@ -574,8 +816,8 @@ try {
                 </div>
                 <div class="card-body" style="padding: 0.75rem;">
                     <div class="table-responsive">
-                        <table class="table table-sm table-bordered mb-0" id="tableSatuanTambah" style="font-size: 0.85rem;">
-                            <thead class="table-light">
+                        <table class="table table-sm product-table mb-0" id="tableSatuanTambah" style="font-size: 0.85rem; border: none;">
+                            <thead class="table-light" style="background: #f8f9fa;">
                                 <tr>
                                     <th width="25%">Satuan</th>
                                     <th width="12%">Jml</th>
@@ -650,819 +892,461 @@ try {
         </div>
     </div>
 
-    <!-- Scripts -->
-    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script>
-    const deleteConfirmModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
-    const priceErrorModal = new bootstrap.Modal(document.getElementById('priceErrorModal'));
-    let pendingDeleteId = null;
+    <!-- Toggle Status Confirmation Modal -->
+    <div class="modal fade" id="toggleStatusConfirmModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #4f46e5 0%, #312e81 100%);">
+                    <h5 class="modal-title"><i class="fas fa-shield-alt me-2"></i>Konfirmasi Aksi</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2" id="toggleStatusMessage">Anda yakin ingin melanjutkan aksi ini?</p>
+                    <small class="text-muted">Status produk akan diperbarui sesuai pilihan Anda.</small>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-primary" id="confirmToggleStatusBtn">Ya, Lanjutkan</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
-    function hapusProduk(id) {
-        pendingDeleteId = id;
-        deleteConfirmModal.show();
-    }
+    <!-- Modal Import Excel -->
+    <div class="modal fade" id="modalImportExcel" tabindex="-1" aria-labelledby="modalImportExcelLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content font-aria-readable">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title" id="modalImportExcelLabel">
+                        <i class="fas fa-file-excel text-success me-2"></i> Import Data Barang dari Excel
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="resetImportPreview()"></button>
+                </div>
+                <div class="modal-body" style="padding: 1.25rem;">
+                    <!-- Bagian 1: Download Template -->
+                    <div class="card mb-3 border-0 bg-light">
+                        <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <h6 class="mb-1 fw-bold text-dark"><i class="fas fa-info-circle text-primary me-1"></i> Gunakan Template Resmi</h6>
+                                <small class="text-muted">Unduh template Excel untuk memastikan format kolom sesuai dengan sistem POS.</small>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-success text-nowrap" onclick="downloadTemplateImport()">
+                                <i class="fas fa-download me-1"></i> Unduh Template (.xlsx)
+                            </button>
+                        </div>
+                    </div>
 
-    function confirmDelete() {
-        if (pendingDeleteId) {
-            window.location.href = 'delete_product.php?id=' + pendingDeleteId;
-        }
-    }
-    
-    function toggleEdit(id) {
-        console.log('Toggle edit for ID:', id);
-        var displayRow = document.getElementById('row-' + id);
-        var editRow = document.getElementById('edit-row-' + id);
-        
-        if (!editRow) {
-            console.error('Edit row not found for id:', id);
-            alert('Error: Form edit tidak ditemukan');
-            return;
-        }
-        
-        // Toggle visibility
-        editRow.classList.toggle('d-none');
-        
-        // Log status
-        var isVisible = !editRow.classList.contains('d-none');
-        console.log('Edit form is now ' + (isVisible ? 'visible' : 'hidden'));
-    }
+                    <!-- Bagian 2: Opsi Duplikasi & Stok -->
+                    <div class="card mb-3">
+                        <div class="card-header bg-white py-2">
+                            <span class="fw-bold" style="font-size: 0.9rem;"><i class="fas fa-sliders-h me-1 text-secondary"></i> Pengaturan Import</span>
+                        </div>
+                        <div class="card-body p-3">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold" style="font-size: 0.85rem;">Jika Kode / Barcode sudah ada:</label>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="duplicate_action" id="dupUpdate" value="update" checked>
+                                        <label class="form-check-label" for="dupUpdate" style="font-size: 0.85rem;">
+                                            <strong>Perbarui data</strong> (Harga, Kategori, Satuan, Stok)
+                                        </label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="duplicate_action" id="dupSkip" value="skip">
+                                        <label class="form-check-label" for="dupSkip" style="font-size: 0.85rem;">
+                                            <strong>Lewati</strong> (Hanya tambahkan barang baru)
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 border-start-md">
+                                    <label class="form-label fw-semibold" style="font-size: 0.85rem;">Metode Stok untuk data yang diperbarui:</label>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="stock_mode" id="stockReplace" value="replace" checked>
+                                        <label class="form-check-label" for="stockReplace" style="font-size: 0.85rem;">
+                                            <strong>Ganti stok</strong> dengan nilai dari Excel
+                                        </label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="stock_mode" id="stockAdd" value="add">
+                                        <label class="form-check-label" for="stockAdd" style="font-size: 0.85rem;">
+                                            <strong>Tambahkan ke stok lama</strong> (Akumulatif)
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
-    // Price validation for inline edit forms
-    document.addEventListener('DOMContentLoaded', function() {
-        console.log('=== Product Page Loaded ===');
-        console.log('Bootstrap loaded:', typeof bootstrap !== 'undefined');
-        console.log('Modal element:', document.getElementById('modalTambahProduk') ? 'Found' : 'NOT FOUND');
-        
-        // Count rows
-        var rows = document.querySelectorAll('tbody tr:not(.d-none)');
-        console.log('Total product rows:', rows.length / 2); // Dibagi 2 karena ada edit row
-        
-        // Test buttons
-        var editButtons = document.querySelectorAll('.btn-info');
-        var deleteButtons = document.querySelectorAll('.btn-danger');
-        console.log('Edit buttons:', editButtons.length);
-        console.log('Delete buttons:', deleteButtons.length);
+                    <!-- Bagian 3: Dropzone Upload File -->
+                    <div class="excel-dropzone mb-3" id="excelDropzone" onclick="document.getElementById('excelFileInput').click()">
+                        <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="d-none">
+                        <div class="py-2">
+                            <i class="fas fa-cloud-upload-alt fa-3x text-primary mb-2"></i>
+                            <h6 class="fw-bold mb-1">Tarik & Lepaskan file Excel di sini, atau klik untuk memilih file</h6>
+                            <p class="text-muted small mb-0">Mendukung format Microsoft Excel (.xlsx, .xls) dan CSV (.csv)</p>
+                        </div>
+                    </div>
 
-        // Attach confirm delete listener
-        document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
-            confirmDelete();
-        });
-
-        // Add price validation to submit buttons in edit forms
-        var submitButtons = document.querySelectorAll('.btn-submit-edit');
-        submitButtons.forEach(function(btn) {
-            btn.addEventListener('click', function(e) {
-                var productId = this.getAttribute('data-product-id');
-                var editRow = document.getElementById('edit-row-' + productId);
-                var hargaBeli = parseFloat(editRow.querySelector('.harga-beli-input').value);
-                var hargaJual = parseFloat(editRow.querySelector('.harga-jual-input').value);
-
-                if (hargaJual < hargaBeli) {
-                    e.preventDefault();
-                    document.getElementById('priceErrorMessage').textContent = 
-                        'Harga jual (Rp ' + hargaJual.toLocaleString('id-ID') + ') tidak boleh lebih kecil dari harga modal (Rp ' + hargaBeli.toLocaleString('id-ID') + ')';
-                    priceErrorModal.show();
-                    return false;
-                }
-            });
-        });
-
-        // Real-time validation on price input change
-        var priceInputs = document.querySelectorAll('.harga-beli-input, .harga-jual-input');
-        priceInputs.forEach(function(input) {
-            input.addEventListener('input', function() {
-                var productId = this.getAttribute('data-product-id');
-                var editRow = document.getElementById('edit-row-' + productId);
-                var hargaBeli = parseFloat(editRow.querySelector('.harga-beli-input').value);
-                var hargaJual = parseFloat(editRow.querySelector('.harga-jual-input').value);
-                
-                // Add visual feedback
-                if (hargaJual < hargaBeli && !isNaN(hargaBeli) && !isNaN(hargaJual)) {
-                    editRow.querySelector('.harga-jual-input').classList.add('is-invalid');
-                    editRow.querySelector('.harga-beli-input').classList.add('is-invalid');
-                } else {
-                    editRow.querySelector('.harga-jual-input').classList.remove('is-invalid');
-                    editRow.querySelector('.harga-beli-input').classList.remove('is-invalid');
-                }
-
-                const defaultPriceEl = editRow.querySelector('.harga-satuan-default');
-                if (defaultPriceEl && !isNaN(hargaJual)) {
-                    defaultPriceEl.textContent = 'Rp ' + hargaJual.toLocaleString('id-ID');
-                }
-
-                // Reload satuan table when price changes (untuk update harga satuan terkecil)
-                if (this.classList.contains('harga-jual-input') && !isNaN(hargaJual)) {
-                    reloadSatuanTableEditKP(productId);
-                }
-            });
-        });
-    });
-    </script>
-    
-    <script>
-    // ===== KASIR PINTAR STYLE MULTISATUAN (INLINE FORM) =====
-    let satuanListTambah = [];
-    
-    // Update label satuan terkecil saat diubah
-    document.addEventListener('change', function(e) {
-        if (e.target.id === 'satuanTerkecilSelect') {
-            updateSatuanTerkecilDisplay();
-        }
-    });
-    
-    // Auto calculate harga saat jumlah berubah
-    document.addEventListener('input', function(e) {
-        if (e.target.id === 'inputJumlahKonversi') {
-            autoCalculateHargaInline();
-        }
-    });
-    
-    // Auto calculate dari harga jual terkecil
-    document.addEventListener('input', function(e) {
-        if (e.target.id === 'hargaJualTambah') {
-            autoCalculateHargaInline();
-            renderSatuanTableKasirPintar();
-        }
-    });
-
-    document.addEventListener('change', function(e) {
-        if (e.target.id === 'hargaJualTambah') {
-            renderSatuanTableKasirPintar();
-        }
-    });
-
-    document.addEventListener('input', function(e) {
-        if (e.target.id === 'inputHargaSatuan') {
-            e.target.setAttribute('data-manual', '1');
-        }
-        if (e.target.id === 'satuanTerkecilBarcode') {
-            const hiddenBarcode = document.getElementById('hiddenSatuanTerkecilBarcode');
-            if (hiddenBarcode) {
-                hiddenBarcode.value = e.target.value || '';
-            }
-            renderSatuanTableKasirPintar();
-        }
-    });
-    
-    function autoCalculateHargaInline() {
-        const jumlah = parseFloat(document.getElementById('inputJumlahKonversi').value) || 0;
-        const hargaJualTerkecil = getNumericInputValue(document.getElementById('hargaJualTambah'));
-        const hargaInput = document.getElementById('inputHargaSatuan');
-        const manual = hargaInput?.getAttribute('data-manual') === '1';
-        
-        if (!manual && jumlah > 0 && hargaJualTerkecil > 0) {
-            const hargaHitung = jumlah * hargaJualTerkecil;
-            document.getElementById('inputHargaSatuan').value = hargaHitung.toFixed(0);
-        } else if (!manual) {
-            document.getElementById('inputHargaSatuan').value = '';
-        }
-    }
-    
-    // Simpan satuan konversi dari form inline
-    function simpanSatuanKonversiInline() {
-        const namaSatuan = document.getElementById('inputNamaSatuan').value.trim();
-        const jumlahKonversi = parseFloat(document.getElementById('inputJumlahKonversi').value);
-        const hargaJual = parseFloat(document.getElementById('inputHargaSatuan').value);
-        const barcode = document.getElementById('inputBarcodeSatuan').value.trim();
-        const unitTerkecil = getSatuanTerkecilNama();
-        
-        // Validasi
-        if (!namaSatuan) {
-            alert('Masukkan nama satuan');
-            document.getElementById('inputNamaSatuan').focus();
-            return;
-        }
-        
-        if (!jumlahKonversi || jumlahKonversi <= 0) {
-            alert('Masukkan jumlah yang valid');
-            document.getElementById('inputJumlahKonversi').focus();
-            return;
-        }
-        
-        if (!hargaJual || hargaJual <= 0) {
-            alert('Harga tidak valid. Pastikan Harga Jual produk sudah diisi');
-            return;
-        }
-        
-        // Check duplikat nama
-        if (satuanListTambah.find(s => s.nama_satuan.toLowerCase() === namaSatuan.toLowerCase())) {
-            alert('Satuan dengan nama "' + namaSatuan + '" sudah ada');
-            return;
-        }
-        
-        // Tambah ke array
-        satuanListTambah.push({
-            nama_satuan: namaSatuan,
-            jumlah_konversi: jumlahKonversi,
-            harga_jual: hargaJual,
-            barcode: barcode,
-            is_default: 0
-        });
-        
-        // Render table
-        renderSatuanTableKasirPintar();
-        
-        // Reset form inline
-        document.getElementById('inputNamaSatuan').value = '';
-        document.getElementById('inputJumlahKonversi').value = '';
-        document.getElementById('inputHargaSatuan').value = '';
-        document.getElementById('inputHargaSatuan').removeAttribute('data-manual');
-        document.getElementById('inputBarcodeSatuan').value = '';
-        document.getElementById('inputNamaSatuan').focus();
-    }
-    
-    // Render tabel satuan (Kasir Pintar style)
-    function getSatuanTerkecilNama() {
-        const select = document.getElementById('satuanTerkecilSelect');
-        return (select && select.value) ? select.value : (document.getElementById('hiddenSatuanTerkecilNama')?.value || 'pcs');
-    }
-
-    function getNumericInputValue(el) {
-        if (!el) return 0;
-        const raw = String(el.value || '').replace(/[^0-9.-]/g, '');
-        const parsed = parseFloat(raw);
-        return Number.isFinite(parsed) ? parsed : 0;
-    }
-
-    function renderSatuanTableKasirPintar() {
-        const tbody = document.querySelector('#tableSatuanTambah tbody');
-        const unitTerkecil = getSatuanTerkecilNama();
-        const hargaJualTerkecil = getNumericInputValue(document.getElementById('hargaJualTambah'));
-        const barcodeTerkecil = document.getElementById('satuanTerkecilBarcode').value || '-';
-
-        let html = '';
-        if (unitTerkecil) {
-            html += `
-                <tr>
-                    <td><strong>${unitTerkecil}</strong></td>
-                    <td>1</td>
-                    <td>
-                        <input type="number" class="form-control form-control-sm" style="max-width:120px;" value="${hargaJualTerkecil}" readonly>
-                    </td>
-                    <td><code>${barcodeTerkecil || '-'}</code></td>
-                    <td class="text-center"><span class="badge bg-success">✓ Default</span></td>
-                    <td class="text-center"><span class="text-muted">-</span></td>
-                </tr>
-            `;
-        }
-
-        if (satuanListTambah.length === 0) {
-            if (html) {
-                tbody.innerHTML = html;
-            } else {
-                tbody.innerHTML = '<tr class="text-center text-muted"><td colspan="6"><em>Belum ada satuan konversi ditambahkan</em></td></tr>';
-            }
-            document.getElementById('satuanDataTambah').value = '[]';
-            return;
-        }
-
-        satuanListTambah.forEach((item, index) => {
-            html += `
-                <tr>
-                    <td><strong>${item.nama_satuan}</strong></td>
-                    <td>${item.jumlah_konversi} ${unitTerkecil}</td>
-                    <td>
-                        <input type="number" class="form-control form-control-sm" style="max-width:120px;" value="${item.harga_jual}" oninput="updateHargaSatuanKP(${index}, this.value)">
-                    </td>
-                    <td><code>${item.barcode || '-'}</code></td>
-                    <td class="text-center">
-                        ${item.is_default ? '<span class="badge bg-success">✓ Default</span>' : 
-                        '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="setDefaultSatuanKP(' + index + ')">Set Default</button>'}
-                    </td>
-                    <td class="text-center">
-                        <button type="button" class="btn btn-sm btn-danger" onclick="hapusSatuanKP(${index})" title="Hapus">
-                            <i class="fas fa-trash"></i>
+                    <!-- File terpilih info -->
+                    <div id="excelFileInfo" class="alert alert-info d-flex justify-content-between align-items-center py-2 px-3 mb-3 d-none">
+                        <div>
+                            <i class="fas fa-file-excel me-2"></i>
+                            <span id="excelFileName" class="fw-bold"></span>
+                            <small class="text-muted ms-2" id="excelFileSize"></small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('excelFileInput').click()">
+                            Ganti File
                         </button>
-                    </td>
-                </tr>
-            `;
-        });
-        tbody.innerHTML = html;
-        
-        // Update hidden input with satuan data
-        document.getElementById('satuanDataTambah').value = JSON.stringify(satuanListTambah);
-    }
+                    </div>
 
-    function updateHargaSatuanKP(index, value) {
-        const parsed = parseFloat(value) || 0;
-        if (satuanListTambah[index]) {
-            satuanListTambah[index].harga_jual = parsed;
-            document.getElementById('satuanDataTambah').value = JSON.stringify(satuanListTambah);
-        }
-    }
-    
-    function hapusSatuanKP(index) {
-        if (confirm('Hapus satuan "' + satuanListTambah[index].nama_satuan + '"?')) {
-            const wasDefault = satuanListTambah[index].is_default;
-            satuanListTambah.splice(index, 1);
-            
-            // Jika yang dihapus adalah default, set first sebagai default
-            if (wasDefault && satuanListTambah.length > 0) {
-                satuanListTambah[0].is_default = 1;
-            }
-            
-            renderSatuanTableKasirPintar();
-        }
-    }
-    
-    function setDefaultSatuanKP(index) {
-        satuanListTambah.forEach((item, i) => {
-            item.is_default = (i === index) ? 1 : 0;
-        });
-        renderSatuanTableKasirPintar();
-    }
-    
-        // Prepare form data before submit
-            function prepareFormSubmit() {
-            // Copy satuan terkecil data to hidden inputs - read from dropdown
-            document.getElementById('hiddenSatuanTerkecilNama').value = document.getElementById('satuanTerkecilSelect').value || 'pcs';
-            document.getElementById('hiddenSatuanTerkecilBarcode').value = document.getElementById('satuanTerkecilBarcode').value || '';
-                // Ensure satuan list is serialized to hidden input
-                document.getElementById('satuanDataTambah').value = JSON.stringify(satuanListTambah || []);
-            return true; // Allow form submit
-        }
-    
-    // Reset saat modal produk ditutup
-    document.getElementById('modalTambahProduk').addEventListener('hidden.bs.modal', function() {
-        satuanListTambah = [];
-        renderSatuanTableKasirPintar();
-        document.getElementById('formTambahProduk').reset();
-        document.getElementById('satuanTerkecilSelect').value = '';
-        document.getElementById('labelSatuanTerkecil').textContent = 'pcs';
-        document.getElementById('hiddenSatuanTerkecilNama').value = '';
-        document.getElementById('hiddenSatuanTerkecilBarcode').value = '';
-    });
+                    <!-- Bagian 4: Pratinjau & Validasi Data -->
+                    <div id="excelPreviewContainer" class="d-none">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0" style="font-size: 0.95rem;"><i class="fas fa-table me-1"></i> Pratinjau Data</h6>
+                            <div class="d-flex gap-2">
+                                <span class="badge bg-secondary">Total: <span id="previewBadgeTotal">0</span></span>
+                                <span class="badge bg-success">Valid: <span id="previewBadgeValid">0</span></span>
+                                <span class="badge bg-danger">Bermasalah: <span id="previewBadgeInvalid">0</span></span>
+                            </div>
+                        </div>
 
-    document.getElementById('modalTambahProduk').addEventListener('shown.bs.modal', function() {
-        renderSatuanTableKasirPintar();
-    });
-    </script>
-    
-    <!-- Removed legacy quick unit form scripts -->
-    <script>
-    // NOTE: legacy quick-unit listeners removed to avoid conflicts with Kasir Pintar multisatuan UI
-    /* OLD MULTISATUAN FUNCTIONS - DEPRECATED
-    function calculateHargaSatuan() {
-        const satuanSelect = document.getElementById('addSatuanSelect');
-        const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
-        const hargaJual = parseFloat(document.getElementById('hargaJualTambah').value) || 0;
-        
-        if (selectedOption && selectedOption.value && hargaJual > 0) {
-            const berat = parseFloat(selectedOption.getAttribute('data-berat')) || 1;
-            const hargaJualSatuan = hargaJual * berat;
-            document.getElementById('addHargaSatuan').value = hargaJualSatuan.toFixed(2);
-        }
-    }
+                        <div id="previewAlertBox" class="alert alert-warning py-2 small d-none"></div>
 
-    function tambahSatuanToTable() {
-        const satuanSelect = document.getElementById('addSatuanSelect');
-        const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
-        const hargaSatuan = parseFloat(document.getElementById('addHargaSatuan').value);
+                        <div class="excel-preview-scroll mb-3">
+                            <table class="table table-sm table-hover excel-preview-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th class="text-center" style="width: 45px;">No</th>
+                                        <th>Kode</th>
+                                        <th>Barcode</th>
+                                        <th>Nama Barang</th>
+                                        <th>Kategori</th>
+                                        <th>Satuan</th>
+                                        <th>Modal</th>
+                                        <th>Jual</th>
+                                        <th class="text-center">Stok</th>
+                                        <th class="text-center">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="previewTableBody">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
 
-        if (!selectedOption || !selectedOption.value) {
-            alert('Pilih satuan terlebih dahulu');
-            return;
-        }
+                    <!-- Progress Spinner -->
+                    <div id="importProgressContainer" class="text-center py-4 d-none">
+                        <div class="spinner-border text-primary mb-2" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mb-0 text-muted fw-semibold">Sedang memproses dan menyimpan data barang ke database...</p>
+                    </div>
 
-        if (!hargaSatuan || hargaSatuan <= 0) {
-            alert('Masukkan harga satuan yang valid');
-            return;
-        }
+                    <!-- Bagian 5: Ringkasan Hasil Impor -->
+                    <div id="importResultContainer" class="d-none">
+                        <div class="alert alert-success d-flex align-items-center mb-3 py-2">
+                            <i class="fas fa-check-circle fa-2x me-3 text-success"></i>
+                            <div>
+                                <h6 class="alert-heading mb-0 fw-bold">Proses Import Berhasil Selesai!</h6>
+                                <small>Data barang telah berhasil disinkronkan ke database.</small>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-3">
+                                <div class="stat-card-mini bg-light border">
+                                    <small class="text-muted d-block">Total Baris</small>
+                                    <strong class="fs-5 text-dark" id="resTotalCount">0</strong>
+                                </div>
+                            </div>
+                            <div class="col-3">
+                                <div class="stat-card-mini bg-success bg-opacity-10 border-success">
+                                    <small class="text-success d-block">Ditambahkan</small>
+                                    <strong class="fs-5 text-success" id="resInsertedCount">0</strong>
+                                </div>
+                            </div>
+                            <div class="col-3">
+                                <div class="stat-card-mini bg-primary bg-opacity-10 border-primary">
+                                    <small class="text-primary d-block">Diperbarui</small>
+                                    <strong class="fs-5 text-primary" id="resUpdatedCount">0</strong>
+                                </div>
+                            </div>
+                            <div class="col-3">
+                                <div class="stat-card-mini bg-warning bg-opacity-10 border-warning">
+                                    <small class="text-warning d-block">Dilewati</small>
+                                    <strong class="fs-5 text-warning" id="resSkippedCount">0</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="resErrorBox" class="alert alert-danger d-none py-2">
+                            <h6 class="fw-bold mb-1 small"><i class="fas fa-exclamation-circle me-1"></i> Catatan Error:</h6>
+                            <ul id="resErrorList" class="mb-0 small ps-3"></ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="resetImportPreview()">Tutup</button>
+                    <button type="button" class="btn btn-primary" id="btnSubmitImportExcel" onclick="submitImportData()" disabled>
+                        <i class="fas fa-file-import me-1"></i> Mulai Import
+                    </button>
+                    <button type="button" class="btn btn-success d-none" id="btnReloadAfterImport" onclick="window.location.reload()">
+                        <i class="fas fa-sync-alt me-1"></i> Selesai & Refresh Halaman
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
-        const satuanId = selectedOption.value;
-        const namaSatuan = selectedOption.getAttribute('data-nama');
-        const konversi = parseFloat(selectedOption.getAttribute('data-berat'));
+    <!-- ======================================================== -->
+    <!-- MODAL KHUSUS MOBILE (Action Sheet, Sort & Filter)        -->
+    <!-- ======================================================== -->
 
-        // Check if satuan already exists
-        if (satuanListTambah.find(s => s.satuan_id == satuanId)) {
-            alert('Satuan ini sudah ditambahkan');
-            return;
-        }
+    <!-- Modal Action Sheet Produk Mobile (Slide-up dari Bawah) -->
+    <div class="modal fade mobile-action-sheet" id="modalMobileProductActionSheet" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content font-aria-readable">
+                <div class="sheet-handle-bar"></div>
+                <div class="sheet-header-info">
+                    <div class="prod-avatar" id="sheetProdAvatar" style="width:44px; height:44px; min-width:44px; font-size:16px;">PR</div>
+                    <div style="flex:1; min-width:0;">
+                        <h6 class="mb-0 text-truncate" id="sheetProdTitle" style="font-weight:700; font-size:15px; color:#1e293b;">Nama Produk</h6>
+                        <div class="small text-muted text-truncate" id="sheetProdSub">Kode: - | Stok: 0</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
 
-        // Add to list
-        const isDefault = satuanListTambah.length === 0 ? 1 : 0;
-        satuanListTambah.push({
-            satuan_id: satuanId,
-            nama_satuan: namaSatuan,
-            konversi: konversi,
-            harga_jual: hargaSatuan,
-            is_default: isDefault
-        });
+                <!-- Rincian Lengkap Item Produk yang Dipilih -->
+                <div class="p-3 mx-3 my-2 rounded-3 bg-light border" style="font-size: 13px;">
+                    <div class="row g-2 text-start">
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Kode Barang:</span>
+                            <strong class="text-dark" id="sheetDetailKode">-</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Barcode:</span>
+                            <span class="text-dark" id="sheetDetailBarcode">-</span>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Kategori:</span>
+                            <span class="text-dark" id="sheetDetailKategori">-</span>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Satuan:</span>
+                            <span class="text-dark" id="sheetDetailSatuan">-</span>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Harga Dasar (Beli):</span>
+                            <span class="text-secondary fw-semibold" id="sheetDetailHargaBeli">Rp 0</span>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Harga Jual:</span>
+                            <strong class="text-primary" id="sheetDetailHargaJual">Rp 0</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Sisa Stok:</span>
+                            <strong class="text-success fs-6" id="sheetDetailStok">0</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-muted d-block" style="font-size: 11px;">Status:</span>
+                            <span class="badge bg-success" id="sheetDetailStatus">Aktif</span>
+                        </div>
+                    </div>
+                </div>
 
-        // Update table
-        renderSatuanTableTambah();
+                <div class="sheet-options-list">
+                    <a href="#" class="sheet-option-btn" id="sheetBtnEdit">
+                        <i class="fas fa-edit text-warning"></i>
+                        <span>Edit Detail Produk</span>
+                    </a>
+                    <a href="#" class="sheet-option-btn" id="sheetBtnSatuan">
+                        <i class="fas fa-balance-scale text-info"></i>
+                        <span>Kelola Multi Satuan & Harga</span>
+                    </a>
+                    <button type="button" class="sheet-option-btn" id="sheetBtnToggleStatus">
+                        <i class="fas fa-toggle-on text-success" id="sheetToggleIcon"></i>
+                        <span id="sheetToggleText">Nonaktifkan Produk</span>
+                    </button>
+                    <button type="button" class="sheet-option-btn" id="sheetBtnDelete" style="color: #dc3545;">
+                        <i class="fas fa-trash text-danger"></i>
+                        <span>Hapus Produk</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
-        // Reset form
-        satuanSelect.value = '';
-        document.getElementById('addHargaSatuan').value = '';
-    }
+    <!-- Modal Urutkan Mobile (Slide-up) -->
+    <div class="modal fade mobile-action-sheet" id="modalMobileSort" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content font-aria-readable">
+                <div class="sheet-handle-bar"></div>
+                <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold" style="color: var(--pos-mobile-brand);"><i class="fas fa-sort-amount-down-alt me-2"></i>Urutkan Produk</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="p-2">
+                    <a href="?sort=terbaru<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (!isset($_GET['sort']) || $_GET['sort'] === 'terbaru') ? 'fw-bold text-primary' : ''; ?>">
+                        <i class="fas fa-clock"></i> <span>Terbaru (Default)</span>
+                    </a>
+                    <a href="?sort=nama<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'nama') ? 'fw-bold text-primary' : ''; ?>">
+                        <i class="fas fa-sort-alpha-down"></i> <span>Nama A - Z</span>
+                    </a>
+                    <a href="?sort=nama_desc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'nama_desc') ? 'fw-bold text-primary' : ''; ?>">
+                        <i class="fas fa-sort-alpha-up"></i> <span>Nama Z - A</span>
+                    </a>
+                    <a href="?sort=stok_desc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'stok_desc') ? 'fw-bold text-primary' : ''; ?>">
+                        <i class="fas fa-boxes"></i> <span>Stok Terbanyak</span>
+                    </a>
+                    <a href="?sort=stok_asc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'stok_asc') ? 'fw-bold text-primary' : ''; ?>">
+                        <i class="fas fa-box"></i> <span>Stok Terendah</span>
+                    </a>
+                    <a href="?sort=harga_desc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'harga_desc') ? 'fw-bold text-primary' : ''; ?>">
+                        <i class="fas fa-tags"></i> <span>Harga Tertinggi</span>
+                    </a>
+                    <a href="?sort=harga_asc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'harga_asc') ? 'fw-bold text-primary' : ''; ?>">
+                        <i class="fas fa-tag"></i> <span>Harga Terendah</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
 
-    function renderSatuanTableTambah() {
-        const tbody = document.querySelector('#tableSatuanTambah tbody');
-        
-        if (satuanListTambah.length === 0) {
-            tbody.innerHTML = '<tr class="text-center text-muted"><td colspan="5"><em>Belum ada satuan ditambahkan</em></td></tr>';
-            document.getElementById('satuanDataTambah').value = '[]';
-            return;
-        }
+    <!-- Modal Filter Mobile (Slide-up) -->
+    <div class="modal fade mobile-action-sheet" id="modalMobileFilter" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content font-aria-readable">
+                <div class="sheet-handle-bar"></div>
+                <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold" style="color: var(--pos-mobile-brand);"><i class="fas fa-filter me-2"></i>Filter Produk</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form method="get" action="" class="p-3">
+                    <?php if (isset($_GET['sort'])): ?>
+                        <input type="hidden" name="sort" value="<?php echo htmlspecialchars($_GET['sort']); ?>">
+                    <?php endif; ?>
+                    <?php if (isset($_GET['q']) && $_GET['q'] !== ''): ?>
+                        <input type="hidden" name="q" value="<?php echo htmlspecialchars($_GET['q']); ?>">
+                    <?php endif; ?>
 
-        let html = '';
-        satuanListTambah.forEach((item, index) => {
-            const konversiDisplay = (item.konversi == Math.floor(item.konversi)) ? item.konversi : item.konversi.toFixed(3).replace(/\.?0+$/, '');
-            html += \`
-                <tr>
-                    <td>\${item.nama_satuan}</td>
-                    <td>×\${konversiDisplay}</td>
-                    <td>Rp \${parseFloat(item.harga_jual).toLocaleString('id-ID')}</td>
-                    <td class="text-center">
-                        \${item.is_default ? '<span class="badge bg-success">Default</span>' : 
-                        '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="setDefaultSatuanTambah(' + index + ')">Set Default</button>'}
-                    </td>
-                    <td class="text-center">
-                        <button type="button" class="btn btn-sm btn-danger" onclick="hapusSatuanTambah(\${index})">
-                            <i class="fas fa-trash"></i>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" style="font-size: 13px;">Kategori</label>
+                        <select class="form-select form-select-sm" name="kategori_filter">
+                            <option value="">-- Semua Kategori --</option>
+                            <?php foreach ($categories_list as $kat): ?>
+                                <option value="<?php echo $kat['id']; ?>" <?php echo ($selected_kategori == $kat['id']) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($kat['nama']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" style="font-size: 13px;">Status Produk</label>
+                        <select class="form-select form-select-sm" name="status_filter">
+                            <option value="">-- Semua Status --</option>
+                            <option value="1" <?php echo (isset($_GET['status_filter']) && $_GET['status_filter'] === '1') ? 'selected' : ''; ?>>Aktif Saja</option>
+                            <option value="0" <?php echo (isset($_GET['status_filter']) && $_GET['status_filter'] === '0') ? 'selected' : ''; ?>>Nonaktif Saja</option>
+                        </select>
+                    </div>
+
+                    <div class="d-flex gap-2 pt-2">
+                        <a href="products.php" class="btn btn-outline-secondary btn-sm flex-fill">Reset Filter</a>
+                        <button type="submit" class="btn btn-primary btn-sm flex-fill">Terapkan Filter</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- MODAL KHUSUS MOBILE: Kelola Multi Satuan & Harga         -->
+    <!-- ======================================================== -->
+    <div class="modal fade" id="modalMobileKelolaSatuan" tabindex="-1" aria-labelledby="modalMobileKelolaSatuanLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content font-aria-readable">
+                <div class="modal-header py-2 px-3 bg-white border-bottom" style="position: sticky; top: 0; z-index: 1055;">
+                    <div style="flex: 1; min-width: 0;">
+                        <h6 class="modal-title fw-bold text-truncate mb-0" id="mobSatuanNamaProduk" style="font-size: 15px; color: #1e293b;">Kelola Satuan & Harga</h6>
+                        <div class="text-muted small text-truncate" id="mobSatuanSubProduk" style="font-size: 12px;">Satuan Terkecil: -</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body p-3" style="background-color: #f8fafc;">
+                    <!-- Card 1: Tambah Satuan Konversi (Satuan Lebih Besar) -->
+                    <div class="mobile-satuan-card">
+                        <div class="mobile-satuan-card-title">
+                            <i class="fas fa-plus-circle me-2 text-dark"></i>
+                            <span>Tambah Satuan Konversi (Satuan Lebih Besar)</span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold mb-1" style="font-size: 14px; color: #1e293b;">Nama</label>
+                            <input type="text" class="form-control" id="mobSatuanNama" placeholder="Dus, Karton" style="border-radius: 8px; font-size: 14.5px; padding: 9px 12px;">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold mb-1" style="font-size: 14px; color: #1e293b;">Barcode <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="mobSatuanBarcode" placeholder="WAJIB & berbeda" style="border-radius: 8px 0 0 8px; font-size: 14.5px; padding: 9px 12px;">
+                                <button class="btn btn-outline-secondary px-3" type="button" data-barcode-target="#mobSatuanBarcode" title="Scan Barcode Kamera">
+                                    <i class="fas fa-camera"></i>
+                                </button>
+                            </div>
+                            <div class="text-muted mt-1" style="font-size: 12px;">Harus berbeda</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold mb-1" style="font-size: 14px; color: #1e293b;">Isi</label>
+                            <input type="number" class="form-control" id="mobSatuanIsi" placeholder="24" min="2" step="any" oninput="autoCalculateMobHarga()" style="border-radius: 8px; font-size: 14.5px; padding: 9px 12px;">
+                            <div class="text-muted mt-1" style="font-size: 12px;">Per satuan besar</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold mb-1" style="font-size: 14px; color: #1e293b;">Harga</label>
+                            <input type="number" class="form-control" id="mobSatuanHarga" placeholder="Auto" min="0" style="border-radius: 8px; font-size: 14.5px; padding: 9px 12px;">
+                        </div>
+
+                        <button type="button" class="btn btn-primary w-100 py-2 fw-bold mt-2" id="btnTambahSatuanMob" onclick="simpanSatuanKonversiMobile()" style="border-radius: 8px; font-size: 15px; background: #1a73e8; border-color: #1a73e8;">
+                            + Tambah
                         </button>
-                    </td>
-                </tr>
-            \`;
-        });
-        tbody.innerHTML = html;
+                    </div>
 
-        // Update hidden input
-        document.getElementById('satuanDataTambah').value = JSON.stringify(satuanListTambah);
-    }
+                    <!-- Card 2: Daftar Satuan -->
+                    <div class="mobile-satuan-card mb-0">
+                        <div class="mobile-satuan-card-title">
+                            <i class="fas fa-layer-group me-2 text-dark"></i>
+                            <span>Daftar Satuan</span>
+                        </div>
 
-    function hapusSatuanTambah(index) {
-        if (confirm('Hapus satuan ini?')) {
-            // If deleting default, set first remaining as default
-            const wasDefault = satuanListTambah[index].is_default;
-            satuanListTambah.splice(index, 1);
-            
-            if (wasDefault && satuanListTambah.length > 0) {
-                satuanListTambah[0].is_default = 1;
-            }
-            
-            renderSatuanTableTambah();
-        }
-    }
+                        <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto; background: #ffffff;">
+                            <table class="table table-bordered align-middle mb-0" style="font-size: 13.5px; min-width: 480px;">
+                                <thead style="background: #fafbfc;">
+                                    <tr>
+                                        <th style="font-weight: 600; color: #475569; width: 22%;">Satuan</th>
+                                        <th style="font-weight: 600; color: #475569; width: 22%;">Isi Per Unit</th>
+                                        <th style="font-weight: 600; color: #475569; width: 24%;">Harga</th>
+                                        <th style="font-weight: 600; color: #475569; width: 16%;">Barcode</th>
+                                        <th style="font-weight: 600; color: #475569; width: 8%; text-align: center;">Status</th>
+                                        <th style="font-weight: 600; color: #475569; width: 8%; text-align: center;">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="mobileSatuanTbody">
+                                    <tr><td colspan="6" class="text-center py-3 text-muted">Memuat satuan...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
 
-    function setDefaultSatuanTambah(index) {
-        satuanListTambah.forEach((item, i) => {
-            item.is_default = (i === index) ? 1 : 0;
-        });
-        renderSatuanTableTambah();
-    }
-    */ // END OLD FUNCTIONS
-
-    // ===== Multi Satuan Management for Edit Product Form (Kasir Pintar Style) =====
-    
-    // Auto-fill satuan terkecil barcode with main product barcode when form loads
-    document.addEventListener('DOMContentLoaded', function() {
-        const editForms = document.querySelectorAll('.form-edit-produk');
-        editForms.forEach(form => {
-            const mainBarcodeInput = form.querySelector('input[name="kode_bar"]');
-            const satuanBarcodeInputs = form.querySelectorAll('.satuanTerkecilBarcodeEdit');
-            
-            satuanBarcodeInputs.forEach(satBarcodeInput => {
-                if (mainBarcodeInput && mainBarcodeInput.value) {
-                    satBarcodeInput.value = mainBarcodeInput.value;
-                }
-            });
-        });
-    });
-    
-    // Sync satuan dropdown to hidden input before form submission
-    document.addEventListener('submit', function(e) {
-        if (e.target.classList.contains('form-edit-produk')) {
-            const productId = e.target.getAttribute('data-product-id');
-            const satuanSelect = e.target.querySelector('.satuanTerkecilSelectEdit[data-product-id="' + productId + '"]');
-            const hiddenInput = e.target.querySelector('.hiddenSatuanDefaultEdit[data-product-id="' + productId + '"]');
-            if (satuanSelect && hiddenInput) {
-                hiddenInput.value = satuanSelect.value || 'pcs';
-            }
-        }
-    });
-    
-    // Sync satuan terkecil barcode when main barcode changes
-    document.addEventListener('input', function(e) {
-        if (e.target.getAttribute('name') === 'kode_bar') {
-            const editForm = e.target.closest('.form-edit-produk');
-            if (editForm) {
-                const satuanBarcodeInputs = editForm.querySelectorAll('.satuanTerkecilBarcodeEdit');
-                satuanBarcodeInputs.forEach(satBarcodeInput => {
-                    satBarcodeInput.value = e.target.value;
-                });
-            }
-        }
-    });
-    
-    // Update satuan terkecil label when user changes it
-    document.addEventListener('input', function(e) {
-        if (e.target.classList.contains('satuanTerkecilNamaEdit')) {
-            const productId = e.target.getAttribute('data-product-id');
-            const label = document.getElementById('labelSatuanTerkecilEdit' + productId);
-            if (label) {
-                label.textContent = e.target.value || 'pcs';
-            }
-        }
-    });
-
-    // Auto calculate harga satuan konversi when jumlah changes
-    document.addEventListener('input', function(e) {
-        if (e.target.classList.contains('inputJumlahKonversiEdit')) {
-            const productId = e.target.getAttribute('data-product-id');
-            const hargaJualInput = document.querySelector('.harga-jual-input[data-product-id="' + productId + '"]');
-            const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
-            
-            if (hargaJualInput && inputHargaSatuan) {
-                const jumlah = parseFloat(e.target.value) || 0;
-                const hargaJual = parseFloat(hargaJualInput.value) || 0;
-                const manual = inputHargaSatuan.getAttribute('data-manual') === '1';
-                if (!manual) {
-                    const hargaSatuan = jumlah * hargaJual;
-                    inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
-                }
-            }
-        }
-    });
-
-    // Also update when harga jual changes (for edit form)
-    document.addEventListener('input', function(e) {
-        if (e.target.classList.contains('harga-jual-input')) {
-            const productId = e.target.getAttribute('data-product-id');
-            const inputJumlah = document.querySelector('.inputJumlahKonversiEdit[data-product-id="' + productId + '"]');
-            const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
-            
-            if (inputJumlah && inputHargaSatuan) {
-                const jumlah = parseFloat(inputJumlah.value) || 0;
-                const hargaJual = parseFloat(e.target.value) || 0;
-                const manual = inputHargaSatuan.getAttribute('data-manual') === '1';
-                if (!manual) {
-                    const hargaSatuan = jumlah * hargaJual;
-                    inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
-                }
-            }
-        }
-    });
-
-    document.addEventListener('input', function(e) {
-        if (e.target.classList.contains('inputHargaSatuanEdit')) {
-            e.target.setAttribute('data-manual', '1');
-        }
-    });
-
-    // Add satuan konversi to product (Kasir Pintar style)
-    // Unified add/save satuan function used by both Add Product and Edit Product forms
-    function simpanSatuanKonversi(productId) {
-        if (productId) {
-            // Edit-product flow: collect inputs scoped to productId and send AJAX to server
-            const inputNamaSatuan = document.querySelector('.inputNamaSatuanEdit[data-product-id="' + productId + '"]');
-            const inputBarcode = document.querySelector('.inputBarcodeSatuanEdit[data-product-id="' + productId + '"]');
-            const inputJumlah = document.querySelector('.inputJumlahKonversiEdit[data-product-id="' + productId + '"]');
-            const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
-            
-            if (!inputNamaSatuan || !inputJumlah || !inputHargaSatuan) return;
-            
-            const namaSatuan = inputNamaSatuan.value.trim();
-            const barcode = inputBarcode ? inputBarcode.value.trim() : '';
-            const jumlah = parseFloat(inputJumlah.value);
-            const hargaSatuan = parseFloat(inputHargaSatuan.value);
-
-            if (!namaSatuan) { alert('Masukkan nama satuan'); inputNamaSatuan.focus(); return; }
-            if (!jumlah || jumlah <= 0) { alert('Masukkan jumlah yang valid (minimal 1)'); inputJumlah.focus(); return; }
-            if (!hargaSatuan || hargaSatuan <= 0) { alert('Harga tidak valid atau harga jual belum diinput'); return; }
-
-            // Check duplicates in existing table rows
-            const existingRows = document.querySelectorAll('#tbodySatuanEditKP' + productId + ' tr');
-            for (let row of existingRows) {
-                const satuanName = row.querySelector('td:first-child')?.textContent.trim();
-                if (satuanName && satuanName.toLowerCase() === namaSatuan.toLowerCase()) {
-                    alert('Satuan dengan nama ini sudah ditambahkan');
-                    return;
-                }
-            }
-
-            fetch('add_satuan_to_product.php', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: 'produk_id=' + productId + '&nama_satuan=' + encodeURIComponent(namaSatuan) + '&barcode=' + encodeURIComponent(barcode) + '&konversi=' + jumlah + '&harga_jual=' + hargaSatuan
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    reloadSatuanTableEditKP(productId);
-                    inputNamaSatuan.value = '';
-                    if (inputBarcode) inputBarcode.value = '';
-                    inputJumlah.value = '';
-                    inputHargaSatuan.value = '';
-                    inputHargaSatuan.removeAttribute('data-manual');
-                    inputNamaSatuan.focus();
-                } else {
-                    alert(data.message || 'Gagal menambah satuan');
-                }
-            })
-            .catch(error => { console.error('Error:', error); alert('Terjadi kesalahan saat menambah satuan'); });
-        } else {
-            // Add-product flow (no productId yet): collect from add modal and store client-side
-            const namaSatuan = document.getElementById('inputNamaSatuan').value.trim();
-            const jumlahKonversi = parseFloat(document.getElementById('inputJumlahKonversi').value);
-            const hargaJual = parseFloat(document.getElementById('inputHargaSatuan').value);
-            const barcode = document.getElementById('inputBarcodeSatuan').value.trim();
-            const unitTerkecil = getSatuanTerkecilNama();
-
-            if (!unitTerkecil) { alert('Pilih satuan terkecil terlebih dahulu'); document.getElementById('satuanTerkecilSelect').focus(); return; }
-            if (!parseFloat(document.getElementById('hargaJualTambah').value)) { alert('Harga jual produk wajib diisi'); document.getElementById('hargaJualTambah').focus(); return; }
-
-            if (!namaSatuan) { alert('Masukkan nama satuan'); document.getElementById('inputNamaSatuan').focus(); return; }
-            if (!jumlahKonversi || jumlahKonversi <= 0) { alert('Masukkan jumlah yang valid'); document.getElementById('inputJumlahKonversi').focus(); return; }
-            if (!hargaJual || hargaJual <= 0) { alert('Harga tidak valid. Pastikan Harga Jual produk sudah diisi'); return; }
-
-            if (satuanListTambah.find(s => s.nama_satuan.toLowerCase() === namaSatuan.toLowerCase())) { alert('Satuan dengan nama "' + namaSatuan + '" sudah ada'); return; }
-
-            satuanListTambah.push({ nama_satuan: namaSatuan, jumlah_konversi: jumlahKonversi, harga_jual: hargaJual, barcode: barcode, is_default: 0 });
-            renderSatuanTableKasirPintar();
-
-            document.getElementById('inputNamaSatuan').value = '';
-            document.getElementById('inputJumlahKonversi').value = '';
-            document.getElementById('inputHargaSatuan').value = '';
-            document.getElementById('inputBarcodeSatuan').value = '';
-            document.getElementById('inputNamaSatuan').focus();
-        }
-    }
-
-    // Reload satuan table for edit form
-    function reloadSatuanTableEditKP(productId) {
-        fetch('get_product_satuan.php?produk_id=' + productId)
-        .then(response => response.text())
-        .then(html => {
-            const tbody = document.getElementById('tbodySatuanEditKP' + productId);
-            if (tbody) {
-                tbody.innerHTML = html;
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-        });
-    }
-
-    // Edit harga satuan dengan modal/prompt
-    function editHargaSatuanModal(psId, productId, satuanId, currentHarga) {
-        console.log('editHargaSatuanModal called:', {psId, productId, satuanId, currentHarga});
-        
-        const newHarga = prompt('Edit harga satuan (Rp):', currentHarga);
-        console.log('User input:', newHarga);
-        
-        if (newHarga === null) return; // User cancel
-        
-        const parsedHarga = parseInt(newHarga) || 0;
-        console.log('Parsed harga:', parsedHarga);
-        
-        if (parsedHarga <= 0) {
-            alert('Harga harus lebih dari 0');
-            return;
-        }
-        
-        // Send to server
-        const fetchBody = 'produk_id=' + productId + '&satuan_id=' + satuanId + '&harga_jual=' + parsedHarga;
-        console.log('Fetch body:', fetchBody);
-        
-        fetch('process_produk_satuan.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: fetchBody
-        })
-        .then(response => {
-            console.log('Response status:', response.status);
-            return response.json();
-        })
-        .then(data => {
-            console.log('Response data:', data);
-            if (data.success) {
-                // Reload daftar satuan
-                reloadSatuanTableEditKP(productId);
-            } else {
-                alert(data.message || 'Gagal menyimpan harga satuan');
-            }
-        })
-        .catch(error => {
-            console.error('Fetch error:', error);
-            alert('Terjadi kesalahan: ' + error.message);
-        });
-    }
-
-    // Delete satuan from product (edit form)
-    function hapusSatuanEditKP(psId, productId) {
-        if (!confirm('Hapus satuan ini?')) return;
-        
-        fetch('delete_satuan_from_product.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'id=' + psId
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                reloadSatuanTableEditKP(productId);
-            } else {
-                alert(data.message || 'Gagal menghapus satuan');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Terjadi kesalahan saat menghapus satuan');
-        });
-    }
-
-    // Add satuan konversi to product (edit form)
-    function simpanSatuanKonversiEdit(productId) {
-        const inputNamaSatuan = document.querySelector('.inputNamaSatuanEdit[data-product-id="' + productId + '"]');
-        const inputBarcode = document.querySelector('.inputBarcodeSatuanEdit[data-product-id="' + productId + '"]');
-        const inputJumlah = document.querySelector('.inputJumlahKonversiEdit[data-product-id="' + productId + '"]');
-        const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
-
-        if (!inputNamaSatuan || !inputJumlah || !inputHargaSatuan) return;
-
-        const namaSatuan = inputNamaSatuan.value.trim();
-        const barcode = inputBarcode ? inputBarcode.value.trim() : '';
-        const jumlah = parseFloat(inputJumlah.value);
-        const hargaSatuan = parseFloat(inputHargaSatuan.value);
-
-        if (!namaSatuan) { alert('Masukkan nama satuan'); inputNamaSatuan.focus(); return; }
-        if (!jumlah || jumlah <= 0) { alert('Masukkan jumlah yang valid (minimal 1)'); inputJumlah.focus(); return; }
-        if (!hargaSatuan || hargaSatuan <= 0) { alert('Harga tidak valid atau harga jual belum diinput'); return; }
-        if (!barcode) { alert('Barcode WAJIB diisi untuk satuan konversi!\nBarcode harus berbeda dari barcode produk utama.'); inputBarcode.focus(); return; }
-
-        fetch('add_satuan_to_product.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'produk_id=' + productId +
-                  '&nama_satuan=' + encodeURIComponent(namaSatuan) +
-                  '&barcode=' + encodeURIComponent(barcode) +
-                  '&konversi=' + jumlah +
-                  '&harga_jual=' + hargaSatuan
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                reloadSatuanTableEditKP(productId);
-                inputNamaSatuan.value = '';
-                if (inputBarcode) inputBarcode.value = '';
-                inputJumlah.value = '';
-                inputHargaSatuan.value = '';
-            } else {
-                alert(data.message || 'Gagal menambah satuan');
-            }
-        })
-        .catch(() => alert('Terjadi kesalahan saat menambah satuan'));
-    }
-
-    // Set default satuan for product (edit form)
-    function setDefaultSatuanEditKP(psId, productId) {
-        fetch('set_default_satuan.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'id=' + psId
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                reloadSatuanTableEditKP(productId);
-            } else {
-                alert(data.message || 'Gagal set default');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Terjadi kesalahan saat set default');
-        });
-    }
-
-    function simpanHargaSatuanEdit(productId, satuanId) {
-        const input = document.querySelector('.harga-satuan-edit[data-product-id="' + productId + '"][data-satuan-id="' + satuanId + '"]');
-        if (!input) return;
-        const harga = parseFloat(input.value) || 0;
-        if (harga <= 0) { alert('Harga satuan tidak valid'); input.focus(); return; }
-
-        fetch('process_produk_satuan.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'produk_id=' + productId + '&satuan_id=' + satuanId + '&harga_jual=' + harga
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Reload daftar satuan setelah save sukses
-                reloadSatuanTableEditKP(productId);
-            } else {
-                alert(data.message || 'Gagal menyimpan harga satuan');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Terjadi kesalahan saat menyimpan harga satuan');
-        });
-    }
-    </script>
+                <!-- Bottom Bar: Simpan di bawah tengah -->
+                <div class="mobile-satuan-footer">
+                    <button type="button" class="btn btn-simpan-satuan-center" onclick="simpanDanTutupModalSatuanMobile()">
+                        <i class="fas fa-check-circle me-2"></i>Simpan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Modal Tambah Satuan Baru -->
     <div class="modal fade" id="modalTambahSatuan" tabindex="-1" aria-labelledby="modalTambahSatuanLabel" aria-hidden="true">
@@ -1482,8 +1366,13 @@ try {
                             <small class="text-muted">Contoh: pcs, kg, liter, dus, kotak, pak, bundle, dll</small>
                         </div>
                         <div class="mb-3">
-                            <label for="kodeBarcodeSatuanBaru" class="form-label">Barcode (Opsional)</label>
-                            <input type="text" class="form-control form-control-sm" id="kodeBarcodeSatuanBaru" placeholder="Barcode satuan (jika ada)">
+                            <label for="konversiSatuanBaru" class="form-label">Konversi (dalam satuan terkecil) <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control form-control-sm" id="konversiSatuanBaru" placeholder="Contoh: 1000" value="1" step="0.001" min="0.001" required>
+                            <small class="text-muted">Nilai konversi satuan ini ke satuan terkecil (contoh: 1 karung = 50 kg, maka isi 50)</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="deskripsiSatuanBaru" class="form-label">Deskripsi (Opsional)</label>
+                            <textarea class="form-control form-control-sm" id="deskripsiSatuanBaru" rows="2" placeholder="Keterangan satuan"></textarea>
                         </div>
                         <div class="alert alert-info alert-sm" role="alert">
                             <small><i class="fas fa-info-circle"></i> Satuan yang ditambahkan akan tersedia di dropdown pilihan satuan terkecil.</small>
@@ -1500,216 +1389,18 @@ try {
         </div>
     </div>
 
-    <script src="../../assets/js/common.js"></script>
-    <script src="../../assets/js/modules/products/products.js"></script>
-    
+    <!-- Scripts -->
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script>
-    // Handle form submission for adding new satuan
-    document.getElementById('formTambahSatuanBaru').addEventListener('submit', function(e) {
-        e.preventDefault();
-        
-        const namaSatuan = document.getElementById('namaSatuanBaru').value.trim();
-        const kodeBarcode = document.getElementById('kodeBarcodeSatuanBaru').value.trim();
-        
-        if (!namaSatuan) {
-            alert('Nama satuan tidak boleh kosong');
-            document.getElementById('namaSatuanBaru').focus();
-            return;
-        }
-        
-        // Check if satuan already exists (simple check by comparing dropdown options)
-        const existingOptions = document.querySelectorAll('[id*="Select"] option');
-        const satExists = Array.from(existingOptions).some(opt => 
-            opt.value.toLowerCase() === namaSatuan.toLowerCase()
-        );
-        
-        if (satExists) {
-            alert('Satuan "' + namaSatuan + '" sudah ada');
-            document.getElementById('namaSatuanBaru').focus();
-            return;
-        }
-        
-        // Send to server
-        fetch('add_satuan.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'nama_satuan=' + encodeURIComponent(namaSatuan) + '&kode_barcode=' + encodeURIComponent(kodeBarcode)
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Add to all dropdown selects
-                const dropdowns = document.querySelectorAll('[id*="Select"][id*="Satuan"]');
-                dropdowns.forEach(dropdown => {
-                    if (dropdown.id === 'satuanTerkecilSelect' || dropdown.classList.contains('satuanTerkecilSelectEdit')) {
-                        const option = document.createElement('option');
-                        option.value = namaSatuan;
-                        option.textContent = namaSatuan;
-                        // Insert before the last option or at the end
-                        const lastOption = dropdown.querySelector('option:last-child');
-                        if (lastOption) {
-                            dropdown.insertBefore(option, lastOption);
-                        } else {
-                            dropdown.appendChild(option);
-                        }
-                    }
-                });
-                
-                // Reset form and close modal
-                document.getElementById('formTambahSatuanBaru').reset();
-                const modal = bootstrap.Modal.getInstance(document.getElementById('modalTambahSatuan'));
-                if (modal) modal.hide();
-                
-                alert('Satuan "' + namaSatuan + '" berhasil ditambahkan');
-            } else {
-                alert(data.message || 'Gagal menambah satuan');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Terjadi kesalahan: ' + error.message);
-        });
-    });
-    
-    // Update dropdown labels when selection changes
-    function updateSatuanTerkecilDisplay() {
-        const select = document.getElementById('satuanTerkecilSelect');
-        const label = document.getElementById('labelSatuanTerkecil');
-        const hiddenNama = document.getElementById('hiddenSatuanTerkecilNama');
-        if (label && select) {
-            label.textContent = select.value || 'pcs';
-        }
-        if (hiddenNama && select) {
-            hiddenNama.value = select.value || '';
-        }
-        renderSatuanTableKasirPintar();
-    }
-    
-    function updateSatuanTerkecilDisplayEdit(productId) {
-        const select = document.querySelector('.satuanTerkecilSelectEdit[data-product-id="' + productId + '"]');
-        const label = document.getElementById('labelSatuanTerkecilEdit' + productId);
-        if (label && select) {
-            label.textContent = select.value || 'pcs';
-        }
-    }
-    
-    // Fungsi untuk membuka modal tambah kategori
-    let targetKategoriSelect = '';
-    function openTambahKategoriModal(selectId) {
-        targetKategoriSelect = selectId;
-        const modal = new bootstrap.Modal(document.getElementById('modalTambahKategoriGlobal'));
-        modal.show();
-    }
-    
-    // Simpan kategori baru
-    function simpanKategoriBaru() {
-        const namaKategori = document.getElementById('namaKategoriBaru').value.trim();
-        const deskripsi = document.getElementById('deskripsiKategoriBaru').value.trim();
-        
-        if (!namaKategori) {
-            alert('Nama kategori harus diisi');
-            document.getElementById('namaKategoriBaru').focus();
-            return;
-        }
-        
-        fetch('add_kategori.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'nama=' + encodeURIComponent(namaKategori) + '&deskripsi=' + encodeURIComponent(deskripsi)
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Tambahkan ke dropdown target
-                if (targetKategoriSelect) {
-                    const dropdown = document.getElementById(targetKategoriSelect);
-                    if (dropdown) {
-                        const option = document.createElement('option');
-                        option.value = data.id;
-                        option.textContent = namaKategori;
-                        option.selected = true;
-                        dropdown.appendChild(option);
-                    }
-                }
-                
-                // Reset form dan close modal
-                document.getElementById('formTambahKategori').reset();
-                const modal = bootstrap.Modal.getInstance(document.getElementById('modalTambahKategoriGlobal'));
-                if (modal) modal.hide();
-                
-                alert('Kategori "' + namaKategori + '" berhasil ditambahkan');
-            } else {
-                alert(data.message || 'Gagal menambah kategori');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Terjadi kesalahan: ' + error.message);
-        });
-    }
-
-    /**
-     * Extract kg from product name and update price per kg display
-     */
-    function extractKgFromName(productName) {
-        const match = productName.match(/(\d+(?:\.\d+)?)\s*kg/i);
-        return match ? parseFloat(match[1]) : null;
-    }
-
-    /**
-     * Update harga per kg info for inline edit in products table
-     */
-    function updatePricePerKgDisplay(productId) {
-        const hargaBeliInput = document.querySelector('.harga-beli-input[data-product-id="' + productId + '"]');
-        const infoElement = document.getElementById('hargaPerKgEdit' + productId);
-        
-        if (!hargaBeliInput || !infoElement) return;
-
-        const editRow = document.getElementById('edit-row-' + productId);
-        if (!editRow) return;
-
-        const namaInput = editRow.querySelector('input[name="nama"]');
-        const productName = namaInput ? namaInput.value : '';
-        const modalPrice = parseFloat(hargaBeliInput.value) || 0;
-
-        const kg = extractKgFromName(productName);
-        if (kg && kg > 0 && modalPrice > 0) {
-            const pricePerKg = modalPrice / kg;
-            infoElement.innerHTML = 'Per 1kg: <strong>Rp ' + 
-                pricePerKg.toLocaleString('id-ID', {minimumFractionDigits: 0, maximumFractionDigits: 0}) + 
-                '</strong>';
-            infoElement.style.display = 'block';
-        } else {
-            infoElement.innerHTML = '';
-            infoElement.style.display = 'none';
-        }
-    }
-
-    /**
-     * Update harga per kg info for edit_product.php
-     */
-    function updatePricePerKgDisplayEdit() {
-        const namaInput = document.querySelector('input[name="nama"]');
-        const hargaBeliInput = document.getElementById('hargaBeliEdit');
-        const infoElement = document.getElementById('hargaPerKgInfoEdit');
-        
-        if (!namaInput || !hargaBeliInput || !infoElement) return;
-
-        const productName = namaInput.value;
-        const modalPrice = parseFloat(hargaBeliInput.value) || 0;
-
-        const kg = extractKgFromName(productName);
-        if (kg && kg > 0 && modalPrice > 0) {
-            const pricePerKg = modalPrice / kg;
-            infoElement.innerHTML = 'Per 1kg: <strong>Rp ' + 
-                pricePerKg.toLocaleString('id-ID', {minimumFractionDigits: 0, maximumFractionDigits: 0}) + 
-                '</strong>';
-            infoElement.style.display = 'block';
-        } else {
-            infoElement.innerHTML = '';
-            infoElement.style.display = 'none';
-        }
-    }
+        window.POS_ACTIVE_KATEGORI_ID = <?php echo json_encode($selected_kategori); ?>;
     </script>
+    <script src="../../assets/js/modules/products/products.js?v=<?php echo time(); ?>"></script>
+    <!-- Barcode Scanner Dependencies & Implementation -->
+    <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=3.0"></script>
+    <!-- SheetJS Excel Library & Product Excel Handler -->
+    <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
+    <script src="../../assets/js/modules/products/product-excel-handler.js"></script>
 </body>
 </html>

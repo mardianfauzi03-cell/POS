@@ -1,5 +1,2 @@
 <?php
-// Wrapper untuk Pembelian - Redirect ke modules/purchases/purchases.php
-header('Location: modules/purchases/purchases.php');
-exit;
-?>
+require __DIR__ . '/app/root-php/purchases.php';

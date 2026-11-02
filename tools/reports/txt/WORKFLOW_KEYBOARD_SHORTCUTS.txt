@@ -1,0 +1,191 @@
+═══════════════════════════════════════════════════════════════════════════
+    WORKFLOW TRANSAKSI PENJUALAN DENGAN KEYBOARD SHORTCUTS
+═══════════════════════════════════════════════════════════════════════════
+
+STEP 1: FOKUS KE MENU PENCARIAN
+───────────────────────────────
+   Tekan: F1
+   
+   Hasilnya:
+   ┌─────────────────────────────────────────┐
+   │ Cari Nama Produk [CURSOR FOKUS DI SINI] │
+   │ [Tambah] [Clear]                        │
+   └─────────────────────────────────────────┘
+   
+   Sekarang siap ketik barcode atau nama produk
+
+
+STEP 2: KETIK DAN PILIH PRODUK
+──────────────────────────────
+   Ketik: "beras" atau "BR001"
+   
+   Autocomplete dropdown muncul:
+   ┌─────────────────────────────────────────┐
+   │ [beras] [KETIK PENCARIAN DI SINI]       │
+   │                                         │
+   │ Dropdown autocomplete:                  │
+   │ ├─ Beras Premium - Rp 12.000 (Stok: 50)│
+   │ ├─ Beras Putih - Rp 10.000 (Stok: 100) │
+   │ └─ Beras Coklat - Rp 9.500 (Stok: 75)  │
+   └─────────────────────────────────────────┘
+   
+   Click / Select produk dari list
+
+
+STEP 3: TAMBAH KE KERANJANG
+──────────────────────────
+   Click tombol "Tambah" atau Tekan Enter
+   
+   Produk ditambahkan ke keranjang:
+   ┌─────────────────────────────────────────┐
+   │ KERANJANG:                              │
+   │ Beras Premium | Rp 12.000 | Qty: 1     │
+   │                                         │
+   │ Total: Rp 12.000                        │
+   └─────────────────────────────────────────┘
+   
+   Ulangi untuk produk lain (F1 → pilih → Tambah)
+
+
+STEP 4: PEMBAYARAN - TEKAN F2
+────────────────────────────
+   Tekan: F2
+   
+   Form pembayaran otomatis terbuka:
+   ┌─────────────────────────────────────────────┐
+   │ 🔹 PEMBAYARAN                               │
+   │                                             │
+   │ Metode Pembayaran: [Tunai ▼]               │
+   │                                             │
+   │ Nama Customer: [CURSOR FOKUS DI SINI]     │
+   │                                             │
+   │ Total: Rp 12.000                            │
+   │ Jumlah Bayar: Rp 12.000 (auto-filled)      │
+   │                                             │
+   │ Kembalian: Rp 0                             │
+   │                                             │
+   │ [Batal] [Selesai & Print]                  │
+   └─────────────────────────────────────────────┘
+
+
+STEP 5: KETIK NAMA CUSTOMER
+───────────────────────────
+   Ketik nama customer (atau kosongkan untuk "Umum")
+   
+   Contoh:
+   ┌──────────────────────────┐
+   │ [Budi Santoso] [CURSOR]  │
+   └──────────────────────────┘
+
+
+STEP 6: TEKAN ENTER → PINDAH KE JUMLAH BAYAR
+─────────────────────────────────────────
+   Tekan: Enter
+   
+   Focus otomatis pindah ke field "Jumlah Bayar":
+   ┌──────────────────────────┐
+   │ Jumlah Bayar:            │
+   │ [12000] [CURSOR FOKUS]   │
+   └──────────────────────────┘
+   
+   Nilai sudah ter-fill otomatis
+
+
+STEP 7: PEMBULATAN OTOMATIS ✨
+──────────────────────────────
+   Jika total tidak kelipatan 1000, otomatis dibulatkan:
+   
+   Contoh Total: Rp 12.500
+   ↓ Pembulatan ke atas ke ribuan
+   Jumlah Bayar: Rp 13.000
+   
+   DETAIL PEMBULATAN DITAMPILKAN:
+   ├─ Total: Rp 12.500
+   ├─ Pembulatan: Rp 500
+   └─ Total Akhir: Rp 13.000 ← YANG DIBAYARKAN
+
+
+STEP 8: TEKAN ENTER → SUBMIT PAYMENT
+──────────────────────────────────
+   Tekan: Enter (di field jumlah bayar)
+   
+   Otomatis:
+   1. Validasi customer & jumlah bayar
+   2. Click button "Selesai & Print"
+   3. Transaksi diproses
+   
+   Status:
+   ┌──────────────────────────────────┐
+   │ ✓ Pembayaran Berhasil!          │
+   │ ✓ Struk dicetak otomatis        │
+   │ ✓ Database terupdate            │
+   └──────────────────────────────────┘
+
+
+═══════════════════════════════════════════════════════════════════════════
+    RINGKASAN KEYBOARD SHORTCUTS
+═══════════════════════════════════════════════════════════════════════════
+
+GLOBAL SHORTCUTS:
+   F1  ──→  Focus ke menu pencarian item
+   F2  ──→  Buka form pembayaran
+
+PAYMENT MODAL NAVIGATION:
+   Enter (di Customer Name)  ──→  Pindah ke Jumlah Bayar
+   Enter (di Jumlah Bayar)   ──→  Submit pembayaran
+   Enter (di Submit Button)  ──→  Confirm & Process
+
+
+═══════════════════════════════════════════════════════════════════════════
+    TRANSAKSI TERCEPAT TANPA MOUSE!
+═══════════════════════════════════════════════════════════════════════════
+
+F1 → Type "beras" → Select → Enter
+F1 → Type "minyak" → Select → Enter
+F1 → Type "gula" → Select → Enter
+F2 → Type "Ahmad" → Enter → Enter → ✓ DONE!
+
+Total waktu: < 30 detik per transaksi! ⚡
+
+
+═══════════════════════════════════════════════════════════════════════════
+
+PEMBULATAN CONTOH:
+
+Jumlah Harga:          Pembulatan:       Total:
+───────────────────────────────────────────────
+Rp 5.500         →     +Rp 500        →  Rp 6.000
+Rp 10.100        →     +Rp 900        →  Rp 11.000
+Rp 15.000        →     Rp 0           →  Rp 15.000 (sudah kelipatan)
+Rp 27.750        →     +Rp 250        →  Rp 28.000
+Rp 99.999        →     +Rp 1          →  Rp 100.000
+
+
+═══════════════════════════════════════════════════════════════════════════
+
+FITUR TAMBAHAN YANG SUDAH TERINTEGRASI:
+
+✅ Autocomplete nama customer
+✅ Auto-fill jumlah bayar dengan total
+✅ Real-time kembalian calculation
+✅ Payment method selection (cash/transfer/debit/credit/piutang)
+✅ Low stock warning
+✅ Price validation (tidak boleh jual di bawah harga beli)
+✅ Receipt printing otomatis
+✅ Multi-unit support (kg, pcs, liter, dll)
+
+
+═══════════════════════════════════════════════════════════════════════════
+
+IMPLEMENTASI CHECKLIST:
+
+☐ Copy file keyboard-shortcuts.js ke assets/js/
+☐ Edit sales.php - tambah line: <script src="../../assets/js/keyboard-shortcuts.js"></script>
+☐ Save dan reload browser (Ctrl+F5)
+☐ Test F1 → Focus ke pencarian ✓
+☐ Test F2 → Form pembayaran terbuka ✓
+☐ Test Enter navigation ✓
+☐ Test pembulatan otomatis ✓
+☐ Test struk print ✓
+
+Ready to use! 🚀

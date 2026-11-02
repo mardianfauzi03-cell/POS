@@ -4,11 +4,11 @@ if (!isset($_SESSION['loggedin'])) {
     header("Location: ../../auth/login.php"); 
     exit; 
 } 
-if ($_SESSION['role'] !== 'admin') { 
-    header("Location: ../../index.php"); 
-    exit; 
-} 
-require_once __DIR__ . '/../../config/db.php'; 
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'expenses'
+enforceMenuAccess($conn, 'expenses');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -20,6 +20,7 @@ require_once __DIR__ . '/../../config/db.php';
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
     <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="pengeluaran.css" rel="stylesheet">
 </head>
 <body>
@@ -30,6 +31,9 @@ require_once __DIR__ . '/../../config/db.php';
     <div class="main-content" id="main-content">
         <!-- Top Navbar -->
         <nav class="top-navbar">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
             <h2>Manajemen Pengeluaran</h2>
             <div class="top-info">
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
@@ -99,6 +103,7 @@ require_once __DIR__ . '/../../config/db.php';
             </div>
 
             <!-- Table -->
+            <div class="table-scroll-container">
             <table class="table table-striped table-hover">
                 <thead class="table-dark">
                     <tr>
@@ -116,6 +121,7 @@ require_once __DIR__ . '/../../config/db.php';
                     <!-- Data will be loaded via AJAX -->
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 

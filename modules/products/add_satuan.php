@@ -11,7 +11,7 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 }
 
 // Include database connection
-require '../../db.php';
+require_once dirname(__DIR__, 2) . '/config/db.php';
 
 // Check if request is POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -20,22 +20,20 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-// Ensure satuan table has kode_barcode column if needed
-$check_col = $conn->query("SHOW COLUMNS FROM satuan LIKE 'kode_barcode'");
-if (!$check_col || $check_col->num_rows === 0) {
-    // Column doesn't exist, add it (optional barcode field)
-    $conn->query("ALTER TABLE satuan ADD COLUMN kode_barcode VARCHAR(100) UNIQUE NULL AFTER nama_satuan");
-}
-
 // Get and validate input
 $nama_satuan = isset($_POST['nama_satuan']) ? trim($_POST['nama_satuan']) : '';
-$kode_barcode = isset($_POST['kode_barcode']) ? trim($_POST['kode_barcode']) : '';
+$deskripsi = isset($_POST['deskripsi']) ? trim($_POST['deskripsi']) : '';
+$konversi = isset($_POST['konversi']) ? floatval($_POST['konversi']) : 1.0;
 
 // Validation
 if (empty($nama_satuan)) {
     http_response_code(400);
     echo json_encode(['success' => false, 'message' => 'Nama satuan tidak boleh kosong']);
     exit;
+}
+
+if ($konversi <= 0) {
+    $konversi = 1.0; // Default value if not provided or invalid
 }
 
 // Check if satuan already exists
@@ -62,7 +60,7 @@ if ($result->num_rows > 0) {
 $stmt->close();
 
 // Insert new satuan
-$insert_query = "INSERT INTO satuan (nama_satuan, kode_barcode, created_at) VALUES (?, ?, NOW())";
+$insert_query = "INSERT INTO satuan (nama_satuan, konversi, deskripsi, is_active) VALUES (?, ?, ?, 1)";
 $insert_stmt = $conn->prepare($insert_query);
 
 if (!$insert_stmt) {
@@ -71,7 +69,7 @@ if (!$insert_stmt) {
     exit;
 }
 
-$insert_stmt->bind_param('ss', $nama_satuan, $kode_barcode);
+$insert_stmt->bind_param('sds', $nama_satuan, $konversi, $deskripsi);
 
 if ($insert_stmt->execute()) {
     echo json_encode([

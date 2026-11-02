@@ -1,10 +1,11 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
 // Define BASE_URL if not already defined
 if (!defined('BASE_URL')) {
-    define('BASE_URL', '/pos%20beras/');
+    define('BASE_URL', '/pos/');
 }
 
 // Check if user is logged in
@@ -13,15 +14,34 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
     exit;
 }
 
+// Enforce menu access
+enforceMenuAccess($conn, 'stock_adjustment');
+
 // Check if user has admin or manager role
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
     header("Location: " . BASE_URL . "index.php");
     exit;
 }
 
+// Check dan create tabel stok opname jika belum ada
+$checkTable = $conn->query("SHOW TABLES LIKE 'stok_opname'");
+if ($checkTable->num_rows == 0) {
+    $migrateSQL = file_get_contents(__DIR__ . '/../../database/migration_stok_opname.sql');
+    $statements = array_filter(array_map('trim', explode(';', $migrateSQL)));
+    foreach ($statements as $stmt) {
+        if (!empty($stmt)) {
+            try {
+                $conn->multi_query($stmt);
+                while ($conn->next_result()) {}
+            } catch (Exception $e) {
+                error_log("Migration error: " . $e->getMessage());
+            }
+        }
+    }
+}
+
 // Get filters from GET
-$filter_produk = isset($_GET['filter_produk']) ? trim($_GET['filter_produk']) : '';
-$filter_tipe = isset($_GET['filter_tipe']) ? trim($_GET['filter_tipe']) : '';
+$filter_status = isset($_GET['filter_status']) ? trim($_GET['filter_status']) : '';
 $filter_tanggal_mulai = isset($_GET['filter_tanggal_mulai']) ? trim($_GET['filter_tanggal_mulai']) : '';
 $filter_tanggal_akhir = isset($_GET['filter_tanggal_akhir']) ? trim($_GET['filter_tanggal_akhir']) : '';
 
@@ -30,35 +50,26 @@ $where = "WHERE 1=1";
 $params = [];
 $types = "";
 
-if (!empty($filter_produk)) {
-    $where .= " AND (p.nama LIKE ? OR p.kode LIKE ?)";
-    $params[] = "%$filter_produk%";
-    $params[] = "%$filter_produk%";
-    $types .= "ss";
-}
-
-if (!empty($filter_tipe)) {
-    $where .= " AND ps.tipe_penyesuaian = ?";
-    $params[] = $filter_tipe;
+if (!empty($filter_status)) {
+    $where .= " AND so.status = ?";
+    $params[] = $filter_status;
     $types .= "s";
 }
 
 if (!empty($filter_tanggal_mulai)) {
-    $where .= " AND DATE(ps.tanggal_penyesuaian) >= ?";
+    $where .= " AND DATE(so.tanggal_opname) >= ?";
     $params[] = $filter_tanggal_mulai;
     $types .= "s";
 }
 
 if (!empty($filter_tanggal_akhir)) {
-    $where .= " AND DATE(ps.tanggal_penyesuaian) <= ?";
+    $where .= " AND DATE(so.tanggal_opname) <= ?";
     $params[] = $filter_tanggal_akhir;
     $types .= "s";
 }
 
 // Get total data
-$count_sql = "SELECT COUNT(*) as total FROM penyesuaian_stok ps
-              LEFT JOIN produk p ON ps.produk_id = p.id
-              $where";
+$count_sql = "SELECT COUNT(*) as total FROM stok_opname so $where";
 $count_stmt = $conn->prepare($count_sql);
 if (!empty($params)) {
     $count_stmt->bind_param($types, ...$params);
@@ -74,14 +85,19 @@ $offset = ($page - 1) * $per_page;
 $total_pages = ceil($total_data / $per_page);
 
 // Get data
-$sql = "SELECT ps.id, ps.produk_id, ps.jumlah, ps.tipe_penyesuaian, ps.keterangan, 
-               ps.tanggal_penyesuaian, p.nama, p.kode, p.stok,
-               pg.nama_pengguna
-        FROM penyesuaian_stok ps
-        LEFT JOIN produk p ON ps.produk_id = p.id
-        LEFT JOIN pengguna pg ON ps.pengguna_id = pg.id
+$sql = "SELECT so.id, so.nomor_opname, so.tanggal_opname, so.status, so.keterangan,
+               COUNT(sod.id) as jumlah_produk,
+               SUM(CASE WHEN sod.selisih != 0 THEN 1 ELSE 0 END) as produk_selisih,
+               pg_buat.nama_pengguna as dibuat_oleh,
+               so.tanggal_dibuat,
+               so.tanggal_disetujui
+        FROM stok_opname so
+        LEFT JOIN stok_opname_detail sod ON so.id = sod.opname_id
+        LEFT JOIN pengguna pg_buat ON so.dibuat_oleh = pg_buat.id
         $where
-        ORDER BY ps.tanggal_penyesuaian DESC
+        GROUP BY so.id, so.nomor_opname, so.tanggal_opname, so.status, so.keterangan,
+                 pg_buat.nama_pengguna, so.tanggal_dibuat, so.tanggal_disetujui
+        ORDER BY so.tanggal_opname DESC
         LIMIT ?, ?";
 
 $params[] = $offset;
@@ -94,17 +110,41 @@ if (!empty($params)) {
 }
 $stmt->execute();
 $result = $stmt->get_result();
+$opname_list = [];
+while ($row = $result->fetch_assoc()) {
+    $opname_list[] = $row;
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Penyesuaian Stok - POS Toko Beras</title>
+    <title>Stok Opname - POS Toko Beras</title>
     <link href="<?php echo BASE_URL; ?>assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/css/common.css" rel="stylesheet">
-    <link href="<?php echo BASE_URL; ?>assets/css/modules/penyesuaian_stok/penyesuaian_stok.css" rel="stylesheet">
+    <style>
+        .opname-card {
+            border-left: 4px solid #28a745;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .opname-card:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            transform: translateY(-2px);
+        }
+        .opname-card.draft { border-left-color: #ffc107; }
+        .opname-card.proses { border-left-color: #0dcaf0; }
+        .opname-card.selesai { border-left-color: #198754; }
+        .opname-card.dibatalkan { border-left-color: #dc3545; }
+        
+        .status-badge {
+            font-size: 0.85rem;
+            padding: 0.35rem 0.65rem;
+            border-radius: 12px;
+        }
+    </style>
 </head>
 <body>
     <div class="container-fluid">
@@ -114,46 +154,48 @@ $result = $stmt->get_result();
             
             <!-- Main Content -->
             <main class="col-md-10 ms-sm-auto px-md-4 main-content">
-                <div class="page-header">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h1 class="page-title">
-                                <i class="fas fa-balance-scale"></i> Penyesuaian Stok
-                            </h1>
-                            <p class="text-muted">Kelola penyesuaian dan koreksi stok produk</p>
+                <div class="page-header mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                                <i class="fas fa-bars"></i>
+                            </button>
+                            <div>
+                                <h1 class="page-title mb-0">
+                                    <i class="fas fa-clipboard-list"></i> Stok Opname
+                                </h1>
+                                <p class="text-muted mb-0">Verifikasi dan penyesuaian stok produk secara berkala</p>
+                            </div>
                         </div>
-                        <button class="btn btn-success btn-lg" data-bs-toggle="modal" data-bs-target="#formModal">
-                            <i class="fas fa-plus"></i> Tambah Penyesuaian
-                        </button>
+                        <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/create_opname.php" class="btn btn-success">
+                            <i class="fas fa-plus"></i> Buat Opname Baru
+                        </a>
                     </div>
                 </div>
 
                 <!-- Filter Section -->
                 <div class="card filter-section mb-4">
                     <div class="card-header">
-                        <h6 class="mb-0"><i class="fas fa-filter"></i> Filter Data</h6>
+                        <h6 class="mb-0"><i class="fas fa-filter"></i> Filter Pencarian</h6>
                     </div>
                     <div class="card-body">
                         <form method="GET" class="row g-3">
                             <div class="col-md-3">
-                                <label class="form-label">Cari Produk</label>
-                                <input type="text" name="filter_produk" class="form-control" 
-                                       placeholder="Nama atau kode produk" value="<?php echo htmlspecialchars($filter_produk); ?>">
-                            </div>
-                            <div class="col-md-2">
-                                <label class="form-label">Tipe Penyesuaian</label>
-                                <select name="filter_tipe" class="form-select">
-                                    <option value="">Semua</option>
-                                    <option value="tambah" <?php echo $filter_tipe === 'tambah' ? 'selected' : ''; ?>>Tambah</option>
-                                    <option value="kurang" <?php echo $filter_tipe === 'kurang' ? 'selected' : ''; ?>>Kurang</option>
+                                <label class="form-label">Status</label>
+                                <select name="filter_status" class="form-select">
+                                    <option value="">Semua Status</option>
+                                    <option value="draft" <?php echo $filter_status === 'draft' ? 'selected' : ''; ?>>Draft</option>
+                                    <option value="proses" <?php echo $filter_status === 'proses' ? 'selected' : ''; ?>>Dalam Proses</option>
+                                    <option value="selesai" <?php echo $filter_status === 'selesai' ? 'selected' : ''; ?>>Selesai</option>
+                                    <option value="dibatalkan" <?php echo $filter_status === 'dibatalkan' ? 'selected' : ''; ?>>Dibatalkan</option>
                                 </select>
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-md-3">
                                 <label class="form-label">Dari Tanggal</label>
                                 <input type="date" name="filter_tanggal_mulai" class="form-control" 
                                        value="<?php echo htmlspecialchars($filter_tanggal_mulai); ?>">
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-md-3">
                                 <label class="form-label">Sampai Tanggal</label>
                                 <input type="date" name="filter_tanggal_akhir" class="form-control" 
                                        value="<?php echo htmlspecialchars($filter_tanggal_akhir); ?>">
@@ -172,259 +214,201 @@ $result = $stmt->get_result();
 
                 <!-- Stats Cards -->
                 <div class="row mb-4">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <div class="stat-card">
                             <div class="stat-icon bg-primary">
                                 <i class="fas fa-list"></i>
                             </div>
                             <div class="stat-content">
-                                <h6>Total Penyesuaian</h6>
+                                <h6>Total Opname</h6>
                                 <p class="stat-value"><?php echo number_format($total_data); ?></p>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
+                        <div class="stat-card">
+                            <div class="stat-icon bg-warning">
+                                <i class="fas fa-hourglass-half"></i>
+                            </div>
+                            <div class="stat-content">
+                                <h6>Draft</h6>
+                                <?php
+                                $draft_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE status = 'draft'";
+                                $draft_result = $conn->query($draft_sql);
+                                $draft_total = $draft_result->fetch_assoc()['total'] ?? 0;
+                                ?>
+                                <p class="stat-value"><?php echo number_format($draft_total); ?></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-card">
+                            <div class="stat-icon bg-info">
+                                <i class="fas fa-cog"></i>
+                            </div>
+                            <div class="stat-content">
+                                <h6>Dalam Proses</h6>
+                                <?php
+                                $proses_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE status = 'proses'";
+                                $proses_result = $conn->query($proses_sql);
+                                $proses_total = $proses_result->fetch_assoc()['total'] ?? 0;
+                                ?>
+                                <p class="stat-value"><?php echo number_format($proses_total); ?></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
                         <div class="stat-card">
                             <div class="stat-icon bg-success">
-                                <i class="fas fa-plus-circle"></i>
+                                <i class="fas fa-check-circle"></i>
                             </div>
                             <div class="stat-content">
-                                <h6>Penambahan Stok</h6>
+                                <h6>Selesai</h6>
                                 <?php
-                                $add_sql = "SELECT SUM(jumlah) as total FROM penyesuaian_stok WHERE tipe_penyesuaian = 'tambah'";
-                                $add_result = $conn->query($add_sql);
-                                $add_total = $add_result->fetch_assoc()['total'] ?? 0;
+                                $selesai_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE status = 'selesai'";
+                                $selesai_result = $conn->query($selesai_sql);
+                                $selesai_total = $selesai_result->fetch_assoc()['total'] ?? 0;
                                 ?>
-                                <p class="stat-value"><?php echo number_format($add_total); ?></p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="stat-card">
-                            <div class="stat-icon bg-danger">
-                                <i class="fas fa-minus-circle"></i>
-                            </div>
-                            <div class="stat-content">
-                                <h6>Pengurangan Stok</h6>
-                                <?php
-                                $sub_sql = "SELECT SUM(jumlah) as total FROM penyesuaian_stok WHERE tipe_penyesuaian = 'kurang'";
-                                $sub_result = $conn->query($sub_sql);
-                                $sub_total = $sub_result->fetch_assoc()['total'] ?? 0;
-                                ?>
-                                <p class="stat-value"><?php echo number_format($sub_total); ?></p>
+                                <p class="stat-value"><?php echo number_format($selesai_total); ?></p>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Export Actions -->
-                <div class="mb-3">
-                    <button class="btn btn-success btn-sm" onclick="exportToExcel()">
-                        <i class="fas fa-file-excel"></i> Export Excel
-                    </button>
-                    <button class="btn btn-danger btn-sm" onclick="exportToPDF()">
-                        <i class="fas fa-file-pdf"></i> Export PDF
-                    </button>
-                    <button class="btn btn-primary btn-sm" onclick="printData()">
-                        <i class="fas fa-print"></i> Cetak
-                    </button>
-                </div>
-
-                <!-- Data Table -->
+                <!-- Data List -->
                 <div class="card">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0" id="adjustmentTable">
-                            <thead class="table-header">
-                                <tr>
-                                    <th style="width: 50px">No</th>
-                                    <th>Tanggal</th>
-                                    <th>Produk</th>
-                                    <th>Tipe</th>
-                                    <th>Jumlah</th>
-                                    <th>Stok Terkini</th>
-                                    <th>Pengguna</th>
-                                    <th>Keterangan</th>
-                                    <th class="no-print">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php
-                                if ($result->num_rows > 0) {
-                                    $no = $offset + 1;
-                                    while ($row = $result->fetch_assoc()) {
-                                        $id = htmlspecialchars($row['id']);
-                                        $nama = htmlspecialchars($row['nama'] ?? 'Produk Dihapus');
-                                        $kode = htmlspecialchars($row['kode'] ?? '-');
-                                        $tipe = $row['tipe_penyesuaian'];
-                                        $jumlah = intval($row['jumlah']);
-                                        $stok = intval($row['stok'] ?? 0);
-                                        $tanggal = date('d/m/Y H:i', strtotime($row['tanggal_penyesuaian']));
-                                        $pengguna = htmlspecialchars($row['nama_pengguna'] ?? 'System');
-                                        $keterangan = htmlspecialchars($row['keterangan'] ?? '-');
-                                        
-                                        $tipe_badge = $tipe === 'tambah' ? 
-                                            '<span class="badge bg-success"><i class="fas fa-plus"></i> Tambah</span>' :
-                                            '<span class="badge bg-danger"><i class="fas fa-minus"></i> Kurang</span>';
-                                        ?>
-                                        <tr>
-                                            <td><strong><?php echo $no++; ?></strong></td>
-                                            <td>
-                                                <small class="text-muted"><?php echo $tanggal; ?></small>
-                                            </td>
-                                            <td>
-                                                <strong><?php echo $nama; ?></strong><br>
-                                                <small class="text-muted"><?php echo $kode; ?></small>
-                                            </td>
-                                            <td>
-                                                <?php echo $tipe_badge; ?>
-                                            </td>
-                                            <td>
-                                                <strong><?php echo number_format($jumlah); ?></strong>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-info"><?php echo number_format($stok); ?></span>
-                                            </td>
-                                            <td>
-                                                <small><?php echo $pengguna; ?></small>
-                                            </td>
-                                            <td>
-                                                <small><?php echo $keterangan; ?></small>
-                                            </td>
-                                            <td class="no-print">
-                                                <button class="btn btn-sm btn-outline-primary" 
-                                                        onclick="editAdjustment(<?php echo $row['id']; ?>)"
-                                                        title="Edit">
-                                                    <i class="fas fa-edit"></i>
-                                                </button>
-                                                <button class="btn btn-sm btn-outline-danger" 
-                                                        onclick="deleteAdjustment(<?php echo $row['id']; ?>)"
-                                                        title="Hapus">
-                                                    <i class="fas fa-trash"></i>
-                                                </button>
-                                            </td>
-                                        </tr>
-                                        <?php
-                                    }
-                                } else {
-                                    ?>
-                                    <tr>
-                                        <td colspan="9" class="text-center text-muted py-4">
-                                            <i class="fas fa-inbox"></i><br>
-                                            Tidak ada data penyesuaian stok
-                                        </td>
-                                    </tr>
-                                    <?php
-                                }
-                                ?>
-                            </tbody>
-                        </table>
+                    <div class="card-header">
+                        <h6 class="mb-0">Daftar Stok Opname</h6>
                     </div>
-
-                    <!-- Pagination -->
-                    <?php if ($total_pages > 1): ?>
-                    <nav aria-label="Page navigation" class="p-3">
-                        <ul class="pagination mb-0 justify-content-center">
-                            <?php if ($page > 1): ?>
-                            <li class="page-item">
-                                <a class="page-link" href="?page=1<?php echo buildQueryString($_GET, ['page']); ?>">
-                                    <i class="fas fa-chevron-left"></i> Pertama
-                                </a>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link" href="?page=<?php echo $page - 1; ?><?php echo buildQueryString($_GET, ['page']); ?>">
-                                    Sebelumnya
-                                </a>
-                            </li>
-                            <?php endif; ?>
-
+                    <div class="card-body">
+                        <?php if (!empty($opname_list)): ?>
+                        <div class="row g-3">
                             <?php
-                            $start_page = max(1, $page - 2);
-                            $end_page = min($total_pages, $page + 2);
-
-                            for ($i = $start_page; $i <= $end_page; $i++):
+                            $no = $offset + 1;
+                            foreach ($opname_list as $opname):
+                                $id = $opname['id'];
+                                $nomor = htmlspecialchars($opname['nomor_opname']);
+                                $tanggal = date('d/m/Y H:i', strtotime($opname['tanggal_opname']));
+                                $status = $opname['status'];
+                                $keterangan = htmlspecialchars($opname['keterangan'] ?? '-');
+                                $jumlah_produk = intval($opname['jumlah_produk'] ?? 0);
+                                $produk_selisih = intval($opname['produk_selisih'] ?? 0);
+                                $dibuat_oleh = htmlspecialchars($opname['dibuat_oleh'] ?? 'System');
+                                $tanggal_dibuat = $opname['tanggal_dibuat'] ? date('d/m/Y', strtotime($opname['tanggal_dibuat'])) : '-';
+                                
+                                $status_badge = '<span class="badge status-badge bg-secondary">Unknown</span>';
+                                switch ($status) {
+                                    case 'draft':
+                                        $status_badge = '<span class="badge status-badge bg-warning"><i class="fas fa-file"></i> Draft</span>';
+                                        break;
+                                    case 'proses':
+                                        $status_badge = '<span class="badge status-badge bg-info"><i class="fas fa-spinner"></i> Proses</span>';
+                                        break;
+                                    case 'selesai':
+                                        $status_badge = '<span class="badge status-badge bg-success"><i class="fas fa-check"></i> Selesai</span>';
+                                        break;
+                                    case 'dibatalkan':
+                                        $status_badge = '<span class="badge status-badge bg-danger"><i class="fas fa-times"></i> Dibatalkan</span>';
+                                        break;
+                                }
                             ?>
-                            <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                                <a class="page-link" href="?page=<?php echo $i; ?><?php echo buildQueryString($_GET, ['page']); ?>">
-                                    <?php echo $i; ?>
+                            <div class="col-md-6 col-lg-4">
+                                <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/detail_opname.php?id=<?php echo $id; ?>" style="text-decoration: none;">
+                                    <div class="card opname-card <?php echo $status; ?>">
+                                        <div class="card-body">
+                                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                                <div>
+                                                    <h6 class="card-title mb-0"><?php echo $nomor; ?></h6>
+                                                    <small class="text-muted"><?php echo $tanggal; ?></small>
+                                                </div>
+                                                <?php echo $status_badge; ?>
+                                            </div>
+                                            <p class="card-text small mb-2">
+                                                <i class="fas fa-cube"></i> <?php echo number_format($jumlah_produk); ?> produk
+                                                <?php if ($produk_selisih > 0): ?>
+                                                <br><i class="fas fa-exclamation-circle text-warning"></i> <?php echo number_format($produk_selisih); ?> ada selisih
+                                                <?php endif; ?>
+                                            </p>
+                                            <small class="text-muted">
+                                                Oleh: <?php echo $dibuat_oleh; ?><br>
+                                                <?php if (!empty($keterangan) && $keterangan !== '-'): ?>
+                                                Catatan: <?php echo substr($keterangan, 0, 50) . (strlen($keterangan) > 50 ? '...' : ''); ?>
+                                                <?php endif; ?>
+                                            </small>
+                                        </div>
+                                        <div class="card-footer bg-light">
+                                            <small class="text-muted">
+                                                <i class="fas fa-calendar"></i> <?php echo $tanggal_dibuat; ?>
+                                            </small>
+                                        </div>
+                                    </div>
                                 </a>
-                            </li>
-                            <?php endfor; ?>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
 
-                            <?php if ($page < $total_pages): ?>
-                            <li class="page-item">
-                                <a class="page-link" href="?page=<?php echo $page + 1; ?><?php echo buildQueryString($_GET, ['page']); ?>">
-                                    Selanjutnya
-                                </a>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link" href="?page=<?php echo $total_pages; ?><?php echo buildQueryString($_GET, ['page']); ?>">
-                                    Terakhir <i class="fas fa-chevron-right"></i>
-                                </a>
-                            </li>
-                            <?php endif; ?>
-                        </ul>
-                    </nav>
-                    <?php endif; ?>
+                        <!-- Pagination -->
+                        <?php if ($total_pages > 1): ?>
+                        <nav aria-label="Page navigation" class="mt-4">
+                            <ul class="pagination mb-0 justify-content-center">
+                                <?php if ($page > 1): ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page=1<?php echo buildQueryString($_GET, ['page']); ?>">
+                                        <i class="fas fa-chevron-left"></i> Pertama
+                                    </a>
+                                </li>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page=<?php echo $page - 1; ?><?php echo buildQueryString($_GET, ['page']); ?>">
+                                        Sebelumnya
+                                    </a>
+                                </li>
+                                <?php endif; ?>
+
+                                <?php
+                                $start_page = max(1, $page - 2);
+                                $end_page = min($total_pages, $page + 2);
+
+                                for ($i = $start_page; $i <= $end_page; $i++):
+                                ?>
+                                <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
+                                    <a class="page-link" href="?page=<?php echo $i; ?><?php echo buildQueryString($_GET, ['page']); ?>">
+                                        <?php echo $i; ?>
+                                    </a>
+                                </li>
+                                <?php endfor; ?>
+
+                                <?php if ($page < $total_pages): ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page=<?php echo $page + 1; ?><?php echo buildQueryString($_GET, ['page']); ?>">
+                                        Selanjutnya
+                                    </a>
+                                </li>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page=<?php echo $total_pages; ?><?php echo buildQueryString($_GET, ['page']); ?>">
+                                        Terakhir <i class="fas fa-chevron-right"></i>
+                                    </a>
+                                </li>
+                                <?php endif; ?>
+                            </ul>
+                        </nav>
+                        <?php endif; ?>
+                        <?php else: ?>
+                        <div class="alert alert-info" role="alert">
+                            <i class="fas fa-info-circle"></i>
+                            <strong>Tidak ada data</strong> - Belum ada stok opname yang dibuat.
+                            <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/create_opname.php" class="alert-link">
+                                Buat stok opname baru sekarang
+                            </a>
+                        </div>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </main>
         </div>
     </div>
 
-    <!-- Form Modal -->
-    <div class="modal fade" id="formModal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Tambah Penyesuaian Stok</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <form id="adjustmentForm" onsubmit="submitAdjustment(event)">
-                    <div class="modal-body">
-                        <input type="hidden" name="id" id="adjustmentId">
-                        
-                        <div class="mb-3 product-search-wrapper">
-                            <label class="form-label">Produk <span class="text-danger">*</span></label>
-                            <input type="text" id="productSearch" class="form-control" placeholder="Cari produk..." autocomplete="off">
-                            <input type="hidden" name="produk_id" id="produkId" required>
-                            <div id="productSuggestions" class="list-group mt-2" style="display: none;"></div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">Tipe Penyesuaian <span class="text-danger">*</span></label>
-                            <select name="tipe_penyesuaian" id="tipePenyesuaian" class="form-select" required onchange="updateTipeBadge()">
-                                <option value="">Pilih Tipe</option>
-                                <option value="tambah">Penambahan Stok</option>
-                                <option value="kurang">Pengurangan Stok</option>
-                            </select>
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">Jumlah <span class="text-danger">*</span></label>
-                            <input type="number" name="jumlah" id="jumlah" class="form-control" min="1" required placeholder="Jumlah penyesuaian">
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">Keterangan</label>
-                            <textarea name="keterangan" class="form-control" rows="3" placeholder="Alasan penyesuaian stok"></textarea>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-save"></i> Simpan
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
     <script src="<?php echo BASE_URL; ?>assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <!-- Export Excel dan PDF - library offline -->
-    <script src="<?php echo BASE_URL; ?>assets/vendor/xlsx/xlsx.min.js"></script>
-    <script src="<?php echo BASE_URL; ?>assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/common.js"></script>
-    <script src="<?php echo BASE_URL; ?>assets/js/modules/penyesuaian_stok/penyesuaian_stok.js"></script>
 </body>
 </html>
 

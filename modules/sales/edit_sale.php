@@ -32,7 +32,7 @@ $products = $conn->query("SELECT * FROM produk");
 <body>
     <div class="container mt-4">
         <h2>Edit Penjualan</h2>
-        <form method="post" action="../../update_sale.php">
+        <form method="post" action="update_sale.php">
             <input type="hidden" name="id" value="<?php echo $row['id']; ?>">
             <input type="hidden" name="old_quantity" value="<?php echo $row['quantity']; ?>">
             <div class="mb-3">

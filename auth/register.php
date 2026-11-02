@@ -1,12 +1,19 @@
 <?php
 session_start();
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/store_helper.php';
+
+// Fetch nama toko & logo toko dari helper
+$storeSettings = getStoreSettings($conn);
+$nama_toko = htmlspecialchars($storeSettings['nama_toko'] ?? 'POS Toko Beras');
+$logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Register - POS Toko Beras</title>
+    <title>Register - <?php echo $nama_toko; ?></title>
     <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <style>
@@ -283,9 +290,15 @@ session_start();
     <div class="register-container">
         <div class="register-card">
             <div class="register-header">
-                <i class="fas fa-user-plus"></i>
+                <?php if (!empty($logo_toko_url)): ?>
+                    <div class="mb-3 text-center">
+                        <img src="<?php echo htmlspecialchars($logo_toko_url); ?>" alt="Logo Toko" style="max-height: 70px; max-width: 170px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.25));" class="img-fluid">
+                    </div>
+                <?php else: ?>
+                    <i class="fas fa-user-plus"></i>
+                <?php endif; ?>
                 <h3>Registrasi Akun Baru</h3>
-                <p>POS Toko Beras</p>
+                <p><?php echo $nama_toko; ?></p>
             </div>
             <div class="register-body">
                 <?php if (isset($_SESSION['error'])): ?>

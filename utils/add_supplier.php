@@ -7,12 +7,16 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 
-if ($_SESSION['role'] !== 'admin') {
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/menu_access_helper.php';
+
+// Enforce menu access untuk suppliers
+ensureUserMenuAccessTable($conn);
+$allowedMap = getUserAllowedMenuMap($conn, (int)($_SESSION['user_id'] ?? 0), strtolower((string)($_SESSION['role'] ?? '')));
+if (!canUserAccessMenu($allowedMap, 'suppliers', strtolower((string)($_SESSION['role'] ?? '')))) {
     echo json_encode(['success' => false, 'message' => 'Akses ditolak']);
     exit;
 }
-
-require_once __DIR__ . '/../config/db.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nama = isset($_POST['nama']) ? trim($_POST['nama']) : '';

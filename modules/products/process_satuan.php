@@ -1,31 +1,91 @@
 <?php
 session_start();
 require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+
+// Check menu access untuk products
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: ../../auth/login.php');
+    exit;
+}
+enforceMenuAccess($conn, 'products');
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $action = $_POST['action'];
 
+    function table_exists($conn, $table_name) {
+        $query = "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1";
+        $stmt = $conn->prepare($query);
+        $stmt->bind_param("s", $table_name);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $stmt->close();
+        return $result && $result->num_rows > 0;
+    }
+
+    function column_exists($conn, $table_name, $column_name) {
+        $query = "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1";
+        $stmt = $conn->prepare($query);
+        $stmt->bind_param("ss", $table_name, $column_name);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $stmt->close();
+        return $result && $result->num_rows > 0;
+    }
+
     if ($action == 'add') {
         $nama_satuan = trim($_POST['nama_satuan']);
-        $berat_kg = floatval($_POST['berat_kg']);
-        $deskripsi = trim($_POST['deskripsi']);
+        $konversi = isset($_POST['konversi']) ? floatval($_POST['konversi']) : (isset($_POST['berat_kg']) ? floatval($_POST['berat_kg']) : 1.0);
+        if ($konversi <= 0) $konversi = 1.0;
+        $deskripsi = isset($_POST['deskripsi']) ? trim($_POST['deskripsi']) : '';
 
-        if (empty($nama_satuan) || $berat_kg <= 0) {
-            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama satuan dan berat harus diisi dengan benar'];
+        if (empty($nama_satuan)) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama satuan harus diisi dengan benar'];
             $redirect = isset($_POST['source']) && $_POST['source'] == 'products' ? 'products.php' : 'multisatuan.php';
             header("Location: $redirect");
             exit;
         }
 
-        $stmt = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, deskripsi) VALUES (?, ?, ?)");
-        $stmt->bind_param("sds", $nama_satuan, $berat_kg, $deskripsi);
+        $hasBerat = column_exists($conn, 'satuan', 'berat_kg');
+        $hasKonv = column_exists($conn, 'satuan', 'konversi');
+        $hasActive = column_exists($conn, 'satuan', 'is_active');
+
+        if ($hasBerat && $hasKonv) {
+            $sql = $hasActive 
+                ? "INSERT INTO satuan (nama_satuan, konversi, berat_kg, deskripsi, is_active) VALUES (?, ?, ?, ?, 1)"
+                : "INSERT INTO satuan (nama_satuan, konversi, berat_kg, deskripsi) VALUES (?, ?, ?, ?)";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param("sdds", $nama_satuan, $konversi, $konversi, $deskripsi);
+        } elseif ($hasKonv) {
+            $sql = $hasActive 
+                ? "INSERT INTO satuan (nama_satuan, konversi, deskripsi, is_active) VALUES (?, ?, ?, 1)"
+                : "INSERT INTO satuan (nama_satuan, konversi, deskripsi) VALUES (?, ?, ?)";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param("sds", $nama_satuan, $konversi, $deskripsi);
+        } elseif ($hasBerat) {
+            $sql = $hasActive 
+                ? "INSERT INTO satuan (nama_satuan, berat_kg, deskripsi, is_active) VALUES (?, ?, ?, 1)"
+                : "INSERT INTO satuan (nama_satuan, berat_kg, deskripsi) VALUES (?, ?, ?)";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param("sds", $nama_satuan, $konversi, $deskripsi);
+        } else {
+            $stmt = $conn->prepare("INSERT INTO satuan (nama_satuan, deskripsi) VALUES (?, ?)");
+            $stmt->bind_param("ss", $nama_satuan, $deskripsi);
+        }
         
-        if ($stmt->execute()) {
+        if ($stmt && $stmt->execute()) {
+            // Log aktivitas
+            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            if ($user_id) {
+                $satuan_id = $conn->insert_id;
+                logActivity($conn, $user_id, "Tambah satuan - $nama_satuan (konversi: $konversi)", "satuan", $satuan_id);
+            }
             $_SESSION['alert'] = ['type' => 'success', 'message' => 'Satuan berhasil ditambahkan'];
         } else {
-            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . ($stmt ? $stmt->error : $conn->error)];
         }
-        $stmt->close();
+        if ($stmt) $stmt->close();
         
         // Redirect ke products.php jika dipanggil dari form quick add, multisatuan.php jika dari multisatuan page
         $redirect = isset($_POST['source']) && $_POST['source'] == 'products' ? 'products.php' : 'multisatuan.php';
@@ -33,21 +93,71 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
 
     } elseif ($action == 'edit') {
-        $id = $_POST['id'];
+        $id = intval($_POST['id']);
         $nama_satuan = trim($_POST['nama_satuan']);
-        $berat_kg = floatval($_POST['berat_kg']);
-        $deskripsi = trim($_POST['deskripsi']);
+        $konversi = isset($_POST['konversi']) ? floatval($_POST['konversi']) : (isset($_POST['berat_kg']) ? floatval($_POST['berat_kg']) : 1.0);
+        if ($konversi <= 0) $konversi = 1.0;
+        $deskripsi = isset($_POST['deskripsi']) ? trim($_POST['deskripsi']) : '';
 
-        if (empty($nama_satuan) || $berat_kg <= 0) {
-            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama satuan dan berat harus diisi dengan benar'];
+        if (empty($nama_satuan) || $id <= 0) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama satuan harus diisi dengan benar'];
             header("Location: multisatuan.php");
             exit;
         }
 
-        $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, berat_kg=?, deskripsi=? WHERE id=?");
-        $stmt->bind_param("sdsi", $nama_satuan, $berat_kg, $deskripsi, $id);
+        $old_name = '';
+        $stmt_old = $conn->prepare("SELECT nama_satuan FROM satuan WHERE id = ?");
+        $stmt_old->bind_param("i", $id);
+        $stmt_old->execute();
+        $old_row = $stmt_old->get_result()->fetch_assoc();
+        $stmt_old->close();
+        if ($old_row && isset($old_row['nama_satuan'])) {
+            $old_name = $old_row['nama_satuan'];
+        }
+
+        $hasBerat = column_exists($conn, 'satuan', 'berat_kg');
+        $hasKonv = column_exists($conn, 'satuan', 'konversi');
+
+        if ($hasBerat && $hasKonv) {
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, konversi=?, berat_kg=?, deskripsi=? WHERE id=?");
+            $stmt->bind_param("sddsi", $nama_satuan, $konversi, $konversi, $deskripsi, $id);
+        } elseif ($hasKonv) {
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, konversi=?, deskripsi=? WHERE id=?");
+            $stmt->bind_param("sdsi", $nama_satuan, $konversi, $deskripsi, $id);
+        } elseif ($hasBerat) {
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, berat_kg=?, deskripsi=? WHERE id=?");
+            $stmt->bind_param("sdsi", $nama_satuan, $konversi, $deskripsi, $id);
+        } else {
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, deskripsi=? WHERE id=?");
+            $stmt->bind_param("ssi", $nama_satuan, $deskripsi, $id);
+        }
         
-        if ($stmt->execute()) {
+        if ($stmt && $stmt->execute()) {
+            // Log aktivitas
+            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            if ($user_id) {
+                logActivity($conn, $user_id, "Edit satuan - $nama_satuan (konversi: $konversi)", "satuan", $id);
+            }
+            if ($old_name !== '' && strcasecmp($old_name, $nama_satuan) !== 0) {
+                $update_targets = [
+                    ['produk', 'satuan_default']
+                ];
+
+                foreach ($update_targets as $target) {
+                    $table = $target[0];
+                    $column = $target[1];
+                    if (!table_exists($conn, $table) || !column_exists($conn, $table, $column)) {
+                        continue;
+                    }
+                    $sql = "UPDATE {$table} SET {$column} = ? WHERE {$column} = ?";
+                    $upd = $conn->prepare($sql);
+                    if ($upd) {
+                        $upd->bind_param("ss", $nama_satuan, $old_name);
+                        $upd->execute();
+                        $upd->close();
+                    }
+                }
+            }
             $_SESSION['alert'] = ['type' => 'success', 'message' => 'Satuan berhasil diupdate'];
         } else {
             $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
@@ -73,10 +183,28 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
     }
 
+    // Get satuan name for logging BEFORE deleting
+    $nameStmt = $conn->prepare("SELECT nama_satuan FROM satuan WHERE id=?");
+    $nameStmt->bind_param("i", $id);
+    $nameStmt->execute();
+    $nameResult = $nameStmt->get_result()->fetch_assoc();
+    $nameStmt->close();
+
     $stmt = $conn->prepare("DELETE FROM satuan WHERE id=?");
     $stmt->bind_param("i", $id);
     
     if ($stmt->execute()) {
+        if ($stmt->affected_rows > 0) {
+            // Log aktivitas
+            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            if ($user_id) {
+                if ($nameResult) {
+                    logActivity($conn, $user_id, "Hapus satuan - " . $nameResult['nama_satuan'], "satuan", $id);
+                } else {
+                    logActivity($conn, $user_id, "Hapus satuan - ID: $id", "satuan", $id);
+                }
+            }
+        }
         $_SESSION['alert'] = ['type' => 'success', 'message' => 'Satuan berhasil dihapus'];
     } else {
         $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];

@@ -1,0 +1,131 @@
+<?php
+ob_start();
+header('Content-Type: application/json');
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+ini_set('error_log', dirname(__DIR__) . '/../../tools/debug/error.log');
+
+// Set custom error handler
+set_error_handler(function ($errno, $errstr, $errfile, $errline) {
+    error_log("Error [$errno]: $errstr at $errfile:$errline");
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => "Error: $errstr"]);
+    exit;
+});
+
+// Set exception handler
+set_exception_handler(function ($exception) {
+    error_log("Exception: " . $exception->getMessage());
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => 'Error: ' . $exception->getMessage()]);
+    exit;
+});
+
+try {
+    session_start();
+    if (!isset($_SESSION['loggedin'])) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+    
+    require_once '../../../config/db.php';
+    require_once '../../../helpers/menu_access_helper.php';
+    require_once '../../../helpers/log_helper.php';
+    
+    // Check menu access
+    if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Only admin can approve returns']);
+        exit;
+    }
+    
+    $data = json_decode(file_get_contents('php://input'), true);
+    $id = (int)($data['id'] ?? 0);
+    $status = $data['status'] ?? null;
+    $keterangan_persetujuan = $data['keterangan_persetujuan'] ?? '';
+    $user_id = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
+
+    if (empty($id) || empty($status)) {
+        echo json_encode(['success' => false, 'message' => 'Parameter tidak lengkap']);
+        exit;
+    }
+    
+    if ($user_id <= 0) {
+        echo json_encode(['success' => false, 'message' => 'User ID tidak valid']);
+        exit;
+    }
+    
+    if (!in_array($status, ['approved', 'rejected'])) {
+        echo json_encode(['success' => false, 'message' => 'Status tidak valid']);
+        exit;
+    }
+    
+    // Get retur details
+    $stmt = $conn->prepare("SELECT * FROM retur_pembelian WHERE id = ?");
+    if (!$stmt) {
+        echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
+        exit;
+    }
+    
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    if ($result->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'Data retur tidak ditemukan']);
+        exit;
+    }
+    
+    $retur = $result->fetch_assoc();
+    $stmt->close();
+    
+    // Update status retur using prepared statement
+    $update_stmt = $conn->prepare("UPDATE retur_pembelian 
+            SET status = ?, 
+                disetujui_oleh = ?, 
+                tanggal_persetujuan = NOW(),
+                keterangan_persetujuan = ?,
+                updated_at = NOW()
+            WHERE id = ?");
+    
+    if (!$update_stmt) {
+        echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
+        exit;
+    }
+    
+    $update_stmt->bind_param('sisi', $status, $user_id, $keterangan_persetujuan, $id);
+    
+    if ($update_stmt->execute()) {
+        // Log activity
+        if ($user_id > 0) {
+            try {
+                $status_label = $status === 'approved' ? 'Setujui' : 'Tolak';
+                $desc = "$status_label retur pembelian - {$retur['nomor_retur']} dari nomor {$retur['nomor_pembelian']} (Rp " . number_format($retur['total_retur'], 0, ',', '.') . ")";
+                logActivity($conn, $user_id, $desc, "retur_pembelian", $id);
+            } catch (Exception $log_e) {
+                error_log("Log activity error: " . $log_e->getMessage());
+                // Continue anyway, logging error is not critical
+            }
+        }
+        
+        echo json_encode([
+            'success' => true, 
+            'message' => "Retur berhasil " . ($status === 'approved' ? 'disetujui' : 'ditolak'),
+            'status' => $status
+        ]);
+        $update_stmt->close();
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Gagal mengupdate status: ' . $update_stmt->error]);
+        $update_stmt->close();
+    }
+    
+    $conn->close();
+} catch (Exception $e) {
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => 'Error: ' . $e->getMessage()]);
+}
+
+ob_end_flush();
+?>

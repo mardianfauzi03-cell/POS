@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Retur Files Syntax</title>
+</head>
+<body>
+    <h1>Testing Retur Files Syntax</h1>
+    <div id="result"></div>
+    
+    <script>
+        // Test if files can be loaded without syntax errors
+        const tests = [
+            {file: '/assets/js/modules/retur/retur_pembelian.js', type: 'pembelian'},
+            {file: '/assets/js/modules/retur/retur_penjualan.js', type: 'penjualan'}
+        ];
+        
+        const results = [];
+        
+        tests.forEach(test => {
+            const script = document.createElement('script');
+            script.src = test.file;
+            script.onload = () => {
+                results.push({file: test.file, status: 'SUCCESS - No syntax errors'});
+                updateResults();
+            };
+            script.onerror = () => {
+                results.push({file: test.file, status: 'ERROR - Failed to load'});
+                updateResults();
+            };
+            document.body.appendChild(script);
+        });
+        
+        function updateResults() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = results.map(r => 
+                `<p><strong>${r.file}</strong>: ${r.status}</p>`
+            ).join('');
+        }
+    </script>
+</body>
+</html>

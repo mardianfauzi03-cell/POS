@@ -1,8 +1,16 @@
 <?php
 session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: ../../auth/login.php');
+    exit;
+}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
+// Enforce menu access - izinkan jika memiliki akses ke menu 'purchases'
+enforceMenuAccess($conn, 'purchases');
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $id         = (int)$_POST['id'];
     $pemasok_id = (int)$_POST['pemasok_id'];
     $produk_id  = (int)$_POST['produk_id'];

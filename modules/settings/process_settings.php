@@ -1,6 +1,14 @@
 <?php
 session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: ../../auth/login.php');
+    exit;
+}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Check menu access untuk settings
+enforceMenuAccess($conn, 'settings');
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // If low_stock_threshold is posted, update session and return

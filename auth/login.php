@@ -2,13 +2,12 @@
 session_start();
 // Load DB config directly from config/db.php to avoid missing root db.php
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/store_helper.php';
 
-// Fetch nama toko dari database pengaturan
-$nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-$nama_toko_result = $conn->query($nama_toko_query);
-$nama_toko = ($nama_toko_result && $nama_toko_result->num_rows > 0) 
-    ? $nama_toko_result->fetch_assoc()['nama_toko'] 
-    : 'POS Toko Beras';
+// Fetch nama toko & logo toko dari helper
+$storeSettings = getStoreSettings($conn);
+$nama_toko = htmlspecialchars($storeSettings['nama_toko'] ?? 'POS Toko Beras');
+$logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -279,9 +278,15 @@ $nama_toko = ($nama_toko_result && $nama_toko_result->num_rows > 0)
         <div class="login-card">
             <!-- Header -->
             <div class="login-header">
-                <div class="logo-icon">
-                    <i class="fas fa-shopping-bag"></i>
-                </div>
+                <?php if (!empty($logo_toko_url)): ?>
+                    <div class="mb-3 text-center">
+                        <img src="<?php echo htmlspecialchars($logo_toko_url); ?>" alt="Logo Toko" style="max-height: 75px; max-width: 180px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.25));" class="img-fluid">
+                    </div>
+                <?php else: ?>
+                    <div class="logo-icon">
+                        <i class="fas fa-shopping-bag"></i>
+                    </div>
+                <?php endif; ?>
                 <h1><?php echo $nama_toko; ?></h1>
                 <p>Point of Sales System</p>
             </div>

@@ -2,13 +2,50 @@
 session_start();
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 
 // Check if logged in
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
+if (!isset($_SESSION['loggedin'])) {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit;
 }
+
+// Check menu access untuk purchases
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+if ($role !== 'admin') {
+    ensureUserMenuAccessTable($conn);
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'purchases', $role)) {
+        echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+}
+
+function ensure_purchase_unit_columns($conn) {
+    $table_check = $conn->query("SHOW TABLES LIKE 'pembelian'");
+    if (!$table_check || $table_check->num_rows === 0) {
+        return;
+    }
+
+    $column_defs = [
+        'satuan_digunakan' => "ALTER TABLE pembelian ADD COLUMN satuan_digunakan VARCHAR(50) NULL AFTER jumlah",
+        'satuan_id' => "ALTER TABLE pembelian ADD COLUMN satuan_id INT NULL AFTER satuan_digunakan",
+        'konversi_satuan' => "ALTER TABLE pembelian ADD COLUMN konversi_satuan DECIMAL(10,3) NOT NULL DEFAULT 1.000 AFTER satuan_id",
+        'jumlah_konversi' => "ALTER TABLE pembelian ADD COLUMN jumlah_konversi DECIMAL(15,3) NOT NULL DEFAULT 0.000 AFTER jumlah",
+        'nama_produk' => "ALTER TABLE pembelian ADD COLUMN nama_produk VARCHAR(255) NULL AFTER produk_id"
+    ];
+
+    foreach ($column_defs as $column => $alter_sql) {
+        $col_check = $conn->query("SHOW COLUMNS FROM pembelian LIKE '{$column}'");
+        if ($col_check && $col_check->num_rows === 0) {
+            $conn->query($alter_sql);
+        }
+    }
+}
+
+// User sudah divalidasi di awal file, lanjutkan proses
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Log request for debugging
@@ -28,6 +65,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $notes = trim($_POST['notes'] ?? '');
         $cart_json = $_POST['cart'] ?? '[]';
         
+        // Ambil biaya tambahan
+        $biaya_sopir = isset($_POST['biaya_sopir']) ? (float)$_POST['biaya_sopir'] : 0;
+        $biaya_kuli = isset($_POST['biaya_kuli']) ? (float)$_POST['biaya_kuli'] : 0;
+        $dp = isset($_POST['dp']) ? (float)$_POST['dp'] : 0;
+        
         // Validate
         if (empty($no_sj_input)) {
             throw new Exception('No SJ tidak boleh kosong');
@@ -43,6 +85,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
         
         error_log("[$request_id] Processing No SJ: $no_sj_input");
+
+        ensure_purchase_unit_columns($conn);
         
         // Set transaction isolation level to prevent race conditions
         $conn->query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE");
@@ -80,9 +124,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // Only FIRST row gets the nomor_pembelian, rest will be NULL or same group
             $stmt = $conn->prepare("
                 INSERT INTO pembelian 
-                (nomor_pembelian, pemasok_id, produk_id, jumlah, biaya, total_biaya, 
-                 status_pembayaran, notes, tanggal_pembelian) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, total_biaya, 
+                 status_pembayaran, notes, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
         
         if (!$stmt) {
@@ -92,26 +136,55 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $grand_total = 0;
         foreach ($cart as $index => $item) {
             $product_id = (int)$item['id'];
+            
+            // Get product name for snapshot
+            $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ?");
+            $prod_query->bind_param("i", $product_id);
+            $prod_query->execute();
+            $prod_result = $prod_query->get_result();
+            $prod_data = $prod_result->fetch_assoc();
+            $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
+            $prod_query->close();
+            
             $quantity = (int)$item['qty'];
+            $satuan_digunakan = trim((string)($item['satuan'] ?? ''));
+            $satuan_id = isset($item['satuan_id']) && $item['satuan_id'] !== '' ? (int)$item['satuan_id'] : 0;
+            $konversi_satuan = isset($item['konversi']) ? (float)$item['konversi'] : 1;
+            if ($konversi_satuan <= 0) {
+                $konversi_satuan = 1;
+            }
+            $jumlah_konversi = isset($item['qty_konversi']) ? (float)$item['qty_konversi'] : ($quantity * $konversi_satuan);
             $cost = isset($item['price']) ? (float)$item['price'] : (float)($item['cost'] ?? 0);
             $sell = isset($item['sell_price']) ? (float)$item['sell_price'] : (float)($item['sell'] ?? 0);
-                $ms_price = isset($item['ms_price']) ? (float)$item['ms_price'] : 0;
-                $ps_id = isset($item['ps_id']) ? (int)$item['ps_id'] : 0;
+            $ms_price = isset($item['ms_price']) ? (float)$item['ms_price'] : 0;
+            $ps_id = isset($item['ps_id']) ? (int)$item['ps_id'] : 0;
+
+            // Harga per satuan dasar (pcs/unit terkecil) untuk update master produk
+            $base_cost = $konversi_satuan > 0 ? ($cost / $konversi_satuan) : $cost;
+            $base_sell = $konversi_satuan > 0 ? ($sell / $konversi_satuan) : $sell;
             $total = $quantity * $cost;
             $grand_total += $total;
 
             // Set nomor pembelian untuk setiap baris (index unik sudah dihapus)
             $stmt->bind_param(
-                    'siiiddsss',
+                    'siisidsidddsssddd',
                 $no_sj,
                 $supplier_id,
                 $product_id,
+                $nama_produk,
                 $quantity,
+                $jumlah_konversi,
+                $satuan_digunakan,
+                $satuan_id,
+                $konversi_satuan,
                 $cost,
                 $total,
                 $payment_status,
                 $notes,
-                $purchase_date
+                $purchase_date,
+                $biaya_sopir,
+                $biaya_kuli,
+                $dp
             );
             if (!$stmt->execute()) {
                 $error_msg = $stmt->error;
@@ -141,7 +214,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 throw new Exception('Failed to prepare update: ' . $conn->error);
             }
             
-            $update_stmt->bind_param('idddi', $quantity, $cost, $sell, $sell, $product_id);
+            $update_stmt->bind_param('ddddi', $jumlah_konversi, $base_cost, $base_sell, $base_sell, $product_id);
             
             if (!$update_stmt->execute()) {
                 throw new Exception('Failed to update stock: ' . $update_stmt->error);
@@ -184,7 +257,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             'payment_status' => $payment_status,
             'notes' => $notes,
             'items' => $cart,
-            'total' => $grand_total
+            'total' => $grand_total,
+            'biaya_sopir' => $biaya_sopir,
+            'biaya_kuli' => $biaya_kuli,
+            'dp' => $dp
         ];
         
         echo json_encode([

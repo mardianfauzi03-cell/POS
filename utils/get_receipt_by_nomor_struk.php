@@ -8,6 +8,26 @@ if (!isset($_SESSION['loggedin'])) {
 
 require_once __DIR__ . '/../config/db.php';
 
+function column_exists($conn, $table_name, $column_name) {
+    $table = $conn->real_escape_string($table_name);
+    $column = $conn->real_escape_string($column_name);
+    $result = $conn->query("SHOW COLUMNS FROM {$table} LIKE '{$column}'");
+    return $result && $result->num_rows > 0;
+}
+
+function ensure_transaksi_detail_diskon_column($conn) {
+    if (column_exists($conn, 'transaksi_detail', 'diskon')) {
+        return true;
+    }
+
+    $alter = "ALTER TABLE transaksi_detail ADD COLUMN diskon DECIMAL(15,2) DEFAULT 0 AFTER subtotal";
+    if ($conn->query($alter)) {
+        return true;
+    }
+
+    return false;
+}
+
 $nomor_struk = isset($_GET['nomor_struk']) ? $_GET['nomor_struk'] : '';
 
 if (empty($nomor_struk)) {
@@ -16,6 +36,8 @@ if (empty($nomor_struk)) {
 }
 
 $nomor_struk = $conn->real_escape_string($nomor_struk);
+$has_diskon_column = ensure_transaksi_detail_diskon_column($conn);
+$diskon_select = $has_diskon_column ? 'COALESCE(td.diskon, 0)' : '0';
 
 // Query untuk mengambil semua detail transaksi dengan nomor struk yang sama
 // Tidak perlu JOIN dengan penjualan karena dapat menyebabkan duplikasi
@@ -30,6 +52,7 @@ $query = "SELECT
             td.harga_beli,
             td.jumlah,
             td.subtotal,
+            {$diskon_select} as diskon,
             td.nama_pelanggan
             FROM transaksi_detail td
             WHERE td.nomor_struk = '$nomor_struk'
@@ -42,13 +65,17 @@ if (!$result || $result->num_rows === 0) {
     exit;
 }
 
-// Get payment method separately to avoid join duplication
-$payment_query = "SELECT metode_pembayaran FROM penjualan WHERE nomor_struk = '$nomor_struk' LIMIT 1";
+// Get payment method, biaya ongkir, and diskon_transaksi separately to avoid join duplication
+$payment_query = "SELECT metode_pembayaran, biaya_ongkir, COALESCE(diskon_transaksi, 0) as diskon_transaksi FROM penjualan WHERE nomor_struk = '$nomor_struk' LIMIT 1";
 $payment_result = $conn->query($payment_query);
 $payment_method = 'cash';
+$biaya_ongkir = 0;
+$diskon_transaksi = 0;
 if ($payment_result && $payment_result->num_rows > 0) {
     $payment_row = $payment_result->fetch_assoc();
     $payment_method = $payment_row['metode_pembayaran'] ?? 'cash';
+    $biaya_ongkir = floatval($payment_row['biaya_ongkir'] ?? 0);
+    $diskon_transaksi = floatval($payment_row['diskon_transaksi'] ?? 0);
 }
 
 // Fetch all items for this receipt
@@ -66,11 +93,13 @@ while ($row = $result->fetch_assoc()) {
             'satuan_digunakan' => $row['satuan_digunakan'],
             'harga_jual' => $row['harga_jual'],
             'jumlah' => (int)$row['jumlah'],
-            'subtotal' => (float)$row['subtotal']
+            'subtotal' => (float)$row['subtotal'],
+            'diskon' => (float)($row['diskon'] ?? 0)
         ];
     } else {
         $items[$key]['jumlah'] += (int)$row['jumlah'];
         $items[$key]['subtotal'] += (float)$row['subtotal'];
+        $items[$key]['diskon'] += (float)($row['diskon'] ?? 0);
     }
     
     if (empty($tanggal_transaksi)) {
@@ -87,6 +116,8 @@ echo json_encode([
     'nama_kasir' => $nama_kasir,
     'nama_pelanggan' => $nama_pelanggan,
     'metode_pembayaran' => $payment_method,
+    'biaya_ongkir' => $biaya_ongkir,
+    'diskon_transaksi' => $diskon_transaksi,
     'items' => array_values($items)
 ]);
 ?>

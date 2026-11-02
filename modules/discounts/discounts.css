@@ -1,0 +1,183 @@
+/* Discount Management Custom Styling */
+.discount-page-container {
+    padding-bottom: 40px;
+}
+
+.discount-stat-card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 1.25rem;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04);
+    border-left: 4px solid #4e73df;
+    transition: transform 0.2s, box-shadow 0.2s;
+    height: 100%;
+}
+
+.discount-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+
+.discount-stat-card.stat-active {
+    border-left-color: #1cc88a;
+}
+
+.discount-stat-card.stat-upcoming {
+    border-left-color: #36b9cc;
+}
+
+.discount-stat-card.stat-expired {
+    border-left-color: #e74a3b;
+}
+
+.discount-stat-card.stat-inactive {
+    border-left-color: #858796;
+}
+
+.discount-stat-card .stat-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 0.25rem;
+}
+
+.discount-stat-card .stat-number {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #2e384d;
+    line-height: 1.2;
+}
+
+.discount-stat-card .stat-icon {
+    font-size: 2rem;
+    opacity: 0.25;
+}
+
+.card-discount-table {
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    border: none;
+}
+
+.card-discount-table .card-header {
+    background-color: #f8f9fc;
+    border-bottom: 1px solid #e3e6f0;
+    padding: 1rem 1.25rem;
+}
+
+/* Status Badges */
+.badge-status {
+    padding: 0.4em 0.75em;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 20px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.badge-status.status-active {
+    background-color: #d1e7dd;
+    color: #0f5132;
+    border: 1px solid #badbcc;
+}
+
+.badge-status.status-upcoming {
+    background-color: #cff4fc;
+    color: #055160;
+    border: 1px solid #b6effb;
+}
+
+.badge-status.status-expired {
+    background-color: #f8d7da;
+    color: #842029;
+    border: 1px solid #f5c2c7;
+}
+
+.badge-status.status-inactive {
+    background-color: #e2e3e5;
+    color: #41464b;
+    border: 1px solid #d3d6d8;
+}
+
+.badge-scope {
+    padding: 0.35em 0.65em;
+    font-size: 0.75rem;
+    border-radius: 6px;
+    font-weight: 600;
+}
+
+.badge-scope.scope-all {
+    background-color: #ede9fe;
+    color: #5b21b6;
+}
+
+.badge-scope.scope-category {
+    background-color: #e0f2fe;
+    color: #0369a1;
+}
+
+.badge-scope.scope-product {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+.badge-val {
+    font-family: monospace;
+    font-size: 0.95rem;
+    font-weight: 700;
+    padding: 0.3rem 0.6rem;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+/* Custom switch toggle */
+.custom-switch-ios {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    margin-bottom: 0;
+}
+
+.custom-switch-ios input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.slider-ios {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #cbd5e1;
+    transition: .3s;
+    border-radius: 24px;
+}
+
+.slider-ios:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: .3s;
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+input:checked + .slider-ios {
+    background-color: #10b981;
+}
+
+input:checked + .slider-ios:before {
+    transform: translateX(20px);
+}

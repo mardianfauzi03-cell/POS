@@ -1,0 +1,145 @@
+/*
+ * CSS cetak untuk popup print laporan.
+ * Semua halaman laporan menggunakan style ini agar konsisten.
+ */
+
+body.report-print-window {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 16px;
+    background: #efefef;
+    font-size: var(--report-body-font-size, 12px);
+    color: #111;
+}
+
+body.report-print-window .report-sheet {
+    width: 190mm;
+    min-height: 277mm;
+    margin: 0 auto;
+    background: #fff;
+    box-sizing: border-box;
+    border: 2px solid #222;
+    padding: 10mm;
+    display: flex;
+    flex-direction: column;
+}
+
+body.report-print-window h2 {
+    text-align: center;
+    margin: 0 0 3px 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #2c3e50;
+}
+
+body.report-print-window p {
+    text-align: center;
+    margin: 0 0 5px 0;
+    color: #555;
+    font-size: 10px;
+}
+
+body.report-print-window .report-header {
+    padding: 0 0 8px 0;
+    margin-bottom: 5px;
+    border-bottom: 2px solid #333;
+    text-align: center;
+}
+
+body.report-print-window .report-header h2 {
+    margin: 0 0 2px 0;
+}
+
+body.report-print-window .report-header p {
+    margin: 0;
+}
+
+body.report-print-window table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 0;
+    border: 2px solid #000;
+    table-layout: auto;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    border-spacing: 0;
+}
+
+body.report-print-window th,
+body.report-print-window td {
+    border: 1px solid #000 !important;
+    padding: 6px 8px !important;
+    text-align: left;
+    font-size: var(--report-table-font-size, 9px);
+    vertical-align: middle;
+    color: #111;
+    word-break: break-word;
+    white-space: normal;
+    height: auto;
+    min-height: 24px;
+}
+
+body.report-print-window th {
+    background-color: #e8e8e8;
+    font-weight: bold;
+    text-align: center;
+}
+
+/* Numeric columns right-aligned */
+body.report-print-window td[style*="text-align: right"],
+body.report-print-window th[style*="text-align: right"],
+body.report-print-window td.text-end,
+body.report-print-window th.text-end {
+    text-align: right !important;
+}
+
+/* Hide Status column in retur reports (8th or 9th column) */
+body.report-print-window table th.no-print,
+body.report-print-window table td.no-print {
+    display: none !important;
+    visibility: hidden !important;
+}
+
+body.report-print-window .badge {
+    padding: 2px 6px;
+    border-radius: 2px;
+    border: 1px solid #111;
+    background: #fff !important;
+    color: #111 !important;
+}
+
+body.report-print-window .print-summary {
+    margin-top: 12px;
+    border-top: 2px solid #000;
+    padding-top: 8px;
+}
+
+body.report-print-window .table-scroll-container {
+    overflow: visible !important;
+    max-height: none !important;
+}
+
+body.report-print-window .no-print {
+    display: none !important;
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
+    }
+
+    body.report-print-window {
+        padding: 0;
+        margin: 0;
+        background: #fff;
+    }
+
+    body.report-print-window .report-sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        border: 0;
+        padding: 0;
+    }
+}

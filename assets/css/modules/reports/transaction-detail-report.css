@@ -5,9 +5,11 @@
     color: #000;
 }
 /* Transaction Detail Report Specific Styles */
-.main-content {
-    margin-left: 250px;
-    padding: 30px;
+@media (min-width: 769px) {
+    .main-content {
+        margin-left: 250px;
+        padding: 30px;
+    }
 }
 
 .filter-card {

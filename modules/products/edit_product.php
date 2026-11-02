@@ -4,11 +4,11 @@ if (!isset($_SESSION['loggedin'])) {
     header('Location: ../../auth/login.php');
     exit;
 }
-if ($_SESSION['role'] !== 'admin') {
-    header('Location: ../../index.php');
-    exit;
-}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'products'
+enforceMenuAccess($conn, 'products');
 require_once __DIR__ . '/../../helpers/price_calculator.php';
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
@@ -45,9 +45,15 @@ if ($katRes) {
     }
 }
 
+// Pastikan kolom konversi_override ada di table produk_satuan
+$check_col = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
+if ($check_col && $check_col->num_rows == 0) {
+    $conn->query("ALTER TABLE produk_satuan ADD COLUMN konversi_override DECIMAL(10,3) NULL AFTER barcode");
+}
+
 // Satuan untuk daftar konversi
 $satuan_list = [];
-$sql_ps = "SELECT ps.*, s.nama_satuan, s.konversi FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.produk_id = $id ORDER BY ps.is_default DESC, s.nama_satuan";
+$sql_ps = "SELECT ps.*, s.nama_satuan, s.konversi, COALESCE(ps.konversi_override, s.konversi) as konversi_aktif FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.produk_id = $id ORDER BY ps.is_default DESC, s.nama_satuan";
 $result_ps = $conn->query($sql_ps);
 if ($result_ps) {
     while ($row_ps = $result_ps->fetch_assoc()) {
@@ -70,28 +76,9 @@ foreach ($satuan_list as $row_ps) {
     <title>Edit Produk - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link href="../../assets/css/common.css" rel="stylesheet">
-    <style>
-        /* Font lebih jelas untuk halaman edit produk */
-        .font-aria-readable,
-        .font-aria-readable .form-control,
-        .font-aria-readable .form-select,
-        .font-aria-readable .btn,
-        .font-aria-readable label,
-        .font-aria-readable h1,
-        .font-aria-readable h2,
-        .font-aria-readable h3,
-        .font-aria-readable h4,
-        .font-aria-readable h5,
-        .font-aria-readable h6,
-        .font-aria-readable small,
-        .font-aria-readable table,
-        .font-aria-readable .alert,
-        .font-aria-readable span,
-        .font-aria-readable p {
-            font-family: Arial, sans-serif;
-        }
-    </style>
+    <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/products/products.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
     <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
@@ -121,7 +108,10 @@ foreach ($satuan_list as $row_ps) {
                         <input type="hidden" name="id" value="<?php echo $product['id']; ?>">
                         <div class="col-md-6">
                             <label class="form-label">Kode <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control form-control-sm" name="kode" value="<?php echo htmlspecialchars($product['kode']); ?>" required>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control form-control-sm" name="kode" id="kodeEditProduk" value="<?php echo htmlspecialchars($product['kode']); ?>" required>
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="btnAutoKodeEdit" title="Buat kode otomatis">Auto</button>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Nama Produk <span class="text-danger">*</span></label>
@@ -129,7 +119,12 @@ foreach ($satuan_list as $row_ps) {
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Barcode</label>
-                            <input type="text" class="form-control form-control-sm" name="kode_bar" value="<?php echo htmlspecialchars($product['kode_bar'] ?? ''); ?>" placeholder="Scan / isi barcode">
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control form-control-sm" name="kode_bar" id="editKodeBar" value="<?php echo htmlspecialchars($product['kode_bar'] ?? ''); ?>" placeholder="Scan / isi barcode">
+                                <button type="button" class="btn btn-outline-secondary btn-sm btn-barcode-scan" data-barcode-target="#editKodeBar" title="Scan Barcode Kamera HP">
+                                    <i class="fas fa-camera"></i>
+                                </button>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Kategori</label>
@@ -264,7 +259,7 @@ foreach ($satuan_list as $row_ps) {
                                                     <?php foreach ($satuan_list as $row_ps): ?>
                                                         <tr>
                                                             <td><strong><?php echo htmlspecialchars($row_ps['nama_satuan']); ?></strong></td>
-                                                            <td><?php echo intval($row_ps['konversi']); ?> <?php echo htmlspecialchars($product['satuan_default'] ?? 'pcs'); ?></td>
+                                                            <td><?php echo intval($row_ps['konversi_aktif']); ?> <?php echo htmlspecialchars($product['satuan_default'] ?? 'pcs'); ?></td>
                                                             <td>
                                                                 <?php if (!empty($row_ps['is_default'])): ?>
                                                                     Rp <span class="harga-default-edit" data-product-id="<?php echo $product['id']; ?>"><?php echo number_format($product['harga_jual'], 0, ',', '.'); ?></span>
@@ -275,7 +270,7 @@ foreach ($satuan_list as $row_ps) {
                                                             <td><code><?php echo (!empty($row_ps['is_default']) && $product['kode_bar']) ? htmlspecialchars($product['kode_bar']) : (($row_ps['barcode']) ? htmlspecialchars($row_ps['barcode']) : '-'); ?></code></td>
                                                             <td class="text-center">
                                                                 <?php if (empty($row_ps['is_default'])): ?>
-                                                                    <button type="button" class="btn btn-sm btn-warning me-1" onclick="editHargaSatuanModal(<?php echo $row_ps['id']; ?>, <?php echo $product['id']; ?>, <?php echo $row_ps['satuan_id']; ?>, <?php echo $row_ps['harga_jual']; ?>)" title="Edit harga & barcode"><i class="fas fa-edit"></i></button>
+                                                                    <button type="button" class="btn btn-sm btn-warning me-1" onclick="editHargaSatuanModal(<?php echo $row_ps['id']; ?>, <?php echo $product['id']; ?>, <?php echo $row_ps['satuan_id']; ?>, <?php echo $row_ps['harga_jual']; ?>, <?php echo $row_ps['konversi_aktif']; ?>, '<?php echo htmlspecialchars($row_ps['nama_satuan']); ?>', <?php echo $product['harga_jual']; ?>)" title="Edit harga, barcode & isi per unit"><i class="fas fa-edit"></i></button>
                                                                 <?php endif; ?>
                                                                 <button type="button" class="btn btn-sm btn-danger" onclick="hapusSatuanEditKP(<?php echo $row_ps['id']; ?>, <?php echo $product['id']; ?>)"><i class="fas fa-trash"></i></button>
                                                             </td>
@@ -300,198 +295,7 @@ foreach ($satuan_list as $row_ps) {
             </div>
         </div>
     </div>
-    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script>
-        // Sync satuan terkecil label dengan input
-        document.addEventListener('input', function(e) {
-            if (e.target.classList.contains('satuanTerkecilNamaEdit')) {
-                const productId = e.target.getAttribute('data-product-id');
-                const label = document.getElementById('labelSatuanTerkecilEdit' + productId);
-                if (label) {
-                    label.textContent = e.target.value || 'pcs';
-                }
-            }
-        });
 
-        // Auto hitung harga konversi
-        document.addEventListener('input', function(e) {
-            if (e.target.classList.contains('inputJumlahKonversiEdit')) {
-                const productId = e.target.getAttribute('data-product-id');
-                const hargaJualInput = document.querySelector('input[name="harga_jual"]');
-                const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
-                if (hargaJualInput && inputHargaSatuan) {
-                    const jumlah = parseFloat(e.target.value) || 0;
-                    const hargaJual = parseFloat(hargaJualInput.value) || 0;
-                    const hargaSatuan = jumlah * hargaJual;
-                    inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
-                }
-            }
-        });
-
-        document.addEventListener('input', function(e) {
-            if (e.target.name === 'harga_jual') {
-                const productId = '<?php echo $product['id']; ?>';
-                const inputJumlah = document.querySelector('.inputJumlahKonversiEdit[data-product-id="' + productId + '"]');
-                const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
-                if (inputJumlah && inputHargaSatuan) {
-                    const jumlah = parseFloat(inputJumlah.value) || 0;
-                    const hargaJual = parseFloat(e.target.value) || 0;
-                    const hargaSatuan = jumlah * hargaJual;
-                    inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
-                }
-
-                const hargaJualUtama = parseFloat(e.target.value) || 0;
-                const hargaFormatted = Math.round(hargaJualUtama).toLocaleString('id-ID');
-                const labelHarga = document.getElementById('labelHargaSatuanEdit');
-                if (labelHarga) {
-                    labelHarga.textContent = hargaFormatted;
-                }
-                document.querySelectorAll('.harga-default-edit[data-product-id="' + productId + '"]').forEach(span => {
-                    span.textContent = hargaFormatted;
-                });
-            }
-        });
-
-        function simpanSatuanKonversiEdit(productId) {
-            const inputNamaSatuan = document.querySelector('.inputNamaSatuanEdit[data-product-id="' + productId + '"]');
-            const inputBarcode = document.querySelector('.inputBarcodeSatuanEdit[data-product-id="' + productId + '"]');
-            const inputJumlah = document.querySelector('.inputJumlahKonversiEdit[data-product-id="' + productId + '"]');
-            const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
-
-            if (!inputNamaSatuan || !inputJumlah || !inputHargaSatuan) return;
-
-            const namaSatuan = inputNamaSatuan.value.trim();
-            const barcode = inputBarcode ? inputBarcode.value.trim() : '';
-            const jumlah = parseFloat(inputJumlah.value);
-            const hargaSatuan = parseFloat(inputHargaSatuan.value);
-
-            if (!namaSatuan) { alert('Masukkan nama satuan'); inputNamaSatuan.focus(); return; }
-            if (!jumlah || jumlah <= 0) { alert('Masukkan jumlah yang valid (minimal 1)'); inputJumlah.focus(); return; }
-            if (!hargaSatuan || hargaSatuan <= 0) { alert('Harga tidak valid atau harga jual belum diinput'); return; }
-            if (!barcode) { alert('Barcode WAJIB diisi untuk satuan konversi!\nBarcode harus berbeda dari barcode produk utama.'); inputBarcode.focus(); return; }
-
-            fetch('add_satuan_to_product.php', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: 'produk_id=' + productId +
-                      '&nama_satuan=' + encodeURIComponent(namaSatuan) +
-                      '&barcode=' + encodeURIComponent(barcode) +
-                      '&konversi=' + jumlah +
-                      '&harga_jual=' + hargaSatuan
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    reloadSatuanTableEditKP(productId);
-                    inputNamaSatuan.value = '';
-                    if (inputBarcode) inputBarcode.value = '';
-                    inputJumlah.value = '';
-                    inputHargaSatuan.value = '';
-                } else {
-                    alert(data.message || 'Gagal menambah satuan');
-                }
-            })
-            .catch(() => alert('Terjadi kesalahan saat menambah satuan'));
-        }
-
-        function reloadSatuanTableEditKP(productId) {
-            fetch('get_product_satuan.php?produk_id=' + productId)
-                .then(r => r.text())
-                .then(html => {
-                    const tbody = document.getElementById('tbodySatuanEditKP' + productId);
-                    if (tbody) { tbody.innerHTML = html; }
-                });
-        }
-
-        function editHargaSatuanModal(psId, productId, satuanId, currentHarga) {
-            // Ambil barcode dari tabel
-            const row = event.target.closest('tr');
-            const currentBarcode = row ? row.cells[3].textContent.trim() : '';
-            
-            document.getElementById('editPsId').value = psId;
-            document.getElementById('editProductId').value = productId;
-            document.getElementById('editSatuanId').value = satuanId;
-            document.getElementById('editHargaSatuan').value = currentHarga;
-            document.getElementById('editBarcodeSatuan').value = currentBarcode;
-            
-            const modal = new bootstrap.Modal(document.getElementById('modalEditHargaSatuanTerbesar'));
-            modal.show();
-        }
-
-        function simpanEditHargaSatuan() {
-            const psId = document.getElementById('editPsId').value;
-            const productId = document.getElementById('editProductId').value;
-            const satuanId = document.getElementById('editSatuanId').value;
-            const hargaBaru = parseInt(document.getElementById('editHargaSatuan').value, 10) || 0;
-            const barcodeBaru = document.getElementById('editBarcodeSatuan').value.trim();
-            
-            if (hargaBaru <= 0) {
-                alert('Harga harus lebih dari 0');
-                document.getElementById('editHargaSatuan').focus();
-                return;
-            }
-            
-            fetch('process_produk_satuan.php', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: 'ps_id=' + psId + '&produk_id=' + productId + '&satuan_id=' + satuanId + '&harga_jual=' + hargaBaru + '&barcode=' + encodeURIComponent(barcodeBaru)
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    const modal = bootstrap.Modal.getInstance(document.getElementById('modalEditHargaSatuanTerbesar'));
-                    if (modal) modal.hide();
-                    reloadSatuanTableEditKP(productId);
-                    alert('Harga dan barcode satuan berhasil diupdate');
-                } else {
-                    alert(data.message || 'Gagal menyimpan data satuan');
-                }
-            })
-            .catch(() => alert('Terjadi kesalahan saat menyimpan data'));
-        }
-
-        function hapusSatuanEditKP(psId, productId) {
-            if (!confirm('Hapus satuan ini?')) return;
-            fetch('delete_satuan_from_product.php', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: 'id=' + psId
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) reloadSatuanTableEditKP(productId);
-                else alert(data.message || 'Gagal menghapus satuan');
-            })
-            .catch(() => alert('Terjadi kesalahan saat menghapus satuan'));
-        }
-
-        function setDefaultSatuanEditKP(psId, productId) {
-            fetch('set_default_satuan.php', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: 'id=' + psId
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) reloadSatuanTableEditKP(productId);
-                else alert(data.message || 'Gagal set default');
-            })
-            .catch(() => alert('Terjadi kesalahan saat set default'));
-        }
-
-        // Update label satuan when dropdown changes
-        document.addEventListener('DOMContentLoaded', function() {
-            const satuanSelect = document.getElementById('satuanDefaultEdit');
-            if (satuanSelect) {
-                satuanSelect.addEventListener('change', function() {
-                    const label = document.getElementById('labelSatuanEdit');
-                    if (label) {
-                        label.textContent = this.value || 'pcs';
-                    }
-                });
-            }
-        });
-    </script>
 
     <!-- Modal Edit Harga & Barcode Satuan Terbesar -->
     <div class="modal fade" id="modalEditHargaSatuanTerbesar" tabindex="-1" aria-labelledby="modalEditHargaSatuanTerbesarLabel" aria-hidden="true">
@@ -509,6 +313,19 @@ foreach ($satuan_list as $row_ps) {
                         <input type="hidden" id="editProductId">
                         <input type="hidden" id="editSatuanId">
                         
+                        <div class="alert alert-info mb-3" style="background-color: #e7f3ff; border-color: #b3d9ff; color: #004085;">
+                            <i class="fas fa-pencil-alt me-2"></i><strong>Edit Satuan: <span id="editNamaSatuan">-</span></strong>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="editIsiPerUnit" class="form-label fw-semibold">
+                                <i class="fas fa-layer-group me-2" style="color: #667eea;"></i>Isi Per Unit
+                            </label>
+                            <input type="number" class="form-control form-control-lg" id="editIsiPerUnit" min="0.01" step="0.01" required style="border: 1px solid #ddd; font-size: 1rem; font-weight: 500;">
+                            <small class="text-muted d-block mt-2"><i class="fas fa-info-circle"></i> Berapa banyak unit terkecil dalam satuan ini (contoh: 40 pcs dalam 1 dus, atau 12.5 pcs)</small>
+                            <small class="text-success d-block mt-1"><i class="fas fa-sync-alt"></i> <strong>Harga satuan akan otomatis berubah sesuai dengan nilai di sini</strong></small>
+                        </div>
+                        
                         <div class="mb-4">
                             <label for="editHargaSatuan" class="form-label fw-semibold">
                                 <i class="fas fa-tag me-2" style="color: #667eea;"></i>Harga Satuan (Rp)
@@ -517,7 +334,7 @@ foreach ($satuan_list as $row_ps) {
                                 <span class="input-group-text" style="background-color: #f0f0f0; border: 1px solid #ddd;">Rp</span>
                                 <input type="number" class="form-control form-control-lg" id="editHargaSatuan" min="1" required style="border: 1px solid #ddd; font-size: 1.1rem; font-weight: 500;">
                             </div>
-                            <small class="text-muted d-block mt-2"><i class="fas fa-info-circle"></i> Masukkan harga jual untuk satuan ini</small>
+                            <small class="text-muted d-block mt-2"><i class="fas fa-info-circle"></i> Harga akan otomatis dihitung: <strong>Harga Terkecil × Isi Per Unit</strong> (dapat diubah manual)</small>
                         </div>
                         
                         <div class="mb-3">
@@ -591,8 +408,13 @@ foreach ($satuan_list as $row_ps) {
                             <small class="text-muted">Contoh: pcs, kg, liter, dus, kotak, pak, bundle, dll</small>
                         </div>
                         <div class="mb-3">
-                            <label for="kodeBarcodeSatuanBaru" class="form-label">Barcode (Opsional)</label>
-                            <input type="text" class="form-control form-control-sm" id="kodeBarcodeSatuanBaru" placeholder="Barcode satuan (jika ada)">
+                            <label for="konversiSatuanBaru" class="form-label">Konversi (dalam satuan terkecil) <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control form-control-sm" id="konversiSatuanBaru" placeholder="Contoh: 1000" value="1" step="0.001" min="0.001" required>
+                            <small class="text-muted">Nilai konversi satuan ini ke satuan terkecil (contoh: 1 karung = 50 kg, maka isi 50)</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="deskripsiSatuanBaru" class="form-label">Deskripsi (Opsional)</label>
+                            <textarea class="form-control form-control-sm" id="deskripsiSatuanBaru" rows="2" placeholder="Keterangan satuan"></textarea>
                         </div>
                         <div class="alert alert-info alert-sm" role="alert">
                             <small><i class="fas fa-info-circle"></i> Satuan yang ditambahkan akan tersedia di dropdown pilihan satuan terkecil.</small>
@@ -609,156 +431,11 @@ foreach ($satuan_list as $row_ps) {
         </div>
     </div>
 
-    <script>
-    // Handle form submission for adding new satuan
-    document.getElementById('formTambahSatuanBaru').addEventListener('submit', function(e) {
-        e.preventDefault();
-        
-        const namaSatuan = document.getElementById('namaSatuanBaru').value.trim();
-        const kodeBarcode = document.getElementById('kodeBarcodeSatuanBaru').value.trim();
-        
-        if (!namaSatuan) {
-            alert('Nama satuan tidak boleh kosong');
-            document.getElementById('namaSatuanBaru').focus();
-            return;
-        }
-        
-        // Send to server
-        fetch('add_satuan.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'nama_satuan=' + encodeURIComponent(namaSatuan) + '&kode_barcode=' + encodeURIComponent(kodeBarcode)
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Add to dropdown
-                const dropdown = document.getElementById('satuanDefaultEdit');
-                if (dropdown) {
-                    const option = document.createElement('option');
-                    option.value = namaSatuan;
-                    option.textContent = namaSatuan;
-                    option.selected = true;
-                    dropdown.appendChild(option);
-                    
-                    // Update label
-                    const label = document.getElementById('labelSatuanEdit');
-                    if (label) label.textContent = namaSatuan;
-                }
-                
-                // Reset form and close modal
-                document.getElementById('formTambahSatuanBaru').reset();
-                const modal = bootstrap.Modal.getInstance(document.getElementById('modalTambahSatuan'));
-                if (modal) modal.hide();
-                
-                alert('Satuan "' + namaSatuan + '" berhasil ditambahkan');
-            } else {
-                alert(data.message || 'Gagal menambah satuan');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Terjadi kesalahan: ' + error.message);
-        });
-    });
-    </script>
-
-    <script>
-    // Handle simpan kategori baru
-    function simpanKategoriBaru() {
-        const namaKategori = document.getElementById('namaKategoriBaru').value.trim();
-        const deskripsi = document.getElementById('deskripsiKategoriBaru').value.trim();
-        
-        if (!namaKategori) {
-            alert('Nama kategori harus diisi');
-            document.getElementById('namaKategoriBaru').focus();
-            return;
-        }
-        
-        fetch('add_kategori.php', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'nama=' + encodeURIComponent(namaKategori) + '&deskripsi=' + encodeURIComponent(deskripsi)
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Tambahkan ke dropdown
-                const dropdown = document.getElementById('kategoriSelect');
-                if (dropdown) {
-                    const option = document.createElement('option');
-                    option.value = data.id;
-                    option.textContent = namaKategori;
-                    option.selected = true;
-                    dropdown.appendChild(option);
-                }
-                
-                // Reset form dan close modal
-                document.getElementById('formTambahKategori').reset();
-                const modal = bootstrap.Modal.getInstance(document.getElementById('modalTambahKategori'));
-                if (modal) modal.hide();
-                
-                alert('Kategori "' + namaKategori + '" berhasil ditambahkan');
-            } else {
-                alert(data.message || 'Gagal menambah kategori');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert('Terjadi kesalahan: ' + error.message);
-        });
-    }
-
-    /**
-     * Extract kg from product name and update price per kg display
-     */
-    function extractKgFromNameEdit(productName) {
-        const match = productName.match(/(\d+(?:\.\d+)?)\s*kg/i);
-        return match ? parseFloat(match[1]) : null;
-    }
-
-    /**
-     * Update harga per kg info for edit_product.php
-     */
-    function updatePricePerKgDisplayEdit() {
-        const namaInput = document.querySelector('input[name="nama"]');
-        const hargaBeliInput = document.getElementById('hargaBeliEdit');
-        const infoElement = document.getElementById('hargaPerKgInfoEdit');
-        
-        if (!namaInput || !hargaBeliInput || !infoElement) return;
-
-        const productName = namaInput.value;
-        const modalPrice = parseFloat(hargaBeliInput.value) || 0;
-
-        const kg = extractKgFromNameEdit(productName);
-        if (kg && kg > 0 && modalPrice > 0) {
-            const pricePerKg = modalPrice / kg;
-            infoElement.innerHTML = 'Per 1kg: <strong>Rp ' + 
-                pricePerKg.toLocaleString('id-ID', {minimumFractionDigits: 0, maximumFractionDigits: 0}) + 
-                '</strong>';
-            infoElement.style.display = 'block';
-        } else {
-            infoElement.innerHTML = '';
-            infoElement.style.display = 'none';
-        }
-    }
-
-    // Add event listener to nama input to update on change
-    document.addEventListener('DOMContentLoaded', function() {
-        const namaInput = document.querySelector('input[name="nama"]');
-        if (namaInput) {
-            namaInput.addEventListener('change', updatePricePerKgDisplayEdit);
-            namaInput.addEventListener('input', updatePricePerKgDisplayEdit);
-        }
-        
-        const hargaBeliInput = document.getElementById('hargaBeliEdit');
-        if (hargaBeliInput) {
-            hargaBeliInput.addEventListener('input', updatePricePerKgDisplayEdit);
-        }
-        
-        // Initialize display
-        updatePricePerKgDisplayEdit();
-    });
-    </script>
+    <!-- Scripts -->
+    <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/products/edit_product.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=3.0"></script>
 </body>
 </html>

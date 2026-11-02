@@ -5,6 +5,38 @@ if (!isset($_SESSION['loggedin'])) {
     exit('Unauthorized');
 }
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+
+// Check menu access untuk purchases
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+if ($role !== 'admin') {
+    ensureUserMenuAccessTable($conn);
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'purchases', $role)) {
+        http_response_code(403);
+        exit('Forbidden');
+    }
+}
+
+function purchase_receipt_column_exists($conn, $column_name) {
+        $sql = "SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = DATABASE()
+                            AND table_name = 'pembelian'
+                            AND column_name = ?
+                        LIMIT 1";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+                return false;
+        }
+        $stmt->bind_param('s', $column_name);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $exists = $result && $result->num_rows > 0;
+        $stmt->close();
+        return $exists;
+}
 
 $no_sj = $_GET['no_sj'] ?? '';
 if (empty($no_sj)) {
@@ -16,6 +48,8 @@ if (empty($no_sj)) {
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
 $settings_result = $conn->query($settings_query);
 $settings = $settings_result->fetch_assoc() ?? [];
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+$alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $ukuran_kertas = $settings['printer_laporan'] ?? '80';
 
 // Purchase header
@@ -36,7 +70,14 @@ if (!$purchase) {
 }
 
 // Items
-$stmt_items = $conn->prepare("SELECT pr.nama AS nama_produk, p.jumlah, p.biaya
+$has_jumlah_konversi = purchase_receipt_column_exists($conn, 'jumlah_konversi');
+$has_satuan_digunakan = purchase_receipt_column_exists($conn, 'satuan_digunakan');
+$has_nama_produk = purchase_receipt_column_exists($conn, 'nama_produk');
+$jumlah_konversi_select = $has_jumlah_konversi ? 'p.jumlah_konversi' : 'p.jumlah';
+$satuan_select = $has_satuan_digunakan ? 'p.satuan_digunakan' : "''";
+$produk_select = $has_nama_produk ? 'COALESCE(p.nama_produk, pr.nama)' : 'pr.nama';
+
+$stmt_items = $conn->prepare("SELECT {$produk_select} AS nama_produk, p.jumlah, {$jumlah_konversi_select} AS jumlah_konversi, {$satuan_select} AS satuan_digunakan, p.biaya
                               FROM pembelian p
                               LEFT JOIN produk pr ON p.produk_id = pr.id
                               WHERE p.nomor_pembelian = ?
@@ -52,69 +93,174 @@ while ($row = $result_items->fetch_assoc()) {
 }
 $stmt_items->close();
 
+function format_decimal_id($value) {
+    $formatted = number_format((float)$value, 3, ',', '.');
+    $formatted = rtrim(rtrim($formatted, '0'), ',');
+    return $formatted === '' ? '0' : $formatted;
+}
+
+function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
+    $jumlah_display = format_decimal_id($jumlah);
+    $satuan_display = trim((string)$satuan);
+    $konversi_val = (float)$jumlah_konversi;
+
+    if ($satuan_display !== '') {
+        if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+            return $jumlah_display . ' ' . $satuan_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+        }
+        return $jumlah_display . ' ' . $satuan_display;
+    }
+
+    if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+        return $jumlah_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+    }
+
+    return $jumlah_display;
+}
+
 // Build receipt HTML
 ob_start();
 ?>
-<div style="width: <?php echo htmlspecialchars($ukuran_kertas); ?>mm; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.4;">
-    <div style="text-align: center; margin-bottom: 8px;">
-        <div style="font-weight: bold; margin-bottom: 4px; font-size: 12px;">
-            <?php echo strtoupper($settings['nama_toko'] ?? 'TOKO'); ?>
+<div style="width: 200mm; max-width: 100%; font-family: Arial, sans-serif; font-size: 11px; line-height: 1.4; padding: 10px; background: white;">
+    <div style="text-align: center; margin-bottom: 12px; border-bottom: 1px solid #000; padding-bottom: 8px;">
+        <div style="font-size: 13px; font-weight: 700;"><?php echo htmlspecialchars($nama_toko_report); ?></div>
+        <?php if ($alamat_toko_report !== ''): ?>
+            <div style="font-size: 10px; color: #666;"><?php echo nl2br(htmlspecialchars($alamat_toko_report)); ?></div>
+        <?php endif; ?>
+    </div>
+    
+    <!-- Header Info -->
+    <div style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #000;">
+        <div style="font-size: 10px; margin-bottom: 2px;">
+            <strong>No SJ:</strong> <?php echo htmlspecialchars($purchase['nomor_pembelian']); ?>
         </div>
-        <?php if (!empty($settings['alamat_toko'])): ?>
-            <div style="font-size: 10px;">
-                <?php echo nl2br(htmlspecialchars($settings['alamat_toko'])); ?>
-            </div>
-        <?php endif; ?>
-        <?php if (!empty($settings['no_tlp_toko'])): ?>
-            <div style="font-size: 10px; margin-top: 2px;">
-                <?php echo htmlspecialchars($settings['no_tlp_toko']); ?>
-            </div>
-        <?php endif; ?>
+        <div style="font-size: 10px; margin-bottom: 2px;">
+            <strong>Supplier:</strong> <?php echo strtoupper(htmlspecialchars($purchase['supplier'] ?? '-')); ?>
+        </div>
+        <div style="font-size: 10px;">
+            <strong>Tanggal:</strong> <?php echo date('d/m/Y H:i', strtotime($purchase['tanggal_pembelian'])); ?>
+        </div>
     </div>
-
-    <div style="text-align: center; font-size: 11px; margin: 6px 0; font-weight: bold;">NOTA PEMBELIAN</div>
-    <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
-
-    <div style="font-size: 10px; margin-bottom: 4px;">
-        <div style="margin-bottom: 2px;">No SJ: <?php echo htmlspecialchars($purchase['nomor_pembelian']); ?></div>
-        <div style="margin-bottom: 2px;">Tanggal: <?php echo date('d/m/Y H:i:s', strtotime($purchase['tanggal_pembelian'])); ?></div>
-        <div style="margin-bottom: 2px;">Supplier: <?php echo htmlspecialchars($purchase['supplier'] ?? '-'); ?></div>
-        <div style="margin-bottom: 2px;">Admin: <?php echo htmlspecialchars($_SESSION['username'] ?? '-'); ?></div>
-    </div>
-
-    <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
-
-    <?php foreach ($items as $item):
-        $subtotal = (float)$item['biaya'] * (int)$item['jumlah'];
+    
+    <!-- Items Table -->
+    <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10px; border: 1px solid #000;">
+        <thead>
+            <tr style="border-bottom: 1px solid #000;">
+                <th style="text-align: left; padding: 5px 5px; font-weight: bold; word-wrap: break-word; border-right: 1px solid #000;">Produk</th>
+                <th style="text-align: center; padding: 5px 5px; width: 12%; font-weight: bold; border-right: 1px solid #000;">Jumlah</th>
+                <th style="text-align: right; padding: 5px 5px; width: 22%; font-weight: bold; border-right: 1px solid #000;">Harga Beli</th>
+                <th style="text-align: right; padding: 5px 5px; width: 22%; font-weight: bold;">Subtotal</th>
+            </tr>
+        </thead>
+        <tbody>
+        <?php 
+        $total_qty = 0;
+        foreach ($items as $item):
+            $subtotal = (float)$item['biaya'] * (float)$item['jumlah'];
+            $qty_total_val = (float)($item['jumlah_konversi'] ?? 0) > 0 ? (float)$item['jumlah_konversi'] : (float)$item['jumlah'];
+            $total_qty += $qty_total_val;
+            $qty_display = format_qty_unit_purchase($item['jumlah'] ?? 0, $item['satuan_digunakan'] ?? '', $item['jumlah_konversi'] ?? 0);
+        ?>
+            <tr style="border-bottom: 1px solid #e0e0e0;">
+                <td style="padding: 4px 5px; word-wrap: break-word; border-right: 1px solid #e0e0e0;"><?php echo htmlspecialchars($item['nama_produk'] ?? '-'); ?></td>
+                <td style="text-align: center; padding: 4px 5px; border-right: 1px solid #e0e0e0;"><?php echo htmlspecialchars($qty_display); ?></td>
+                <td style="text-align: right; padding: 4px 5px; border-right: 1px solid #e0e0e0;">Rp <?php echo number_format((float)$item['biaya'], 0, ',', '.'); ?></td>
+                <td style="text-align: right; padding: 4px 5px;">Rp <?php echo number_format($subtotal, 0, ',', '.'); ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    
+    <!-- Total -->
+    <?php
+    // Ambil biaya tambahan dari database (ambil dari baris pertama)
+    $biaya_sopir = 0;
+    $biaya_kuli = 0;
+    $dp = 0;
+    
+    $biaya_query = "SELECT biaya_sopir, biaya_kuli, dp FROM pembelian WHERE nomor_pembelian = ? LIMIT 1";
+    $biaya_stmt = $conn->prepare($biaya_query);
+    if ($biaya_stmt) {
+        $biaya_stmt->bind_param('s', $no_sj);
+        $biaya_stmt->execute();
+        $biaya_result = $biaya_stmt->get_result();
+        if ($biaya_row = $biaya_result->fetch_assoc()) {
+            $biaya_sopir = (float)($biaya_row['biaya_sopir'] ?? 0);
+            $biaya_kuli = (float)($biaya_row['biaya_kuli'] ?? 0);
+            $dp = (float)($biaya_row['dp'] ?? 0);
+        }
+        $biaya_stmt->close();
+    }
+    
+    // Hitung total bayar
+    $total_bayar = $grand_total - $biaya_sopir - $biaya_kuli - $dp;
     ?>
-        <div style="margin-bottom: 5px;">
-            <div style="font-weight: bold; margin-bottom: 2px;">
-                <?php echo strtoupper($item['nama_produk'] ?? '-'); ?>
+    <div style="margin-bottom: 12px; border: 1px solid #000; border-top: 2px solid #000;">
+            <div style="display: grid; grid-template-columns: 1fr 12% 22% 22%; gap: 0; font-weight: bold; font-size: 11px;">
+            <div style="padding: 6px 5px; border-right: 1px solid #000; text-align: left;">Total</div>
+                <div style="padding: 6px 5px; border-right: 1px solid #000; text-align: center;"><?php echo format_decimal_id($total_qty); ?></div>
+            <div style="padding: 6px 5px; border-right: 1px solid #000;">&nbsp;</div>
+            <div style="padding: 6px 5px; text-align: right;">Rp <?php echo number_format($grand_total, 0, ',', '.'); ?></div>
+        </div>
+        <?php if ($biaya_sopir > 0 || $biaya_kuli > 0 || $dp > 0): ?>
+        <div style="border-top: 1px solid #000; padding: 6px 5px; font-size: 10px;">
+            <?php if ($biaya_sopir > 0): ?>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+                <span>Biaya Sopir</span>
+                <span>- Rp <?php echo number_format($biaya_sopir, 0, ',', '.'); ?></span>
             </div>
-            <div style="display: flex; justify-content: space-between; font-size: 10px;">
-                <span><?php echo (int)$item['jumlah']; ?> x Rp <?php echo number_format($item['biaya'], 0, ',', '.'); ?></span>
-                <span>Rp <?php echo number_format($subtotal, 0, ',', '.'); ?></span>
+            <?php endif; ?>
+            <?php if ($biaya_kuli > 0): ?>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+                <span>Biaya Kuli</span>
+                <span>- Rp <?php echo number_format($biaya_kuli, 0, ',', '.'); ?></span>
+            </div>
+            <?php endif; ?>
+            <?php if ($dp > 0): ?>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+                <span>DP (Down Payment)</span>
+                <span>- Rp <?php echo number_format($dp, 0, ',', '.'); ?></span>
+            </div>
+            <?php endif; ?>
+            <div style="border-top: 1px solid #000; padding-top: 4px; display: flex; justify-content: space-between; font-weight: bold; font-size: 11px;">
+                <span>Total Bayar</span>
+                <span>Rp <?php echo number_format($total_bayar, 0, ',', '.'); ?></span>
             </div>
         </div>
-    <?php endforeach; ?>
-
-    <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
-
-    <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 11px; font-weight: bold;">
-        <span>TOTAL</span>
-        <span>Rp <?php echo number_format($grand_total, 0, ',', '.'); ?></span>
+        <?php endif; ?>
     </div>
-
+    
+    <!-- Status -->
+    <div style="text-align: center; font-size: 10px; margin-bottom: 12px;">
+        <strong>Status: <?php echo $purchase['status_pembayaran'] ?? 'PAID'; ?></strong>
+    </div>
+    
+    <!-- Catatan -->
     <?php if (!empty($purchase['notes'])): ?>
-        <div style="font-size: 10px; margin-bottom: 4px;">
-            Catatan: <?php echo nl2br(htmlspecialchars($purchase['notes'])); ?>
+        <div style="font-size: 9px; margin-bottom: 12px;">
+            <strong>Catatan:</strong><br>
+            <?php echo nl2br(htmlspecialchars($purchase['notes'])); ?>
         </div>
     <?php endif; ?>
-
-    <div style="text-align: center; font-size: 10px; margin: 4px 0;">============================</div>
-    <div style="text-align: center; font-size: 10px; margin-bottom: 4px;">
-        <div><?php echo htmlspecialchars($settings['footer_struk'] ?? 'Terima Kasih'); ?></div>
+    
+    <!-- Signature Section -->
+    <div style="margin-top: 30px;">
+        <div style="display: flex; justify-content: space-between; gap: 20px;">
+            <!-- Pengirim -->
+            <div style="flex: 1; text-align: center;">
+                <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Pengirim</div>
+                <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
+                <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+            </div>
+            <!-- Penerima -->
+            <div style="flex: 1; text-align: center;">
+                <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Penerima</div>
+                <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
+                <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+            </div>
+        </div>
     </div>
+    
 </div>
 <?php
 echo ob_get_clean();

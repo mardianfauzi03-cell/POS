@@ -8,13 +8,13 @@
  */
 function editUser(data) {
     document.getElementById('edit_id').value = data.id;
-    document.getElementById('edit_username').value = data.username;
-    document.getElementById('edit_nama').value = data.nama || '';
-    document.getElementById('edit_role').value = data.role;
-    document.getElementById('edit_email').value = data.email || '';
-    
-    // Show role description
-    updateRoleDescription('edit_role');
+    document.getElementById('edit_username').value = data.nama_pengguna;
+    document.getElementById('edit_role').value = data.peran;
+    document.getElementById('edit_password').value = '';
+    document.getElementById('edit_password').required = false;
+    document.getElementById('passwordHelp').style.display = 'block';
+    document.getElementById('modalTitle').innerText = 'Edit Pengguna';
+    document.getElementById('btnSubmit').innerText = 'Update';
     
     const modal = new bootstrap.Modal(document.getElementById('editUserModal'));
     modal.show();

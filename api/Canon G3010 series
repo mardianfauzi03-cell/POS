@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>POS Print</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Courier New', monospace;
+            padding: 5mm;
+        }
+        
+        @page {
+            size: 210mm auto;
+            margin: 0;
+        }
+        
+        @media print {
+            body { margin: 0; padding: 5mm; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    
+<div style="width: 210mm; font-family: Arial, sans-serif; font-size: 14px; padding: 20mm;">
+    <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 20px; margin-bottom: 20px;">
+        <h1 style="margin: 0; font-size: 24px;">TES PRINTER BESAR</h1>
+        <p style="margin: 5px 0;">POS Toko Beras</p>
+    </div>
+    
+    <div style="margin: 20px 0;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr>
+                <td style="width: 150px; padding: 5px;"><strong>Nama Printer:</strong></td>
+                <td style="padding: 5px;">Canon G3010 series</td>
+            </tr>
+            <tr>
+                <td style="padding: 5px;"><strong>Ukuran Kertas:</strong></td>
+                <td style="padding: 5px;">A4 (210mm × 297mm)</td>
+            </tr>
+            <tr>
+                <td style="padding: 5px;"><strong>Waktu Tes:</strong></td>
+                <td style="padding: 5px;">09/02/2026, 20.49</td>
+            </tr>
+        </table>
+    </div>
+    
+    <div style="border: 1px solid #000; padding: 15px; margin: 20px 0;">
+        <h3 style="margin-top: 0;">Tes Cetak Karakter</h3>
+        <p><strong>Huruf Besar:</strong> ABCDEFGHIJKLMNOPQRSTUVWXYZ</p>
+        <p><strong>Huruf Kecil:</strong> abcdefghijklmnopqrstuvwxyz</p>
+        <p><strong>Angka:</strong> 0123456789</p>
+        <p><strong>Simbol:</strong> !@#$%^&*()_+-=[]{}|;:,.<>?</p>
+    </div>
+    
+    <div style="text-align: center; margin: 30px 0; padding: 20px; background: #f0f0f0; border-radius: 5px;">
+        <h2 style="margin: 0; color: #28a745;">✓ TES CETAK BERHASIL!</h2>
+        <p style="margin: 10px 0;">Printer berfungsi dengan baik</p>
+    </div>
+    
+    <div style="text-align: center; margin-top: 40px; font-size: 12px; color: #666;">
+        <p>Terima kasih telah menggunakan <strong>POS Toko Beras</strong></p>
+        <p>www.contoh-toko.com | support@contoh.com</p>
+    </div>
+</div>
+        
+</body>
+</html>

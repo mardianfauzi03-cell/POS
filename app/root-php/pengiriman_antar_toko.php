@@ -1,0 +1,972 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header("Location: auth/login.php");
+    exit;
+}
+require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'pengiriman_antar_toko'
+enforceMenuAccess($conn, 'pengiriman_antar_toko');
+
+$nama_toko = 'POS Toko Beras';
+$alamat_toko = '';
+if (isset($conn)) {
+    $nama_toko_query = "SELECT nama_toko, alamat_toko FROM pengaturan WHERE id = 1 LIMIT 1";
+    $result = $conn->query($nama_toko_query);
+    if ($result && $result->num_rows > 0) {
+        $row = $result->fetch_assoc();
+        if (isset($row['nama_toko']) && $row['nama_toko'] !== '') {
+            $nama_toko = $row['nama_toko'];
+        }
+        if (isset($row['alamat_toko']) && $row['alamat_toko'] !== '') {
+            $alamat_toko = $row['alamat_toko'];
+        }
+    }
+}
+
+// Helper untuk cek kolom/tabel (agar kompatibel jika struktur berbeda)
+function table_exists($table_name) {
+    global $conn;
+    $query = "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1";
+    $stmt = $conn->prepare($query);
+    $stmt->bind_param("s", $table_name);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    return $result && $result->num_rows > 0;
+}
+
+function column_exists($table_name, $column_name) {
+    global $conn;
+    $query = "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1";
+    $stmt = $conn->prepare($query);
+    $stmt->bind_param("ss", $table_name, $column_name);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    return $result && $result->num_rows > 0;
+}
+
+function format_qty_no_trailing($value) {
+    $formatted = number_format((float)$value, 3, ',', '.');
+    $formatted = rtrim(rtrim($formatted, '0'), ',');
+    return $formatted === '' ? '0' : $formatted;
+}
+
+// Get daftar toko (mengambil dari pengaturan atau hardcode)
+$toko_list = array_filter(preg_split('/\s*,\s*/', get_app_setting('daftar_toko', 'Toko A,Toko B,Toko C')));
+
+// Get produk untuk dropdown
+$products = [];
+$product_query = "SELECT id, nama, kode, stok FROM produk";
+if (column_exists('produk', 'is_active')) {
+    $product_query .= " WHERE is_active = 1";
+}
+$product_query .= " ORDER BY nama ASC";
+$product_result = $conn->query($product_query);
+if ($product_result) {
+    while ($row = $product_result->fetch_assoc()) {
+        $products[] = $row;
+    }
+}
+
+// Get filter parameters
+$search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
+$filter_toko_asal = isset($_GET['toko_asal']) ? trim($_GET['toko_asal']) : '';
+$filter_toko_tujuan = isset($_GET['toko_tujuan']) ? trim($_GET['toko_tujuan']) : '';
+$filter_status = isset($_GET['status']) ? trim($_GET['status']) : '';
+$filter_date_start = isset($_GET['date_start']) ? trim($_GET['date_start']) : '';
+$filter_date_end = isset($_GET['date_end']) ? trim($_GET['date_end']) : '';
+
+// Get data pengiriman untuk ditampilkan
+$pengiriman_list = [];
+$pgr_where = [];
+$pgr_params = [];
+$pgr_types = '';
+
+if ($search_query !== '') {
+    $pgr_where[] = "(p.nomor_pengiriman LIKE ? OR p.toko_asal LIKE ? OR p.toko_tujuan LIKE ? OR p.keterangan LIKE ?)";
+    $search_param = '%' . $search_query . '%';
+    $pgr_params[] = $search_param;
+    $pgr_params[] = $search_param;
+    $pgr_params[] = $search_param;
+    $pgr_params[] = $search_param;
+    $pgr_types .= 'ssss';
+}
+
+if ($filter_toko_asal !== '') {
+    $pgr_where[] = "p.toko_asal = ?";
+    $pgr_params[] = $filter_toko_asal;
+    $pgr_types .= 's';
+}
+
+if ($filter_toko_tujuan !== '') {
+    $pgr_where[] = "p.toko_tujuan = ?";
+    $pgr_params[] = $filter_toko_tujuan;
+    $pgr_types .= 's';
+}
+
+if ($filter_status !== '') {
+    $pgr_where[] = "p.status = ?";
+    $pgr_params[] = $filter_status;
+    $pgr_types .= 's';
+}
+
+if ($filter_date_start !== '') {
+    $pgr_where[] = "DATE(p.tanggal_pengiriman) >= ?";
+    $pgr_params[] = $filter_date_start;
+    $pgr_types .= 's';
+}
+
+if ($filter_date_end !== '') {
+    $pgr_where[] = "DATE(p.tanggal_pengiriman) <= ?";
+    $pgr_params[] = $filter_date_end;
+    $pgr_types .= 's';
+}
+
+$where_clause = !empty($pgr_where) ? ('WHERE ' . implode(' AND ', $pgr_where)) : '';
+
+$pengiriman_query = "SELECT p.*, COALESCE(pd.total_harga, 0) as total_harga
+                     FROM pengiriman_antar_toko p
+                     LEFT JOIN (
+                         SELECT d.pengiriman_id, SUM(COALESCE(d.subtotal, 0)) AS total_harga
+                         FROM pengiriman_antar_toko_detail d
+                         GROUP BY d.pengiriman_id
+                     ) pd ON pd.pengiriman_id = p.id
+                     {$where_clause}
+                     ORDER BY p.tanggal_pengiriman DESC LIMIT 200";
+
+if (!empty($pgr_params)) {
+    $stmt = $conn->prepare($pengiriman_query);
+    $stmt->bind_param($pgr_types, ...$pgr_params);
+    $stmt->execute();
+    $pengiriman_result = $stmt->get_result();
+} else {
+    $pengiriman_result = $conn->query($pengiriman_query);
+}
+
+if ($pengiriman_result) {
+    while ($row = $pengiriman_result->fetch_assoc()) {
+        $pengiriman_list[] = $row;
+    }
+}
+
+// Helper function untuk mengambil setting aplikasi
+function get_app_setting($key, $default = '') {
+    global $conn;
+    if (!table_exists('pengaturan_app')) {
+        return $default;
+    }
+    $query = "SELECT value FROM pengaturan_app WHERE key_setting = ? LIMIT 1";
+    $stmt = $conn->prepare($query);
+    $stmt->bind_param("s", $key);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $row = $result->fetch_assoc();
+    return $row ? $row['value'] : $default;
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pengiriman Antar Toko - <?php echo htmlspecialchars($nama_toko); ?></title>
+    <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="assets/vendor/jquery-ui/jquery-ui.css" rel="stylesheet">
+    <link href="assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="assets/css/sticky-header-scroll-body.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <style>
+        /* Modern Sticky Header Scroll Body container */
+        .table-scroll-container {
+            max-height: 520px;
+            overflow-y: auto;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            background: #fff;
+            position: relative;
+        }
+
+        .table-scroll-container table {
+            margin-bottom: 0;
+            width: 100%;
+        }
+
+        .table-scroll-container thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background-color: #f1f5f9 !important;
+            color: #1e293b !important;
+            box-shadow: inset 0 -2px 0 #cbd5e1;
+            white-space: nowrap;
+        }
+
+        #deliveryCartTable {
+            width: 100%;
+            margin-bottom: 0;
+            font-size: 0.9rem;
+        }
+        
+        #deliveryCartTable td, #deliveryCartTable th {
+            padding: 0.5rem 0.65rem !important;
+            vertical-align: middle;
+        }
+
+        .cart-scroll-wrapper {
+            max-height: 380px;
+            overflow-y: auto;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            position: relative;
+        }
+
+        .cart-scroll-wrapper thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #f8fafc !important;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        .status-draft { background: #e2e3e5; color: #383d41; }
+        .status-dikirim { background: #cce5ff; color: #004085; }
+        .status-diterima { background: #d4edda; color: #155724; }
+        .status-dibatalkan { background: #f8d7da; color: #721c24; }
+        .table-pengiriman {
+            font-size: 0.9rem;
+        }
+        /* Mobile Responsive Layout for Pengiriman Antar Toko */
+        @media (max-width: 768px) {
+            .table-responsive {
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+            }
+            .table-pengiriman {
+                min-width: 700px !important;
+            }
+        }
+        
+        /* Autocomplete styling */
+        .ui-autocomplete {
+            z-index: 9999 !important;
+            max-height: 300px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        .ui-autocomplete .ui-menu-item {
+            padding: 8px 12px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .ui-autocomplete .ui-menu-item:hover,
+        .ui-autocomplete .ui-menu-item.ui-state-hover {
+            background: #f5f5f5 !important;
+            color: #333;
+        }
+
+        .ui-autocomplete .ui-menu-item-wrapper {
+            padding: 0;
+        }
+    </style>
+</head>
+<body>
+    <!-- Sidebar Template -->
+    <?php include 'templates/sidebar.php'; ?>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Top Navbar -->
+        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
+            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                <i class="fas fa-bars"></i>
+            </button>
+            <h3 class="h4 mb-0">🚚 PENGIRIMAN ANTAR TOKO</h3>
+            <div class="user-info d-flex align-items-center">
+                <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
+                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
+            </div>
+        </nav>
+
+        <!-- Content -->
+        <div class="container-fluid px-4">
+            <!-- Tab Navigation -->
+            <ul class="nav nav-tabs mb-4" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="form-tab" data-bs-toggle="tab" data-bs-target="#form-content" type="button" role="tab" aria-controls="form-content" aria-selected="true">
+                        <i class="fas fa-plus-circle"></i> Buat Pengiriman Baru
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="list-tab" data-bs-toggle="tab" data-bs-target="#list-content" type="button" role="tab" aria-controls="list-content" aria-selected="false">
+                        <i class="fas fa-list"></i> Daftar Pengiriman (<?php echo count($pengiriman_list); ?>)
+                    </button>
+                </li>
+            </ul>
+
+            <!-- Tab Content -->
+            <div class="tab-content">
+                <!-- Form Tab -->
+                <div class="tab-pane fade show active" id="form-content" role="tabpanel" aria-labelledby="form-tab">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-header bg-success text-white">
+                            <h5 class="mb-0"><i class="fas fa-truck-loading me-1"></i> Form Pengiriman Antar Toko Baru</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="pengiriman-form" method="POST" action="process_pengiriman_antar_toko.php">
+                                <!-- Header Info Toko Asal, Tujuan, Tanggal -->
+                                <div class="row mb-3">
+                                    <div class="col-md-4">
+                                        <label for="toko_asal" class="form-label"><strong>Toko Asal</strong> <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control toko-autocomplete" id="toko_asal" name="toko_asal" placeholder="Ketik toko asal..." required>
+                                        <small class="text-muted d-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="toko_tujuan" class="form-label"><strong>Toko Tujuan</strong> <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control toko-autocomplete" id="toko_tujuan" name="toko_tujuan" placeholder="Ketik toko tujuan..." required>
+                                        <small class="text-muted d-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="tanggal_pengiriman" class="form-label"><strong>Tanggal Pengiriman</strong> <span class="text-danger">*</span></label>
+                                        <input type="date" class="form-control" id="tanggal_pengiriman" name="tanggal_pengiriman" value="<?php echo date('Y-m-d'); ?>" required>
+                                    </div>
+                                </div>
+
+                                <!-- Card Entry Produk (Persis Form Pembelian Baru) -->
+                                <div class="card mb-3 border">
+                                    <div class="card-header bg-light">
+                                        <strong><i class="fas fa-box-open me-1"></i> Tambah Produk ke Pengiriman</strong>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="row g-2">
+                                            <div class="col-md-4">
+                                                <label class="form-label mb-1"><strong>Produk</strong></label>
+                                                <div class="position-relative">
+                                                    <input type="text" class="form-control" id="entryDeliverySearchInput" placeholder="Ketik nama / kode produk..." autocomplete="off">
+                                                    <div id="entryDeliverySuggestions" class="list-group position-absolute w-100 shadow-sm" style="display: none; z-index: 1050; max-height: 250px; overflow-y: auto; top: 100%; left: 0;"></div>
+                                                </div>
+                                                <select class="form-select d-none" id="entryDeliveryProductSelect">
+                                                    <option value="">-- Pilih Produk --</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label mb-1"><strong>Jumlah Kirim</strong></label>
+                                                <input type="number" class="form-control" id="entryDeliveryQty" placeholder="0" min="0.01" step="0.01">
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label mb-1"><strong>Satuan</strong></label>
+                                                <select class="form-select" id="entryDeliveryUnit">
+                                                    <option value="">-- Satuan --</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-2">
+                                                <label class="form-label mb-1"><strong>Harga / Unit</strong></label>
+                                                <input type="number" class="form-control" id="entryDeliveryPrice" placeholder="0" min="0" step="100">
+                                            </div>
+                                            <div class="col-md-2 d-flex align-items-end">
+                                                <button type="button" class="btn btn-success w-100" id="entryDeliveryAddBtn">
+                                                    <i class="fas fa-plus"></i> Tambah
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="row mt-1">
+                                            <div class="col-md-6">
+                                                <small id="entryDeliveryStockInfo" class="text-success fw-bold"></small>
+                                            </div>
+                                            <div class="col-md-6 text-md-end">
+                                                <small id="entryDeliveryPriceInfo" class="text-info" style="font-style: italic;"></small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Cart Table Section (Persis Pembelian Baru) -->
+                                <div class="card mb-3 border">
+                                    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                                        <strong><i class="fas fa-pallet me-1"></i> Keranjang Barang Pengiriman (Stok Berkurang)</strong>
+                                        <span class="badge bg-success" id="deliveryCartCount">0 item</span>
+                                    </div>
+                                    <div class="card-body p-0">
+                                        <div class="cart-scroll-wrapper">
+                                            <table class="table table-bordered table-hover align-middle mb-0" id="deliveryCartTable">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th style="width: 28%;">Produk</th>
+                                                        <th class="text-center" style="width: 14%;">Stok Tersedia</th>
+                                                        <th class="text-center" style="width: 12%;">Jumlah Kirim</th>
+                                                        <th class="text-center" style="width: 10%;">Satuan</th>
+                                                        <th class="text-center" style="width: 14%;">Harga Modal/kg</th>
+                                                        <th class="text-end" style="width: 12%;">Harga/Unit</th>
+                                                        <th class="text-end" style="width: 14%;">Subtotal</th>
+                                                        <th class="text-center" style="width: 6%;">Aksi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="deliveryCartBody">
+                                                    <tr id="emptyDeliveryCartRow">
+                                                        <td colspan="8" class="text-center text-muted py-3">Belum ada barang yang dimasukkan ke pengiriman</td>
+                                                    </tr>
+                                                </tbody>
+                                                <tfoot>
+                                                    <tr class="table-secondary" style="position: sticky; bottom: 0; z-index: 10; background: #e9ecef;">
+                                                        <td colspan="2" class="text-end"><strong>Total Unit Dikirim:</strong></td>
+                                                        <td class="text-center"><strong id="totalQtySummary" class="text-dark">0</strong></td>
+                                                        <td colspan="3" class="text-end"><strong>Total Nilai Pengiriman:</strong></td>
+                                                        <td colspan="2"><strong id="totalCostSummary" style="color: #059669; font-size: 1.05rem;">Rp 0</strong></td>
+                                                    </tr>
+                                                </tfoot>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label for="keterangan" class="form-label">Keterangan</label>
+                                        <textarea class="form-control" id="keterangan" name="keterangan" rows="3" placeholder="Catatan pengiriman..."></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label">Total Jumlah Barang</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control fw-bold" id="total_jumlah" readonly value="0">
+                                            <span class="input-group-text">unit</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row">
+                                    <div class="col-md-12">
+                                        <button type="submit" class="btn btn-success px-4" id="simpan-pengiriman-btn">
+                                            <i class="fas fa-save me-1"></i> Simpan Pengiriman (Stok akan dikurangi)
+                                        </button>
+                                        <button type="button" class="btn btn-secondary ms-2" id="reset-pengiriman-btn">
+                                            <i class="fas fa-redo me-1"></i> Reset
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- List Tab -->
+                <div class="tab-pane fade" id="list-content" role="tabpanel" aria-labelledby="list-tab">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body">
+                            <!-- Filter & Search Bar -->
+                            <form method="GET" action="pengiriman_antar_toko.php" id="filterPengirimanForm" class="row g-2 mb-3 align-items-end">
+                                <input type="hidden" name="tab" value="list">
+                                <div class="col-md-3 col-sm-6">
+                                    <label class="form-label small fw-bold mb-1">Cari No Pengiriman / Toko</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" class="form-control" name="search" id="searchPengirimanTable" value="<?php echo htmlspecialchars($search_query); ?>" placeholder="No PGR / Toko...">
+                                        <button type="button" class="btn btn-outline-secondary" id="btnClearSearchPengiriman" title="Bersihkan">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="col-md-2 col-sm-6">
+                                    <label class="form-label small fw-bold mb-1">Dari Toko</label>
+                                    <input type="text" class="form-control form-control-sm" name="toko_asal" value="<?php echo htmlspecialchars($filter_toko_asal); ?>" placeholder="Toko asal...">
+                                </div>
+                                <div class="col-md-2 col-sm-6">
+                                    <label class="form-label small fw-bold mb-1">Ke Toko</label>
+                                    <input type="text" class="form-control form-control-sm" name="toko_tujuan" value="<?php echo htmlspecialchars($filter_toko_tujuan); ?>" placeholder="Toko tujuan...">
+                                </div>
+                                <div class="col-md-1 col-sm-6">
+                                    <label class="form-label small fw-bold mb-1">Status</label>
+                                    <select class="form-select form-select-sm" name="status">
+                                        <option value="">Semua</option>
+                                        <option value="Draft" <?php echo $filter_status === 'Draft' ? 'selected' : ''; ?>>Draft</option>
+                                        <option value="Dikirim" <?php echo $filter_status === 'Dikirim' ? 'selected' : ''; ?>>Dikirim</option>
+                                        <option value="Diterima" <?php echo $filter_status === 'Diterima' ? 'selected' : ''; ?>>Diterima</option>
+                                        <option value="Dibatalkan" <?php echo $filter_status === 'Dibatalkan' ? 'selected' : ''; ?>>Dibatalkan</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 col-sm-6">
+                                    <label class="form-label small fw-bold mb-1">Periode</label>
+                                    <input type="date" class="form-control form-control-sm" name="date_start" value="<?php echo htmlspecialchars($filter_date_start); ?>">
+                                </div>
+                                <div class="col-md-2 col-sm-6 d-flex gap-1">
+                                    <div class="flex-grow-1">
+                                        <label class="form-label small fw-bold mb-1">Sampai</label>
+                                        <input type="date" class="form-control form-control-sm" name="date_end" value="<?php echo htmlspecialchars($filter_date_end); ?>">
+                                    </div>
+                                    <div class="d-flex align-items-end gap-1">
+                                        <button type="submit" class="btn btn-sm btn-success" title="Terapkan Filter">
+                                            <i class="fas fa-filter"></i>
+                                        </button>
+                                        <a href="pengiriman_antar_toko.php?tab=list" class="btn btn-sm btn-outline-secondary" title="Reset Filter">
+                                            <i class="fas fa-sync"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            </form>
+
+                            <!-- Table Scroll Container (Sticky Header) -->
+                            <div class="table-scroll-container">
+                                <table class="table table-hover table-pengiriman align-middle mb-0" id="pengirimanMainTable">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>No Pengiriman</th>
+                                            <th>Tanggal</th>
+                                            <th>Dari Toko</th>
+                                            <th>Ke Toko</th>
+                                            <th>Status</th>
+                                            <th>Total Barang</th>
+                                            <th>Total Harga</th>
+                                            <th class="text-center">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php if (empty($pengiriman_list)): ?>
+                                            <tr>
+                                                <td colspan="8" class="text-center text-muted py-4">Belum ada data pengiriman yang sesuai filter</td>
+                                            </tr>
+                                        <?php else: ?>
+                                            <?php foreach ($pengiriman_list as $pengiriman): ?>
+                                                <tr>
+                                                    <td><strong><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></strong></td>
+                                                    <td><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></td>
+                                                    <td><?php echo htmlspecialchars($pengiriman['toko_asal']); ?></td>
+                                                    <td><?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></td>
+                                                    <td>
+                                                        <span class="status-badge status-<?php echo str_replace(' ', '', strtolower($pengiriman['status'])); ?>">
+                                                            <?php echo $pengiriman['status']; ?>
+                                                        </span>
+                                                    </td>
+                                                    <td><?php echo format_qty_no_trailing($pengiriman['total_jumlah']); ?> unit</td>
+                                                    <td><strong style="color: #059669;">Rp <?php echo number_format((float)($pengiriman['total_harga'] ?? 0), 0, ',', '.'); ?></strong></td>
+                                                    <td class="text-center">
+                                                        <div class="btn-group">
+                                                            <a href="view_pengiriman_antar_toko.php?id=<?php echo $pengiriman['id']; ?>" class="btn btn-sm btn-info" title="Lihat">
+                                                                <i class="fas fa-eye"></i>
+                                                            </a>
+                                                            <button class="btn btn-sm btn-secondary print-pengiriman-btn" data-id="<?php echo $pengiriman['id']; ?>" title="Print">
+                                                                <i class="fas fa-print"></i>
+                                                            </button>
+                                                            <?php if ($pengiriman['status'] === 'Draft'): ?>
+                                                                <a href="edit_pengiriman_antar_toko.php?id=<?php echo $pengiriman['id']; ?>" class="btn btn-sm btn-warning" title="Edit">
+                                                                    <i class="fas fa-edit"></i>
+                                                                </a>
+                                                                <button class="btn btn-sm btn-danger delete-pengiriman-btn" data-id="<?php echo $pengiriman['id']; ?>" title="Hapus">
+                                                                    <i class="fas fa-trash"></i>
+                                                                </button>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Print Pengiriman -->
+    <div class="modal fade" id="printPengirimanModal" tabindex="-1" aria-labelledby="printPengirimanLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="printPengirimanLabel">
+                        <i class="fas fa-print"></i> Pratinjau & Cetak Pengiriman
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="printPreviewContent" style="background: white; padding: 20px; border: 1px solid #ddd; border-radius: 4px; max-height: 500px; overflow-y: auto;">
+                        <!-- Print preview akan diisi dengan JavaScript -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i> Tutup
+                    </button>
+                    <button type="button" class="btn btn-primary" id="printBtnModal">
+                        <i class="fas fa-print"></i> Cetak dengan Browser
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script src="assets/vendor/jquery-ui/jquery-ui.min.js"></script>
+    <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script>
+        // Pass toko list to JavaScript
+        const tokoList = <?php echo json_encode($toko_list); ?>;
+    </script>
+    <script src="assets/js/modules/delivery/pengiriman-antar-toko.js?v=<?php echo time(); ?>"></script>
+
+    <?php
+    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
+    $settings_result = $conn->query($settings_query);
+    $settings = $settings_result->fetch_assoc() ?? [];
+    $printer_type = $settings['printer_pengiriman_type'] ?? 'large';
+    $nama_printer = ($printer_type === 'small') ? ($settings['nama_printer_kecil'] ?? '') : ($settings['nama_printer_besar'] ?? '');
+    ?>
+    <script>
+        window.PRINTER_CONFIG = {
+            printerName: <?php echo json_encode($nama_printer); ?>,
+            printerType: <?php echo json_encode($printer_type); ?>
+        };
+
+        // Print functionality untuk Pengiriman Antar Toko
+        let currentPengirimanData = null;
+        let isPengirimanSubmitting = false;
+
+        function parsePengirimanNumber(value, fallback = 0) {
+            const parsed = parseFloat(value);
+            return Number.isFinite(parsed) ? parsed : fallback;
+        }
+
+        function resetPengirimanFormAfterSuccess() {
+            const formEl = document.getElementById('pengiriman-form');
+            if (formEl) {
+                formEl.reset();
+            }
+
+            $('#pengiriman-form').find('input[name="items_json"]').remove();
+            $('#items-container').empty();
+            $('#total_jumlah').val('0');
+
+            const today = new Date().toISOString().slice(0, 10);
+            $('#tanggal_pengiriman').val(today);
+
+            if (typeof addDeliveryItem === 'function') {
+                addDeliveryItem();
+            }
+        }
+
+        function openBrowserPrintDialog(htmlContent) {
+            const popup = window.open('', '_blank', 'width=900,height=700');
+            if (!popup) {
+                alert('Popup diblokir browser. Izinkan popup untuk melanjutkan cetak.');
+                return;
+            }
+
+            popup.document.open();
+            popup.document.write(htmlContent);
+            popup.document.close();
+            popup.focus();
+
+            const doPrint = function() {
+                try {
+                    let autoClosed = false;
+                    const closePopup = function() {
+                        if (autoClosed) return;
+                        autoClosed = true;
+                        try {
+                            popup.close();
+                        } catch (e) {}
+                    };
+
+                    popup.onafterprint = closePopup;
+                    setTimeout(closePopup, 2500);
+                    popup.print();
+                } catch (error) {
+                    console.error('Gagal membuka dialog print browser:', error);
+                }
+            };
+
+            if (popup.document.readyState === 'complete') {
+                doPrint();
+            } else {
+                popup.onload = doPrint;
+            }
+        }
+
+        function buildPengirimanItemsFromForm() {
+            const items = [];
+
+            $('#items-container').find('.item-row').each(function() {
+                const produkId = $(this).find('.produk-select').val();
+                const jumlah = parsePengirimanNumber($(this).find('.jumlah-input').val(), 0);
+                const $satuanOption = $(this).find('.satuan-input option:selected');
+                const satuan = $satuanOption.val() || '';
+                const satuanIdRaw = $satuanOption.data('satuan-id');
+                const satuanId = (satuanIdRaw === '' || typeof satuanIdRaw === 'undefined' || satuanIdRaw === null) ? null : parseInt(satuanIdRaw, 10);
+                const konversi = parsePengirimanNumber($satuanOption.data('konversi'), 1);
+                const hargaPerUnit = parsePengirimanNumber($(this).find('.harga-unit-input').val(), 0);
+
+                if (produkId && jumlah > 0) {
+                    items.push({
+                        produk_id: parseInt(produkId, 10),
+                        jumlah: jumlah,
+                        satuan: satuan,
+                        satuan_id: Number.isFinite(satuanId) ? satuanId : null,
+                        konversi_satuan: konversi > 0 ? konversi : 1,
+                        jumlah_konversi: jumlah * (konversi > 0 ? konversi : 1),
+                        harga_per_unit: hargaPerUnit,
+                        subtotal: jumlah * hargaPerUnit
+                    });
+                }
+            });
+
+            return items;
+        }
+        
+        // Override form submission untuk AJAX
+        $(function() {
+            $('#pengiriman-form').off('submit').on('submit', function(e) {
+                e.preventDefault();
+
+                if (isPengirimanSubmitting) {
+                    return;
+                }
+
+                const items = buildPengirimanItemsFromForm();
+                if (items.length === 0) {
+                    alert('❌ Lengkapi data produk (produk dan jumlah wajib diisi)!');
+                    return;
+                }
+
+                isPengirimanSubmitting = true;
+                const $submitBtn = $('#simpan-pengiriman-btn');
+                $submitBtn.prop('disabled', true);
+
+                $(this).find('input[name="items_json"]').remove();
+                $(this).append(
+                    $('<input>', {
+                        type: 'hidden',
+                        name: 'items_json',
+                        value: JSON.stringify(items)
+                    })
+                );
+            
+                const formData = new FormData(this);
+            
+                $.ajax({
+                    url: 'process_pengiriman_antar_toko.php',
+                    type: 'POST',
+                    dataType: 'json',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    success: function(response) {
+                        if (response.success) {
+                            currentPengirimanData = response;
+                            showPrintModal(response.pengiriman, response.items);
+                            resetPengirimanFormAfterSuccess();
+                            
+                            // Show success message
+                            alert('✅ ' + response.message);
+                        } else {
+                            alert('❌ Error: ' + response.message);
+                        }
+                    },
+                    error: function(xhr) {
+                        let errorMsg = 'Terjadi kesalahan saat menyimpan pengiriman';
+                        try {
+                            const response = JSON.parse(xhr.responseText);
+                            errorMsg = response.message || errorMsg;
+                        } catch(e) {}
+                        alert('❌ ' + errorMsg);
+                    },
+                    complete: function() {
+                        isPengirimanSubmitting = false;
+                        $submitBtn.prop('disabled', false);
+                    }
+                });
+            });
+        });
+
+        // Print dari daftar pengiriman
+        $(document).on('click', '.print-pengiriman-btn', function(e) {
+            e.preventDefault();
+            const pengirimanId = $(this).data('id');
+
+            if (!pengirimanId) {
+                alert('Data pengiriman tidak ditemukan');
+                return;
+            }
+
+            $.ajax({
+                url: 'api/get_pengiriman_antar_toko.php',
+                type: 'GET',
+                dataType: 'json',
+                data: { id: pengirimanId },
+                success: function(response) {
+                    if (response.success) {
+                        currentPengirimanData = response;
+                        showPrintModal(response.pengiriman, response.items);
+                    } else {
+                        alert('❌ Error: ' + (response.message || 'Gagal memuat data pengiriman'));
+                    }
+                },
+                error: function() {
+                    alert('❌ Gagal memuat data pengiriman');
+                }
+            });
+        });
+        
+        function showPrintModal(pengiriman, items) {
+            // Build HTML for print preview
+            let html = generatePrintHTML(pengiriman, items);
+            $('#printPreviewContent').html(html);
+            
+            // Show modal
+            const modal = new bootstrap.Modal(document.getElementById('printPengirimanModal'));
+            modal.show();
+        }
+        
+        function generatePrintHTML(pengiriman, items) {
+            const tanggal = new Date(pengiriman.tanggal_pengiriman).toLocaleDateString('id-ID');
+            const nama_toko = <?php echo json_encode($nama_toko, JSON_UNESCAPED_UNICODE); ?>;
+            const alamat_toko = <?php echo json_encode($alamat_toko, JSON_UNESCAPED_UNICODE); ?>;
+
+            const extractKgFromName = (productName) => {
+                const match = String(productName || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
+                return match ? parseFloat(match[1]) : null;
+            };
+            
+            let itemsHTML = '';
+            let totalSubtotal = 0;
+            
+            items.forEach((item, index) => {
+                const subtotal = parseFloat(item.subtotal || 0);
+                const jumlah = parseFloat(item.jumlah || 0);
+                const hargaBeli = parseFloat(item.harga_beli || 0);
+                const kg = extractKgFromName(item.nama_produk);
+                const hargaModalPerKg = (kg && kg > 0 && hargaBeli > 0)
+                    ? `Rp ${(hargaBeli / kg).toLocaleString('id-ID')}`
+                    : '-';
+                totalSubtotal += subtotal;
+                
+                itemsHTML += `
+                    <tr>
+                        <td>${index + 1}</td>
+                        <td>${item.kode || '-'}</td>
+                        <td>${item.nama_produk || '-'}</td>
+                        <td style="text-align: right; padding-right: 14px; white-space: nowrap;">${jumlah.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
+                        <td style="padding-left: 14px; white-space: nowrap;">${item.satuan_display || item.satuan || 'unit'}</td>
+                        <td>${hargaModalPerKg}</td>
+                        <td style="text-align: right;">Rp ${parseFloat(item.harga_per_unit || 0).toLocaleString('id-ID')}</td>
+                        <td style="text-align: right;">Rp ${parseInt(subtotal).toLocaleString('id-ID')}</td>
+                    </tr>
+                `;
+            });
+            
+            return `
+                <div style="font-family: Arial, sans-serif; font-size: 12px; line-height: 1.4;">
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        <h3 style="margin: 0; font-size: 14px;">${nama_toko}</h3>
+                        ${alamat_toko ? `<p style="margin: 4px 0; font-size: 10px;">${alamat_toko}</p>` : ''}
+                        <p style="margin: 5px 0; font-size: 11px;">FORMULIR PENGIRIMAN ANTAR TOKO</p>
+                    </div>
+                    
+                    <div style="border-bottom: 2px solid #000; margin-bottom: 15px;"></div>
+                    
+                    <table style="width: 100%; margin-bottom: 15px;">
+                        <tr>
+                            <td style="width: 50%;"><strong>Nomor Pengiriman:</strong></td>
+                            <td>${pengiriman.nomor_pengiriman}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tanggal Pengiriman:</strong></td>
+                            <td>${tanggal}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Toko Asal:</strong></td>
+                            <td>${pengiriman.toko_asal}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Toko Tujuan:</strong></td>
+                            <td>${pengiriman.toko_tujuan}</td>
+                        </tr>
+                    </table>
+                    
+                    <div style="border-bottom: 1px solid #000; margin-bottom: 10px;"></div>
+                    
+                    <table style="width: 100%; margin-bottom: 15px; border-collapse: collapse;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #000;">
+                                <th style="text-align: left; padding: 5px;">No</th>
+                                <th style="text-align: left; padding: 5px;">Kode Produk</th>
+                                <th style="text-align: left; padding: 5px;">Nama Produk</th>
+                                <th style="text-align: right; padding: 5px 14px 5px 5px; width: 85px;">Qty</th>
+                                <th style="text-align: left; padding: 5px 5px 5px 14px; width: 90px;">Satuan</th>
+                                <th style="text-align: left; padding: 5px;">Harga Modal/kg</th>
+                                <th style="text-align: right; padding: 5px;">Harga/Unit</th>
+                                <th style="text-align: right; padding: 5px;">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${itemsHTML}
+                            <tr style="border-top: 1px solid #000; font-weight: bold;">
+                                <td colspan="7" style="text-align: right; padding: 10px 5px;">TOTAL:</td>
+                                <td style="text-align: right; padding: 10px 5px;">Rp ${parseInt(totalSubtotal).toLocaleString('id-ID')}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    
+                    <div style="border-bottom: 2px solid #000; margin-bottom: 15px;"></div>
+                    
+                    ${pengiriman.keterangan ? `<p><strong>Keterangan:</strong> ${pengiriman.keterangan}</p>` : ''}
+                    
+                    <div style="text-align: center; margin-top: 30px; font-size: 10px; color: #666;">
+                        <p>Dicetak: ${new Date().toLocaleDateString('id-ID')} ${new Date().toLocaleTimeString('id-ID')}</p>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Print button
+        $('#printBtnModal').on('click', function() {
+            const previewEl = document.getElementById('printPreviewContent');
+            const printContent = previewEl ? previewEl.innerHTML : '';
+
+            if (!printContent || printContent.trim() === '') {
+                alert('Konten pengiriman tidak ditemukan!');
+                return;
+            }
+
+            const htmlContent = `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Pengiriman Antar Toko</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; margin: 20px; }
+                    </style>
+                </head>
+                <body>
+                    ${printContent}
+                </body>
+                </html>
+            `;
+
+            const modalEl = document.getElementById('printPengirimanModal');
+            const modalInstance = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);
+            modalInstance.hide();
+
+            setTimeout(function() {
+                openBrowserPrintDialog(htmlContent);
+            }, 220);
+        });
+    </script>
+</body>
+</html>

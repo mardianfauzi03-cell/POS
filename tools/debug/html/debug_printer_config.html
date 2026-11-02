@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Printer Config</title>
+</head>
+<body>
+    <h2>Debug: Printer Config Purchase</h2>
+    <pre id="output"></pre>
+
+    <script>
+        // Simulasi nilai yang seharusnya di-set oleh purchases.php
+        // Berdasarkan hasil debug_printer_settings.php:
+        // printer_pembelian_type = 'large'
+        // nama_printer_besar = 'Canon G3010 series'
+        
+        window.PRINTER_CONFIG_PURCHASE = {
+            printerName: 'Canon G3010 series', // dari database
+            paperSize: '80', // untuk large printer
+            printerType: 'large' // dari database
+        };
+
+        const output = document.getElementById('output');
+        output.textContent = JSON.stringify(window.PRINTER_CONFIG_PURCHASE, null, 2);
+        
+        console.log('PRINTER_CONFIG_PURCHASE:', window.PRINTER_CONFIG_PURCHASE);
+        
+        // Test: Simulasi print existing function
+        function testPrintExisting() {
+            const printerName = window.PRINTER_CONFIG_PURCHASE?.printerName || '';
+            const printerType = window.PRINTER_CONFIG_PURCHASE?.printerType || '';
+            
+            output.textContent += '\n\n=== Test printExisting Logic ===\n';
+            output.textContent += 'printerName: ' + printerName + '\n';
+            output.textContent += 'printerType: ' + printerType + '\n';
+            output.textContent += 'Will send to: ' + (printerName || '[EMPTY]') + ' (' + (printerType || 'unknown') + ')\n';
+            
+            if (printerType === 'large' && !printerName) {
+                output.textContent += 'ERROR: Large printer selected but no name!\n';
+            } else if (printerName) {
+                output.textContent += 'OK: printerName = "' + printerName + '"\n';
+            } else {
+                output.textContent += 'WARNING: No printer name set\n';
+            }
+        }
+        
+        testPrintExisting();
+    </script>
+</body>
+</html>

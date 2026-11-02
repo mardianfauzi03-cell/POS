@@ -2,7 +2,9 @@
 $servername = "localhost";
 $username = "root";
 $password = "";
-$dbname = "pos_beras";
+$dbname = "pos";
+
+date_default_timezone_set('Asia/Jakarta');
 
 // Create connection
 $conn = new mysqli($servername, $username, $password, $dbname);

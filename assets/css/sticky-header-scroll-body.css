@@ -1,0 +1,19 @@
+/* Shared sticky header + scroll body table helpers for report pages */
+.table-scroll-container {
+    max-height: calc(100vh - 320px);
+    overflow: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.table-scroll-container table {
+    margin-bottom: 0;
+}
+
+.table-scroll-container thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8f9fa;
+}

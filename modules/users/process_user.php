@@ -1,10 +1,15 @@
 <?php
 session_start();
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
+if (!isset($_SESSION['loggedin'])) {
     header("Location: ../../auth/login.php");
     exit;
 }
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/log_helper.php';
+
+// Enforce menu access untuk users
+enforceMenuAccess($conn, 'users');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
@@ -34,6 +39,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($stmt->execute()) {
+        $userId = $id > 0 ? $id : $conn->insert_id;
+        
+        // Log aktivitas
+        $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+        if ($user_id) {
+            $action = $id > 0 ? 'Edit' : 'Tambah';
+            logActivity($conn, $user_id, "$action pengguna - $username ($role)", "pengguna", $userId);
+        }
+        
+        // Ensure user_menu_access table exists
+        ensureUserMenuAccessTable($conn);
+        
+        // Set default menu access berdasarkan role
+        if (strtolower($role) !== 'admin') {
+            $defaultMenus = getDefaultAllowedMenuKeysForRole($role);
+            saveUserAllowedMenuKeys($conn, $userId, $defaultMenus, $role);
+        }
+        
         header("Location: users.php?success=" . ($id > 0 ? "3" : "1"));
     } else {
         header("Location: users.php?error=1");
@@ -43,11 +66,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])) {
     $id = $_GET['id'];
+    
+    // Get user details for logging
+    $getStmt = $conn->prepare("SELECT nama_pengguna FROM pengguna WHERE id = ?");
+    $getStmt->bind_param("i", $id);
+    $getStmt->execute();
+    $getResult = $getStmt->get_result();
+    $user = $getResult->fetch_assoc();
+    $getStmt->close();
+    
     $sql = "DELETE FROM pengguna WHERE id = ?";
     $stmt = $conn->prepare($sql);
     $stmt->bind_param("i", $id);
 
     if ($stmt->execute()) {
+        if ($stmt->affected_rows > 0) {
+            // Log aktivitas
+            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            if ($user_id && $user) {
+                logActivity($conn, $user_id, "Hapus pengguna - " . $user['nama_pengguna'], "pengguna", $id);
+            }
+        }
         header("Location: users.php?success=2");
     } else {
         header("Location: users.php?error=2");

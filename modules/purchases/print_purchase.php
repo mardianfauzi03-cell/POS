@@ -1,11 +1,35 @@
 <?php
 session_start();
 if (!isset($_SESSION['loggedin'])) {
-    header("Location: ../../auth/login.php");
+    header('Location: ../../auth/login.php');
     exit;
 }
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/price_calculator.php';
+require_once __DIR__ . '/../../helpers/store_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'purchases'
+enforceMenuAccess($conn, 'purchases');
+
+function print_purchase_column_exists($conn, $column_name) {
+        $sql = "SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = DATABASE()
+                            AND table_name = 'pembelian'
+                            AND column_name = ?
+                        LIMIT 1";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+                return false;
+        }
+        $stmt->bind_param('s', $column_name);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $exists = $result && $result->num_rows > 0;
+        $stmt->close();
+        return $exists;
+}
 
 $no_sj = $_GET['no_sj'] ?? '';
 
@@ -21,13 +45,16 @@ $settings = $settings_result->fetch_assoc() ?? [
     'alamat_toko' => 'Jl. Veteran III Tapos Citapen',
     'no_tlp_toko' => '',
     'footer_struk' => 'Terima Kasih',
-    'printer_laporan' => 'A4',
-    'nama_printer_laporan' => ''
+    'printer_pembelian_type' => 'small',
+    'nama_printer_kecil' => '',
+    'nama_printer_besar' => ''
 ];
 
-// Determine format from settings or query (default A4)
+// Determine format from settings or query (default small printer)
 $format_query = isset($_GET['format']) ? strtolower($_GET['format']) : '';
-$setting_raw = strtolower($settings['printer_laporan'] ?? 'a4');
+// Use new printer type system
+$printer_type = $settings['printer_pembelian_type'] ?? 'small';
+$setting_raw = ($printer_type === 'small') ? '58' : '80';
 if (in_array($format_query, ['58mm','65mm','80mm','a4'])) {
     $format = $format_query;
 } else {
@@ -59,9 +86,18 @@ if (!$purchase) {
 }
 
 // Get items
+$has_jumlah_konversi = print_purchase_column_exists($conn, 'jumlah_konversi');
+$has_satuan_digunakan = print_purchase_column_exists($conn, 'satuan_digunakan');
+$has_nama_produk = print_purchase_column_exists($conn, 'nama_produk');
+$jumlah_konversi_select = $has_jumlah_konversi ? 'p.jumlah_konversi' : 'p.jumlah';
+$satuan_select = $has_satuan_digunakan ? 'p.satuan_digunakan' : "''";
+$produk_select = $has_nama_produk ? 'COALESCE(p.nama_produk, pr.nama)' : 'pr.nama';
+
 $sql_items = "SELECT 
-                pr.nama as product_name,
+                {$produk_select} as product_name,
                 p.jumlah,
+                                {$jumlah_konversi_select} as jumlah_konversi,
+                                {$satuan_select} as satuan_digunakan,
                 p.biaya,
                 p.total_biaya
               FROM pembelian p
@@ -80,7 +116,35 @@ while ($row = $items_result->fetch_assoc()) {
 $stmt_items->close();
 
 $total_pembelian = array_sum(array_column($items, 'total_biaya'));
-$total_qty = array_sum(array_column($items, 'jumlah'));
+$total_qty = 0;
+foreach ($items as $row) {
+    $total_qty += ((float)($row['jumlah_konversi'] ?? 0) > 0) ? (float)$row['jumlah_konversi'] : (float)$row['jumlah'];
+}
+
+function format_decimal_id($value) {
+    $formatted = number_format((float)$value, 3, ',', '.');
+    $formatted = rtrim(rtrim($formatted, '0'), ',');
+    return $formatted === '' ? '0' : $formatted;
+}
+
+function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
+    $jumlah_display = format_decimal_id($jumlah);
+    $satuan_display = trim((string)$satuan);
+    $konversi_val = (float)$jumlah_konversi;
+
+    if ($satuan_display !== '') {
+        if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+            return $jumlah_display . ' ' . $satuan_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+        }
+        return $jumlah_display . ' ' . $satuan_display;
+    }
+
+    if ($konversi_val > 0 && abs($konversi_val - (float)$jumlah) > 0.0001) {
+        return $jumlah_display . ' = ' . format_decimal_id($konversi_val) . ' pcs';
+    }
+
+    return $jumlah_display;
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -100,20 +164,20 @@ $total_qty = array_sum(array_column($items, 'jumlah'));
         }
 
         <?php if ($format == '58mm'): ?>
-        /* 58mm Thermal Printer Styles */
+        /* 58mm Thermal Printer Styles - Optimized for full number display */
         @page { size: 58mm auto; margin: 0; }
-        body { width: 58mm; padding: 2mm; font-family: 'Courier New', Courier, monospace; font-size: 11px; line-height: 1.2; }
-        .receipt-header { border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px; text-align: center; }
-        .receipt-header h2 { margin: 0 0 4px 0; font-size: 15px; font-weight: bold; text-transform: uppercase; }
-        .receipt-header p { margin: 0; font-size: 10px; }
-        .receipt-info { margin-bottom: 8px; border-bottom: 1px dashed #000; padding-bottom: 5px; }
-        .receipt-table { width: 100%; border-collapse: collapse; margin-top: 5px; }
-        .receipt-table th { border-bottom: 1px dashed #000; text-align: left; padding: 3px 0; font-size: 10px; }
-        .receipt-table td { padding: 4px 0; vertical-align: top; }
-        .item-name { display: block; font-weight: bold; }
-        .item-detail { display: block; font-size: 10px; }
-        .receipt-total { border-top: 1px double #000; margin-top: 8px; padding-top: 8px; font-size: 12px; }
-        .receipt-footer { margin-top: 15px; text-align: center; font-size: 10px; border-top: 1px dashed #000; padding-top: 5px; }
+        body { width: 58mm; padding: 1mm 2mm; font-family: 'Courier New', Courier, monospace; font-size: 9px; line-height: 1.1; }
+        .receipt-header { border-bottom: 1px dashed #000; padding-bottom: 3px; margin-bottom: 3px; text-align: center; }
+        .receipt-header h2 { margin: 0 0 2px 0; font-size: 12px; font-weight: bold; text-transform: uppercase; }
+        .receipt-header p { margin: 0; font-size: 9px; line-height: 1.2; }
+        .receipt-info { margin-bottom: 3px; border-bottom: 1px dashed #000; padding-bottom: 3px; font-size: 9px; line-height: 1.3; }
+        .receipt-table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+        .receipt-table th { border-bottom: 1px dashed #000; text-align: left; padding: 2px 0; font-size: 9px; }
+        .receipt-table td { padding: 2px 0; vertical-align: top; font-size: 9px; }
+        .item-name { display: block; font-weight: bold; font-size: 9px; }
+        .item-detail { display: block; font-size: 8px; line-height: 1.2; }
+        .receipt-total { border-top: 1px double #000; margin-top: 3px; padding-top: 3px; font-size: 10px; }
+        .receipt-footer { margin-top: 8px; text-align: center; font-size: 8px; border-top: 1px dashed #000; padding-top: 3px; }
         <?php elseif ($format == '65mm'): ?>
         /* 65mm Thermal Printer Styles */
         @page { size: 65mm auto; margin: 0; }
@@ -226,6 +290,9 @@ $total_qty = array_sum(array_column($items, 'jumlah'));
     <?php if ($format == '58mm' || $format == '65mm' || $format == '80mm'): ?>
     <!-- Thermal Printer Layout -->
     <div class="receipt-header">
+        <?php if (!empty($settings['logo_toko'])): ?>
+            <?php echo renderStoreLogoReceiptHtml($settings['logo_toko']); ?>
+        <?php endif; ?>
         <h2><?php echo htmlspecialchars($settings['nama_toko']); ?></h2>
         <p><?php echo htmlspecialchars($settings['alamat_toko']); ?><br>
         Telp: <?php echo htmlspecialchars($settings['no_tlp_toko']); ?></p>
@@ -239,34 +306,37 @@ $total_qty = array_sum(array_column($items, 'jumlah'));
     </div>
 
     <table class="receipt-table">
-        <thead>
-            <tr>
-                <th>Produk</th>
-                <th style="text-align: right;">Subtotal</th>
-            </tr>
-        </thead>
         <tbody>
             <?php foreach ($items as $item): ?>
+            <?php $qty_display = format_qty_unit_purchase($item['jumlah'] ?? 0, $item['satuan_digunakan'] ?? '', $item['jumlah_konversi'] ?? 0); ?>
             <tr>
-                <td>
+                <td colspan="2">
                     <span class="item-name"><?php echo htmlspecialchars($item['product_name']); ?></span>
-                    <span class="item-detail"><?php echo number_format($item['jumlah'], 0, ',', '.'); ?> × Rp <?php echo number_format($item['biaya'], 0, ',', '.'); ?></span>
+                    <div style="display: flex; justify-content: space-between; font-size: 8px; margin-top: 1px;">
+                        <span><?php echo htmlspecialchars($qty_display); ?> × <?php echo number_format($item['biaya'], 0, ',', '.'); ?></span>
+                        <span style="font-weight: bold;"><?php echo number_format($item['total_biaya'], 0, ',', '.'); ?></span>
+                    </div>
                     <?php 
                     $price_per_kg = format_price_per_kg($item['biaya'], $item['product_name']);
                     if (!empty($price_per_kg)): 
                     ?>
-                    <span class="item-detail" style="font-style: italic; color: #666;">(<?php echo $price_per_kg; ?>)</span>
+                    <span class="item-detail" style="font-style: italic; color: #666; font-size: 7px;">(<?php echo $price_per_kg; ?>)</span>
                     <?php endif; ?>
                 </td>
-                <td style="text-align: right;">Rp <?php echo number_format($item['total_biaya'], 0, ',', '.'); ?></td>
             </tr>
             <?php endforeach; ?>
         </tbody>
     </table>
 
     <div class="receipt-total">
-        <div><strong>TOTAL QTY: <?php echo number_format($total_qty, 0, ',', '.'); ?></strong></div>
-        <div><strong>TOTAL: Rp <?php echo number_format($total_pembelian, 0, ',', '.'); ?></strong></div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+            <span>TOTAL QTY</span>
+            <span><strong><?php echo format_decimal_id($total_qty); ?> pcs</strong></span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+            <span>TOTAL</span>
+            <span><strong><?php echo number_format($total_pembelian, 0, ',', '.'); ?></strong></span>
+        </div>
     </div>
 
     <?php if (!empty($purchase['catatan'])): ?>
@@ -283,9 +353,14 @@ $total_qty = array_sum(array_column($items, 'jumlah'));
     <!-- A4 Layout (Professional Invoice) -->
     <div class="invoice-box">
         <div class="invoice-header">
-            <div>
-                <div class="store-title"><?php echo htmlspecialchars($settings['nama_toko']); ?></div>
-                <div class="meta"><?php echo htmlspecialchars($settings['alamat_toko']); ?><?php if (!empty($settings['no_tlp_toko'])) echo ' · Telp: ' . htmlspecialchars($settings['no_tlp_toko']); ?></div>
+            <div class="d-flex align-items-center gap-3">
+                <?php if (!empty($settings['logo_toko'])): ?>
+                    <?php echo renderStoreLogoReportHtml($settings['logo_toko'], '50px', '140px'); ?>
+                <?php endif; ?>
+                <div>
+                    <div class="store-title"><?php echo htmlspecialchars($settings['nama_toko']); ?></div>
+                    <div class="meta"><?php echo htmlspecialchars($settings['alamat_toko']); ?><?php if (!empty($settings['no_tlp_toko'])) echo ' · Telp: ' . htmlspecialchars($settings['no_tlp_toko']); ?></div>
+                </div>
             </div>
             <div class="meta" style="text-align:right;">
                 <div><strong>Pembelian</strong></div>
@@ -307,6 +382,7 @@ $total_qty = array_sum(array_column($items, 'jumlah'));
             <tbody>
                 <?php foreach ($items as $item): 
                     $price_per_kg = format_price_per_kg($item['biaya'], $item['product_name']);
+                    $qty_display = format_qty_unit_purchase($item['jumlah'] ?? 0, $item['satuan_digunakan'] ?? '', $item['jumlah_konversi'] ?? 0);
                 ?>
                 <tr>
                     <td>
@@ -315,7 +391,7 @@ $total_qty = array_sum(array_column($items, 'jumlah'));
                         <br><small style="font-style: italic; color: #666;">(<?php echo $price_per_kg; ?>)</small>
                         <?php endif; ?>
                     </td>
-                    <td class="text-end"><?php echo number_format($item['jumlah'], 0, ',', '.'); ?></td>
+                    <td class="text-end"><?php echo htmlspecialchars($qty_display); ?></td>
                     <td class="text-end">Rp <?php echo number_format($item['biaya'], 0, ',', '.'); ?></td>
                     <td class="text-end">Rp <?php echo number_format($item['total_biaya'], 0, ',', '.'); ?></td>
                 </tr>
@@ -324,7 +400,7 @@ $total_qty = array_sum(array_column($items, 'jumlah'));
             <tfoot>
                 <tr class="totals-row">
                     <td><strong>Total</strong></td>
-                    <td class="text-end"><strong><?php echo number_format($total_qty, 0, ',', '.'); ?></strong></td>
+                    <td class="text-end"><strong><?php echo format_decimal_id($total_qty); ?> pcs</strong></td>
                     <td></td>
                     <td class="text-end"><strong>Rp <?php echo number_format($total_pembelian, 0, ',', '.'); ?></strong></td>
                 </tr>

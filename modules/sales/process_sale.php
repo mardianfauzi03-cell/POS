@@ -2,10 +2,27 @@
 session_start();
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/point_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/pricing_engine.php';
+
+// Pastikan skema poin tersedia
+ensurePointSchema($conn);
+
+// Start output buffering to catch any unwanted output before JSON
+ob_start();
 
 function respond_json($success, $message, $extra = []) {
-    header('Content-Type: application/json');
-    echo json_encode(array_merge(['success' => $success, 'message' => $message], $extra));
+    // Clear any output buffer before sending JSON
+    if (ob_get_length() > 0) {
+        ob_end_clean();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-cache, no-store, must-revalidate');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+    
+    $response = array_merge(['success' => $success, 'message' => $message], $extra);
+    echo json_encode($response, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -15,13 +32,50 @@ if ($check_column->num_rows == 0) {
     $conn->query("ALTER TABLE penjualan ADD COLUMN satuan_digunakan VARCHAR(255) DEFAULT NULL");
 }
 
-// Ensure metode_pembayaran enum supports piutang
+// Check if biaya_ongkir column exists before adding it
+$check_shipping = $conn->query("SHOW COLUMNS FROM penjualan LIKE 'biaya_ongkir'");
+if ($check_shipping->num_rows == 0) {
+    $conn->query("ALTER TABLE penjualan ADD COLUMN biaya_ongkir DECIMAL(15,2) DEFAULT 0");
+}
+
+// Check if diskon_transaksi column exists before adding it
+$check_dt = $conn->query("SHOW COLUMNS FROM penjualan LIKE 'diskon_transaksi'");
+if ($check_dt && $check_dt->num_rows == 0) {
+    $conn->query("ALTER TABLE penjualan ADD COLUMN diskon_transaksi DECIMAL(15,2) DEFAULT 0");
+}
+
+// Ensure metode_pembayaran enum supports piutang and split payment
 $metode_col = $conn->query("SHOW COLUMNS FROM penjualan LIKE 'metode_pembayaran'");
 if ($metode_col && $metode_col->num_rows > 0) {
     $type = $metode_col->fetch_assoc()['Type'] ?? '';
     if (strpos($type, "'piutang'") === false) {
-        $conn->query("ALTER TABLE penjualan MODIFY COLUMN metode_pembayaran ENUM('cash','transfer','debit','credit','piutang') DEFAULT 'cash'");
+        $conn->query("ALTER TABLE penjualan MODIFY COLUMN metode_pembayaran ENUM('cash','transfer','debit','credit','piutang','split') DEFAULT 'cash'");
     }
+    if (strpos($type, "'split'") === false && strpos($type, "'piutang'") !== false) {
+        $conn->query("ALTER TABLE penjualan MODIFY COLUMN metode_pembayaran ENUM('cash','transfer','debit','credit','piutang','split') DEFAULT 'cash'");
+    }
+}
+
+// Add split payment columns if they don't exist
+$check_split_tunai = $conn->query("SHOW COLUMNS FROM penjualan LIKE 'uang_tunai'");
+if ($check_split_tunai->num_rows == 0) {
+    $conn->query("ALTER TABLE penjualan ADD COLUMN uang_tunai DECIMAL(15,2) DEFAULT 0");
+}
+
+$check_split_nontunai = $conn->query("SHOW COLUMNS FROM penjualan LIKE 'uang_non_tunai'");
+if ($check_split_nontunai->num_rows == 0) {
+    $conn->query("ALTER TABLE penjualan ADD COLUMN uang_non_tunai DECIMAL(15,2) DEFAULT 0");
+}
+
+$check_metode_nontunai = $conn->query("SHOW COLUMNS FROM penjualan LIKE 'metode_non_tunai'");
+if ($check_metode_nontunai->num_rows == 0) {
+    $conn->query("ALTER TABLE penjualan ADD COLUMN metode_non_tunai VARCHAR(50) DEFAULT NULL");
+}
+
+$has_product_active_column = false;
+$check_product_active = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
+if ($check_product_active && $check_product_active->num_rows > 0) {
+    $has_product_active_column = true;
 }
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
@@ -33,6 +87,31 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $cart = $_POST['cart'];
         $customer_name = $_POST['customer_name'] ?? '';
         $payment_method = $_POST['payment_method'] ?? 'cash';
+        $biaya_ongkir = isset($_POST['biaya_ongkir']) ? floatval($_POST['biaya_ongkir']) : 0;
+        
+        // Transaction discount data
+        $diskon_transaksi = isset($_POST['diskon_transaksi']) ? floatval($_POST['diskon_transaksi']) : 0;
+        $diskon_transaksi_type = $_POST['diskon_transaksi_type'] ?? 'rp';
+        $diskon_transaksi_value = isset($_POST['diskon_transaksi_value']) ? floatval($_POST['diskon_transaksi_value']) : 0;
+        $gross_subtotal_post = isset($_POST['gross_subtotal']) ? floatval($_POST['gross_subtotal']) : 0;
+
+        // Split payment data
+        $split_cash = isset($_POST['split_cash']) ? floatval($_POST['split_cash']) : 0;
+        $split_non_tunai = isset($_POST['split_non_tunai']) ? floatval($_POST['split_non_tunai']) : 0;
+        $split_method = $_POST['split_method'] ?? '';
+        $customer_phone = trim($_POST['customer_phone'] ?? '');
+        
+        // DEBUG: Log POST data untuk tracking split payment
+        error_log("=== SPLIT PAYMENT DEBUG ===");
+        error_log("POST payment_method: " . $payment_method);
+        error_log("POST split_cash: " . $split_cash);
+        error_log("POST split_non_tunai: " . $split_non_tunai);
+        error_log("POST split_method: " . $split_method);
+        error_log("POST split_cash (raw): " . ($_POST['split_cash'] ?? 'NOT SET'));
+        error_log("POST split_non_tunai (raw): " . ($_POST['split_non_tunai'] ?? 'NOT SET'));
+        error_log("POST diskon_transaksi: " . $diskon_transaksi);
+        error_log("==========================");
+        
         $total_transaction = 0;
         $sale_ids = [];
         $items = [];
@@ -60,17 +139,101 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // Generate receipt number for the transaction
         $receipt_number = 'STR' . date('Ymd') . str_pad($conn->query("SELECT COUNT(*) as count FROM penjualan WHERE DATE(tanggal_penjualan) = CURDATE()")->fetch_assoc()['count'] + 1, 4, '0', STR_PAD_LEFT);
 
+        $customer_id = !empty($_POST['customer_id']) ? intval($_POST['customer_id']) : null;
+        $customer_level_id_post = !empty($_POST['customer_level_id']) ? intval($_POST['customer_level_id']) : null;
+        $customer_level_name_post = trim($_POST['customer_level_name'] ?? '');
+
+        // Resolve customer level secara aman dari backend sebagai Single Source of Truth
+        $effective_level = resolveCustomerLevel($conn, $customer_id, $customer_name);
+        $customer_level_id = $effective_level['id'] ?? 1;
+        $customer_level_name = $effective_level['nama'] ?? $effective_level['nama_level'] ?? 'Eceran';
+        $customer_level_name_esc = $conn->real_escape_string($customer_level_name);
+        $customer_level_id_val = $customer_level_id ? intval($customer_level_id) : "NULL";
+
+        // Pre-parse cart items, hitung kuantitas kumulatif per produk, dan kalkulasi total gross
+        $parsed_cart = [];
+        $product_cumulative_qty = [];
+
         foreach ($cart as $cart_item_json) {
             $item = json_decode($cart_item_json, true);
             if (!is_array($item) || !isset($item['id']) || !isset($item['quantity'])) {
                 respond_json(false, 'Data keranjang tidak valid, silakan ulangi.');
             }
+            $p_id = intval($item['id']);
+            $p_qty = floatval($item['quantity']);
+            if (!isset($product_cumulative_qty[$p_id])) {
+                $product_cumulative_qty[$p_id] = 0;
+            }
+            $product_cumulative_qty[$p_id] += $p_qty;
+            $parsed_cart[] = $item;
+        }
+
+        $total_gross_cart = 0;
+        foreach ($parsed_cart as &$item) {
+            $p_id = intval($item['id']);
+            $p_qty = floatval($item['quantity']);
+            $cum_qty = $product_cumulative_qty[$p_id] ?? $p_qty;
+            $item_ps_id = !empty($item['ps_id']) ? intval($item['ps_id']) : null;
+            $satuan_identifier = $item_ps_id ?: (!empty($item['satuan_id']) ? intval($item['satuan_id']) : null);
+            $satuan_name = !empty($item['satuan']) ? trim($item['satuan']) : null;
+
+            // Evaluasi harga pintar terpusat di backend
+            $pricing_eval = calculateSmartPrice($conn, $p_id, $cum_qty, [
+                'customer_id' => $customer_id,
+                'level_id' => $customer_level_id,
+                'satuan_id' => $satuan_identifier,
+                'satuan_name' => $satuan_name
+            ]);
+            $auth_price = (float)($pricing_eval['final_price'] ?? 0);
+
+            // Validasi harga terhadap harga modal satuan
+            $p_price_cart = isset($item['price']) ? floatval($item['price']) : null;
+            $konversi_satuan_item = isset($item['konversi']) ? floatval($item['konversi']) : 1.0;
+            $cost_base = isset($item['harga_beli']) && floatval($item['harga_beli']) > 0 ? floatval($item['harga_beli']) : (float)($pricing_eval['modal_per_satuan'] ?? 0);
+            $effective_konv = (float)($pricing_eval['konversi'] ?? $konversi_satuan_item);
+            $total_cost_satuan_item = ($cost_base > 0) ? ($cost_base * $effective_konv) : (float)($pricing_eval['modal_per_satuan'] ?? 0);
+
+            if ($auth_price < $total_cost_satuan_item && $p_price_cart !== null && $p_price_cart >= $total_cost_satuan_item) {
+                // Lindungi jika auth_price keliru di bawah modal tapi cart mengirim harga valid >= modal
+                $item['price'] = $p_price_cart;
+            } elseif ($p_price_cart === null || $p_price_cart < $auth_price) {
+                $item['price'] = $auth_price;
+            } else {
+                $item['price'] = $auth_price > 0 ? $auth_price : $p_price_cart;
+            }
+
+            $item['_smart_pricing'] = $pricing_eval;
+            $p_gross = $item['price'] * $p_qty;
+            $p_disc_type = strtolower(trim((string)($item['diskon_type'] ?? 'rp')));
+            $p_disc_val = isset($item['diskon_value']) ? floatval($item['diskon_value']) : floatval($item['diskon'] ?? 0);
+            $p_item_disc = 0;
+            if ($p_disc_type === 'percent') {
+                $p_item_disc = $p_gross * (max(0, min(100, $p_disc_val)) / 100);
+            } else {
+                $p_item_disc = max(0, min($p_gross, $p_disc_val));
+            }
+            $p_pre = max(0, $p_gross - $p_item_disc);
+            $total_gross_cart += $p_pre;
+
+            $item['_gross'] = $p_gross;
+            $item['_item_discount'] = $p_item_disc;
+            $item['_pre_tx_total'] = $p_pre;
+        }
+        unset($item);
+
+        $diskon_transaksi = max(0, min($total_gross_cart, $diskon_transaksi));
+        $allocated_tx_discount = 0;
+        $total_cart_count = count($parsed_cart);
+
+        foreach ($parsed_cart as $idx => $item) {
             $product_id = $item['id'];
             $quantity = $item['quantity'];
             $satuan_digunakan = $item['satuan'] ?? '';
-            $price_from_cart = isset($item['price']) ? floatval($item['price']) : null;
+            $price = floatval($item['price']);
             $konversi_satuan = isset($item['konversi']) ? floatval($item['konversi']) : 1;
             $harga_beli_dari_cart = isset($item['harga_beli']) ? floatval($item['harga_beli']) : 0;
+            $diskon_type = strtolower(trim((string)($item['diskon_type'] ?? 'rp')));
+            $diskon_value = isset($item['diskon_value']) ? floatval($item['diskon_value']) : floatval($item['diskon'] ?? 0);
 
             if (empty($product_id) || empty($quantity)) {
                 respond_json(false, 'Produk atau jumlah tidak valid.');
@@ -78,22 +241,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             // Get product price and stock
             $sql = "SELECT kode, harga_jual, harga_beli, stok FROM produk WHERE id = $product_id";
+            if ($has_product_active_column) {
+                $sql .= " AND is_active = 1";
+            }
             $result = $conn->query($sql);
             if (!$result || $result->num_rows == 0) {
-                respond_json(false, 'Produk tidak ditemukan.');
+                respond_json(false, 'Produk tidak ditemukan atau sudah nonaktif.');
             }
             $row = $result->fetch_assoc();
             $product_code = $row['kode'];
             $product_name = $item['name'];
             
-            // Gunakan harga dari cart (satuan) jika ada, jika tidak pakai harga_jual default
-            $price = $price_from_cart ? $price_from_cart : $row['harga_jual'];
-            
             // Gunakan harga_beli dari cart jika ada, jika tidak pakai dari database
             $cost_per_unit = $harga_beli_dari_cart > 0 ? $harga_beli_dari_cart : $row['harga_beli'];
             
             // Hitung total harga modal berdasarkan konversi satuan
-            // Jika konversi = 40 (1 dus = 40 pcs), maka cost_per_unit * 40
             $total_cost_per_satuan = $cost_per_unit * $konversi_satuan;
             $stock = $row['stok'];
 
@@ -103,7 +265,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
 
             // Hitung qty yang sebenarnya akan berkurang dari stok (dengan konversi)
-            // Contoh: qty=1 dus, konversi=40, maka qty_berkurang=40 pcs
             $qty_berkurang = $quantity * $konversi_satuan;
             
             if ($qty_berkurang > $stock) {
@@ -111,58 +272,78 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 respond_json(false, $message, ['error' => 'stock_not_enough']);
             }
 
-            $total = $price * $quantity;
+            $gross_total = $price * $quantity;
+            $diskon_amount = $item['_item_discount'] ?? 0;
+            $item_pre_tx = max(0, $gross_total - $diskon_amount);
+
+            // Alokasi proporsional diskon transaksi ke item untuk integritas akuntansi / laporan laba
+            $item_tx_discount = 0;
+            if ($diskon_transaksi > 0 && $total_gross_cart > 0) {
+                if ($idx === $total_cart_count - 1) {
+                    $item_tx_discount = max(0, $diskon_transaksi - $allocated_tx_discount);
+                } else {
+                    $item_tx_discount = round($diskon_transaksi * ($item_pre_tx / $total_gross_cart), 2);
+                    $allocated_tx_discount += $item_tx_discount;
+                }
+            }
+
+            $total = max(0, $item_pre_tx - $item_tx_discount);
             $total_transaction += $total;
 
-            // Insert sale with kasir_id dan satuan_digunakan
+            // Snapshot data harga bertingkat untuk audit
+            $smart_data = $item['_smart_pricing'] ?? [];
+            $harga_standar = floatval($smart_data['base_price'] ?? $row['harga_jual']);
+            $matched_tier = $smart_data['matched_tier'] ?? null;
+            $harga_bertingkat_id_val = ($matched_tier && !empty($matched_tier['tier_id'])) ? intval($matched_tier['tier_id']) : "NULL";
+            $tier_min_qty_val = ($matched_tier && isset($matched_tier['min_qty'])) ? intval($matched_tier['min_qty']) : "NULL";
+            $tier_max_qty_val = ($matched_tier && isset($matched_tier['max_qty']) && $matched_tier['max_qty'] !== null) ? intval($matched_tier['max_qty']) : "NULL";
+
+            // Insert sale with kasir_id, satuan_digunakan, biaya_ongkir, split payment data, diskon_transaksi, dan customer level snapshot
             $kasir_id = $_SESSION['user_id'] ?? null;
             $satuan_digunakan_esc = $conn->real_escape_string($satuan_digunakan);
             $payment_method = $_POST['payment_method'] ?? 'cash';
-            $sql = "INSERT INTO penjualan (produk_id, jumlah, total, nomor_struk, nama_pelanggan, kasir_id, metode_pembayaran, satuan_digunakan) VALUES ($product_id, $quantity, $total, '$receipt_number', '$customer_name', " . ($kasir_id ? $kasir_id : "NULL") . ", '$payment_method', '$satuan_digunakan_esc')";
+            
+            // Build INSERT statement dengan snapshot level pelanggan
+            if ($payment_method === 'split') {
+                $sql = "INSERT INTO penjualan (produk_id, jumlah, total, nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, metode_pembayaran, satuan_digunakan, biaya_ongkir, uang_tunai, uang_non_tunai, metode_non_tunai, diskon_transaksi) VALUES ($product_id, $quantity, $total, '$receipt_number', '$customer_name', $customer_level_id_val, '$customer_level_name_esc', " . ($kasir_id ? $kasir_id : "NULL") . ", '$payment_method', '$satuan_digunakan_esc', $biaya_ongkir, $split_cash, $split_non_tunai, '$split_method', $diskon_transaksi)";
+            } else {
+                $sql = "INSERT INTO penjualan (produk_id, jumlah, total, nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, metode_pembayaran, satuan_digunakan, biaya_ongkir, diskon_transaksi) VALUES ($product_id, $quantity, $total, '$receipt_number', '$customer_name', $customer_level_id_val, '$customer_level_name_esc', " . ($kasir_id ? $kasir_id : "NULL") . ", '$payment_method', '$satuan_digunakan_esc', $biaya_ongkir, $diskon_transaksi)";
+            }
             if ($conn->query($sql) === TRUE) {
                 $sale_id = $conn->insert_id;
                 $sale_ids[] = $sale_id;
                 
-                // Get product name for items array
+                // Items array untuk struk transaksi: tampilkan harga normal/gross tanpa diskon item ganda
                 $product_name = $item['name'];
                 $items[] = [
                     'id' => $product_id,
                     'quantity' => $quantity,
                     'name' => $product_name,
                     'price' => $price,
-                    'subtotal' => $total,
-                    'satuan' => $satuan_digunakan
+                    'gross_total' => $gross_total,
+                    'discount' => $diskon_amount,
+                    'subtotal' => $item_pre_tx,
+                    'satuan' => $satuan_digunakan,
+                    'level_pelanggan_id' => $customer_level_id,
+                    'nama_level_pelanggan' => $customer_level_name,
+                    'harga_standar' => $harga_standar,
+                    'tier_min_qty' => $tier_min_qty_val,
+                    'tier_max_qty' => $tier_max_qty_val
                 ];
 
-                // Insert ke transaksi_detail untuk laporan
-                // Keuntungan = Total Harga Jual - Total Harga Beli
-                // total_cost_per_satuan sudah termasuk konversi, kalikan dengan quantity
+                // Insert ke transaksi_detail dengan immutable snapshot audit lengkap
                 $total_harga_beli = $cost_per_unit * $quantity * $konversi_satuan;
                 $keuntungan = $total - $total_harga_beli;
                 $kasir_name = $_SESSION['username'] ?? 'N/A';
                 
-                // Check and add satuan_digunakan column to transaksi_detail if not exists
-                $check_td_column = $conn->query("SHOW COLUMNS FROM transaksi_detail LIKE 'satuan_digunakan'");
-                if ($check_td_column->num_rows == 0) {
-                    $conn->query("ALTER TABLE transaksi_detail ADD COLUMN satuan_digunakan VARCHAR(255) DEFAULT NULL");
-                }
-                
-                // Check and add berat_kg_satuan column for qty calculation
-                $check_berat_column = $conn->query("SHOW COLUMNS FROM transaksi_detail LIKE 'berat_kg_satuan'");
-                if ($check_berat_column->num_rows == 0) {
-                    $conn->query("ALTER TABLE transaksi_detail ADD COLUMN berat_kg_satuan DECIMAL(10,3) DEFAULT 0");
-                }
-                
                 $satuan_digunakan_esc = $conn->real_escape_string($satuan_digunakan);
-                // Untuk transaksi_detail, simpan qty dalam satuan asli (bukan konversi ke satuan dasar)
-                // Contoh: 1 dus (bukan 40 pcs)
-                // Konversi satuan disimpan terpisah di kolom berat_kg_satuan untuk keperluan kalkulasi stok
+                $diskon_amount_insert = (float)$diskon_amount;
                 
                 $detail_sql = "INSERT INTO transaksi_detail 
-                (nomor_struk, tanggal_transaksi, produk_id, nama_produk, kode_produk, harga_beli, harga_jual, jumlah, subtotal, keuntungan, kasir_id, nama_kasir, nama_pelanggan, satuan_digunakan, berat_kg_satuan)
-                    VALUES ('$receipt_number', NOW(), $product_id, '$product_name', '$product_code', $cost_per_unit, $price, $quantity, $total, $keuntungan, " . ($kasir_id ? $kasir_id : "NULL") . ", '$kasir_name', '$customer_name', '$satuan_digunakan_esc', $konversi_satuan)";
+                (nomor_struk, tanggal_transaksi, produk_id, nama_produk, kode_produk, harga_beli, harga_jual, jumlah, subtotal, diskon, keuntungan, kasir_id, nama_kasir, nama_pelanggan, satuan_digunakan, berat_kg_satuan, level_pelanggan_id, nama_level_pelanggan, harga_bertingkat_id, tier_min_qty, tier_max_qty, harga_standar)
+                    VALUES ('$receipt_number', NOW(), $product_id, '$product_name', '$product_code', $cost_per_unit, $price, $quantity, $total, $diskon_amount_insert, $keuntungan, " . ($kasir_id ? $kasir_id : "NULL") . ", '$kasir_name', '$customer_name', '$satuan_digunakan_esc', $konversi_satuan, $customer_level_id_val, '$customer_level_name_esc', $harga_bertingkat_id_val, $tier_min_qty_val, $tier_max_qty_val, $harga_standar)";
                 
-                $conn->query($detail_sql); // Tidak perlu check error, transaksi tetap tercatat di penjualan
+                $conn->query($detail_sql);
 
                 // Update stock - kurangi dengan qty * konversi (dalam satuan dasar/pcs)
                 $new_stock = $stock - $qty_berkurang;
@@ -200,6 +381,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $conn->query($piutang_sql);
         }
 
+        // Add biaya ongkir to total transaction
+        $total_transaction += $biaya_ongkir;
+
         // Apply rounding (ceil to nearest pembagi) based on settings
         $total_raw = isset($total_transaction) && is_numeric($total_transaction) ? (float)$total_transaction : 0;
         $settings_result = $conn->query("SELECT mode_pembulatan FROM pengaturan WHERE id = 1");
@@ -220,31 +404,90 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             logSale($conn, $user_id, $receipt_number, $total_rounded);
         }
 
+        // Hitung & Tambahkan Poin Loyalitas Pelanggan jika nama pelanggan diisi
+        $points_awarded = 0;
+        $total_customer_points = 0;
+        if (!empty($customer_name) && strcasecmp(trim($customer_name), 'umum') !== 0 && strcasecmp(trim($customer_name), 'pelanggan umum') !== 0) {
+            $pointResult = awardCustomerPoints($conn, $customer_name, $total_rounded, $customer_phone);
+            $points_awarded = $pointResult['points_earned'];
+            $total_customer_points = $pointResult['total_points'];
+
+            if ($points_awarded > 0 && !empty($receipt_number)) {
+                $r_esc = $conn->real_escape_string($receipt_number);
+                $conn->query("UPDATE penjualan SET poin_didapat = $points_awarded WHERE nomor_struk = '$r_esc'");
+            }
+        } else if (!empty($customer_name) && !empty($customer_phone)) {
+            // Update nomor telepon untuk pelanggan tanpa poin (misal pelanggan umum bernomor)
+            $c_name_esc = $conn->real_escape_string($customer_name);
+            $c_phone_esc = $conn->real_escape_string($customer_phone);
+            $check_cust = $conn->query("SELECT id, telepon FROM pelanggan WHERE nama = '$c_name_esc' LIMIT 1");
+            if ($check_cust && $check_cust->num_rows > 0) {
+                $cust_row = $check_cust->fetch_assoc();
+                if (empty($cust_row['telepon'])) {
+                    $conn->query("UPDATE pelanggan SET telepon = '$c_phone_esc' WHERE id = " . $cust_row['id']);
+                }
+            } else if ($payment_method !== 'piutang') {
+                $conn->query("INSERT INTO pelanggan (nama, telepon) VALUES ('$c_name_esc', '$c_phone_esc')");
+            }
+        }
+
         if ($action == 'save_print') {
             $_SESSION['last_sale'] = [
                 'ids' => $sale_ids,
                 'items' => $items,
+                'gross_subtotal' => $total_gross_cart,
+                'diskon_transaksi' => $diskon_transaksi,
+                'diskon_transaksi_type' => $diskon_transaksi_type,
+                'diskon_transaksi_value' => $diskon_transaksi_value,
                 'total_raw' => $total_raw,
                 'total' => $total_rounded,
                 'rounding_amount' => $rounding_amount,
                 'rounding_divisor' => $pembagi,
                 'receipt_number' => $receipt_number,
                 'customer_name' => $customer_name,
+                'customer_level_id' => $customer_level_id,
+                'customer_level_name' => $customer_level_name,
+                'customer_phone' => $customer_phone,
                 'payment_method' => $payment_method,
                 'payment' => ($payment_method === 'cash') ? $_POST['payment'] : 0,
                 'change' => ($payment_method === 'cash') ? $_POST['change'] : 0,
-                'date' => date('Y-m-d H:i:s')
+                'biaya_ongkir' => $biaya_ongkir,
+                'date' => date('Y-m-d H:i:s'),
+                // Loyalty Point data
+                'poin_didapat' => $points_awarded,
+                'customer_total_poin' => $total_customer_points,
+                // Split payment data
+                'split_cash' => ($payment_method === 'split') ? $split_cash : 0,
+                'split_non_tunai' => ($payment_method === 'split') ? $split_non_tunai : 0,
+                'split_method' => ($payment_method === 'split') ? $split_method : ''
             ];
         }
 
         // Return JSON success response for AJAX
-        respond_json(true, ($action == 'save_print') ? 'Penjualan berhasil! Struk siap dicetak.' : 'Penjualan berhasil disimpan.', [
+        $response_data = [
             'receipt_number' => $receipt_number,
+            'customer_name' => $customer_name,
+            'customer_level_id' => $customer_level_id,
+            'customer_level_name' => $customer_level_name,
+            'gross_subtotal' => $total_gross_cart,
+            'diskon_transaksi' => $diskon_transaksi,
             'total' => $total_rounded,
             'payment' => ($payment_method === 'cash') ? $_POST['payment'] : 0,
             'change' => ($payment_method === 'cash') ? $_POST['change'] : 0,
-            'payment_method' => $payment_method
-        ]);
+            'payment_method' => $payment_method,
+            'customer_phone' => $customer_phone,
+            'poin_didapat' => $points_awarded,
+            'customer_total_poin' => $total_customer_points
+        ];
+        
+        // Add split payment info to response if split method
+        if ($payment_method === 'split') {
+            $response_data['split_cash'] = $split_cash;
+            $response_data['split_non_tunai'] = $split_non_tunai;
+            $response_data['split_method'] = $split_method;
+        }
+        
+        respond_json(true, ($action == 'save_print') ? 'Penjualan berhasil! Struk siap dicetak.' : 'Penjualan berhasil disimpan.', $response_data);
     }
 
     if ($expects_json) {

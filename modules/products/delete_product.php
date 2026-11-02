@@ -1,11 +1,15 @@
 <?php
 session_start();
-if (!isset($_SESSION['loggedin']) || $_SESSION['role'] !== 'admin') {
+if (!isset($_SESSION['loggedin'])) {
     header("Location: ../../auth/login.php");
     exit;
 }
-
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/log_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'products'
+enforceMenuAccess($conn, 'products');
 
 if (isset($_GET['id'])) {
     $id = intval($_GET['id']);
@@ -50,12 +54,25 @@ if (isset($_GET['id'])) {
     }
     
     // Hapus produk (aman sekarang)
+    // Get product details BEFORE deleting for logging
+    $getStmt = $conn->prepare("SELECT kode, nama FROM produk WHERE id = ?");
+    $getStmt->bind_param("i", $id);
+    $getStmt->execute();
+    $getResult = $getStmt->get_result();
+    $prod = $getResult->fetch_assoc();
+    $getStmt->close();
+    
     $stmt = $conn->prepare("DELETE FROM produk WHERE id = ?");
     $stmt->bind_param("i", $id);
     
     if ($stmt->execute()) {
         // Check if any rows were actually deleted
         if ($stmt->affected_rows > 0) {
+            // Log aktivitas
+            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            if ($user_id && $prod) {
+                logProduct($conn, $user_id, 'Hapus', $prod['kode'], $prod['nama'], $id);
+            }
             echo "<script>alert('Produk berhasil dihapus'); window.location='products.php';</script>";
         } else {
             echo "<script>alert('Produk dengan ID tersebut tidak ditemukan'); window.location='products.php';</script>";

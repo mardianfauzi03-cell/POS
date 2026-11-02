@@ -1,504 +1,455 @@
-# 📝 CHECKLIST VERIFIKASI OFFLINE MODE
-
-**Gunakan checklist ini untuk memverifikasi setiap fitur di mode offline.**
-
----
-
-## 🔄 Persiapan
-
-- [ ] Clear browser cache (Ctrl + Shift + Delete)
-- [ ] Close semua tab aplikasi
-- [ ] Hard reload (Ctrl + F5) setelah login
-- [ ] Buka DevTools (F12) untuk monitor console
-- [ ] Catat waktu testing
+# ✅ OFFLINE MODE TESTING CHECKLIST
+**Tanggal**: 16 Maret 2026
+**Status**: Ready for Testing
 
 ---
 
-## 🔌 TEST MODE OFFLINE
+## 🔍 PRE-TESTING SETUP
 
-### Metode A: Disconnect Internet
+### Database Setup
+- [ ] MySQL running (XAMPP Control Panel)
+- [ ] Database `pos_beras` sudah exist
+- [ ] Table migrasi sudah complete
+- [ ] Sample data sudah loaded
+
+### Network Setup
+- [ ] Disconnect internet connection
+- [ ] Verify localhost:3306 MASIH akses (MySQL local)
+- [ ] Browser localhost/pos%20beras accessible
+
+### Browser Setup
+- [ ] Chrome/Firefox/Edge ready
+- [ ] Open DevTools (F12)
+- [ ] Console tab clean (no initial errors)
+- [ ] Network tab ready to monitor
+
+---
+
+## 📋 MAIN MENU TESTING
+
+### 1. Authentication ✅
+- [ ] Login page loads correctly
+- [ ] No CDN errors (check console)
+- [ ] Login dengan credentials yang valid
+- [ ] Session start successfully
+- [ ] Redirect ke dashboard
+
+### 2. Dashboard 📊
 ```
-1. ❌ Putus koneksi WiFi / Ethernet
-2. 🔄 Refresh browser
-3. ✅ Aplikasi masih responsive
+URL: http://localhost/pos%20beras/
 ```
+- [ ] Dashboard loads tanpa internet
+- [ ] **Chart.js** menampilkan grafik (tidak blank)
+- [ ] Stats cards show data
+- [ ] No 404 errors di console
+- [ ] No network requests to cdn/external URLs
 
-### Metode B: Browser DevTools Offline
+**Pertanyaan**: Apakah Chart.js menampilkan grafik penjualan?
+Expected: ✅ YES (Chart.js lokal)
+
+### 3. Penjualan (Sales) 🛒
 ```
-1. F12 → Network tab
-2. Centang "Offline"
-3. Refresh halaman
-4. Verifikasi no CDN requests
+URL: http://localhost/pos%20beras/modules/sales/
 ```
+- [ ] Page loads dengan CSS styling utuh
+- [ ] Product autocomplete **berfungsi** (AJAX to local file)
+- [ ] Shopping cart menampilkan items
+- [ ] Total calculation correct
+- [ ] Print receipt button present
+- [ ] No CDN Bootstrap errors
+- [ ] No CDN Font Awesome errors
 
-### Metode C: DevTools No Throttling Check
+**Pertanyaan**: Apakah autocomplete produk bekerja?
+Expected: ✅ YES (get_products.php lokal)
+
+### 4. Produk (Products) 📦
 ```
-Pastikan di Network tab:
-- Tidak ada request ke cdn.jsdelivr.net
-- Tidak ada request ke cdnjs.cloudflare.com
-- Tidak ada request ke googleapis.com
-- Semuanya dari localhost ✅
+URL: http://localhost/pos%20beras/modules/products/
 ```
+- [ ] Product table loads
+- [ ] Add product form appears
+- [ ] Edit/delete buttons functional
+- [ ] Bootstrap modal working
+- [ ] Font Awesome icons visible
+- [ ] No external CSS requests
+
+### 5. Pembelian (Purchases) 📥
+```
+URL: http://localhost/pos%20beras/modules/purchases/
+```
+- [ ] Purchase table displays
+- [ ] Add purchase form works
+- [ ] Multi-unit (multisatuan) dropdown functional
+- [ ] jQuery UI autocomplete working
+- [ ] Bootstrap styling applied
+
+### 6. Pengguna (Users) 👥
+```
+URL: http://localhost/pos%20beras/modules/users/
+```
+- [ ] User list displays
+- [ ] Add user modal appears
+- [ ] Password validation works
+- [ ] Edit/delete functional
+
+### 7. Pengaturan (Settings) ⚙️
+```
+URL: http://localhost/pos%20beras/modules/settings/
+```
+- [ ] Settings form loads
+- [ ] Printer settings accessible
+- [ ] Store info editable
+- [ ] Changes saved to DB
+
+### 8. Supplier (Supplier) 🏢
+```
+URL: http://localhost/pos%20beras/suppliers.php
+```
+- [ ] Supplier list displays
+- [ ] Add/edit/delete functional
+- [ ] Form validation working
+
+### 9. Kategori (Category) 🏷️
+```
+URL: http://localhost/pos%20beras/kategori.php
+```
+- [ ] Category list displays
+- [ ] Add category form works
+- [ ] Edit/delete functional
+
+### 10. Multi Satuan (Multiple Units) ⚖️
+```
+URL: http://localhost/pos%20beras/multisatuan.php
+```
+- [ ] Unit list displays
+- [ ] Conversion ratios functional
+- [ ] Used in product management
 
 ---
 
-## 🎯 DASHBOARD (index.php)
+## 📊 REPORTS TESTING
 
-### Visual/CSS
-- [ ] Header "Selamat Datang" tampil
-- [ ] Sidebar menu terlihat (warna hijau)
-- [ ] Font Awesome icons muncul (⭐ dalam menu)
-- [ ] Bootstrap styling (buttons, cards, badges)
-- [ ] Responsive design (coba resize window)
+### 1. Laporan Penjualan 📈
+```
+URL: http://localhost/pos%20beras/modules/reports/sales_report.php
+```
+- [ ] Report page loads
+- [ ] Date filter working
+- [ ] Table displays data
+- [ ] Print button functional
+- [ ] Bootstrap styling intact
+- [ ] No CDN requests
 
-### Konten
-- [ ] Stats cards tampil (Omset, Keuntungan, Produk)
-- [ ] Angka-angka muncul dengan benar
-- [ ] Tabel "Barang Terlaris" populated (jika ada transaksi)
-- [ ] Tabel "Stok Paling Sedikit" populated
+### 2. Laporan Pembelian 📉
+```
+URL: http://localhost/pos%20beras/modules/reports/purchases_report.php
+```
+- [ ] Records display
+- [ ] Filter dates working
+- [ ] Sticky header scrolling
+- [ ] Print preview working
 
-### Interaksi
-- [ ] Logout button berfungsi
-- [ ] Menu sidebar bisa diklik
-- [ ] Dropdown menu buka/tutup lancar
-- [ ] Tidak ada error di console (F12)
+### 3. Laporan Stok 📍
+```
+URL: http://localhost/pos%20beras/modules/reports/stock_report.php
+```
+- [ ] Stock data displays
+- [ ] Product codes visible (BRxxx format)
+- [ ] Quantities accurate
+- [ ] Price calculations correct
 
----
+### 4. Laporan Keuntungan 💰
+```
+URL: http://localhost/pos%20beras/modules/reports/profit_report.php
+```
+- [ ] Profit data displays
+- [ ] Date range filter working
+- [ ] Calculations accurate
+- [ ] Export functional
 
-## 💰 PENJUALAN (Sales)
+### 5. Laporan Piutang 💳
+```
+URL: http://localhost/pos%20beras/modules/reports/receivables_report.php
+```
+- [ ] Receivables list displays
+- [ ] Customer info shown
+- [ ] Amounts accurate
 
-### Halaman Load
-- [ ] Sidebar berfungsi
-- [ ] Form penjualan tampil
-- [ ] Search box untuk produk muncul
-- [ ] Keranjang kosong saat buka pertama
+### 6. Slip Keuangan 📃
+```
+URL: http://localhost/pos%20beras/modules/reports/slip_keuangan.php
+```
+- [ ] Financial slip displays
+- [ ] Formatting correct
+- [ ] Print working
 
-### Autocomplete Produk
-- [ ] Ketik nama produk di search box
-- [ ] Autocomplete suggestion muncul (lokal)
-- [ ] Klik suggestion untuk select
-- [ ] Produk langsung masuk ke keranjang
-
-### Keranjang (Cart)
-- [ ] Item muncul di tabel keranjang
-- [ ] Jumlah item bisa diubah (input field)
-- [ ] Harga otomatis kalkulasi
-- [ ] Subtotal muncul dengan format Rp
-- [ ] Tombol hapus item berfungsi
-- [ ] Keranjang tetap saat refresh (optional)
-
-### Pembayaran
-- [ ] Tombol "Proses Pembayaran" berfungsi
-- [ ] Modal pembayaran tampil
-- [ ] Bisa input nominal pembayaran
-- [ ] Kembalian otomatis kalkulasi
-- [ ] Tombol "Bayar" berfungsi
-- [ ] Transaksi disimpan ke database
-
-### Print Receipt
-- [ ] Tombol print muncul setelah bayar
-- [ ] Preview print window terbuka
-- [ ] Format receipt monospace (thermal printer)
-- [ ] Bisa print/save to PDF
-- [ ] Receipt number tergenerate (STRxxxxxxxx)
-
-### Edge Cases
-- [ ] Stock tidak melebihi stok tersedia
-- [ ] Harga produk sesuai database
-- [ ] Tidak bisa proses dengan keranjang kosong
-- [ ] Error alert untuk input tidak valid
-
----
-
-## 📦 PRODUK (Products)
-
-### List Produk
-- [ ] Daftar produk muncul
-- [ ] Kolom: Kode, Nama, Kategori, Stok, Harga
-- [ ] Font Awesome icons tampil (edit, delete)
-- [ ] Dropdown kategori berfungsi
-- [ ] Search/filter berfungsi
-
-### Tambah Produk
-- [ ] Tombol "Tambah Produk" berfungsi
-- [ ] Modal form tampil
-- [ ] Bisa input nama, kode, kategori
-- [ ] Bisa input harga beli/jual
-- [ ] Bisa set stok awal
-- [ ] Submit button menyimpan ke database
-- [ ] Konfirmasi berhasil muncul
-
-### Edit Produk
-- [ ] Klik icon edit (pencil)
-- [ ] Modal edit tampil dengan data lama
-- [ ] Update data berfungsi
-- [ ] Database ter-update
-- [ ] Konfirmasi berhasil muncul
-
-### Hapus Produk
-- [ ] Klik icon delete (trash)
-- [ ] Popup konfirmasi muncul
-- [ ] Klik OK: produk dihapus
-- [ ] Refresh otomatis setelah delete
-- [ ] Konfirmasi hapus muncul
-
-### Multi-Satuan
-- [ ] Bisa set satuan (pcs, kg, liter)
-- [ ] Bisa set konversi satuan
-- [ ] Saat jual bisa pilih satuan
-- [ ] Konversi otomatis saat ubah satuan
+### 7. Riwayat Transaksi 🕐
+```
+URL: http://localhost/pos%20beras/modules/reports/transaction_detail_report.php
+```
+- [ ] Transaction list displays
+- [ ] Date range working
+- [ ] Details accessible
+- [ ] Sorting functional
 
 ---
 
-## 📥 PEMBELIAN (Purchases)
+## 🔄 MODUL TAMBAHAN
 
-### Halaman Pembelian
-- [ ] Sidebar menu "Pembelian" visible
-- [ ] Form pembelian tampil
-- [ ] Dropdown produk berfungsi
-- [ ] Dropdown supplier berfungsi
+### 1. Retur Penjualan ↩️
+```
+URL: http://localhost/pos%20beras/modules/retur/retur_penjualan.php
+```
+- [ ] Form loads dengan styling sempurna
+- [ ] Bootstrap 5.3.0 styling applied ✅ LOKALS
+- [ ] Font Awesome icons visible ✅ LOKAL
+- [ ] Database interaction working
+- [ ] Status updates functional
+- [ ] No CDN requests
 
-### Tambah Pembelian
-- [ ] Bisa pilih produk
-- [ ] Bisa pilih supplier
-- [ ] Input jumlah dan harga
-- [ ] Tombol tambah item berfungsi
-- [ ] Tabel pembelian ter-update
-- [ ] Submit pembelian menyimpan ke database
+### 2. Retur Pembelian ↙️
+```
+URL: http://localhost/pos%20beras/modules/retur/retur_pembelian.php
+```
+- [ ] Form displays correctly
+- [ ] All fields functional
+- [ ] Calculations accurate
+- [ ] Print working
 
-### List Pembelian
-- [ ] Daftar pembelian muncul
-- [ ] Bisa lihat detail pembelian
-- [ ] Timestamp pembelian tampil
-- [ ] Status supplier tampil
+### 3. Pengeluaran (Expenses) 💸
+```
+URL: http://localhost/pos%20beras/modules/expenses/
+```
+- [ ] Expense list displays
+- [ ] Add expense modal works
+- [ ] Filtering functional
+- [ ] Delete/edit working
 
----
+### 4. Kelola Pelanggan 👤
+```
+URL: http://localhost/pos%20beras/modules/receivables/pelanggan.php
+```
+- [ ] Customer list displays
+- [ ] Add customer modal works
+- [ ] Edit/delete functional
+- [ ] Search working
 
-## 🏪 SUPPLIER (Suppliers)
+### 5. Penyesuaian Stok 🔄
+```
+URL: http://localhost/pos%20beras/modules/penyesuaian_stok/
+```
+- [ ] Stock adjustment form appears
+- [ ] Date picker working
+- [ ] Product selection working
+- [ ] Quantity adjustment functional
 
-### List Supplier
-- [ ] Daftar supplier muncul
-- [ ] Kolom: Nama, Kontak, Alamat, Kota
-- [ ] Icons edit/delete tampil
+### 6. Log Aktivitas 📝
+```
+URL: http://localhost/pos%20beras/modules/log_aktivitas/
+```
+- [ ] Activity log displays
+- [ ] Filtering by user/date working
+- [ ] Timestamps accurate
+- [ ] Pagination functional
 
-### CRUD Supplier
-- [ ] Tambah supplier berfungsi
-- [ ] Edit supplier berfungsi
-- [ ] Hapus supplier berfungsi
-- [ ] Database ter-update
+### 7. PO Barang 📋
+```
+URL: http://localhost/pos%20beras/po_barang.php
+```
+- [ ] PO list displays
+- [ ] Create PO form works
+- [ ] Status tracking functional
+- [ ] PDF export working
 
----
+### 8. Pengiriman Antar Toko 🚚
+```
+URL: http://localhost/pos%20beras/pengiriman_antar_toko.php
+```
+- [ ] Delivery list displays
+- [ ] Create delivery form works
+- [ ] Store selection working
+- [ ] Status updates functional
 
-## 📊 LAPORAN (Reports)
+### 9. Laporan Pengiriman 📦
+```
+URL: http://localhost/pos%20beras/laporan_pengiriman.php
+```
+- [ ] Report displays
+- [ ] Filtering working
+- [ ] Data accurate
 
-### Sales Report
-- [ ] Halaman load dengan cepat
-- [ ] Date range filter berfungsi
-- [ ] Bisa filter by date
-- [ ] Total omset kalkulasi benar
-- [ ] Tabel transaksi muncul
-- [ ] Print button berfungsi
-
-### Stock Report
-- [ ] List produk dengan stok muncul
-- [ ] Stok kurang dari 5 highlight (orange)
-- [ ] Stok 0 highlight (merah)
-- [ ] Total value kalkulasi benar
-
-### Profit Report
-- [ ] Omset tampil
-- [ ] Modal costs tampil
-- [ ] Profit (Omset - Modal) benar
-- [ ] Margin percentage kalkulasi
-- [ ] Print berfungsi
-
-### Transaction Details
-- [ ] Detail setiap transaksi muncul
-- [ ] Item per transaksi terlihat
-- [ ] Tanggal transaksi benar
-- [ ] Waktu transaksi benar
-
-### Receivables Report
-- [ ] List piutang muncul
-- [ ] Nama customer tampil
-- [ ] Total piutang kalkulasi benar
-- [ ] Status bayar ter-update
-
----
-
-## 👤 USER MANAGEMENT (Admin Only)
-
-### List User
-- [ ] Daftar user muncul
-- [ ] Kolom: Username, Role, Actions
-- [ ] Admin/User badge tampil
-
-### Tambah User
-- [ ] Modal form tampil
-- [ ] Input username, password, role
-- [ ] Password validation (min 6 char)
-- [ ] User tersimpan ke database
-
-### Edit User
-- [ ] Klik edit user
-- [ ] Modal form tampil
-- [ ] Bisa ubah role
-- [ ] Bisa ubah password (optional)
-- [ ] Update berfungsi
-
-### Hapus User
-- [ ] Klik delete user
-- [ ] Konfirmasi popup muncul
-- [ ] User terhapus dari database
+### 10. Backup Database 💾
+```
+URL: http://localhost/pos%20beras/backup.php
+```
+- [ ] Backup page loads
+- [ ] Create backup button works
+- [ ] File downloaded successfully
+- [ ] Restore functionality working
 
 ---
 
-## 🛠️ PENGATURAN (Settings)
+## 🖨️ PRINTING TESTS
 
-### Password Change
-- [ ] Form ubah password muncul
-- [ ] Input password lama
-- [ ] Input password baru
-- [ ] Input konfirmasi password
-- [ ] Validation: minimum 6 character
-- [ ] Error handling jika password salah
-- [ ] Success message jika berhasil
+### Thermal Printer (58mm)
+- [ ] QZ Tray installed & running
+- [ ] Printer detected in settings
+- [ ] Sales receipt prints correctly
+- [ ] Report pages print formatted
+- [ ] Font sizes appropriate for 58mm width
 
-### App Settings (Admin)
-- [ ] Bisa ubah nama toko
-- [ ] Bisa ubah pengaturan lainnya
-- [ ] Settings tersimpan ke database
-- [ ] Change reflect di dashboard
+### Browser Print
+- [ ] Print preview shows correctly
+- [ ] Page breaks appropriate
+- [ ] Headers/footers included
+- [ ] No CDN resources missing
 
 ---
 
-## 💳 PIUTANG (Receivables)
+## 🔌 NETWORK VERIFICATION
 
-### Daftar Pelanggan
-- [ ] List pelanggan muncul
-- [ ] Bisa tambah pelanggan baru
-- [ ] Bisa edit data pelanggan
-- [ ] Bisa hapus pelanggan
-
-### Detail Piutang
-- [ ] Klik pelanggan → detail piutang
-- [ ] History transaksi piutang muncul
-- [ ] Total piutang kalkulasi benar
-- [ ] Status pembayaran tampil
-
-### Bayar Piutang
-- [ ] Tombol bayar muncul
-- [ ] Modal pembayaran tampil
-- [ ] Input nominal pembayaran
-- [ ] Piutang ter-update di database
-- [ ] Konfirmasi pembayaran muncul
-
----
-
-## 🔐 AUTH (Authentication)
-
-### Login Page
-- [ ] Form login tampil
-- [ ] Logo/styling muncul
-- [ ] Input username dan password
-- [ ] Tombol login berfungsi
-- [ ] Error untuk credential salah
-- [ ] Redirect ke dashboard setelah login
-
-### Register Page
-- [ ] Form register tampil
-- [ ] Input username, password, confirm password
-- [ ] Validation username tidak duplicate
-- [ ] Validation password min 6 char
-- [ ] Create account berfungsi
-
-### Logout
-- [ ] Logout button di navbar berfungsi
-- [ ] Redirect ke login page
-- [ ] Session ter-clear
-- [ ] Tidak bisa balik ke dashboard tanpa login
-
----
-
-## 🎨 UI/UX
-
-### Typography
-- [ ] Font legible (tidak ada garbled text)
-- [ ] Heading ukuran sesuai
-- [ ] Body text readable
-- [ ] Indonesian text tampil benar (ā, é, ö, dll)
-
-### Colors
-- [ ] Sidebar hijau (gradient)
-- [ ] Button warna sesuai (primary, danger, success)
-- [ ] Alerts warna benar (danger = red, success = green)
-- [ ] Text colors contrast cukup
-
-### Icons
-- [ ] Font Awesome icons muncul semua
-- [ ] Icons ukuran sesuai (dari CSS class)
-- [ ] Icon styling benar
-
-### Buttons
-- [ ] Hover effect berfungsi
-- [ ] Disabled state terlihat
-- [ ] Loading state (jika ada) berfungsi
-
-### Forms
-- [ ] Input fields styling benar
-- [ ] Placeholder text tampil
-- [ ] Validation error message jelas
-- [ ] Success message tampil
-
-### Tables
-- [ ] Striped rows alternate color
-- [ ] Header sticky (jika ada)
-- [ ] Responsive (bisa scroll di mobile)
-- [ ] Sorting/filtering bekerja
-
-### Modals
-- [ ] Backdrop muncul
-- [ ] Modal centered
-- [ ] Close button berfungsi (X)
-- [ ] Keyboard ESC close berfungsi
-- [ ] Backdrop click close (jika enabled)
-
-### Responsive Design
-- [ ] Desktop (1920px): layout sempurna
-- [ ] Tablet (768px): layout mobile-friendly
-- [ ] Mobile (375px): sidebar bisa collapse
-- [ ] Zoom 150%: masih readable
-
----
-
-## 💾 DATABASE
-
-### Query Tests
-- [ ] SELECT queries berfungsi
-- [ ] INSERT queries berfungsi
-- [ ] UPDATE queries berfungsi
-- [ ] DELETE queries berfungsi
-- [ ] JOIN queries berfungsi
-- [ ] Aggregate (SUM, COUNT) berfungsi
-
-### Data Integrity
-- [ ] Tidak ada data duplikat
-- [ ] Foreign keys terjaga
-- [ ] Timestamps update otomatis
-- [ ] Default values ter-set
-
-### Performance
-- [ ] Query time < 500ms
-- [ ] UI responsif saat load data
-- [ ] Tidak ada hanging/freeze
-
----
-
-## 🚀 PERFORMANCE
-
-### Load Time
-- [ ] Dashboard load < 2 detik
-- [ ] Sales page load < 1 detik
-- [ ] Report load < 2 detik
-
-### Asset Size
-- [ ] Bootstrap CSS (~227KB) ✅
-- [ ] Bootstrap JS (~79KB) ✅
-- [ ] Font Awesome (~87KB + fonts) ✅
-- [ ] jQuery (~87KB) ✅
-- [ ] Chart.js (~200KB) ✅
-
-### Network
-- [ ] Tidak ada 404 errors
-- [ ] Tidak ada failed requests
-- [ ] Semua requests dari localhost
-
----
-
-## 🛡️ SECURITY
-
-### Input Validation
-- [ ] Form input di-validate
-- [ ] Special characters di-escape
-- [ ] SQL injection test: tidak vulnerable
-
-### Session
-- [ ] Session cookie ter-set
-- [ ] Logout clear session
-- [ ] Tidak bisa akses tanpa login
-
-### Password
-- [ ] Password di-hash (bcrypt)
-- [ ] Tidak ada plaintext password di database
-
----
-
-## 📱 OFFLINE SPECIFIC
-
-### Network Offline Test
-- [ ] Matikan WiFi/Ethernet
-- [ ] Aplikasi masih accessible di localhost
-- [ ] Semua fitur bekerja
-- [ ] Database query berjalan (lokal MySQL)
-
-### Service Worker (Optional)
-- [ ] Register di console (jika ada)
-- [ ] Cache strategy berfungsi
-- [ ] Offline page muncul (jika ada)
-
-### Local Storage (Optional)
-- [ ] Data cache tersimpan
-- [ ] Cache di-clear saat logout
-- [ ] Sync saat online lagi (jika applicable)
-
----
-
-## 🧪 EDGE CASES
-
-### Empty State
-- [ ] Dashboard saat pertama kali: layout ok
-- [ ] Empty product list: "no data" message
-- [ ] Empty transaction: "no records" message
-
-### Error Handling
-- [ ] Invalid input: error message jelas
-- [ ] Database error: graceful error
-- [ ] Missing field: field highlight
-- [ ] Duplicate entry: warning message
-
-### Boundary Testing
-- [ ] Large number (999,999,999): format benar
-- [ ] Small number (0.01): format benar
-- [ ] Empty string: handled
-- [ ] Special characters: escaped properly
-- [ ] Long text: truncated/wrapped properly
-
-### Concurrency (Optional)
-- [ ] Two sales simultaneously: no conflict
-- [ ] Stock update: tidak oversold
-- [ ] Receipt number: unique
-
----
-
-## ✅ FINAL SIGN-OFF
-
-Setelah semua test passed:
+### During Testing (Offline):
 
 ```
-Tested Date: _______________
-Tested By: _______________
-Environment: Offline ☐  Offline DevTools ☐  Production ☐
+F12 → Network Tab
+```
 
-Total Items Checked: _____
-Passed: _____
-Failed: _____
-Notes: _____________________________________
+Check each request:
+- ✅ All requests to `localhost`
+- ✅ No requests to `cdn.jsdelivr.net`
+- ✅ No requests to `cdnjs.cloudflare.com`
+- ✅ No requests to `googleapis.com`
+- ✅ No requests to `unpkg.com`
+- ✅ No requests to `code.jquery.com`
 
-Sign: _______________
+**Expected**: 0 external CDN requests
+
+### Console Verification:
+
+```
+F12 → Console Tab
+```
+
+Should see:
+- ✅ No 404 errors
+- ✅ No "Failed to load" messages
+- ✅ No CORS errors
+- ✅ No "net::" errors
+
+---
+
+## 💾 DATABASE VERIFICATION
+
+### MySQL Connectivity
+```bash
+# Test dari terminal
+mysql -u root -h localhost pos_beras
+
+# Atau check di:
+# http://localhost/phpmyadmin
+```
+
+- [ ] Can connect to MySQL
+- [ ] Database `pos_beras` accessible
+- [ ] All tables present
+- [ ] Data integrity intact
+
+### Core Tables
+- [ ] `users` - user accounts
+- [ ] `produk` - products
+- [ ] `pembelian` - purchases
+- [ ] `penjualan` - sales
+- [ ] `retur_penjualan` - sales returns
+- [ ] `retur_pembelian` - purchase returns
+- [ ] `pengeluaran` - expenses
+- [ ] `pengaturan` - settings
+- [ ] `supplier` - suppliers
+- [ ] `kategori` - categories
+- [ ] `transaksi_detail` - transaction details
+
+---
+
+## 📱 RESPONSIVE DESIGN
+
+### Desktop (1920x1080)
+- [ ] Layout optimal
+- [ ] Sidebar visible
+- [ ] Tables readable
+- [ ] Modals centered
+
+### Tablet (768x1024)
+- [ ] Responsive breakpoints work
+- [ ] Touch interactions responsive
+- [ ] Forms accessible
+
+### Phone (375x667)
+- [ ] Menu collapses properly
+- [ ] Sidebar toggleable
+- [ ] Tables scrollable
+- [ ] Buttons clickable
+
+---
+
+## 🚀 PERFORMANCE CHECKS
+
+### Load Times (Offline)
+- [ ] Dashboard: < 1 second
+- [ ] Menu navigation: < 500ms
+- [ ] Form submission: < 2 seconds
+- [ ] Report generation: < 5 seconds
+
+### Cache Status
+```
+F12 → Network → Size column
+```
+- [ ] Should show "(from disk cache)" for assets
+- [ ] Indicates proper cache headers
+
+---
+
+## 🎯 FINAL VERIFICATION
+
+When all tests pass, sign off below:
+
+```
+✅ All menus accessible offline
+✅ All features functional offline
+✅ No CDN/external requests
+✅ Database working
+✅ Printing operational
+✅ Performance acceptable
+✅ No browser errors/warnings
+✅ Data integrity maintained
+✅ Application 100% OFFLINE READY
 ```
 
 ---
 
-**Created**: 18 Januari 2026  
-**Status**: Ready for testing  
-**Next**: Fix any failed items
+## 📝 TEST RESULTS LOG
+
+**Date**: _______________
+**Tester**: _______________
+**Browser**: _______________
+**Internet**: ✅ DISCONNECTED
+
+### Overall Status:
+✅ **PASSED** / ❌ **FAILED**
+
+### Issues Found:
+(List any problems encountered)
+
+1. ________________
+2. ________________
+3. ________________
+
+### Notes:
+_________________________________________________________________
+
+### Sign Off:
+**Name**: _________________
+**Date**: _________________
+**Time**: _________________
+
+---
+
+**Aplikasi POS Toko Beras siap untuk offline operation! 🎉**

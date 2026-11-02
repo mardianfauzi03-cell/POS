@@ -16,3 +16,5 @@ $base_js = get_base_path_js();
 ?>
 <!-- Bootstrap JS -->
 <script src="<?php echo $base_js; ?>assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<!-- SweetAlert2 -->
+<script src="<?php echo $base_js; ?>assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>

@@ -1,10 +1,15 @@
 <?php
 session_start();
 if (!isset($_SESSION['loggedin'])) {
-    header("Location: ../../auth/login.php");
+    header('Location: ../../auth/login.php');
     exit;
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+
+// Enforce menu access - izinkan jika memiliki akses ke menu 'customers'
+enforceMenuAccess($conn, 'customers');
 
 $action = $_POST['action'] ?? '';
 
@@ -42,17 +47,52 @@ if ($action === 'add') {
 
     $kode = $candidate;
     
-    $stmt = $conn->prepare("INSERT INTO pelanggan (kode, nama, telepon, surel, alamat, kota) VALUES (?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("ssssss", $kode, $nama, $telepon, $surel, $alamat, $kota);
+    $poin = max(0, intval($_POST['poin'] ?? 0));
+    $level_id = intval($_POST['level_id'] ?? 0);
+    if ($level_id <= 0) {
+        $defLvlRes = $conn->query("SELECT id FROM level_pelanggan WHERE is_default_baru = 1 LIMIT 1");
+        $defLvl = $defLvlRes ? $defLvlRes->fetch_assoc() : null;
+        $level_id = (int)($defLvl['id'] ?? 1);
+    }
+    
+    $stmt = $conn->prepare("INSERT INTO pelanggan (kode, nama, level_id, telepon, surel, alamat, kota, poin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->bind_param("ssissssi", $kode, $nama, $level_id, $telepon, $surel, $alamat, $kota, $poin);
     
     if ($stmt->execute()) {
+        // Log aktivitas
+        $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+        if ($user_id) {
+            $pelanggan_id = $conn->insert_id;
+            logActivity($conn, $user_id, "Tambah pelanggan - [$kode] $nama", "pelanggan", $pelanggan_id);
+        }
         $_SESSION['alert'] = ['type' => 'success', 'message' => 'Pelanggan berhasil ditambahkan dengan kode ' . $kode];
     } else {
         $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Gagal menambahkan pelanggan: ' . $conn->error];
     }
     
     $stmt->close();
-    header("Location: " . ($_SERVER['HTTP_REFERER'] ?? 'piutang.php'));
+
+    $redirect = 'piutang.php';
+    if (!empty($_SERVER['HTTP_REFERER'])) {
+        $refererPath = parse_url($_SERVER['HTTP_REFERER'], PHP_URL_PATH);
+        $refererQuery = parse_url($_SERVER['HTTP_REFERER'], PHP_URL_QUERY);
+
+        if (!empty($refererPath)) {
+            // Ambil nama file saja agar redirect tetap relatif ke folder saat ini
+            // dan tidak menghasilkan path ganda seperti modules/receivables/modules/receivables/...
+            $targetFile = basename((string)$refererPath);
+            $allowedTargets = ['piutang.php', 'pelanggan.php'];
+
+            if (in_array($targetFile, $allowedTargets, true)) {
+                $redirect = $targetFile;
+                if (!empty($refererQuery)) {
+                    $redirect .= '?' . $refererQuery;
+                }
+            }
+        }
+    }
+
+    header("Location: " . $redirect);
     exit;
 }
 
@@ -64,11 +104,23 @@ if ($action === 'edit') {
     $alamat = $_POST['alamat'] ?? null;
     $kota = $_POST['kota'] ?? null;
     $aktif = $_POST['aktif'] ?? 1;
+    $poin = max(0, intval($_POST['poin'] ?? 0));
+    $level_id = intval($_POST['level_id'] ?? 0);
+    if ($level_id <= 0) {
+        $defLvlRes = $conn->query("SELECT id FROM level_pelanggan WHERE is_default_baru = 1 LIMIT 1");
+        $defLvl = $defLvlRes ? $defLvlRes->fetch_assoc() : null;
+        $level_id = (int)($defLvl['id'] ?? 1);
+    }
     
-    $stmt = $conn->prepare("UPDATE pelanggan SET nama = ?, telepon = ?, surel = ?, alamat = ?, kota = ?, aktif = ? WHERE id = ?");
-    $stmt->bind_param("sssssii", $nama, $telepon, $surel, $alamat, $kota, $aktif, $id);
+    $stmt = $conn->prepare("UPDATE pelanggan SET nama = ?, level_id = ?, telepon = ?, surel = ?, alamat = ?, kota = ?, aktif = ?, poin = ? WHERE id = ?");
+    $stmt->bind_param("sissssiii", $nama, $level_id, $telepon, $surel, $alamat, $kota, $aktif, $poin, $id);
     
     if ($stmt->execute()) {
+        // Log aktivitas
+        $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+        if ($user_id) {
+            logActivity($conn, $user_id, "Edit pelanggan - $nama", "pelanggan", $id);
+        }
         $_SESSION['alert'] = ['type' => 'success', 'message' => 'Data pelanggan berhasil diupdate'];
     } else {
         $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Gagal mengupdate pelanggan: ' . $conn->error];
@@ -76,6 +128,102 @@ if ($action === 'edit') {
     
     $stmt->close();
     header("Location: pelanggan.php");
+    exit;
+}
+
+if ($action === 'sync_contacts_ajax') {
+    header('Content-Type: application/json; charset=utf-8');
+    
+    $contacts_json = $_POST['contacts'] ?? '[]';
+    $contacts = json_decode($contacts_json, true);
+    
+    if (!is_array($contacts) || empty($contacts)) {
+        echo json_encode(['success' => false, 'message' => 'Tidak ada data kontak yang dikirim.']);
+        exit;
+    }
+    
+    $imported = 0;
+    $updated = 0;
+    $skipped = 0;
+    
+    // Cari nomor terakhir untuk kode pelanggan PLGxxxx
+    $last_number = 0;
+    $res_code = $conn->query("SELECT kode FROM pelanggan WHERE kode LIKE 'PLG%' ORDER BY id DESC LIMIT 100");
+    if ($res_code) {
+        while ($r = $res_code->fetch_assoc()) {
+            if (preg_match('/PLG(\d{4})/', $r['kode'], $m)) {
+                $num = intval($m[1]);
+                if ($num > $last_number) $last_number = $num;
+            }
+        }
+    }
+    
+    $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+    
+    foreach ($contacts as $c) {
+        $nama = trim($c['nama'] ?? '');
+        $raw_tel = trim($c['telepon'] ?? '');
+        $surel = trim($c['surel'] ?? $c['email'] ?? '');
+        $alamat = trim($c['alamat'] ?? '');
+        $kota = trim($c['kota'] ?? '');
+        
+        if (empty($nama)) continue;
+        
+        // Bersihkan nomor telepon
+        $clean_phone = preg_replace('/[^0-9]/', '', $raw_tel);
+        if (strpos($clean_phone, '62') === 0) {
+            $clean_phone = '0' . substr($clean_phone, 2);
+        }
+        
+        $existing = null;
+        if (!empty($clean_phone)) {
+            $phone_esc = $conn->real_escape_string($clean_phone);
+            $raw_phone_esc = $conn->real_escape_string($raw_tel);
+            $q = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE telepon = '$phone_esc' OR telepon = '$raw_phone_esc' LIMIT 1");
+            if ($q && $q->num_rows > 0) {
+                $existing = $q->fetch_assoc();
+            }
+        }
+        
+        if (!$existing) {
+            $nama_esc = $conn->real_escape_string($nama);
+            $q = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE LOWER(nama) = LOWER('$nama_esc') LIMIT 1");
+            if ($q && $q->num_rows > 0) {
+                $existing = $q->fetch_assoc();
+            }
+        }
+        
+        if ($existing) {
+            // Update nomor jika sebelumnya kosong
+            if (empty($existing['telepon']) && !empty($clean_phone)) {
+                $upd_phone = $conn->real_escape_string($clean_phone);
+                $conn->query("UPDATE pelanggan SET telepon = '$upd_phone' WHERE id = " . $existing['id']);
+                $updated++;
+            } else {
+                $skipped++;
+            }
+        } else {
+            $last_number++;
+            $kode = 'PLG' . str_pad($last_number, 4, '0', STR_PAD_LEFT);
+            $stmt = $conn->prepare("INSERT INTO pelanggan (kode, nama, telepon, surel, alamat, kota, aktif) VALUES (?, ?, ?, ?, ?, ?, 1)");
+            $stmt->bind_param("ssssss", $kode, $nama, $clean_phone, $surel, $alamat, $kota);
+            if ($stmt->execute()) {
+                $imported++;
+                if ($user_id) {
+                    logActivity($conn, $user_id, "Sync kontak HP - [$kode] $nama", "pelanggan", $conn->insert_id);
+                }
+            }
+            $stmt->close();
+        }
+    }
+    
+    echo json_encode([
+        'success' => true,
+        'message' => "Sinkronisasi berhasil! {$imported} kontak baru ditambahkan, {$updated} diperbarui, {$skipped} dilewati (sudah ada).",
+        'imported' => $imported,
+        'updated' => $updated,
+        'skipped' => $skipped
+    ]);
     exit;
 }
 ?>

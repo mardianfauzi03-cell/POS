@@ -3,6 +3,12 @@ session_start();
 require_once __DIR__ . '/../../config/db.php';
 
 if (isset($_GET['produk_id'])) {
+    // Pastikan kolom konversi_override ada
+    $check_col = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
+    if ($check_col && $check_col->num_rows == 0) {
+        $conn->query("ALTER TABLE produk_satuan ADD COLUMN konversi_override DECIMAL(10,3) NULL AFTER barcode");
+    }
+    
     $produk_id = intval($_GET['produk_id']);
     
     // Get product data including harga_jual dan kode_bar
@@ -17,7 +23,7 @@ if (isset($_GET['produk_id'])) {
     $barcode_utama = $product['kode_bar'] ?? ''; // Get barcode produk utama
     $product_stmt->close();
     
-    $sql = "SELECT ps.*, s.id as satuan_id, s.nama_satuan, s.konversi
+    $sql = "SELECT ps.*, s.id as satuan_id, s.nama_satuan, s.konversi, COALESCE(ps.konversi_override, s.konversi) as konversi_aktif
             FROM produk_satuan ps 
             JOIN satuan s ON ps.satuan_id = s.id 
             WHERE ps.produk_id = ? 
@@ -31,6 +37,14 @@ if (isset($_GET['produk_id'])) {
     $rows = [];
     $max_konversi = 0;
     while ($row = $result->fetch_assoc()) {
+        // Debug log
+        error_log("Satuan row: " . json_encode([
+            'id' => $row['id'],
+            'nama_satuan' => $row['nama_satuan'],
+            'konversi' => $row['konversi'],
+            'konversi_override' => $row['konversi_override'] ?? 'NULL',
+            'konversi_aktif' => $row['konversi_aktif']
+        ]));
         $rows[] = $row;
         $konv = isset($row['konversi']) ? (float)$row['konversi'] : 0;
         if ($konv > $max_konversi) {
@@ -40,13 +54,18 @@ if (isset($_GET['produk_id'])) {
     
     if (count($rows) > 0) {
         foreach ($rows as $row) {
+            $debug_info = "id={$row['id']}, satuan={$row['nama_satuan']}, konversi={$row['konversi']}, override=" . ($row['konversi_override'] ?? 'NULL') . ", aktif={$row['konversi_aktif']}";
+            error_log("Display row: $debug_info");
+            echo "<!-- DEBUG: $debug_info -->";
             echo "<tr>";
             echo "<td><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
-            echo "<td>" . intval($row['konversi']) . " " . htmlspecialchars($satuan_terkecil) . "</td>";
+            // Format konversi aktif - support decimal, remove trailing zeros
+            $konversi_display = rtrim(rtrim(number_format($row['konversi_aktif'], 3, '.', ''), '0'), '.');
+            echo "<td>" . $konversi_display . " " . htmlspecialchars($satuan_terkecil) . "</td>";
             echo "<td>";
             if (!empty($row['is_default'])) {
-                // For default unit, ALWAYS display current product harga_jual, not the stored value
-                echo "<input type='number' class='form-control form-control-sm' style='max-width:120px;' value='" . intval($harga_jual_utama) . "' readonly>";
+                // For default unit, display current product harga_jual
+                echo "Rp " . number_format($harga_jual_utama, 0, ',', '.');
             } else {
                 // For non-default units: show price only
                 $hargaDisplay = number_format($row['harga_jual'], 0, ',', '.');
@@ -63,7 +82,7 @@ if (isset($_GET['produk_id'])) {
             echo "</td>";
             echo "<td class='text-center'>";
             if (empty($row['is_default'])) {
-                echo "<button type='button' class='btn btn-sm btn-warning me-1' onclick='editHargaSatuanModal(" . $row['id'] . ", " . $produk_id . ", " . $row['satuan_id'] . ", " . $row['harga_jual'] . ")' title='Edit harga & barcode'><i class='fas fa-edit'></i></button>";
+                echo "<button type='button' class='btn btn-sm btn-warning me-1' onclick='editHargaSatuanModal(" . $row['id'] . ", " . $produk_id . ", " . $row['satuan_id'] . ", " . $row['harga_jual'] . ", " . $row['konversi_aktif'] . ", \"" . htmlspecialchars($row['nama_satuan']) . "\")' title='Edit harga, barcode & isi per unit'><i class='fas fa-edit'></i></button>";
             }
             echo "<button type='button' class='btn btn-sm btn-danger' onclick='hapusSatuanEditKP(" . $row['id'] . ", " . $produk_id . ")'><i class='fas fa-trash'></i></button>";
             echo "</td>";

@@ -3,15 +3,38 @@
 if (!isset($conn)) {
     require_once __DIR__ . '/../config/db.php';
 }
+require_once __DIR__ . '/../helpers/menu_access_helper.php';
+
+$currentUserRole = strtolower((string)($_SESSION['role'] ?? ''));
+$currentUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+$menuAccessMap = [];
+
+if ($currentUserRole === 'admin') {
+    $menuAccessMap = array_fill_keys(array_keys(getMenuAccessDefinitions()), true);
+} else {
+    if ($currentUserId > 0) {
+        ensureUserMenuAccessTable($conn);
+        $menuAccessMap = getUserAllowedMenuMap($conn, $currentUserId, $currentUserRole);
+    }
+}
+
+function sidebarCanAccess($menuAccessMap, $key, $role) {
+    return canUserAccessMenu($menuAccessMap, $key, $role);
+}
+
 $nama_toko = 'POS Toko Beras'; // Default value
+$logo_toko = '';
 if (isset($conn)) {
-    $nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
+    $nama_toko_query = "SELECT nama_toko, logo_toko FROM pengaturan WHERE id = 1 LIMIT 1";
     try {
         $nama_toko_result = $conn->query($nama_toko_query);
         if ($nama_toko_result && $nama_toko_result->num_rows > 0) {
             $row = $nama_toko_result->fetch_assoc();
             if (isset($row['nama_toko']) && $row['nama_toko'] !== '') {
                 $nama_toko = $row['nama_toko'];
+            }
+            if (!empty($row['logo_toko'])) {
+                $logo_toko = $row['logo_toko'];
             }
         }
     } catch (mysqli_sql_exception $e) {
@@ -28,13 +51,28 @@ $current_path = $_SERVER['REQUEST_URI'];
 // Status untuk membuka dropdown secara server-side (lebih stabil daripada JS saja)
 $is_management_active = (
     $current_page === 'products.php' || strpos($current_path, 'modules/products') !== false ||
+    $current_page === 'smart_pricing.php' || strpos($current_path, 'modules/smart_pricing') !== false ||
+    $current_page === 'customer_levels.php' || strpos($current_path, 'modules/customer_levels') !== false ||
     $current_page === 'suppliers.php' ||
     $current_page === 'users.php' || strpos($current_path, 'modules/users') !== false ||
-    $current_page === 'purchases.php'
+    $current_page === 'purchases.php' ||
+    $current_page === 'discounts.php' || strpos($current_path, 'modules/discounts') !== false
 );
 
+// only mark the "Laporan" dropdown open when we are actually on one of the known
+// report pages. the previous strpos check was too broad and could fire when
+// query strings or other elements contained the substring "report".
 $is_report_active = (
-    strpos($current_path, 'report') !== false ||
+    in_array($current_page, [
+        'sales_report.php',
+        'purchases_report.php',
+        'stock_report.php',
+        'profit_report.php',
+        'receivables_report.php',
+        'slip_keuangan.php'
+    ], true) ||
+    // some report filenames are nested, check path specifically for detail report
+    strpos($current_path, 'transaction_detail_report') !== false ||
     $current_page === 'transactions.php'
 );
 
@@ -59,70 +97,199 @@ $is_expenses_active = (
     $current_page === 'pengeluaran.php' || strpos($current_path, 'modules/expenses') !== false
 );
 
-// Dapatkan base URL dinamis dengan URL encode untuk spasi
+$is_retur_active = (
+    $current_page === 'retur_penjualan.php' || strpos($current_path, 'modules/retur') !== false ||
+    $current_page === 'retur_pembelian.php'
+);
+
+// Dapatkan base URL dinamis sesuai nama folder aplikasi
 $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' || $_SERVER['SERVER_PORT'] == 443) ? "https://" : "http://";
-$base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos%20beras';
+$base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
 ?>
 <div class="sidebar" id="sidebar">
     <div class="sidebar-header">
+        <?php if (!empty($logo_toko) && file_exists(dirname(__DIR__) . '/' . ltrim(str_replace('\\', '/', $logo_toko), '/'))): ?>
+            <div class="sidebar-brand-logo mb-2 text-center">
+                <img src="<?php echo $base_url . '/' . htmlspecialchars(ltrim(str_replace('\\', '/', $logo_toko), '/')); ?>" alt="Logo Toko" style="max-height: 48px; max-width: 140px; object-fit: contain; border-radius: 4px; background: rgba(255,255,255,0.08); padding: 2px 6px;">
+            </div>
+        <?php endif; ?>
         <h4><?php echo htmlspecialchars($nama_toko); ?></h4>
+        <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Tutup Menu">
+            <i class="fas fa-times"></i>
+        </button>
     </div>
     <ul class="sidebar-menu">
+        <?php if (sidebarCanAccess($menuAccessMap, 'dashboard', $currentUserRole)): ?>
         <li><a href="<?php echo $base_url; ?>/index.php" class="<?php echo ($current_page === 'index.php') ? 'active' : ''; ?>"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+        <?php endif; ?>
         
+        <?php if (sidebarCanAccess($menuAccessMap, 'sales', $currentUserRole)): ?>
         <li><a href="<?php echo $base_url; ?>/sales.php" class="<?php echo ($current_page === 'sales.php') ? 'active' : ''; ?>"><i class="fas fa-shopping-cart"></i> Penjualan</a></li>
+        <?php endif; ?>
         
+        <?php if (sidebarCanAccess($menuAccessMap, 'receivables', $currentUserRole)): ?>
         <li><a href="<?php echo $base_url; ?>/modules/receivables/piutang.php" class="<?php echo $is_receivables_active ? 'active' : ''; ?>"><i class="fas fa-file-invoice-dollar"></i> Piutang</a></li>
+        <?php endif; ?>
 
-        <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
+        <!-- Manajemen Menu - Tampilkan jika ada akses ke minimal satu submenu -->
+        <?php 
+        $canAccessManagement = sidebarCanAccess($menuAccessMap, 'products', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'smart_pricing', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'customers', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'customer_levels', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'suppliers', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'users', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'purchases', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'discounts', $currentUserRole);
+        ?>
+        <?php if ($canAccessManagement): ?>
         <li class="dropdown <?php echo $is_management_active ? 'open' : ''; ?>">
             <a href="#" class="dropdown-toggle <?php echo $is_management_active ? 'active' : ''; ?>"><i class="fas fa-cogs"></i> Manajemen</a>
             <ul class="dropdown-menu">
+                <?php if (sidebarCanAccess($menuAccessMap, 'products', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/products.php" class="<?php echo ($current_page === 'products.php' || strpos($current_path, 'modules/products') !== false) ? 'active' : ''; ?>">Produk</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'smart_pricing', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/smart_pricing.php" class="<?php echo ($current_page === 'smart_pricing.php' || strpos($current_path, 'modules/smart_pricing') !== false) ? 'active' : ''; ?>"><i class="fas fa-layer-group me-1"></i> Harga Bertingkat</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'customers', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/receivables/pelanggan.php" class="<?php echo ($current_page === 'pelanggan.php') ? 'active' : ''; ?>">Pelanggan</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'customer_levels', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/customer_levels.php" class="<?php echo ($current_page === 'customer_levels.php' || strpos($current_path, 'modules/customer_levels') !== false) ? 'active' : ''; ?>"><i class="fas fa-users-cog me-1"></i> Level Pelanggan</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'suppliers', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/suppliers.php" class="<?php echo ($current_page === 'suppliers.php') ? 'active' : ''; ?>">Supplier</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'users', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/users.php" class="<?php echo ($current_page === 'users.php' || strpos($current_path, 'modules/users') !== false) ? 'active' : ''; ?>">Pengguna</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'purchases', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/purchases.php" class="<?php echo ($current_page === 'purchases.php') ? 'active' : ''; ?>">Pembelian</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'discounts', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/discounts.php" class="<?php echo ($current_page === 'discounts.php' || strpos($current_path, 'modules/discounts') !== false) ? 'active' : ''; ?>"><i class="fas fa-tags me-1"></i> Pengaturan Diskon</a></li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
+
+        <!-- Laporan Menu - Tampilkan jika ada akses ke minimal satu submenu -->
+        <?php 
+        $canAccessReports = sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'transaction_detail_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'purchases_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'stock_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'receivables_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'profit_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'slip_keuangan', $currentUserRole);
+        ?>
+        <?php if ($canAccessReports): ?>
         <li class="dropdown <?php echo $is_report_active ? 'open' : ''; ?>">
             <a href="#" class="dropdown-toggle <?php echo $is_report_active ? 'active' : ''; ?>"><i class="fas fa-chart-bar"></i> Laporan</a>
             <ul class="dropdown-menu">
+                <?php if (sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/sales_report.php" class="<?php echo ($current_page === 'sales_report.php') ? 'active' : ''; ?>">Laporan Penjualan</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'transaction_detail_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/reports/transaction_detail_report.php" class="<?php echo ($current_page === 'transaction_detail_report.php' || strpos($current_path, 'transaction_detail_report') !== false) ? 'active' : ''; ?>">Laporan Detail Transaksi</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'purchases_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/purchases_report.php" class="<?php echo ($current_page === 'purchases_report.php') ? 'active' : ''; ?>">Laporan Pembelian</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'stock_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/stock_report.php" class="<?php echo ($current_page === 'stock_report.php') ? 'active' : ''; ?>">Laporan Stok</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'receivables_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/reports/receivables_report.php" class="<?php echo ($current_page === 'receivables_report.php') ? 'active' : ''; ?>">Laporan Piutang</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'profit_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/profit_report.php" class="<?php echo ($current_page === 'profit_report.php') ? 'active' : ''; ?>">Laporan Keuntungan</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'slip_keuangan', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/reports/slip_keuangan.php" class="<?php echo ($current_page === 'slip_keuangan.php') ? 'active' : ''; ?>">Slip Pemasukan &amp; Pengeluaran</a></li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
+
+        <!-- Manajemen Retur Menu -->
+        <?php 
+        $canAccessRetur = sidebarCanAccess($menuAccessMap, 'retur_penjualan', $currentUserRole) ||
+                          sidebarCanAccess($menuAccessMap, 'retur_pembelian', $currentUserRole);
+        ?>
+        <?php if ($canAccessRetur): ?>
+        <li class="dropdown <?php echo $is_retur_active ? 'open' : ''; ?>">
+            <a href="#" class="dropdown-toggle <?php echo $is_retur_active ? 'active' : ''; ?>"><i class="fas fa-undo"></i> Manajemen Retur</a>
+            <ul class="dropdown-menu">
+                <?php if (sidebarCanAccess($menuAccessMap, 'retur_penjualan', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/retur/retur_penjualan.php" class="<?php echo ($current_page === 'retur_penjualan.php') ? 'active' : ''; ?>">Retur Penjualan</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'retur_pembelian', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/retur/retur_pembelian.php" class="<?php echo ($current_page === 'retur_pembelian.php') ? 'active' : ''; ?>">Retur Pembelian</a></li>
+                <?php endif; ?>
+                <li><hr class="dropdown-divider"></li>
+                <?php if (sidebarCanAccess($menuAccessMap, 'retur_penjualan_report', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/retur/retur_penjualan_report.php" class="<?php echo ($current_page === 'retur_penjualan_report.php') ? 'active' : ''; ?>"><i class="fas fa-chart-line"></i> Laporan Retur Penjualan</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'retur_pembelian_report', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/retur/retur_pembelian_report.php" class="<?php echo ($current_page === 'retur_pembelian_report.php') ? 'active' : ''; ?>"><i class="fas fa-chart-line"></i> Laporan Retur Pembelian</a></li>
+                <?php endif; ?>
+            </ul>
+        </li>
+        <?php endif; ?>
+
+        <!-- Administrasi Menu - Tampilkan jika ada akses ke minimal satu submenu -->
+        <?php 
+        $canAccessAdmin = sidebarCanAccess($menuAccessMap, 'activity_log', $currentUserRole) ||
+                          sidebarCanAccess($menuAccessMap, 'stock_adjustment', $currentUserRole);
+        ?>
+        <?php if ($canAccessAdmin): ?>
         <li class="dropdown <?php echo $is_administration_active ? 'open' : ''; ?>">
             <a href="#" class="dropdown-toggle <?php echo $is_administration_active ? 'active' : ''; ?>"><i class="fas fa-lock"></i> Administrasi</a>
             <ul class="dropdown-menu">
+                <?php if (sidebarCanAccess($menuAccessMap, 'activity_log', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/log_aktivitas/log_aktivitas.php" class="<?php echo ($current_page === 'log_aktivitas.php' || strpos($current_path, 'modules/log_aktivitas') !== false) ? 'active' : ''; ?>">Log Aktivitas</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'stock_adjustment', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/penyesuaian_stok/penyesuaian_stok.php" class="<?php echo ($current_page === 'penyesuaian_stok.php' || strpos($current_path, 'modules/penyesuaian_stok') !== false) ? 'active' : ''; ?>">Penyesuaian Stok</a></li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
+
+        <!-- Pengiriman Menu - Tampilkan jika ada akses ke minimal satu submenu -->
+        <?php 
+        $canAccessDelivery = sidebarCanAccess($menuAccessMap, 'po_barang', $currentUserRole) ||
+                             sidebarCanAccess($menuAccessMap, 'pengiriman_antar_toko', $currentUserRole) ||
+                             sidebarCanAccess($menuAccessMap, 'laporan_pengiriman', $currentUserRole);
+        ?>
+        <?php if ($canAccessDelivery): ?>
         <li class="dropdown <?php echo $is_delivery_active ? 'open' : ''; ?>">
             <a href="#" class="dropdown-toggle <?php echo $is_delivery_active ? 'active' : ''; ?>"><i class="fas fa-boxes"></i> Pengiriman</a>
             <ul class="dropdown-menu">
+                <?php if (sidebarCanAccess($menuAccessMap, 'po_barang', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/po_barang.php" class="<?php echo ($current_page === 'po_barang.php' || strpos($current_path, 'po_barang') !== false) ? 'active' : ''; ?>">PO BARANG</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'pengiriman_antar_toko', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/pengiriman_antar_toko.php" class="<?php echo ($current_page === 'pengiriman_antar_toko.php' || strpos($current_path, 'pengiriman_antar_toko') !== false) ? 'active' : ''; ?>">Pengiriman Antar Toko</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'laporan_pengiriman', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/laporan_pengiriman.php" class="<?php echo ($current_page === 'laporan_pengiriman.php') ? 'active' : ''; ?>">Laporan Pengiriman</a></li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
+        
+        <?php if (sidebarCanAccess($menuAccessMap, 'settings', $currentUserRole)): ?>
         <li><a href="<?php echo $base_url; ?>/settings.php" class="<?php echo ($current_page === 'settings.php') ? 'active' : ''; ?>"><i class="fas fa-sliders-h"></i> Pengaturan</a></li>
+        <?php endif; ?>
+        
+        <?php if (sidebarCanAccess($menuAccessMap, 'expenses', $currentUserRole)): ?>
         <li><a href="<?php echo $base_url; ?>/modules/expenses/pengeluaran.php" class="<?php echo $is_expenses_active ? 'active' : ''; ?>"><i class="fas fa-money-bill-wave"></i> Pengeluaran</a></li>
         <?php endif; ?>
     </ul>
     <div class="sidebar-footer">
-        <div id="sidebarQZStatus" style="margin-bottom: 10px; padding: 8px; background: #f8f9fa; border-radius: 5px; border-left: 3px solid #0d6efd;">
-            <small style="display: block; color: #666; margin-bottom: 5px;"><strong>Printer</strong></small>
-            <div id="qzStatusBadge" style="display: flex; align-items: center; gap: 5px;">
-                <span class="badge bg-secondary" style="font-size: 11px;">Cek...</span>
-            </div>
-        </div>
         <a href="<?php echo $base_url; ?>/logout.php" class="btn btn-danger w-100">Logout</a>
     </div>
 </div>

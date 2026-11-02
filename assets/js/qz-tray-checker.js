@@ -240,6 +240,11 @@ function initQZTrayCheck() {
  * Can be called from any page that needs QZ Tray
  */
 function injectQZTrayWidget() {
+    // Don't inject if disabled (e.g., on sales transaction page)
+    if (window.DISABLE_QZ_WIDGET) {
+        return;
+    }
+    
     // Check if element already exists
     if (document.getElementById('qzTrayWidgetContainer')) {
         return;
@@ -274,14 +279,44 @@ function injectQZTrayWidget() {
 
 // Auto-init QZ Tray checker on all pages
 document.addEventListener('DOMContentLoaded', function() {
-    // Always check QZ Tray status (show in sidebar)
-    initQZTrayCheck();
-    
-    // Also inject widget on certain pages
+    // Check if we're on sales/transaction page
     const pagePath = window.location.pathname;
-    const shouldInject = /dashboard|report|sales|purchase|print/.test(pagePath);
-
-    if (shouldInject) {
-        injectQZTrayWidget();
+    const isTransactionPage = /sales\.php/.test(pagePath) || 
+                             document.querySelector('h2')?.textContent.includes('Transaksi Penjualan');
+    
+    if (isTransactionPage) {
+        // Set flag to prevent widget injection on sales page
+        window.DISABLE_QZ_WIDGET = true;
+        
+        // Remove widget if it exists
+        const widget = document.getElementById('qzTrayWidgetContainer');
+        if (widget) {
+            widget.remove();
+        }
+        
+        // Monitor and remove widget if it gets added later
+        const observer = new MutationObserver(function(mutations) {
+            const newWidget = document.getElementById('qzTrayWidgetContainer');
+            if (newWidget) {
+                newWidget.remove();
+            }
+        });
+        
+        const mainContent = document.querySelector('.main-content');
+        if (mainContent) {
+            observer.observe(mainContent, {
+                childList: true,
+                subtree: false
+            });
+        }
+    } else {
+        // Always check QZ Tray status (show in sidebar)
+        initQZTrayCheck();
+        
+        // Inject widget on other pages (dashboard, report, purchase, print)
+        const shouldInject = /dashboard|report|purchase|print/.test(pagePath);
+        if (shouldInject) {
+            injectQZTrayWidget();
+        }
     }
 });

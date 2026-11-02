@@ -18,16 +18,16 @@ $query = isset($_GET['q']) ? trim($_GET['q']) : '';
 
 if (empty($query)) {
     // Return all products if no query
-    $sql = "SELECT id, nama, kode, stok, satuan_default FROM produk ORDER BY nama LIMIT 20";
+    $sql = "SELECT id, nama, kode, kode_bar, stok, satuan_default FROM produk ORDER BY nama LIMIT 20";
     $stmt = $conn->prepare($sql);
 } else {
-    // Search products by name or code
+    // Search products by name, code, or barcode
     $search = "%$query%";
-    $sql = "SELECT id, nama, kode, stok, satuan_default FROM produk 
-            WHERE (nama LIKE ? OR kode LIKE ?)
+    $sql = "SELECT id, nama, kode, kode_bar, stok, satuan_default FROM produk 
+            WHERE (nama LIKE ? OR kode LIKE ? OR kode_bar LIKE ?)
             ORDER BY nama LIMIT 20";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("ss", $search, $search);
+    $stmt->bind_param("sss", $search, $search, $search);
 }
 
 $stmt->execute();
@@ -39,11 +39,13 @@ while ($row = $result->fetch_assoc()) {
         'id' => intval($row['id']),
         'nama' => htmlspecialchars($row['nama']),
         'kode' => htmlspecialchars($row['kode'] ?? '-'),
+        'kode_bar' => htmlspecialchars($row['kode_bar'] ?? ''),
         'stok' => intval($row['stok'] ?? 0),
         'satuan_default' => htmlspecialchars($row['satuan_default'] ?? 'pcs')
     ];
 }
 
+if (ob_get_length()) { ob_clean(); }
 echo json_encode([
     'success' => true,
     'products' => $products
@@ -51,4 +53,4 @@ echo json_encode([
 
 $stmt->close();
 $conn->close();
-?>
+exit;

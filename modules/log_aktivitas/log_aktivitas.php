@@ -1,10 +1,11 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
 // Define BASE_URL if not already defined
 if (!defined('BASE_URL')) {
-    define('BASE_URL', '/pos%20beras/');
+    define('BASE_URL', '/pos/');
 }
 
 // Check if user is logged in
@@ -12,6 +13,9 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
     header("Location: " . BASE_URL . "auth/login.php");
     exit;
 }
+
+// Enforce menu access - izinkan user jika memiliki akses ke menu 'activity_log'
+enforceMenuAccess($conn, 'activity_log');
 
 // Check if user has admin or manager role
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
@@ -94,7 +98,7 @@ $result = $stmt->get_result();
 
 // Define BASE_URL if not already defined
 if (!defined('BASE_URL')) {
-    define('BASE_URL', '/pos%20beras/');
+    define('BASE_URL', '/pos/');
 }
 ?>
 <!DOCTYPE html>
@@ -106,6 +110,7 @@ if (!defined('BASE_URL')) {
     <link href="<?php echo BASE_URL; ?>assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/css/common.css" rel="stylesheet">
+    <link href="<?php echo BASE_URL; ?>assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/css/modules/log_aktivitas/log_aktivitas.css" rel="stylesheet">
 </head>
 <body>
@@ -116,11 +121,16 @@ if (!defined('BASE_URL')) {
             
             <!-- Main Content -->
             <main class="col-md-10 ms-sm-auto px-md-4 main-content">
-                <div class="page-header">
-                    <h1 class="page-title">
-                        <i class="fas fa-history"></i> Log Aktivitas Sistem
-                    </h1>
-                    <p class="text-muted">Pantau semua aktivitas pengguna dalam sistem</p>
+                <div class="page-header d-flex align-items-center gap-2 mb-3">
+                    <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <div>
+                        <h1 class="page-title mb-0">
+                            <i class="fas fa-history"></i> Log Aktivitas Sistem
+                        </h1>
+                        <p class="text-muted mb-0">Pantau semua aktivitas pengguna dalam sistem</p>
+                    </div>
                 </div>
 
                 <!-- Filter Section -->
@@ -224,7 +234,7 @@ if (!defined('BASE_URL')) {
 
                 <!-- Data Table -->
                 <div class="card">
-                    <div class="table-responsive">
+                    <div class="table-scroll-container">
                         <table class="table table-hover mb-0" id="logTable">
                             <thead class="table-header">
                                 <tr>
@@ -246,22 +256,25 @@ if (!defined('BASE_URL')) {
                                         $peran = htmlspecialchars($row['peran'] ?? '-');
                                         $deskripsi = htmlspecialchars($row['deskripsi']);
                                         $tabel = htmlspecialchars($row['tabel']);
-                                        $dibuat_pada = date('d/m/Y H:i:s', strtotime($row['dibuat_pada']));
+                                        // Format: dd/mm/yy jam:menit (contoh: 14/03/26 10:30)
+                                        $dibuat_pada = date('d/m/y H:i', strtotime($row['dibuat_pada']));
                                         $time_ago = getTimeAgo($row['dibuat_pada']);
                                         ?>
                                         <tr>
-                                            <td><strong><?php echo $no++; ?></strong></td>
-                                            <td>
-                                                <small class="text-muted" title="<?php echo $dibuat_pada; ?>">
-                                                    <?php echo $time_ago; ?>
+                                            <td data-label="No"><strong>#<?php echo $no++; ?></strong></td>
+                                            <td data-label="Waktu">
+                                                <small class="text-muted" title="<?php echo $time_ago; ?>">
+                                                    <?php echo $dibuat_pada; ?>
                                                 </small>
                                             </td>
-                                            <td>
-                                                <i class="fas fa-user-circle text-primary"></i>
-                                                <strong><?php echo $nama_pengguna; ?></strong><br>
-                                                <small class="text-muted"><?php echo $peran; ?></small>
+                                            <td data-label="Pengguna">
+                                                <div>
+                                                    <i class="fas fa-user-circle text-primary me-1"></i>
+                                                    <strong><?php echo $nama_pengguna; ?></strong>
+                                                    <small class="text-muted ms-1">(<?php echo $peran; ?>)</small>
+                                                </div>
                                             </td>
-                                            <td>
+                                            <td data-label="Aktivitas">
                                                 <?php
                                                 // Get activity type and color
                                                 $color = 'secondary';
@@ -277,14 +290,14 @@ if (!defined('BASE_URL')) {
                                                 ?>
                                                 <span class="badge bg-<?php echo $color; ?>"><?php echo $deskripsi; ?></span>
                                             </td>
-                                            <td>
-                                                <span class="badge bg-light text-dark"><?php echo $tabel; ?></span>
+                                            <td data-label="Tabel">
+                                                <span class="badge bg-light text-dark border"><?php echo $tabel; ?></span>
                                             </td>
-                                            <td class="no-print">
+                                            <td data-label="Aksi" class="no-print">
                                                 <button class="btn btn-sm btn-outline-primary" 
                                                         onclick="showDetail(<?php echo $id; ?>)"
                                                         title="Lihat Detail">
-                                                    <i class="fas fa-eye"></i>
+                                                    <i class="fas fa-eye"></i> Detail
                                                 </button>
                                             </td>
                                         </tr>

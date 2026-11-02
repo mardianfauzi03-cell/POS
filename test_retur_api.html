@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Retur APIs</title>
+    <style>
+        body { font-family: Arial; margin: 20px; }
+        .test { margin: 10px 0; padding: 10px; border: 1px solid #ccc; }
+        .success { background-color: #d4edda; }
+        .error { background-color: #f8d7da; }
+        code { background-color: #f4f4f4; padding: 2px 5px; display: block; margin: 5px 0; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>Retur APIs Test</h1>
+    <div id="tests"></div>
+    
+    <script>
+        const testResults = {};
+        
+        async function testAPI(name, url) {
+            const testDiv = document.createElement('div');
+            testDiv.className = 'test';
+            testDiv.innerHTML = `<h3>${name}</h3><p>Testing...</p>`;
+            document.getElementById('tests').appendChild(testDiv);
+            
+            try {
+                const response = await fetch(url);
+                const text = await response.text();
+                
+                let isJSON = false;
+                let data = null;
+                try {
+                    data = JSON.parse(text);
+                    isJSON = true;
+                } catch (e) {
+                    isJSON = false;
+                }
+                
+                const status = isJSON ? 'success' : 'error';
+                testDiv.className = `test ${status}`;
+                testDiv.innerHTML = `
+                    <h3>${name}</h3>
+                    <p><strong>Status:</strong> ${response.status} ${response.ok ? 'OK' : 'ERROR'}</p>
+                    <p><strong>Content-Type:</strong> ${response.headers.get('content-type')}</p>
+                    <p><strong>Response Length:</strong> ${text.length} chars</p>
+                    <p><strong>Valid JSON:</strong> ${isJSON ? 'YES' : 'NO'}</p>
+                    <code>${text.substring(0, 200)}${text.length > 200 ? '...' : ''}</code>
+                    ${isJSON ? `<p><strong>Parsed Data Keys:</strong> ${Object.keys(data).join(', ')}</p>` : ''}
+                `;
+                
+                testResults[name] = { status, isJSON, response: response.status };
+            } catch (error) {
+                testDiv.className = 'test error';
+                testDiv.innerHTML = `
+                    <h3>${name}</h3>
+                    <p><strong>Error:</strong> ${error.message}</p>
+                `;
+                testResults[name] = { status: 'error', error: error.message };
+            }
+        }
+        
+        // Test the APIs
+        testAPI('Get Transaction Dates (Pembelian)', '../../modules/retur/api/get_transaction_dates.php?type=pembelian');
+        testAPI('Get Transaction Dates (Penjualan)', '../../modules/retur/api/get_transaction_dates.php?type=penjualan');
+        
+        setTimeout(() => {
+            console.log('Test Results:', testResults);
+        }, 2000);
+    </script>
+</body>
+</html>

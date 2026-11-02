@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>POS Print</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Courier New', monospace;
+            padding: 5mm;
+        }
+        
+        @page {
+            size: 58mm auto;
+            margin: 0;
+        }
+        
+        @media print {
+            body { margin: 0; padding: 5mm; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    
+<div style="width: 58mm; font-family: 'Courier New', monospace; font-size: 12px; text-align: center;">
+    <div style="border-bottom: 1px dashed #000; padding-bottom: 10px; margin-bottom: 10px;">
+        <strong style="font-size: 14px;">TES PRINTER KECIL</strong><br>
+        <span style="font-size: 11px;">POS Toko Beras</span>
+    </div>
+    
+    <div style="text-align: left; margin: 10px 0;">
+        <div><strong>Nama Printer:</strong></div>
+        <div>POS58</div>
+        <div style="margin-top: 5px;"><strong>Ukuran:</strong> 58mm (Thermal)</div>
+        <div><strong>Waktu:</strong> 09/02/2026, 20.14</div>
+    </div>
+    
+    <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 10px 0; margin: 10px 0; text-align: left;">
+        <div><strong>TES CETAK KARAKTER:</strong></div>
+        <div>ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
+        <div>abcdefghijklmnopqrstuvwxyz</div>
+        <div>0123456789 !@#$%^&*()</div>
+        <div>ÄÖÜäöü β γ δ ∑ ∫ ≠ ≤ ≥</div>
+    </div>
+    
+    <div style="text-align: center; margin: 10px 0;">
+        <div>***************************</div>
+        <div><strong>TES BERHASIL!</strong></div>
+        <div>***************************</div>
+    </div>
+    
+    <div style="font-size: 10px; text-align: center; margin-top: 15px;">
+        Terima kasih telah menggunakan<br>
+        <strong>POS Toko Beras</strong>
+    </div>
+</div>
+        
+</body>
+</html>

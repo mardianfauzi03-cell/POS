@@ -1,0 +1,407 @@
+/**
+ * Settings Module CSS
+ * Modern, responsive design matching Data Barang mobile aesthetics
+ */
+
+/* General Layout */
+body {
+    background-color: #f8f9fa;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* Card Modern Styling */
+.settings-tab .card,
+.tab-pane .card {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+    margin-bottom: 1rem;
+    background: #ffffff;
+}
+
+.settings-tab .card-header,
+.tab-pane .card-header {
+    padding: 0.75rem 1.25rem !important;
+    font-weight: 600;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.settings-tab .card-body,
+.tab-pane .card-body {
+    padding: 1.25rem;
+}
+
+/* Primary Sidebar Nav (Desktop) */
+.settings-primary-nav {
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e2e8f0;
+    margin-bottom: 1rem;
+}
+
+.settings-primary-nav .list-group-item {
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 14px;
+    color: #475569;
+    border: none;
+    border-bottom: 1px solid #f1f5f9;
+    transition: all 0.2s ease;
+}
+
+.settings-primary-nav .list-group-item:last-child {
+    border-bottom: none;
+}
+
+.settings-primary-nav .list-group-item:hover {
+    background: #f8fafc;
+    color: #667eea;
+}
+
+.settings-primary-nav .list-group-item.active {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+}
+
+/* Sub-tabs & Sub-pills (Desktop) */
+.settings-subtabs-scroll,
+.nav-tabs {
+    border-bottom: 2px solid #e2e8f0;
+    margin-bottom: 1.25rem;
+    gap: 4px;
+}
+
+.settings-subtabs-scroll .nav-link,
+.nav-tabs .nav-link {
+    color: #64748b;
+    border: none;
+    border-bottom: 3px solid transparent;
+    padding: 0.7rem 1.2rem;
+    font-weight: 600;
+    font-size: 14px;
+    transition: all 0.2s ease;
+}
+
+.settings-subtabs-scroll .nav-link:hover,
+.nav-tabs .nav-link:hover {
+    color: #667eea;
+    border-color: transparent;
+    background-color: #f8fafc;
+}
+
+.settings-subtabs-scroll .nav-link.active,
+.nav-tabs .nav-link.active {
+    color: #667eea !important;
+    background-color: transparent;
+    border-bottom-color: #667eea !important;
+}
+
+.settings-subpills-scroll,
+.nav-pills {
+    gap: 8px;
+    margin-bottom: 1.25rem;
+}
+
+.settings-subpills-scroll .nav-link,
+.nav-pills .nav-link {
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
+    font-size: 13.5px;
+    color: #64748b;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    transition: all 0.2s ease;
+}
+
+.settings-subpills-scroll .nav-link:hover,
+.nav-pills .nav-link:hover {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.settings-subpills-scroll .nav-link.active,
+.nav-pills .nav-link.active {
+    background: #667eea !important;
+    color: #ffffff !important;
+    border-color: #667eea !important;
+    box-shadow: 0 2px 6px rgba(102, 126, 234, 0.25);
+}
+
+/* Form Inputs & Labels */
+.form-label {
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 0.35rem;
+    font-size: 13.5px;
+}
+
+.form-text {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 0.25rem;
+}
+
+.form-control,
+.form-select {
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    font-size: 14px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+}
+
+/* User Menu Access Grid */
+.menu-access-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.menu-access-item {
+    transition: all 0.2s ease;
+}
+
+.menu-access-item:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+/* ======================================================== */
+/* Responsive & Mobile Specific Styles (<= 768px)          */
+/* Designed to match Data Barang Mobile UX                 */
+/* ======================================================== */
+@media (max-width: 768px) {
+    .settings-main-container {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+
+    .col-md-3 {
+        margin-bottom: 8px !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    .col-md-9 {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    /* Primary Nav: Horizontal Scrolling Pill Bar (Matching Data Barang .mobile-pill) */
+    .settings-primary-nav {
+        display: flex !important;
+        flex-direction: row !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        scrollbar-width: none !important;
+        gap: 8px !important;
+        padding: 4px 2px 10px 2px !important;
+        margin-bottom: 12px !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .settings-primary-nav::-webkit-scrollbar {
+        display: none !important;
+    }
+
+    .settings-primary-nav .list-group-item {
+        flex-shrink: 0 !important;
+        border-radius: 20px !important;
+        border: 1.5px solid #e2e8f0 !important;
+        padding: 8px 16px !important;
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        color: #64748b !important;
+        background: #ffffff !important;
+        white-space: nowrap !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+        transition: all 0.15s ease !important;
+        cursor: pointer !important;
+    }
+
+    .settings-primary-nav .list-group-item:active {
+        transform: scale(0.96) !important;
+    }
+
+    .settings-primary-nav .list-group-item.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+        border-color: #667eea !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        box-shadow: 0 2px 8px rgba(102, 126, 234, 0.35) !important;
+    }
+
+    /* Sub-tabs: Horizontal Scrolling Pills */
+    .settings-subtabs-scroll,
+    .nav.nav-tabs {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        scrollbar-width: none !important;
+        gap: 6px !important;
+        border-bottom: none !important;
+        padding-bottom: 8px !important;
+        margin-bottom: 12px !important;
+    }
+
+    .settings-subtabs-scroll::-webkit-scrollbar,
+    .nav.nav-tabs::-webkit-scrollbar {
+        display: none !important;
+    }
+
+    .settings-subtabs-scroll .nav-item,
+    .nav.nav-tabs .nav-item {
+        flex-shrink: 0 !important;
+    }
+
+    .settings-subtabs-scroll .nav-link,
+    .nav.nav-tabs .nav-link {
+        border-radius: 18px !important;
+        border: 1.5px solid #e2e8f0 !important;
+        padding: 7px 15px !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        color: #64748b !important;
+        background: #f8fafc !important;
+        white-space: nowrap !important;
+        border-bottom: 1.5px solid #e2e8f0 !important;
+    }
+
+    .settings-subtabs-scroll .nav-link.active,
+    .nav.nav-tabs .nav-link.active {
+        background: #667eea !important;
+        color: #ffffff !important;
+        border-color: #667eea !important;
+        box-shadow: 0 2px 6px rgba(102, 126, 234, 0.25) !important;
+    }
+
+    /* Sub-pills (Setup Printer vs Layout Printer) */
+    .settings-subpills-scroll,
+    .nav.nav-pills {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        scrollbar-width: none !important;
+        gap: 6px !important;
+        padding-bottom: 4px !important;
+        margin-bottom: 12px !important;
+    }
+
+    .settings-subpills-scroll::-webkit-scrollbar,
+    .nav.nav-pills::-webkit-scrollbar {
+        display: none !important;
+    }
+
+    .settings-subpills-scroll .nav-item,
+    .nav.nav-pills .nav-item {
+        flex-shrink: 0 !important;
+    }
+
+    .settings-subpills-scroll .nav-link,
+    .nav.nav-pills .nav-link {
+        border-radius: 16px !important;
+        border: 1.5px solid #e2e8f0 !important;
+        padding: 6px 14px !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        color: #64748b !important;
+        background: #ffffff !important;
+        white-space: nowrap !important;
+    }
+
+    .settings-subpills-scroll .nav-link.active,
+    .nav.nav-pills .nav-link.active {
+        background: #4f46e5 !important;
+        color: #ffffff !important;
+        border-color: #4f46e5 !important;
+    }
+
+    /* Card Padding & Radii on Mobile */
+    .settings-tab .card-body,
+    .tab-pane .card-body {
+        padding: 14px !important;
+    }
+
+    /* User Menu Access Checkboxes: 1 Column on Mobile */
+    .menu-access-grid {
+        grid-template-columns: 1fr !important;
+        gap: 8px !important;
+    }
+
+    .menu-access-item {
+        min-height: 44px;
+        padding: 10px 12px !important;
+    }
+
+    /* Printer Layout Preview Box on Mobile */
+    #printerLayoutPreview {
+        max-width: 100% !important;
+        font-size: 8.5px !important;
+        line-height: 1.15 !important;
+        box-sizing: border-box !important;
+    }
+
+    .card-body:has(#printerLayoutPreview) {
+        max-height: 420px !important;
+        padding: 8px !important;
+        overflow-x: auto !important;
+    }
+
+    /* Form rows and compact layouts on mobile */
+    .settings-tab .form-control,
+    .settings-tab .form-select,
+    .tab-pane .form-control,
+    .tab-pane .form-select {
+        font-size: 13.5px !important;
+    }
+
+    /* Logo preview card on mobile */
+    .settings-tab .d-flex.align-items-center.gap-3.p-3 {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 12px !important;
+        padding: 12px !important;
+    }
+
+    /* Action Buttons in Settings: Full Width on Mobile */
+    .settings-tab .card-body > form > button[type="submit"],
+    .settings-tab .d-flex.gap-2 button,
+    .settings-tab .d-flex.gap-2 a,
+    .tab-pane .d-flex.gap-2 button,
+    .tab-pane .d-flex.gap-2 a {
+        min-height: 42px;
+        font-size: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .settings-tab .d-flex.gap-2,
+    .tab-pane .d-flex.gap-2 {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+        gap: 8px !important;
+    }
+
+    .settings-tab .d-flex.gap-2 .btn,
+    .tab-pane .d-flex.gap-2 .btn {
+        width: 100% !important;
+    }
+}
+

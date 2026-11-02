@@ -10,9 +10,11 @@ body {
     margin: 0;
 }
 
-.main-content {
-    margin-left: 250px;
-    padding: 20px;
+@media (min-width: 769px) {
+    .main-content {
+        margin-left: 250px;
+        padding: 20px;
+    }
 }
 
 .no-print {
