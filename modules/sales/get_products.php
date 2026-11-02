@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!isset($_SESSION['loggedin'])) {
     http_response_code(401);
     exit;
@@ -61,7 +63,7 @@ if ($check_table && $check_table->num_rows > 0) {
 $tier_map = [];
 $check_hb = $conn->query("SHOW TABLES LIKE 'harga_bertingkat'");
 if ($check_hb && $check_hb->num_rows > 0) {
-    $tier_query = "SELECT hb.id, hb.produk_id, hb.satuan_id, hb.level_id, hb.min_qty, hb.max_qty, hb.harga_satuan,
+    $tier_query = "SELECT hb.id, hb.produk_id, hb.satuan_id, hb.level_id, hb.min_qty, hb.max_qty, hb.harga_satuan, hb.is_active,
                           lp.nama as nama_level, lp.kode as kode_level
                    FROM harga_bertingkat hb
                    JOIN level_pelanggan lp ON hb.level_id = lp.id
@@ -82,7 +84,8 @@ if ($check_hb && $check_hb->num_rows > 0) {
                 'max_qty' => $t_row['max_qty'] !== null ? (int)$t_row['max_qty'] : null,
                 'harga_satuan' => (float)$t_row['harga_satuan'],
                 'nama_level' => $t_row['nama_level'],
-                'kode_level' => $t_row['kode_level']
+                'kode_level' => $t_row['kode_level'],
+                'is_active' => (int)($t_row['is_active'] ?? 1)
             ];
         }
     }

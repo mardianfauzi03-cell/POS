@@ -2754,9 +2754,13 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 };
             }
 
-            const matched = tierRules.find(function(rule) {
-                if (parseInt(rule.is_active) !== 1) return false;
-                if (parseInt(rule.level_id) !== parseInt(customerLevelId)) return false;
+            const candidates = tierRules.filter(function(rule) {
+                if (rule.is_active !== undefined && rule.is_active !== null && parseInt(rule.is_active) !== 1) {
+                    return false;
+                }
+                if (parseInt(rule.level_id) !== parseInt(customerLevelId)) {
+                    return false;
+                }
 
                 const konv = parseFloat(activeSatuan ? (activeSatuan.konversi || 1) : 1) || 1;
                 const activeSatId = activeSatuan ? parseInt(activeSatuan.satuan_id) : null;
@@ -2774,11 +2778,25 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 }
 
                 const minQ = parseInt(rule.min_qty);
-                const maxQ = (rule.max_qty !== null && rule.max_qty !== '') ? parseInt(rule.max_qty) : null;
+                const maxQ = (rule.max_qty !== null && rule.max_qty !== '' && rule.max_qty !== undefined) ? parseInt(rule.max_qty) : null;
                 if (cumulativeQty < minQ) return false;
                 if (maxQ !== null && cumulativeQty > maxQ) return false;
                 return true;
             });
+
+            // Urutkan kandidat:
+            // 1. Prioritaskan aturan dengan satuan_id yang spesifik dibandingkan satuan_id null
+            // 2. Prioritaskan min_qty terbesar (DESC) agar tier quantity yang paling tepat digunakan
+            candidates.sort(function(a, b) {
+                const aHasSat = (a.satuan_id !== null && a.satuan_id !== undefined && a.satuan_id !== '') ? 1 : 0;
+                const bHasSat = (b.satuan_id !== null && b.satuan_id !== undefined && b.satuan_id !== '') ? 1 : 0;
+                if (aHasSat !== bHasSat) {
+                    return bHasSat - aHasSat;
+                }
+                return (parseInt(b.min_qty) || 0) - (parseInt(a.min_qty) || 0);
+            });
+
+            const matched = candidates.length > 0 ? candidates[0] : null;
 
             if (matched) {
                 const tierPrice = parseFloat(matched.harga_satuan ?? matched.harga ?? basePrice);
@@ -2836,41 +2854,20 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
         }
 
-        async function setActiveCustomer(newCust, forceConfirm) {
-            if (!newCust) return false;
-            const currentLevelId = window.activeCustomer ? parseInt(window.activeCustomer.level_id) : 1;
-            const newLevelId = parseInt(newCust.level_id) || 1;
-
-            if (cart.length > 0 && currentLevelId !== newLevelId && forceConfirm !== false) {
-                const currentName = (window.activeCustomer && window.activeCustomer.level_nama) ? window.activeCustomer.level_nama : 'Level Saat Ini';
-                const newName = newCust.level_nama || 'Level Baru';
-                
-                const confirmMsg = 'Level harga pelanggan berubah dari <strong>"' + currentName + '"</strong> ke <strong>"' + newName + '"</strong>.<br><br>Seluruh harga produk di keranjang akan dihitung ulang secara otomatis berdasarkan level baru.<br><br>Apakah Anda ingin melanjutkan?';
-                
-                let confirmed = false;
-                if (typeof showConfirmDialog === 'function') {
-                    confirmed = await showConfirmDialog(confirmMsg, {
-                        title: 'Konfirmasi Perubahan Level Harga',
-                        confirmText: 'Ya, Hitung Ulang',
-                        cancelText: 'Batal',
-                        tone: 'warning'
-                    });
-                } else {
-                    confirmed = confirm('Perhatian: Level harga pelanggan berubah dari "' + currentName + '" ke "' + newName + '".\n\nSeluruh harga produk di keranjang akan dihitung ulang secara otomatis berdasarkan level baru. Lanjutkan?');
-                }
-
-                if (!confirmed) {
-                    return false;
-                }
-            }
+        function applyCustomerState(newCust) {
+            if (!newCust) return;
+            const defLevel = window.DEFAULT_CUSTOMER_LEVEL || { id: 1, nama: 'Eceran', kode: 'ECERAN' };
+            const newLevelId = parseInt(newCust.level_id) || (defLevel ? parseInt(defLevel.id) : 1);
+            const newLevelNama = newCust.level_nama || newCust.nama_level || (defLevel ? (defLevel.nama || defLevel.nama_level || 'Eceran') : 'Eceran');
+            const newLevelKode = newCust.level_kode || newCust.kode_level || (defLevel ? (defLevel.kode || defLevel.kode_level || 'ECERAN') : 'ECERAN');
 
             window.activeCustomer = {
                 id: newCust.id || null,
                 nama: newCust.nama || 'Umum',
                 telepon: newCust.telepon || '',
                 level_id: newLevelId,
-                level_nama: newCust.level_nama || 'Eceran',
-                level_kode: newCust.level_kode || 'ECERAN'
+                level_nama: newLevelNama,
+                level_kode: newLevelKode
             };
 
             // Update UI Desktop
@@ -2905,8 +2902,39 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (modalCustPhone) {
                 modalCustPhone.value = window.activeCustomer.telepon || '';
             }
+        }
 
+        async function setActiveCustomer(newCust, forceConfirm) {
+            if (!newCust) return false;
+            const currentLevelId = window.activeCustomer ? parseInt(window.activeCustomer.level_id) : 1;
+            const newLevelId = parseInt(newCust.level_id) || 1;
+
+            if (cart.length > 0 && currentLevelId !== newLevelId && forceConfirm !== false) {
+                const currentName = (window.activeCustomer && window.activeCustomer.level_nama) ? window.activeCustomer.level_nama : 'Level Saat Ini';
+                const newName = newCust.level_nama || 'Level Baru';
+                
+                const confirmMsg = 'Level harga pelanggan berubah dari <strong>"' + currentName + '"</strong> ke <strong>"' + newName + '"</strong>.<br><br>Seluruh harga produk di keranjang akan dihitung ulang secara otomatis berdasarkan level baru.<br><br>Apakah Anda ingin melanjutkan?';
+                
+                let confirmed = false;
+                if (typeof showConfirmDialog === 'function') {
+                    confirmed = await showConfirmDialog(confirmMsg, {
+                        title: 'Konfirmasi Perubahan Level Harga',
+                        confirmText: 'Ya, Hitung Ulang',
+                        cancelText: 'Batal',
+                        tone: 'warning'
+                    });
+                } else {
+                    confirmed = confirm('Perhatian: Level harga pelanggan berubah dari "' + currentName + '" ke "' + newName + '".\n\nSeluruh harga produk di keranjang akan dihitung ulang secara otomatis berdasarkan level baru. Lanjutkan?');
+                }
+
+                if (!confirmed) {
+                    return false;
+                }
+            }
+
+            applyCustomerState(newCust);
             recalculateAllCartPrices(true);
+            saveCartToStorage();
             return true;
         }
 
@@ -3080,6 +3108,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
                 localStorage.setItem(STORAGE_KEY + '_discount', JSON.stringify(window.transactionDiscount || { type: 'rp', value: 0, amount: 0 }));
+                if (window.activeCustomer) {
+                    localStorage.setItem(STORAGE_KEY + '_customer', JSON.stringify(window.activeCustomer));
+                }
             } catch (e) {
                 console.warn('Failed to save cart to localStorage:', e);
             }
@@ -3087,6 +3118,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
         function loadCartFromStorage() {
             try {
+                // Restore active customer from storage first
+                const savedCust = localStorage.getItem(STORAGE_KEY + '_customer');
+                if (savedCust) {
+                    try {
+                        const parsedCust = JSON.parse(savedCust);
+                        if (parsedCust && parsedCust.nama) {
+                            applyCustomerState(parsedCust);
+                        }
+                    } catch (errCust) {
+                        console.warn('Failed to restore customer from localStorage:', errCust);
+                    }
+                }
+
                 const savedDisc = localStorage.getItem(STORAGE_KEY + '_discount');
                 if (savedDisc) {
                     try {
@@ -3107,6 +3151,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 console.warn('Failed to load cart from localStorage:', e);
                 localStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(STORAGE_KEY + '_discount');
+                localStorage.removeItem(STORAGE_KEY + '_customer');
             }
             return false;
         }
@@ -3115,6 +3160,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             try {
                 localStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(STORAGE_KEY + '_discount');
+                localStorage.removeItem(STORAGE_KEY + '_customer');
                 window.transactionDiscount = { type: 'rp', value: 0, amount: 0 };
             } catch (e) {
                 console.warn('Failed to clear cart storage:', e);
@@ -4412,14 +4458,17 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 window.transactionDiscount = { type: 'rp', value: 0, amount: 0 };
                 const manualDiscVal = document.getElementById('manualDiscountValue');
                 if (manualDiscVal) manualDiscVal.value = '';
-                renderCart();
                 clearCartStorage();
-                const desktopCustomerLabel = document.getElementById('kpDesktopCustomerName');
-                if (desktopCustomerLabel) desktopCustomerLabel.innerText = 'Umum';
-                const hiddenCustInput = document.getElementById('customerNameInput');
-                if (hiddenCustInput) hiddenCustInput.value = '';
-                const modalCustInput = document.getElementById('modalCustomerName');
-                if (modalCustInput) modalCustInput.value = '';
+                const defLevel = window.DEFAULT_CUSTOMER_LEVEL || { id: 1, nama: 'Eceran', kode: 'ECERAN' };
+                applyCustomerState({
+                    id: null,
+                    nama: 'Umum',
+                    telepon: '',
+                    level_id: defLevel.id,
+                    level_nama: defLevel.nama || defLevel.nama_level || 'Eceran',
+                    level_kode: defLevel.kode || defLevel.kode_level || 'ECERAN'
+                });
+                renderCart();
             });
         }
 
@@ -4749,8 +4798,17 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     window.transactionDiscount = { type: 'rp', value: 0, amount: 0 };
                     const manualDiscVal = document.getElementById('manualDiscountValue');
                     if (manualDiscVal) manualDiscVal.value = '';
-                    renderCart();
                     clearCartStorage();
+                    const defLevel = window.DEFAULT_CUSTOMER_LEVEL || { id: 1, nama: 'Eceran', kode: 'ECERAN' };
+                    applyCustomerState({
+                        id: null,
+                        nama: 'Umum',
+                        telepon: '',
+                        level_id: defLevel.id,
+                        level_nama: defLevel.nama || defLevel.nama_level || 'Eceran',
+                        level_kode: defLevel.kode || defLevel.kode_level || 'ECERAN'
+                    });
+                    renderCart();
                     // Reset biaya ongkir field
                     document.getElementById('biayaOngkir').value = '';
                     
