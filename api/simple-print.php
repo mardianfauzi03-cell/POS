@@ -10,16 +10,35 @@ header('Content-Type: application/json');
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
 
-// Log file for debugging
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'error' => 'Unauthorized access']);
+    exit;
+}
+
+// Log file for debugging (rotated at 2MB)
 $log_file = dirname(__DIR__) . '/debug_print.log';
 require_once dirname(__DIR__) . '/helpers/printer_helper.php';
 
 // Get input
 $input = json_decode(file_get_contents('php://input'), true);
 
-// Log the request
-$log_msg = date('Y-m-d H:i:s') . " - REQUEST: " . json_encode($input) . PHP_EOL;
-@file_put_contents($log_file, $log_msg, FILE_APPEND);
+// Rotate log if larger than 2MB
+if (file_exists($log_file) && filesize($log_file) > 2097152) {
+    @file_put_contents($log_file, date('Y-m-d H:i:s') . " - Log rotated.\n");
+}
+
+// Log request summary instead of full HTML body
+$log_summary = [
+    'time' => date('Y-m-d H:i:s'),
+    'printer' => $input['printer_name'] ?? null,
+    'type' => $input['printer_type'] ?? null,
+    'user' => $_SESSION['username'] ?? 'unknown'
+];
+@file_put_contents($log_file, date('Y-m-d H:i:s') . " - REQUEST: " . json_encode($log_summary) . PHP_EOL, FILE_APPEND);
 
 if (!$input || !isset($input['printer_name']) || !isset($input['html_content'])) {
     http_response_code(400);

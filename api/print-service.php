@@ -63,9 +63,9 @@ function send_json($payload, $status = 200) {
     exit;
 }
 
-// Validate request
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    send_json(['success' => false, 'error' => 'Method not allowed'], 405);
+// Validate session
+if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
+    send_json(['success' => false, 'error' => 'Unauthorized access'], 401);
 }
 
 // Get request data

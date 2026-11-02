@@ -6,7 +6,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
-    $role = $_POST['role'] ?? 'user';
+    // Whitelist role validation (cegah eskalasi privilege ke admin oleh pihak luar)
+    $allowed_roles = ['kasir', 'user'];
+    $isAdmin = (isset($_SESSION['loggedin']) && strtolower((string)($_SESSION['role'] ?? '')) === 'admin');
+    if ($isAdmin) {
+        $allowed_roles[] = 'admin';
+    }
+
+    $raw_role = strtolower(trim($_POST['role'] ?? 'user'));
+    $role = in_array($raw_role, $allowed_roles, true) ? $raw_role : 'user';
 
     // Validate input
     if (empty($username) || empty($password) || empty($confirm_password)) {
@@ -32,7 +40,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $check_stmt = $conn->prepare($check_sql);
     
     if (!$check_stmt) {
-        $_SESSION['error'] = "Database error: " . $conn->error;
+        error_log("Register check error: " . $conn->error);
+        $_SESSION['error'] = "Terjadi gangguan sistem. Silakan coba lagi.";
         header("Location: register.php");
         exit;
     }
@@ -55,7 +64,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $insert_stmt = $conn->prepare($insert_sql);
     
     if (!$insert_stmt) {
-        $_SESSION['error'] = "Database error: " . $conn->error;
+        error_log("Register insert error: " . $conn->error);
+        $_SESSION['error'] = "Terjadi gangguan sistem saat menyimpan data.";
         header("Location: register.php");
         exit;
     }

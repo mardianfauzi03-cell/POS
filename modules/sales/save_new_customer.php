@@ -62,7 +62,11 @@ if ($level_id <= 0) {
         $level_kode = 'ECERAN';
     }
 } else {
-    $lvlInfo = $conn->query("SELECT nama, kode FROM level_pelanggan WHERE id = $level_id")->fetch_assoc();
+    $lvlStmt = $conn->prepare("SELECT nama, kode FROM level_pelanggan WHERE id = ?");
+    $lvlStmt->bind_param("i", $level_id);
+    $lvlStmt->execute();
+    $lvlInfo = $lvlStmt->get_result()->fetch_assoc();
+    $lvlStmt->close();
     $level_nama = $lvlInfo['nama'] ?? 'Eceran';
     $level_kode = $lvlInfo['kode'] ?? 'ECERAN';
 }

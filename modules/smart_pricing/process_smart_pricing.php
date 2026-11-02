@@ -290,12 +290,17 @@ try {
                 exit;
             }
 
-            $curRes = $conn->query("SELECT * FROM harga_bertingkat WHERE id = $id");
+            $curStmt = $conn->prepare("SELECT * FROM harga_bertingkat WHERE id = ?");
+            $curStmt->bind_param("i", $id);
+            $curStmt->execute();
+            $curRes = $curStmt->get_result();
             if (!$curRes || $curRes->num_rows === 0) {
+                $curStmt->close();
                 echo json_encode(['success' => false, 'message' => 'Aturan tidak ditemukan']);
                 exit;
             }
             $cur = $curRes->fetch_assoc();
+            $curStmt->close();
 
             $userId = $_SESSION['user_id'] ?? null;
             $username = $_SESSION['username'] ?? null;
@@ -314,7 +319,12 @@ try {
                 'username' => $username
             ]);
 
-            $conn->query("DELETE FROM harga_bertingkat WHERE id = $id");
+            $delStmt = $conn->prepare("DELETE FROM harga_bertingkat WHERE id = ?");
+            if ($delStmt) {
+                $delStmt->bind_param("i", $id);
+                $delStmt->execute();
+                $delStmt->close();
+            }
             echo json_encode(['success' => true, 'message' => 'Aturan harga berhasil dihapus.']);
             break;
 

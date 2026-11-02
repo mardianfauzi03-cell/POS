@@ -7,12 +7,19 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
+require_once __DIR__ . '/../../helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'products'
 enforceMenuAccess($conn, 'products');
 
-if (isset($_GET['id'])) {
-    $id = intval($_GET['id']);
+if (isset($_GET['id']) || isset($_POST['id'])) {
+    $token = $_POST['csrf_token'] ?? $_GET['csrf_token'] ?? '';
+    if (!validateCsrfToken($token)) {
+        echo "<script>alert('Akses ditolak: Token keamanan (CSRF) tidak valid atau sesi berakhir. Silakan muat ulang halaman.'); window.location='products.php';</script>";
+        exit;
+    }
+    
+    $id = intval($_POST['id'] ?? $_GET['id']);
     
     // Check apakah produk masih digunakan di produk_satuan
     $checkStmt = $conn->prepare("SELECT COUNT(*) as total FROM produk_satuan WHERE produk_id = ?");
@@ -84,5 +91,4 @@ if (isset($_GET['id'])) {
 } else {
     header("Location: products.php");
 }
-?>
 ?>

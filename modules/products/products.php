@@ -11,22 +11,25 @@ enforceMenuAccess($conn, 'products');
 // Load DB config directly
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/price_calculator.php';
-// Ensure necessary columns exist to avoid runtime errors
-try {
-    $colKb = $conn->query("SHOW COLUMNS FROM produk LIKE 'kode_bar'");
-    if (!$colKb || $colKb->num_rows === 0) {
-        $conn->query("ALTER TABLE produk ADD COLUMN kode_bar VARCHAR(100) UNIQUE AFTER kode");
+// Ensure necessary columns exist (verified at most once per user session)
+if (empty($_SESSION['__produk_schema_verified'])) {
+    try {
+        $colKb = $conn->query("SHOW COLUMNS FROM produk LIKE 'kode_bar'");
+        if (!$colKb || $colKb->num_rows === 0) {
+            $conn->query("ALTER TABLE produk ADD COLUMN kode_bar VARCHAR(100) UNIQUE AFTER kode");
+        }
+        $colKat = $conn->query("SHOW COLUMNS FROM produk LIKE 'kategori_id'");
+        if (!$colKat || $colKat->num_rows === 0) {
+            $conn->query("ALTER TABLE produk ADD COLUMN kategori_id INT NULL AFTER stok");
+        }
+        $colActive = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
+        if (!$colActive || $colActive->num_rows === 0) {
+            $conn->query("ALTER TABLE produk ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER stok");
+        }
+        $_SESSION['__produk_schema_verified'] = true;
+    } catch (Exception $e) {
+        // silently ignore; page will still render
     }
-    $colKat = $conn->query("SHOW COLUMNS FROM produk LIKE 'kategori_id'");
-    if (!$colKat || $colKat->num_rows === 0) {
-        $conn->query("ALTER TABLE produk ADD COLUMN kategori_id INT NULL AFTER stok");
-    }
-    $colActive = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
-    if (!$colActive || $colActive->num_rows === 0) {
-        $conn->query("ALTER TABLE produk ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER stok");
-    }
-} catch (Exception $e) {
-    // silently ignore; page will still render
 }
 
 if (!function_exists('getProductInitials')) {

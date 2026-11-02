@@ -19,7 +19,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $stmt = $conn->prepare($sql);
     
     if (!$stmt) {
-        $_SESSION['error'] = "Database error: " . $conn->error;
+        error_log("Login prepare error: " . $conn->error);
+        $_SESSION['error'] = "Terjadi kesalahan sistem. Silakan coba beberapa saat lagi.";
         header("Location: login.php");
         exit;
     }
@@ -31,13 +32,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if ($result->num_rows > 0) {
         $user = $result->fetch_assoc();
         if (password_verify($password, $user['kata_sandi'])) {
+            // Prevent Session Fixation
+            session_regenerate_id(true);
+            
             $_SESSION['loggedin'] = true;
             $_SESSION['username'] = $user['nama_pengguna'];
             $_SESSION['role'] = $user['peran'];
             $_SESSION['user_id'] = $user['id'];
             
-                        // Log aktivitas login
-                        logLogin($conn, $user['id'], $user['nama_pengguna']);
+            // Log aktivitas login
+            logLogin($conn, $user['id'], $user['nama_pengguna']);
             
             header("Location: ../index.php");
             exit;

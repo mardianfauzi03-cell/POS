@@ -56,7 +56,8 @@ function hapusProduk(id) {
 
 function confirmDelete() {
     if (pendingDeleteId) {
-        window.location.href = 'delete_product.php?id=' + pendingDeleteId;
+        var token = window.CSRF_TOKEN ? '&csrf_token=' + encodeURIComponent(window.CSRF_TOKEN) : '';
+        window.location.href = 'delete_product.php?id=' + pendingDeleteId + token;
     }
 }
 

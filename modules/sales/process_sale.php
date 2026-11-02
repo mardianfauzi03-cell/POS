@@ -347,38 +347,53 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                 // Update stock - kurangi dengan qty * konversi (dalam satuan dasar/pcs)
                 $new_stock = $stock - $qty_berkurang;
-                $conn->query("UPDATE produk SET stok = $new_stock WHERE id = $product_id");
+                $updStockStmt = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ?");
+                if ($updStockStmt) {
+                    $updStockStmt->bind_param("di", $new_stock, $product_id);
+                    $updStockStmt->execute();
+                    $updStockStmt->close();
+                }
             } else {
-                respond_json(false, 'Gagal menyimpan penjualan: ' . $conn->error);
+                error_log("Gagal menyimpan transaksi_detail: " . $conn->error);
+                respond_json(false, 'Gagal menyimpan rincian penjualan.');
             }
         }
 
         // Handle piutang if payment method is piutang
         $payment_method = $_POST['payment_method'] ?? 'cash';
         if ($payment_method === 'piutang' && !empty($customer_name)) {
-            // Get or create customer
-            $customer_name_esc = $conn->real_escape_string($customer_name);
-            $pelanggan_check = $conn->query("SELECT id FROM pelanggan WHERE nama = '$customer_name_esc'");
+            // Get or create customer via prepared statement
+            $pelanggan_check_stmt = $conn->prepare("SELECT id FROM pelanggan WHERE nama = ?");
+            $pelanggan_check_stmt->bind_param("s", $customer_name);
+            $pelanggan_check_stmt->execute();
+            $pelanggan_check = $pelanggan_check_stmt->get_result();
             
-            if ($pelanggan_check->num_rows > 0) {
-                $pelanggan_id = $pelanggan_check->fetch_assoc()['id'];
+            if ($pelanggan_check && $pelanggan_check->num_rows > 0) {
+                $pelanggan_id = (int)$pelanggan_check->fetch_assoc()['id'];
             } else {
                 // Create new customer
-                $conn->query("INSERT INTO pelanggan (nama) VALUES ('$customer_name_esc')");
-                $pelanggan_id = $conn->insert_id;
+                $new_cust_stmt = $conn->prepare("INSERT INTO pelanggan (nama) VALUES (?)");
+                $new_cust_stmt->bind_param("s", $customer_name);
+                $new_cust_stmt->execute();
+                $pelanggan_id = (int)$conn->insert_id;
+                $new_cust_stmt->close();
             }
+            $pelanggan_check_stmt->close();
             
             // Create piutang record
             $nomor_faktur = 'INV' . date('Ymd') . str_pad($conn->query("SELECT COUNT(*) as count FROM piutang WHERE DATE(dibuat_pada) = CURDATE()")->fetch_assoc()['count'] + 1, 4, '0', STR_PAD_LEFT);
             $term_of_payment = intval($_POST['term_of_payment'] ?? 7);
             $jatuh_tempo = date('Y-m-d', strtotime("+" . $term_of_payment . " days"));
-            $piutang_notes = $conn->real_escape_string($_POST['piutang_notes'] ?? '');
-            $dibuat_oleh = $_SESSION['user_id'] ?? null;
+            $piutang_notes = trim((string)($_POST['piutang_notes'] ?? ''));
+            $dibuat_oleh = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
             
-            $piutang_sql = "INSERT INTO piutang (nomor_faktur, pelanggan_id, nomor_struk, total_jumlah, sisa_jumlah, tanggal_jatuh_tempo, status, catatan, dibuat_oleh) 
-            VALUES ('$nomor_faktur', $pelanggan_id, '$receipt_number', $total_transaction, $total_transaction, '$jatuh_tempo', 'unpaid', '$piutang_notes', " . ($dibuat_oleh ? $dibuat_oleh : 'NULL') . ")";
-            
-            $conn->query($piutang_sql);
+            $piutang_stmt = $conn->prepare("INSERT INTO piutang (nomor_faktur, pelanggan_id, nomor_struk, total_jumlah, sisa_jumlah, tanggal_jatuh_tempo, status, catatan, dibuat_oleh) 
+            VALUES (?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)");
+            if ($piutang_stmt) {
+                $piutang_stmt->bind_param('sisddssi', $nomor_faktur, $pelanggan_id, $receipt_number, $total_transaction, $total_transaction, $jatuh_tempo, $piutang_notes, $dibuat_oleh);
+                $piutang_stmt->execute();
+                $piutang_stmt->close();
+            }
         }
 
         // Add biaya ongkir to total transaction
@@ -413,21 +428,39 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $total_customer_points = $pointResult['total_points'];
 
             if ($points_awarded > 0 && !empty($receipt_number)) {
-                $r_esc = $conn->real_escape_string($receipt_number);
-                $conn->query("UPDATE penjualan SET poin_didapat = $points_awarded WHERE nomor_struk = '$r_esc'");
+                $updPoinStmt = $conn->prepare("UPDATE penjualan SET poin_didapat = ? WHERE nomor_struk = ?");
+                if ($updPoinStmt) {
+                    $updPoinStmt->bind_param("is", $points_awarded, $receipt_number);
+                    $updPoinStmt->execute();
+                    $updPoinStmt->close();
+                }
             }
         } else if (!empty($customer_name) && !empty($customer_phone)) {
             // Update nomor telepon untuk pelanggan tanpa poin (misal pelanggan umum bernomor)
-            $c_name_esc = $conn->real_escape_string($customer_name);
-            $c_phone_esc = $conn->real_escape_string($customer_phone);
-            $check_cust = $conn->query("SELECT id, telepon FROM pelanggan WHERE nama = '$c_name_esc' LIMIT 1");
-            if ($check_cust && $check_cust->num_rows > 0) {
-                $cust_row = $check_cust->fetch_assoc();
-                if (empty($cust_row['telepon'])) {
-                    $conn->query("UPDATE pelanggan SET telepon = '$c_phone_esc' WHERE id = " . $cust_row['id']);
+            $chkCustStmt = $conn->prepare("SELECT id, telepon FROM pelanggan WHERE nama = ? LIMIT 1");
+            if ($chkCustStmt) {
+                $chkCustStmt->bind_param("s", $customer_name);
+                $chkCustStmt->execute();
+                $check_cust = $chkCustStmt->get_result();
+                if ($check_cust && $check_cust->num_rows > 0) {
+                    $cust_row = $check_cust->fetch_assoc();
+                    if (empty($cust_row['telepon'])) {
+                        $updTelpStmt = $conn->prepare("UPDATE pelanggan SET telepon = ? WHERE id = ?");
+                        if ($updTelpStmt) {
+                            $updTelpStmt->bind_param("si", $customer_phone, $cust_row['id']);
+                            $updTelpStmt->execute();
+                            $updTelpStmt->close();
+                        }
+                    }
+                } else if ($payment_method !== 'piutang') {
+                    $insCustStmt = $conn->prepare("INSERT INTO pelanggan (nama, telepon) VALUES (?, ?)");
+                    if ($insCustStmt) {
+                        $insCustStmt->bind_param("ss", $customer_name, $customer_phone);
+                        $insCustStmt->execute();
+                        $insCustStmt->close();
+                    }
                 }
-            } else if ($payment_method !== 'piutang') {
-                $conn->query("INSERT INTO pelanggan (nama, telepon) VALUES ('$c_name_esc', '$c_phone_esc')");
+                $chkCustStmt->close();
             }
         }
 

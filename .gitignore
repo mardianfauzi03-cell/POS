@@ -1,0 +1,19 @@
+# Environment files
+.env
+.env.local
+
+# Logs
+*.log
+debug_print.log
+
+# Temporary & quarantine
+cleanup/quarantine/
+.tmp/
+*.tmp
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.venv/
