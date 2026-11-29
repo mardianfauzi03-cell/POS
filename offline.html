@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mode Offline - POS Toko Beras</title>
+    <link href="/pos%20beras/assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/pos%20beras/assets/vendor/fontawesome/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .offline-container {
+            background: white;
+            border-radius: 15px;
+            padding: 40px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            max-width: 500px;
+            margin: 20px;
+        }
+        .offline-icon {
+            font-size: 80px;
+            color: #667eea;
+            margin-bottom: 20px;
+        }
+        .offline-title {
+            font-size: 28px;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .offline-text {
+            font-size: 16px;
+            color: #666;
+            line-height: 1.6;
+            margin-bottom: 30px;
+        }
+        .offline-tips {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: left;
+            margin-bottom: 30px;
+        }
+        .offline-tips h5 {
+            font-size: 14px;
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        .offline-tips ul {
+            font-size: 14px;
+            color: #555;
+            margin: 0;
+            padding-left: 20px;
+        }
+        .offline-tips li {
+            margin-bottom: 8px;
+        }
+        .status-badge {
+            display: inline-block;
+            background: #dc3545;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+        .spinner-border {
+            color: #667eea;
+        }
+        @media (max-width: 600px) {
+            .offline-container {
+                padding: 25px;
+            }
+            .offline-icon {
+                font-size: 60px;
+            }
+            .offline-title {
+                font-size: 22px;
+            }
+            .offline-text {
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="offline-container">
+        <div class="offline-icon">
+            <i class="fas fa-wifi-slash"></i>
+        </div>
+        <div class="status-badge">Offline Mode</div>
+        <div class="offline-title">Tidak Ada Koneksi Internet</div>
+        <div class="offline-text">
+            Anda sedang dalam mode offline. Beberapa fitur mungkin tidak tersedia.
+        </div>
+        
+        <div class="offline-tips">
+            <h5><i class="fas fa-info-circle"></i> Tips:</h5>
+            <ul>
+                <li>Periksa koneksi internet Anda</li>
+                <li>Coba refresh halaman ketika kembali online</li>
+                <li>Data akan tersinkronisasi otomatis saat online</li>
+                <li>Transaksi saat offline akan disimpan lokal</li>
+            </ul>
+        </div>
+
+        <div class="spinner-border spinner-border-sm me-2" role="status">
+            <span class="visually-hidden">Menunggu koneksi...</span>
+        </div>
+        <small class="text-muted">Menunggu koneksi internet kembali...</small>
+    </div>
+
+    <script>
+        // Check connection status
+        function checkConnection() {
+            fetch('/pos%20beras/api/health-check.php', {
+                method: 'HEAD',
+                cache: 'no-store'
+            }).then(() => {
+                window.location.href = '/pos%20beras/index.php';
+            }).catch(() => {
+                // Still offline
+                setTimeout(checkConnection, 3000);
+            });
+        }
+
+        // Start checking after 3 seconds
+        setTimeout(checkConnection, 3000);
+
+        // Listen for online event
+        window.addEventListener('online', () => {
+            window.location.href = '/pos%20beras/index.php';
+        });
+    </script>
+</body>
+</html>
