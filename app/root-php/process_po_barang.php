@@ -59,6 +59,31 @@ function is_duplicate_submission($moduleKey, $fingerprint, $windowSeconds = 8) {
     return $last['fingerprint'] === $fingerprint && ($now - (int)$last['time']) <= $windowSeconds;
 }
 
+function get_current_user_id($conn) {
+    $user_id = intval($_SESSION['user_id'] ?? $_SESSION['id'] ?? $_SESSION['pengguna_id'] ?? 0);
+    if ($user_id <= 0 && !empty($_SESSION['username'])) {
+        $u_stmt = $conn->prepare("SELECT id FROM pengguna WHERE nama_pengguna = ? LIMIT 1");
+        if ($u_stmt) {
+            $u_stmt->bind_param("s", $_SESSION['username']);
+            $u_stmt->execute();
+            $u_res = $u_stmt->get_result();
+            if ($u_row = $u_res->fetch_assoc()) {
+                $user_id = intval($u_row['id']);
+                $_SESSION['user_id'] = $user_id;
+            }
+            $u_stmt->close();
+        }
+    }
+    if ($user_id <= 0) {
+        $first_user = $conn->query("SELECT id FROM pengguna ORDER BY id ASC LIMIT 1");
+        if ($first_user && ($fu = $first_user->fetch_assoc())) {
+            $user_id = intval($fu['id']);
+            $_SESSION['user_id'] = $user_id;
+        }
+    }
+    return $user_id > 0 ? $user_id : 1;
+}
+
 // User sudah divalidasi di awal file dengan enforceMenuAccess
 
 $action = $_GET['action'] ?? $_POST['action'] ?? null;
@@ -66,11 +91,11 @@ $action = $_GET['action'] ?? $_POST['action'] ?? null;
 try {
     ensure_po_detail_columns($conn);
     $supports_extended_detail = po_detail_supports_extended_columns($conn);
+    $user_id = get_current_user_id($conn);
 
     if ($action === 'delete') {
         // Hapus PO
         $po_id = intval($_GET['id'] ?? 0);
-        $user_id = intval($_SESSION['user_id'] ?? 0);
         
         // Get PO data for logging
         $get_po_query = "SELECT nomor_po FROM po_barang WHERE id = ?";
@@ -243,8 +268,8 @@ try {
         $supplier_id = intval($_POST['supplier_id'] ?? 0);
         $tanggal_po = $_POST['tanggal_po'] ?? date('Y-m-d');
         $keterangan = $_POST['keterangan'] ?? '';
-        $items_json = $_POST['items_json'] ?? '[]';
-        $user_id = intval($_SESSION['user_id'] ?? 0);
+        $items_raw = $_POST['items_json'] ?? '[]';
+        $user_id = get_current_user_id($conn);
         
         // Ambil biaya tambahan
         $biaya_sopir = isset($_POST['biaya_sopir']) ? (float)$_POST['biaya_sopir'] : 0;
@@ -255,9 +280,16 @@ try {
             throw new Exception("Supplier tidak valid");
         }
         
-        $items = json_decode($items_json, true);
+        if (is_array($items_raw)) {
+            $items = $items_raw;
+            $items_json = json_encode($items);
+        } else {
+            $items_json = (string)$items_raw;
+            $items = json_decode($items_json, true) ?? [];
+        }
+
         if (empty($items)) {
-            throw new Exception("Tidak ada produk dalam PO");
+            throw new Exception("Tidak ada produk dalam PO. Silakan tambahkan barang ke daftar PO terlebih dahulu.");
         }
 
         $duplicateFingerprint = hash('sha256', json_encode([

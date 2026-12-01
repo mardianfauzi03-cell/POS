@@ -117,6 +117,22 @@ function getMenuAccessDefinitions() {
         'retur_pembelian_report' => [
             'label' => 'Laporan Retur Pembelian',
             'roles' => ['admin']
+        ],
+        'shift' => [
+            'label' => 'Shift Kasir',
+            'roles' => ['user', 'admin']
+        ],
+        'setoran' => [
+            'label' => 'Setoran Kas',
+            'roles' => ['user', 'admin']
+        ],
+        'sales_by_product' => [
+            'label' => 'Laporan - Penjualan per Produk',
+            'roles' => ['admin']
+        ],
+        'stock_card' => [
+            'label' => 'Laporan - Kartu Stok',
+            'roles' => ['admin']
         ]
     ];
 }

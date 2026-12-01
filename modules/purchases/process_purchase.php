@@ -4,6 +4,7 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
+require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
 
 // Check if logged in
 if (!isset($_SESSION['loggedin'])) {
@@ -220,6 +221,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 throw new Exception('Failed to update stock: ' . $update_stmt->error);
             }
             $update_stmt->close();
+
+            // Catat ke kartu stok (mutasi stok)
+            $user_id_tx = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            $username_tx = $_SESSION['username'] ?? 'Admin';
+            $stk_res = $conn->query("SELECT stok FROM produk WHERE id = $product_id");
+            $new_bal = ($stk_res && $stk_row = $stk_res->fetch_assoc()) ? (float)$stk_row['stok'] : 0;
+            logStockMutation($conn, $product_id, 'pembelian', $no_sj, $jumlah_konversi, 0, $new_bal, $satuan_digunakan, "Pembelian SJ $no_sj: $nama_produk x $quantity $satuan_digunakan", $user_id_tx, $username_tx);
 
             // Update harga jual multisatuan default jika diberikan
             if ($ms_price > 0 && $ps_id > 0) {

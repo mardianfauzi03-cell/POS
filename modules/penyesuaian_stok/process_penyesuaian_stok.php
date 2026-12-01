@@ -2,6 +2,7 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
 
 ini_set('display_errors', 0);
 error_reporting(0);
@@ -200,6 +201,17 @@ if ($pengguna_id) {
 if ($insert_stmt->execute()) {
     $new_id = $conn->insert_id;
     logActivity($conn, "Tambah penyesuaian stok - $nama_produk_add ($jumlah $tipe_penyesuaian)", "penyesuaian_stok", $new_id);
+    
+    // Log mutasi stok
+    $new_saldo_res = $conn->query("SELECT stok, COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = " . intval($produk_id));
+    $row_s = $new_saldo_res ? $new_saldo_res->fetch_assoc() : null;
+    $final_stk = $row_s ? (float)$row_s['stok'] : ($tipe_penyesuaian === 'tambah' ? $current_stok + $jumlah : $current_stok - $jumlah);
+    $satuan_p = $row_s['satuan'] ?? 'pcs';
+    $q_in = ($tipe_penyesuaian === 'tambah') ? (float)$jumlah : 0;
+    $q_out = ($tipe_penyesuaian === 'kurang') ? (float)$jumlah : 0;
+    $u_name = $_SESSION['username'] ?? 'Petugas';
+    logStockMutation($conn, $produk_id, 'penyesuaian_stok', 'ADJ-' . $new_id, $q_in, $q_out, $final_stk, $satuan_p, "Penyesuaian stok: " . $keterangan, $pengguna_id, $u_name);
+
     if (ob_get_length()) { ob_clean(); }
     echo json_encode(['success' => true, 'message' => 'Penyesuaian berhasil ditambahkan']);
 } else {

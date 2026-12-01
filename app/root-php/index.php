@@ -8,60 +8,153 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/schema_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/shift_helper.php';
+
+ensureMasterPosSchema($conn);
 enforceMenuAccess($conn, 'dashboard');
 
 // Fetch pengaturan toko
 $settings = getStoreSettings($conn);
-$nama_toko = !empty($settings['nama_toko']) ? $settings['nama_toko'] : 'POS Toko Beras';
+$nama_toko = !empty($settings['nama_toko']) ? $settings['nama_toko'] : 'POS Toko';
 $logo_url = getStoreLogoUrl($settings['logo_toko'] ?? '');
 
-// Get dashboard stats dari transaksi_detail (single source of truth)
+function format_rupiah_dash($val) {
+    return 'Rp ' . number_format((float)$val, 0, ',', '.');
+}
+
+// 1. Omzet hari ini (transaksi_detail)
 $omset_query = "SELECT COALESCE(SUM(subtotal), 0) as omset FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
 $omset_result = $conn->query($omset_query);
-$omset = ($omset_result && $omset_result->num_rows > 0) ? $omset_result->fetch_assoc()['omset'] : 0;
+$omset = ($omset_result && $omset_result->num_rows > 0) ? (float)$omset_result->fetch_assoc()['omset'] : 0;
 
+// 2. Jumlah transaksi hari ini
+$count_trx_query = "SELECT COUNT(DISTINCT nomor_struk) as count_trx FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
+$count_trx_result = $conn->query($count_trx_query);
+$count_trx = ($count_trx_result && $count_trx_result->num_rows > 0) ? (int)$count_trx_result->fetch_assoc()['count_trx'] : 0;
+
+// 3. Laba kotor hari ini
 $profit_query = "SELECT COALESCE(SUM(keuntungan), 0) AS keuntungan FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
 $profit_result = $conn->query($profit_query);
-$profit = ($profit_result && $profit_result->num_rows > 0) ? $profit_result->fetch_assoc()['keuntungan'] : 0;
+$profit = ($profit_result && $profit_result->num_rows > 0) ? (float)$profit_result->fetch_assoc()['keuntungan'] : 0;
 
+// 4. Pengeluaran hari ini
+$expense_query = "SELECT COALESCE(SUM(jumlah), 0) as total_pengeluaran FROM pengeluaran WHERE DATE(tanggal_pengeluaran) = CURDATE()";
+$expense_result = $conn->query($expense_query);
+$total_expense = ($expense_result && $expense_result->num_rows > 0) ? (float)$expense_result->fetch_assoc()['total_pengeluaran'] : 0;
+
+// 5. Total Piutang belum lunas & Piutang Jatuh Tempo
 $total_piutang_query = "SELECT COALESCE(SUM(sisa_jumlah), 0) as total_piutang_belum_lunas FROM piutang WHERE status IN ('unpaid', 'partial', 'overdue')";
 $total_piutang_result = $conn->query($total_piutang_query);
-$total_piutang_belum_lunas = ($total_piutang_result && $total_piutang_result->num_rows > 0) ? $total_piutang_result->fetch_assoc()['total_piutang_belum_lunas'] : 0;
+$total_piutang_belum_lunas = ($total_piutang_result && $total_piutang_result->num_rows > 0) ? (float)$total_piutang_result->fetch_assoc()['total_piutang_belum_lunas'] : 0;
 
-// Get barang terlaris (best sellers)
+$overdue_query = "SELECT COUNT(*) as count_overdue, COALESCE(SUM(sisa_jumlah), 0) as nominal_overdue FROM piutang WHERE status IN ('unpaid', 'partial', 'overdue') AND (tanggal_jatuh_tempo <= CURDATE() OR status = 'overdue')";
+$overdue_res = $conn->query($overdue_query);
+$overdue_data = $overdue_res ? $overdue_res->fetch_assoc() : [];
+$count_overdue = (int)($overdue_data['count_overdue'] ?? 0);
+$nominal_overdue = (float)($overdue_data['nominal_overdue'] ?? 0);
+
+// 6. Penjualan berdasarkan metode pembayaran hari ini
+$metode_list = [];
+$metode_sql = "SELECT COALESCE(metode_pembayaran, 'Tunai') as metode, COUNT(DISTINCT nomor_struk) as jml, SUM(total) as total_nominal 
+               FROM penjualan 
+               WHERE DATE(tanggal_penjualan) = CURDATE() 
+               GROUP BY metode_pembayaran 
+               ORDER BY total_nominal DESC";
+$metode_res = $conn->query($metode_sql);
+$total_metode_nominal = 0;
+if ($metode_res) {
+    while ($m_row = $metode_res->fetch_assoc()) {
+        $metode_list[] = $m_row;
+        $total_metode_nominal += (float)$m_row['total_nominal'];
+    }
+}
+
+// 7. Ringkasan Shift Kasir Aktif
+$active_shift = getActiveShift($conn);
+$shift_summary = null;
+if ($active_shift) {
+    $shift_summary = calculateShiftSummary($conn, $active_shift['id']);
+}
+
+// 8. Barang terlaris (best sellers - 30 hari)
 $best_sellers_query = "SELECT p.id, p.nama, p.kode, SUM(td.jumlah) as total_terjual 
                        FROM transaksi_detail td 
                        JOIN produk p ON td.produk_id = p.id 
                        WHERE DATE(td.tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
-                       GROUP BY p.id 
+                       GROUP BY p.id, p.nama, p.kode 
                        ORDER BY total_terjual DESC 
-                       LIMIT 10";
+                       LIMIT 8";
 $best_sellers_result = $conn->query($best_sellers_query);
 
-// Get barang dengan stok paling sedikit (low stock)
-$low_stock_query = "SELECT id, nama, kode, stok 
+// 9. Barang dengan stok paling sedikit (low stock)
+$low_stock_query = "SELECT id, nama, kode, stok, COALESCE(satuan_default, 'pcs') as satuan 
                     FROM produk 
                     ORDER BY stok ASC 
-                    LIMIT 10";
+                    LIMIT 8";
 $low_stock_result = $conn->query($low_stock_query);
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="POS Beras">
+    <meta name="apple-mobile-web-app-title" content="POS">
     <title>Dashboard - <?php echo htmlspecialchars($nama_toko); ?></title>
-    <link rel="manifest" href="../../manifest.json">
+    <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect fill='%23667eea' width='192' height='192'/><text x='50%' y='50%' font-size='100' font-weight='bold' text-anchor='middle' dominant-baseline='middle' fill='white' font-family='Arial'>POS</text></svg>">
-    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect fill='%23667eea' width='192' height='192'/><text x='50%' y='50%' font-size='100' font-weight='bold' text-anchor='middle' dominant-baseline='middle' fill='white' font-family='Arial'>POS</text></svg>">
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css" rel="stylesheet">
     <link href="assets/css/modules/dashboard/index.css" rel="stylesheet">
+    <style>
+        .kpi-stat-box {
+            background: #fff;
+            border-radius: 12px;
+            padding: 18px 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+            border-left: 5px solid #3b82f6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 100%;
+        }
+        .kpi-stat-box.success { border-left-color: #10b981; }
+        .kpi-stat-box.info { border-left-color: #06b6d4; }
+        .kpi-stat-box.warning { border-left-color: #f59e0b; }
+        .kpi-stat-box.danger { border-left-color: #ef4444; }
+        .kpi-stat-box.purple { border-left-color: #8b5cf6; }
+        .kpi-stat-label { font-size: 0.82rem; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 4px; }
+        .kpi-stat-value { font-size: 1.5rem; font-weight: 800; color: #1e293b; }
+        .kpi-stat-sub { font-size: 0.78rem; color: #94a3b8; }
+        .kpi-stat-icon { font-size: 2.2rem; opacity: 0.25; }
+        
+        .shift-dashboard-card {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            color: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(15, 23, 42, 0.15);
+        }
+        .shift-stat-label { font-size: 0.75rem; text-transform: uppercase; color: #94a3b8; font-weight: 600; }
+        .shift-stat-val { font-size: 1.15rem; font-weight: 700; color: #f8fafc; }
+        
+        .progress-thin { height: 8px; border-radius: 4px; }
+        .cloud-badge-pill {
+            background: #eef2ff;
+            color: #4338ca;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+    </style>
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -80,130 +173,292 @@ $low_stock_result = $conn->query($low_stock_query);
                 <?php endif; ?>
             </div>
             
-            <!-- Posisi Tengah: Teks Berjalan (Marquee) dari Kanan ke Kiri -->
+            <!-- Posisi Tengah: Teks Berjalan -->
             <div class="dashboard-marquee-container flex-grow-1 mx-3" title="Pengumuman Toko">
                 <span class="dashboard-marquee-text text-primary fs-5">
-                    ✨ Selamat Datang di <?php echo htmlspecialchars($nama_toko); ?> ✨
+                    ✨ Selamat Datang di <?php echo htmlspecialchars($nama_toko); ?> - Point of Sale ✨
                 </span>
             </div>
 
             <div class="user-info d-lg-flex align-items-center d-none ms-auto flex-shrink-0">
-                <span class="me-3 text-dark fw-semibold"><i class="fas fa-user-circle me-1 text-primary"></i> <?php echo htmlspecialchars($_SESSION['username']); ?></span>
-                <a href="logout.php" class="btn btn-sm btn-outline-danger"><i class="fas fa-sign-out-alt me-1"></i>Logout</a>
+                <span class="me-3 text-dark fw-semibold"><i class="fas fa-user-circle me-1 text-primary"></i> <?php echo htmlspecialchars($_SESSION['username']); ?> (<?php echo htmlspecialchars(ucfirst($_SESSION['role'] ?? 'Kasir')); ?>)</span>
+                <a href="auth/logout.php" class="btn btn-sm btn-outline-danger"><i class="fas fa-sign-out-alt me-1"></i>Logout</a>
             </div>
         </nav>
 
         <!-- Dashboard Content -->
-        <div class="container-fluid">
-            <div class="welcome-header d-flex justify-content-between align-items-center mb-4 position-relative">
-                <div class="d-flex align-items-center gap-3">
-                    <?php if (!empty($logo_url)): ?>
-                        <div class="dashboard-store-logo p-2 bg-white rounded shadow-sm border d-sm-none">
-                            <img src="<?php echo htmlspecialchars($logo_url); ?>" alt="Logo" style="max-height: 38px; max-width: 100px; object-fit: contain;">
-                        </div>
-                    <?php endif; ?>
-                    <div>
-                        <h3 class="mb-0 fw-bold text-dark"><?php echo htmlspecialchars($nama_toko); ?></h3>
-                    </div>
+        <div class="container-fluid px-3 px-md-4 pb-4">
+            <div class="welcome-header d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+                <div>
+                    <h4 class="mb-1 fw-bold text-dark">Ringkasan Operasional Toko</h4>
+                    <span class="text-muted small">Update otomatis transaksi dan status persediaan hari ini</span>
                 </div>
 
-                <!-- Posisi Tengah: TimeDate Badge Realtime -->
-                <div class="pos-timedate-center pos-live-clock shadow-sm mx-auto my-2 my-md-0" title="Waktu & Tanggal Sistem">
-                    <i class="fas fa-clock"></i>
-                    <span class="clock-date"><?php echo date('d M Y'); ?></span>
-                    <span class="clock-time font-monospace fw-bold"><?php echo date('H:i:s'); ?></span>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="cloud-badge-pill"><i class="fas fa-cloud text-success"></i> Cloud Ready</span>
+                    <span class="cloud-badge-pill" id="pwaStatusPill"><i class="fas fa-wifi text-primary"></i> Online POS</span>
+                    <div class="pos-timedate-center pos-live-clock shadow-sm px-3 py-1 bg-white rounded border">
+                        <i class="fas fa-clock text-primary me-1"></i>
+                        <span class="clock-date"><?php echo date('d M Y'); ?></span>
+                        <span class="clock-time font-monospace fw-bold ms-1"><?php echo date('H:i'); ?></span>
+                    </div>
                 </div>
             </div>
 
-            <!-- Stats Cards -->
-            <div class="stats-cards">
-                <div class="stats-card success">
-                    <div class="stats-card-content">
-                        <h3>💰 Omset Hari Ini</h3>
-                        <div class="value"><?php echo 'Rp ' . number_format($omset, 0, ',', '.'); ?></div>
-                        <small>Total penjualan hari ini</small>
+            <!-- Overdue Receivables Alert if exists -->
+            <?php if ($count_overdue > 0): ?>
+                <div class="alert alert-warning border-0 shadow-sm d-flex justify-content-between align-items-center mb-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-exclamation-triangle fs-4 text-warning"></i>
+                        <div>
+                            <strong>Perhatian: Ada <?php echo $count_overdue; ?> Piutang Jatuh Tempo / Belum Lunas</strong>
+                            <div class="small">Total nominal jatuh tempo: <span class="fw-bold text-danger"><?php echo format_rupiah_dash($nominal_overdue); ?></span></div>
+                        </div>
                     </div>
-                    <i class="fas fa-chart-line"></i>
+                    <a href="modules/reports/receivables_report.php" class="btn btn-sm btn-warning fw-bold text-dark rounded-pill px-3">
+                        Lihat Laporan Piutang <i class="fas fa-arrow-right ms-1"></i>
+                    </a>
                 </div>
-                <div class="stats-card info">
-                    <div class="stats-card-content">
-                        <h3>📈 Keuntungan Hari Ini</h3>
-                        <div class="value"><?php echo 'Rp ' . number_format($profit, 0, ',', '.'); ?></div>
-                        <small>Total keuntungan hari ini</small>
+            <?php endif; ?>
+
+            <!-- Main Stats Cards (Omzet, Transaksi, Laba Kotor, Pengeluaran) -->
+            <div class="row g-3 mb-4">
+                <div class="col-xl-3 col-md-6">
+                    <div class="kpi-stat-box success">
+                        <div>
+                            <div class="kpi-stat-label">Omzet Hari Ini</div>
+                            <div class="kpi-stat-value text-success"><?php echo format_rupiah_dash($omset); ?></div>
+                            <div class="kpi-stat-sub">Dari total transaksi penjualan</div>
+                        </div>
+                        <i class="fas fa-cash-register kpi-stat-icon text-success"></i>
                     </div>
-                    <i class="fas fa-money-bill-wave"></i>
                 </div>
-                <div class="stats-card warning">
-                    <div class="stats-card-content">
-                        <h3>💳 Total Piutang</h3>
-                        <div class="value"><?php echo 'Rp ' . number_format($total_piutang_belum_lunas, 0, ',', '.'); ?></div>
-                        <small>Piutang yang belum dilunasi</small>
+                <div class="col-xl-3 col-md-6">
+                    <div class="kpi-stat-box info">
+                        <div>
+                            <div class="kpi-stat-label">Jumlah Transaksi</div>
+                            <div class="kpi-stat-value text-info"><?php echo number_format($count_trx, 0, ',', '.'); ?> <span class="fs-6 fw-normal text-muted">Struk</span></div>
+                            <div class="kpi-stat-sub">Transaksi hari ini</div>
+                        </div>
+                        <i class="fas fa-receipt kpi-stat-icon text-info"></i>
                     </div>
-                    <i class="fas fa-file-invoice-dollar"></i>
+                </div>
+                <div class="col-xl-3 col-md-6">
+                    <div class="kpi-stat-box purple">
+                        <div>
+                            <div class="kpi-stat-label">Laba Kotor Hari Ini</div>
+                            <div class="kpi-stat-value text-primary"><?php echo format_rupiah_dash($profit); ?></div>
+                            <div class="kpi-stat-sub">Margin omzet - harga pokok</div>
+                        </div>
+                        <i class="fas fa-chart-line kpi-stat-icon text-primary"></i>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-md-6">
+                    <div class="kpi-stat-box danger">
+                        <div>
+                            <div class="kpi-stat-label">Pengeluaran Hari Ini</div>
+                            <div class="kpi-stat-value text-danger"><?php echo format_rupiah_dash($total_expense); ?></div>
+                            <div class="kpi-stat-sub">Biaya operasional kas hari ini</div>
+                        </div>
+                        <i class="fas fa-hand-holding-usd kpi-stat-icon text-danger"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Middle Section: Shift Kasir & Payment Methods -->
+            <div class="row g-3 mb-4">
+                <!-- Shift Kasir Live Status Panel -->
+                <div class="col-lg-7">
+                    <div class="shift-dashboard-card h-100 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="fas fa-user-clock fs-4 text-warning"></i>
+                                    <div>
+                                        <h5 class="mb-0 fw-bold">Manajemen Shift Kasir</h5>
+                                        <small class="text-white-50">Kontrol laci kas & setoran shift saat ini</small>
+                                    </div>
+                                </div>
+                                <?php if ($active_shift): ?>
+                                    <span class="badge bg-success px-3 py-2 fs-7 rounded-pill"><i class="fas fa-circle me-1 animate-pulse" style="font-size: 8px;"></i> Shift Aktif (#<?php echo $active_shift['id']; ?>)</span>
+                                <?php else: ?>
+                                    <span class="badge bg-secondary px-3 py-2 fs-7 rounded-pill">Tidak Ada Shift Aktif</span>
+                                <?php endif; ?>
+                            </div>
+
+                            <?php if ($active_shift): ?>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-sm-3 col-6">
+                                        <div class="p-2 rounded bg-white bg-opacity-10">
+                                            <div class="shift-stat-label">Kasir</div>
+                                            <div class="shift-stat-val text-truncate"><?php echo htmlspecialchars($active_shift['nama_kasir']); ?></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-3 col-6">
+                                        <div class="p-2 rounded bg-white bg-opacity-10">
+                                            <div class="shift-stat-label">Buka Shift</div>
+                                            <div class="shift-stat-val"><?php echo date('H:i', strtotime($active_shift['waktu_buka'])); ?></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-3 col-6">
+                                        <div class="p-2 rounded bg-white bg-opacity-10">
+                                            <div class="shift-stat-label">Modal Awal</div>
+                                            <div class="shift-stat-val"><?php echo format_rupiah_dash($active_shift['saldo_awal']); ?></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-3 col-6">
+                                        <div class="p-2 rounded bg-white bg-opacity-10">
+                                            <div class="shift-stat-label">Penjualan Tunai</div>
+                                            <div class="shift-stat-val text-success"><?php echo format_rupiah_dash($shift_summary['penjualan_tunai'] ?? $active_shift['total_penjualan_tunai']); ?></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="p-3 rounded bg-white bg-opacity-10 d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="shift-stat-label text-warning">Estimasi Kas di Laci Saat Ini:</div>
+                                        <div class="fs-4 fw-bold text-warning"><?php echo format_rupiah_dash($shift_summary['kas_seharusnya'] ?? $active_shift['saldo_awal']); ?></div>
+                                        <small class="text-white-50" style="font-size: 11px;">(Modal Awal + Penjualan Tunai - Setoran Tunai - Pengeluaran Tunai)</small>
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <a href="modules/setoran/index.php" class="btn btn-sm btn-outline-warning">
+                                            <i class="fas fa-hand-holding-usd me-1"></i> Setoran Kas
+                                        </a>
+                                        <a href="modules/shift/index.php" class="btn btn-sm btn-light fw-bold text-dark">
+                                            <i class="fas fa-store-alt-slash me-1"></i> Tutup Shift
+                                        </a>
+                                    </div>
+                                </div>
+                            <?php else: ?>
+                                <div class="py-4 text-center">
+                                    <i class="fas fa-door-open fa-3x text-secondary mb-2" style="opacity: 0.5;"></i>
+                                    <p class="text-white-50 mb-3">Kasir belum membuka shift aktif. Buka shift terlebih dahulu sebelum melayani transaksi tunai.</p>
+                                    <a href="modules/shift/index.php" class="btn btn-primary px-4 rounded-pill">
+                                        <i class="fas fa-key me-1"></i> Buka Shift Sekarang
+                                    </a>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Penjualan Berdasarkan Metode Pembayaran -->
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-wallet me-2 text-primary"></i>Metode Pembayaran (Hari Ini)</h6>
+                            <span class="badge bg-light text-dark border"><?php echo count($metode_list); ?> Metode</span>
+                        </div>
+                        <div class="card-body">
+                            <?php if (empty($metode_list)): ?>
+                                <div class="text-center py-4 text-muted">
+                                    <i class="fas fa-credit-card fa-2x mb-2 text-secondary" style="opacity: 0.4;"></i>
+                                    <div class="small">Belum ada transaksi hari ini</div>
+                                </div>
+                            <?php else: ?>
+                                <?php foreach ($metode_list as $met): 
+                                    $pct = $total_metode_nominal > 0 ? round(($met['total_nominal'] / $total_metode_nominal) * 100) : 0;
+                                ?>
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="fw-bold small text-dark">
+                                                <i class="fas fa-check-circle text-primary me-1"></i> <?php echo htmlspecialchars(ucfirst($met['metode'])); ?>
+                                                <span class="text-muted fw-normal">(<?php echo $met['jml']; ?> trx)</span>
+                                            </span>
+                                            <span class="fw-bold text-dark small"><?php echo format_rupiah_dash($met['total_nominal']); ?> (<?php echo $pct; ?>%)</span>
+                                        </div>
+                                        <div class="progress progress-thin bg-light">
+                                            <div class="progress-bar bg-primary" role="progressbar" style="width: <?php echo $pct; ?>%"></div>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <!-- Best Sellers & Low Stock Tables -->
-            <div class="row mt-4">
+            <div class="row g-3">
                 <!-- Barang Terlaris -->
-                <div class="col-md-6">
-                    <div class="chart-container">
-                        <h3><i class="fas fa-fire"></i> Barang Terlaris (30 Hari Terakhir)</h3>
-                        <div class="table-responsive">
-                            <table class="table table-sm table-hover">
-                                <thead>
-                                    <tr>
-                                        <th>Nama Barang</th>
-                                        <th class="text-end">Terjual</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php
-                                    if ($best_sellers_result && $best_sellers_result->num_rows > 0) {
-                                        while ($row = $best_sellers_result->fetch_assoc()) {
-                                            echo "<tr>
-                                                <td>" . htmlspecialchars($row['nama']) . "</td>
-                                                <td class='text-end'><span class='badge bg-success'>" . $row['total_terjual'] . "</span></td>
-                                            </tr>";
-                                        }
-                                    } else {
-                                        echo "<tr><td colspan='2' class='text-center text-muted'>Belum ada transaksi</td></tr>";
-                                    }
-                                    ?>
-                                </tbody>
-                            </table>
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-fire me-2 text-danger"></i>Produk Terlaris (30 Hari Terakhir)</h6>
+                            <a href="modules/reports/sales_by_product.php" class="small text-primary text-decoration-none">Lihat Semua <i class="fas fa-chevron-right ms-1"></i></a>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-hover table-striped mb-0 align-middle">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Kode</th>
+                                            <th>Nama Produk</th>
+                                            <th class="text-end">Terjual</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php if ($best_sellers_result && $best_sellers_result->num_rows > 0): ?>
+                                            <?php while ($row = $best_sellers_result->fetch_assoc()): ?>
+                                                <tr>
+                                                    <td><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
+                                                    <td class="fw-semibold text-dark"><?php echo htmlspecialchars($row['nama']); ?></td>
+                                                    <td class="text-end">
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold fs-7">
+                                                            <?php echo number_format($row['total_terjual'], 0, ',', '.'); ?> item
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            <?php endwhile; ?>
+                                        <?php else: ?>
+                                            <tr><td colspan="3" class="text-center py-4 text-muted">Belum ada data penjualan 30 hari terakhir</td></tr>
+                                        <?php endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Barang dengan Stok Paling Sedikit -->
-                <div class="col-md-6">
-                    <div class="chart-container">
-                        <h3><i class="fas fa-exclamation-circle"></i> Barang Stok Paling Sedikit</h3>
-                        <div class="table-responsive">
-                            <table class="table table-sm table-hover">
-                                <thead>
-                                    <tr>
-                                        <th>Nama Barang</th>
-                                        <th class="text-end">Stok</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php
-                                    if ($low_stock_result && $low_stock_result->num_rows > 0) {
-                                        while ($row = $low_stock_result->fetch_assoc()) {
-                                            $stock_color = $row['stok'] == 0 ? 'danger' : ($row['stok'] < 5 ? 'warning' : 'success');
-                                            echo "<tr>
-                                                <td>" . htmlspecialchars($row['nama']) . "</td>
-                                                <td class='text-end'><span class='badge bg-" . $stock_color . "'>" . $row['stok'] . "</span></td>
-                                            </tr>";
-                                        }
-                                    } else {
-                                        echo "<tr><td colspan='2' class='text-center text-muted'>Belum ada produk</td></tr>";
-                                    }
-                                    ?>
-                                </tbody>
-                            </table>
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-exclamation-triangle me-2 text-warning"></i>Produk Stok Menipis</h6>
+                            <a href="modules/reports/stock_card.php" class="small text-primary text-decoration-none">Kartu Stok <i class="fas fa-chevron-right ms-1"></i></a>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-hover table-striped mb-0 align-middle">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Kode</th>
+                                            <th>Nama Produk</th>
+                                            <th class="text-end">Sisa Stok</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php if ($low_stock_result && $low_stock_result->num_rows > 0): ?>
+                                            <?php while ($row = $low_stock_result->fetch_assoc()): 
+                                                $stk = (float)$row['stok'];
+                                                $badge_color = ($stk <= 0) ? 'danger' : (($stk <= 5) ? 'warning text-dark' : 'secondary');
+                                            ?>
+                                                <tr>
+                                                    <td><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
+                                                    <td class="fw-semibold text-dark"><?php echo htmlspecialchars($row['nama']); ?></td>
+                                                    <td class="text-end">
+                                                        <span class="badge bg-<?php echo $badge_color; ?> fw-bold">
+                                                            <?php echo number_format($stk, 0, ',', '.'); ?> <?php echo htmlspecialchars($row['satuan'] ?: 'pcs'); ?>
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            <?php endwhile; ?>
+                                        <?php else: ?>
+                                            <tr><td colspan="3" class="text-center py-4 text-muted">Tidak ada data stok produk</td></tr>
+                                        <?php endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -213,62 +468,29 @@ $low_stock_result = $conn->query($low_stock_query);
 
     <!-- Scripts -->
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    
-    <!-- QZ Tray Dependencies & Checker -->
-    <?php if (file_exists(__DIR__ . '/assets/vendor/qz-tray/qz-tray.js')): ?>
-        <script src="assets/vendor/qz-tray/rsvp.min.js"></script>
-        <script src="assets/vendor/qz-tray/sha256.min.js"></script>
-        <script src="assets/vendor/qz-tray/sha256-compat.js"></script>
-        <script src="assets/vendor/qz-tray/qz-tray.js"></script>
-        <script src="assets/vendor/qz-tray/qz-tray-config.js"></script>
-    <?php endif; ?>
-    <script src="assets/js/qz-tray-checker.js"></script>
-    
     <script src="assets/js/common.js"></script>
-    <script src="assets/js/modules/dashboard/index.js"></script>
     
-    <!-- Service Worker Registration -->
+    <!-- Service Worker Registration for PWA & Offline Support -->
     <script>
-        // Register service worker for PWA functionality
         if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('../../assets/js/service-worker.js', {
-                    scope: '/pos%20beras/'
-                }).then(registration => {
-                    console.log('Service Worker registered successfully:', registration);
-                }).catch(error => {
-                    console.log('Service Worker registration failed:', error);
+            window.addEventListener('load', function() {
+                navigator.serviceWorker.register('assets/js/service-worker.js').then(function(reg) {
+                    console.log('PWA Service Worker registered:', reg.scope);
+                }).catch(function(err) {
+                    console.log('PWA Service Worker registration failed:', err);
                 });
             });
         }
 
-        // Detect online/offline status
-        window.addEventListener('online', () => {
-            console.log('Back online!');
-            // Show notification
-            if ('Notification' in window && Notification.permission === 'granted') {
-                new Notification('POS Toko Beras', {
-                    body: 'Koneksi kembali, aplikasi siap digunakan kembali',
-                    icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect fill="%23667eea" width="192" height="192"/><text x="50%" y="50%" font-size="100" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="white" font-family="Arial">POS</text></svg>'
-                });
-            }
+        window.addEventListener('online', function() {
+            const pill = document.getElementById('pwaStatusPill');
+            if (pill) pill.innerHTML = '<i class="fas fa-wifi text-success"></i> Online POS';
         });
 
-        window.addEventListener('offline', () => {
-            console.log('Gone offline!');
-            // Show notification
-            if ('Notification' in window && Notification.permission === 'granted') {
-                new Notification('Mode Offline Aktif', {
-                    body: 'Anda sedang dalam mode offline. Data akan tersinkronisasi saat online kembali.'
-                });
-            }
+        window.addEventListener('offline', function() {
+            const pill = document.getElementById('pwaStatusPill');
+            if (pill) pill.innerHTML = '<i class="fas fa-plane-slash text-danger"></i> Offline Mode';
         });
-
-        // Request notification permission
-        if ('Notification' in window && Notification.permission === 'default') {
-            Notification.requestPermission();
-        }
     </script>
 </body>
 </html>
-

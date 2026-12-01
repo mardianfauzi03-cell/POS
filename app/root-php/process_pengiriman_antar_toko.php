@@ -73,6 +73,31 @@ function is_duplicate_submission($moduleKey, $fingerprint, $windowSeconds = 8) {
     return $last['fingerprint'] === $fingerprint && ($now - (int)$last['time']) <= $windowSeconds;
 }
 
+function get_current_user_id($conn) {
+    $user_id = intval($_SESSION['user_id'] ?? $_SESSION['id'] ?? $_SESSION['pengguna_id'] ?? 0);
+    if ($user_id <= 0 && !empty($_SESSION['username'])) {
+        $u_stmt = $conn->prepare("SELECT id FROM pengguna WHERE nama_pengguna = ? LIMIT 1");
+        if ($u_stmt) {
+            $u_stmt->bind_param("s", $_SESSION['username']);
+            $u_stmt->execute();
+            $u_res = $u_stmt->get_result();
+            if ($u_row = $u_res->fetch_assoc()) {
+                $user_id = intval($u_row['id']);
+                $_SESSION['user_id'] = $user_id;
+            }
+            $u_stmt->close();
+        }
+    }
+    if ($user_id <= 0) {
+        $first_user = $conn->query("SELECT id FROM pengguna ORDER BY id ASC LIMIT 1");
+        if ($first_user && ($fu = $first_user->fetch_assoc())) {
+            $user_id = intval($fu['id']);
+            $_SESSION['user_id'] = $user_id;
+        }
+    }
+    return $user_id > 0 ? $user_id : 1;
+}
+
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'pengiriman_antar_toko'
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
@@ -82,11 +107,11 @@ $action = $_GET['action'] ?? $_POST['action'] ?? null;
 try {
     ensure_pengiriman_detail_columns($conn);
     $supports_extended_detail = pengiriman_detail_supports_extended_columns($conn);
+    $user_id = get_current_user_id($conn);
 
     if ($action === 'delete') {
         // Hapus pengiriman (batalkan pengiriman yang belum diterima)
         $pengiriman_id = intval($_GET['id'] ?? 0);
-        $user_id = intval($_SESSION['user_id'] ?? 0);
         
         // Cek status pengiriman dan get data for logging
         $check_query = "SELECT nomor_pengiriman, toko_asal, toko_tujuan, status FROM pengiriman_antar_toko WHERE id = ?";
@@ -140,8 +165,8 @@ try {
         $toko_tujuan = $_POST['toko_tujuan'] ?? '';
         $tanggal_pengiriman = $_POST['tanggal_pengiriman'] ?? date('Y-m-d');
         $keterangan = $_POST['keterangan'] ?? '';
-        $items_json = $_POST['items_json'] ?? '[]';
-        $user_id = intval($_SESSION['user_id'] ?? 0);
+        $items_raw = $_POST['items_json'] ?? '[]';
+        $user_id = get_current_user_id($conn);
         
         if (!$toko_asal || !$toko_tujuan) {
             throw new Exception("Toko asal dan toko tujuan wajib diisi");
@@ -151,9 +176,16 @@ try {
             throw new Exception("Toko asal dan toko tujuan harus berbeda");
         }
         
-        $items = json_decode($items_json, true);
+        if (is_array($items_raw)) {
+            $items = $items_raw;
+            $items_json = json_encode($items);
+        } else {
+            $items_json = (string)$items_raw;
+            $items = json_decode($items_json, true) ?? [];
+        }
+
         if (empty($items)) {
-            throw new Exception("Tidak ada produk dalam pengiriman");
+            throw new Exception("Tidak ada produk dalam pengiriman. Silakan tambahkan barang ke daftar pengiriman terlebih dahulu.");
         }
 
         $duplicateFingerprint = hash('sha256', json_encode([

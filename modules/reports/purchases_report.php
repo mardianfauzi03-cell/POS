@@ -99,8 +99,8 @@ function format_rupiah_id($value) {
                 <table class="table table-striped">
                 <thead>
                     <tr>
-                        <th>Supplier</th>
                         <th>Produk</th>
+                        <th>Supplier</th>
                         <th style="text-align: center;">Jumlah</th>
                         <th style="text-align: right;">Biaya Total</th>
                         <th>Tanggal</th>
@@ -108,22 +108,30 @@ function format_rupiah_id($value) {
                 </thead>
                 <tbody>
                     <?php
-                    $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id JOIN produk ON pembelian.produk_id = produk.id WHERE DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date' AND '$end_date' ORDER BY pembelian.tanggal_pembelian DESC";
+                    $start_date_escaped = $conn->real_escape_string($start_date);
+                    $end_date_escaped = $conn->real_escape_string($end_date);
+                    $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id JOIN produk ON pembelian.produk_id = produk.id WHERE DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date_escaped' AND '$end_date_escaped' ORDER BY pembelian.tanggal_pembelian DESC";
                     $result = $conn->query($sql);
                     $total_biaya = 0;
-                    if ($result->num_rows > 0) {
+                    if ($result && $result->num_rows > 0) {
                         while($row = $result->fetch_assoc()) {
+                            $tanggal_formatted = !empty($row["tanggal_pembelian"]) ? date('d-m-Y H:i:s', strtotime($row["tanggal_pembelian"])) : '-';
+                            $product_name = (string)($row["product"] ?? '-');
+                            $supplier_name = (string)($row["supplier"] ?? '-');
+                            $jumlah_display = is_numeric($row["jumlah"]) ? (fmod((float)$row["jumlah"], 1.0) == 0.0 ? number_format((float)$row["jumlah"], 0, ',', '.') : number_format((float)$row["jumlah"], 2, ',', '.')) : (string)($row["jumlah"] ?? '0');
+                            $total_cost = (float)($row["total_cost"] ?? 0);
+
                             echo "<tr>
-                                <td data-label='Produk'><strong>" . htmlspecialchars($row["product"]) . "</strong></td>
-                                <td data-label='Supplier'>" . htmlspecialchars($row["supplier"]) . "</td>
-                                <td data-label='Jumlah' style='text-align: center;'>" . htmlspecialchars($row["jumlah"]) . "</td>
-                                <td data-label='Biaya Total' style='text-align: right; font-weight: 700; color: #4f46e5;'>" . format_rupiah_id($row["total_cost"]) . "</td>
+                                <td data-label='Produk'><strong>" . htmlspecialchars($product_name) . "</strong></td>
+                                <td data-label='Supplier'>" . htmlspecialchars($supplier_name) . "</td>
+                                <td data-label='Jumlah' style='text-align: center;'>" . htmlspecialchars($jumlah_display) . "</td>
+                                <td data-label='Biaya Total' style='text-align: right; font-weight: 700; color: #4f46e5;'>" . format_rupiah_id($total_cost) . "</td>
                                 <td data-label='Tanggal'>" . htmlspecialchars($tanggal_formatted) . "</td>
                             </tr>";
-                            $total_biaya += $row["total_cost"];
+                            $total_biaya += $total_cost;
                         }
                     } else {
-                        echo "<tr><td colspan='5'>Tidak ada data pembelian</td></tr>";
+                        echo "<tr><td colspan='5' class='text-center'>Tidak ada data pembelian</td></tr>";
                     }
                     ?>
                 </tbody>

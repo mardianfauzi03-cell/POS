@@ -20,6 +20,19 @@ $conn->query($create_table_sql);
 // Log untuk debugging
 error_log("Add product form submitted: " . print_r($_POST, true));
 
+$is_ajax = (isset($_POST['is_ajax']) && $_POST['is_ajax'] == '1') || 
+           (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+
+function respondAddProductFail($message, $is_ajax) {
+    if ($is_ajax) {
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => $message]);
+        exit;
+    }
+    echo "<script>alert(" . json_encode($message) . "); window.location='products.php';</script>";
+    exit;
+}
+
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $kode = trim($_POST['kode']);
     $kode_bar = trim($_POST['barcode']); // Form uses 'barcode' but we save to 'kode_bar'
@@ -31,15 +44,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     // Validation
     if (empty($kode) || empty($nama) || $harga_beli <= 0 || $harga_jual <= 0 || $stok < 0) {
-        echo "<script>alert('Data tidak valid. Pastikan semua field diisi dengan benar.'); window.location='products.php';</script>";
-        exit;
+        respondAddProductFail('Data tidak valid. Pastikan semua field diisi dengan benar.', $is_ajax);
     }
 
     // Guard: jual tidak boleh lebih kecil dari modal
     if ($harga_jual < $harga_beli) {
+        $msg = '❌ Harga jual tidak boleh lebih kecil dari harga modal. Harga jual (Rp ' . number_format($harga_jual, 0, ',', '.') . ') harus lebih besar atau sama dengan harga modal (Rp ' . number_format($harga_beli, 0, ',', '.') . ')';
+        if ($is_ajax) {
+            respondAddProductFail($msg, $is_ajax);
+        }
         $_SESSION['alert'] = [
             'type' => 'danger',
-            'message' => '❌ Harga jual tidak boleh lebih kecil dari harga modal. Harga jual (Rp ' . number_format($harga_jual, 0, ',', '.') . ') harus lebih besar atau sama dengan harga modal (Rp ' . number_format($harga_beli, 0, ',', '.') . ')'
+            'message' => $msg
         ];
         echo "<script>window.location='products.php';</script>";
         exit;
@@ -48,8 +64,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Check if kode already exists
     $check = $conn->query("SELECT id FROM produk WHERE kode = '" . $conn->real_escape_string($kode) . "'");
     if ($check && $check->num_rows > 0) {
-        echo "<script>alert('Kode produk sudah ada. Gunakan kode yang berbeda.'); window.location='products.php';</script>";
-        exit;
+        respondAddProductFail('Kode produk sudah ada. Gunakan kode yang berbeda.', $is_ajax);
     }
 
     // Ensure produk has kode_bar column
@@ -62,8 +77,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if (!empty($kode_bar)) {
         $check = $conn->query("SELECT id FROM produk WHERE kode_bar = '" . $conn->real_escape_string($kode_bar) . "'");
         if ($check && $check->num_rows > 0) {
-            echo "<script>alert('Barcode/kode_bar sudah ada. Gunakan nilai yang berbeda.'); window.location='products.php';</script>";
-            exit;
+            respondAddProductFail('Barcode/kode_bar sudah ada. Gunakan nilai yang berbeda.', $is_ajax);
         }
     }
 
@@ -190,13 +204,32 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             logProduct($conn, $user_id, 'Tambah', $kode, $nama, $produk_id);
         }
         
+        if ($is_ajax) {
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => true,
+                'message' => 'Produk berhasil ditambahkan',
+                'product' => [
+                    'id' => $produk_id,
+                    'kode' => $kode,
+                    'kode_bar' => $kode_bar,
+                    'nama' => $nama,
+                    'harga_beli' => $harga_beli,
+                    'harga_jual' => $harga_jual,
+                    'stok' => $stok,
+                    'satuan_default' => $satuan_terkecil_nama
+                ]
+            ]);
+            exit;
+        }
+
         $_SESSION['alert'] = [
             'type' => 'success',
             'message' => '✅ Produk berhasil ditambahkan'
         ];
         echo "<script>window.location='products.php';</script>";
     } else {
-        echo "<script>alert('Error: " . $stmt->error . "'); window.location='products.php';</script>";
+        respondAddProductFail('Error: ' . $stmt->error, $is_ajax);
     }
     $stmt->close();
 }

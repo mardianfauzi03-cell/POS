@@ -442,9 +442,14 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     <div class="col-md-3">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <label class="form-label mb-0"><strong>Produk</strong></label>
-                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-barcode-scan" id="btnScanPurchaseProduct" title="Scan Barcode Kamera HP">
-                                                <i class="fas fa-camera"></i> <span style="font-size: 11px;">Scan</span>
-                                            </button>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-success btn-sm py-0 px-2" id="btnAddNewProductPurchase" data-bs-toggle="modal" data-bs-target="#modalTambahProdukPurchase" title="Tambah Produk Baru Langsung">
+                                                    <i class="fas fa-plus"></i> <span style="font-size: 11px;">+ Produk Baru</span>
+                                                </button>
+                                                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-barcode-scan" id="btnScanPurchaseProduct" title="Scan Barcode Kamera HP">
+                                                    <i class="fas fa-camera"></i> <span style="font-size: 11px;">Scan</span>
+                                                </button>
+                                            </div>
                                         </div>
                                         <div class="position-relative">
                                             <input type="text" class="form-control" id="productSearchInput" placeholder="Ketik nama produk / scan..." autocomplete="off">
@@ -638,6 +643,169 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         <i class="fas fa-print"></i> Cetak
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Tambah Produk Baru Langsung dari Pembelian -->
+    <div class="modal fade" id="modalTambahProdukPurchase" tabindex="-1" aria-labelledby="modalTambahProdukPurchaseLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg" style="max-width: 720px;">
+            <div class="modal-content font-aria-readable">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="modalTambahProdukPurchaseLabel"><i class="fas fa-plus-circle me-1"></i> Tambah Produk Baru</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="formTambahProdukPurchase">
+                    <input type="hidden" name="is_ajax" value="1">
+                    <div class="modal-body" style="padding: 1rem;">
+                        <div class="alert alert-info py-2 px-3 mb-3" style="font-size: 0.85rem;">
+                            <i class="fas fa-info-circle me-1"></i> Produk yang ditambahkan di sini akan otomatis dipilih untuk pembelian. Stok produk akan bertambah saat transaksi pembelian disimpan.
+                        </div>
+                        <h6 class="border-bottom pb-1 mb-2" style="font-size: 0.95rem;"><i class="fas fa-box"></i> Data Produk</h6>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Kode Produk <span class="text-danger">*</span></label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-sm" name="kode" id="kodeTambahPurchase" placeholder="BR001" required>
+                                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="autoGenerateProductCodePurchase(this)" title="Buat kode otomatis">Auto</button>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Nama Produk <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control form-control-sm" name="nama" id="namaTambahPurchase" placeholder="Nama Produk" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Barcode</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-sm" name="barcode" id="barcodeTambahPurchase" placeholder="Barcode">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm btn-barcode-scan" data-barcode-target="#barcodeTambahPurchase" title="Scan Barcode"><i class="fas fa-camera"></i></button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="autoGenerateProductBarcodePurchase(this)" title="Buat barcode otomatis">Auto</button>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Kategori</label>
+                                <select class="form-control form-control-sm" name="kategori_id" id="kategoriSelectPurchase">
+                                    <option value="">-- Pilih Kategori --</option>
+                                    <?php
+                                    $res_kat = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama");
+                                    if ($res_kat) {
+                                        while ($k = $res_kat->fetch_assoc()) {
+                                            echo "<option value='" . $k['id'] . "'>" . htmlspecialchars($k['nama']) . "</option>";
+                                        }
+                                    }
+                                    ?>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row g-2 mt-1">
+                            <div class="col-md-4">
+                                <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Beli <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambahPurchase" placeholder="0" step="0.01" required>
+                                <small class="text-muted d-block" style="font-size: 0.75rem;">per satuan dasar</small>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Jual <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambahPurchase" placeholder="0" step="0.01" required>
+                                <small class="text-muted d-block" style="font-size: 0.75rem;">per satuan dasar</small>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Stok Awal</label>
+                                <input type="number" class="form-control form-control-sm bg-light" name="stok" id="stokTambahPurchase" value="0" readonly title="Stok awal 0. Stok bertambah saat pembelian selesai.">
+                                <small class="text-muted d-block" style="font-size: 0.75rem;">(Stok bertambah via pembelian)</small>
+                            </div>
+                        </div>
+
+                        <!-- Multisatuan Section -->
+                        <h6 class="border-bottom pb-1 mb-2 mt-3" style="font-size: 0.95rem;"><i class="fas fa-balance-scale"></i> Multi Satuan</h6>
+                        
+                        <!-- Satuan Terkecil -->
+                        <div class="card mb-2">
+                            <div class="card-body" style="padding: 0.75rem;">
+                                <h6 class="mb-2" style="font-size: 0.9rem;"><i class="fas fa-box"></i> Satuan Terkecil (Dasar)</h6>
+                                <div class="row g-2">
+                                    <div class="col-md-12">
+                                        <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Pilih Satuan Dasar <span class="text-danger">*</span></label>
+                                        <select class="form-control form-control-sm" id="satuanTerkecilSelectPurchase" name="satuanTerkecilSelect" onchange="updateSatuanTerkecilPurchaseDisplay()">
+                                            <option value="pcs">pcs</option>
+                                            <option value="kg">kg</option>
+                                            <option value="gram">gram</option>
+                                            <option value="liter">liter</option>
+                                            <option value="bungkus">bungkus</option>
+                                            <?php
+                                            $res_satuan_p = $conn->query("SELECT id, nama_satuan FROM satuan ORDER BY nama_satuan");
+                                            if ($res_satuan_p) {
+                                                while ($sat = $res_satuan_p->fetch_assoc()) {
+                                                    if (!in_array(strtolower($sat['nama_satuan']), ['pcs','kg','gram','liter','bungkus'])) {
+                                                        echo "<option value='" . htmlspecialchars($sat['nama_satuan']) . "'>" . htmlspecialchars($sat['nama_satuan']) . "</option>";
+                                                    }
+                                                }
+                                            }
+                                            ?>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Form Tambah Satuan Konversi Inline -->
+                        <div class="card mb-2">
+                            <div class="card-header bg-light py-1">
+                                <h6 class="mb-0" style="font-size: 0.88rem;"><i class="fas fa-plus-circle"></i> Satuan Konversi (Opsional)</h6>
+                            </div>
+                            <div class="card-body" style="padding: 0.75rem;">
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label" style="font-size: 0.8rem; margin-bottom: 0.25rem;">Nama Satuan</label>
+                                        <input type="text" class="form-control form-control-sm" id="inputNamaSatuanPurchase" placeholder="Dus, Karung, Pak">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label" style="font-size: 0.8rem; margin-bottom: 0.25rem;">Isi / Konv</label>
+                                        <input type="number" class="form-control form-control-sm" id="inputJumlahKonversiPurchase" placeholder="10" min="1" step="1">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label" style="font-size: 0.8rem; margin-bottom: 0.25rem;">Harga Jual</label>
+                                        <input type="number" class="form-control form-control-sm" id="inputHargaSatuanPurchase" placeholder="Auto" step="0.01">
+                                    </div>
+                                    <div class="col-md-3 d-flex align-items-end">
+                                        <button type="button" class="btn btn-outline-primary btn-sm w-100" onclick="simpanSatuanKonversiPurchase()">
+                                            <i class="fas fa-plus"></i> Tambah
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tabel Satuan Konversi -->
+                        <div class="card">
+                            <div class="card-body p-2">
+                                <table class="table table-sm mb-0" id="tableSatuanPurchase" style="font-size: 0.82rem;">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Satuan</th>
+                                            <th>Isi</th>
+                                            <th>Harga Jual</th>
+                                            <th>Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="text-center text-muted" id="emptySatuanPurchaseRow">
+                                            <td colspan="4"><em>Belum ada satuan konversi tambahan</em></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <input type="hidden" name="satuan_data" id="satuanDataPurchase" value="[]">
+                        <input type="hidden" name="satuan_terkecil_nama" id="hiddenSatuanTerkecilNamaPurchase" value="pcs">
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="button" class="btn btn-success" id="btnSimpanProdukPurchase" onclick="submitProdukBaruPurchase()">
+                            <i class="fas fa-save me-1"></i> Simpan Produk
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -1169,6 +1337,203 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 });
             }
         });
+
+        // Script Pendukung Tambah Produk Baru Langsung dari Pembelian
+        let satuanDataPurchaseList = [];
+
+        function updateSatuanTerkecilPurchaseDisplay() {
+            const sel = document.getElementById('satuanTerkecilSelectPurchase');
+            const hid = document.getElementById('hiddenSatuanTerkecilNamaPurchase');
+            if (sel && hid) {
+                hid.value = sel.value;
+            }
+        }
+
+        function autoGenerateProductCodePurchase(btn) {
+            if (btn) btn.disabled = true;
+            fetch('../products/generate_product_code.php')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.code) {
+                        document.getElementById('kodeTambahPurchase').value = data.code;
+                    } else {
+                        alert('Gagal menghasilkan kode otomatis');
+                    }
+                })
+                .catch(err => console.error(err))
+                .finally(() => { if (btn) btn.disabled = false; });
+        }
+
+        function autoGenerateProductBarcodePurchase(btn) {
+            if (btn) btn.disabled = true;
+            fetch('../products/generate_product_barcode.php')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.barcode) {
+                        document.getElementById('barcodeTambahPurchase').value = data.barcode;
+                    } else {
+                        alert('Gagal menghasilkan barcode otomatis');
+                    }
+                })
+                .catch(err => console.error(err))
+                .finally(() => { if (btn) btn.disabled = false; });
+        }
+
+        function simpanSatuanKonversiPurchase() {
+            const nama = document.getElementById('inputNamaSatuanPurchase').value.trim();
+            const jml = parseFloat(document.getElementById('inputJumlahKonversiPurchase').value);
+            const harga = parseFloat(document.getElementById('inputHargaSatuanPurchase').value) || 0;
+
+            if (!nama) {
+                alert('Nama satuan konversi tidak boleh kosong');
+                return;
+            }
+            if (!jml || jml <= 1) {
+                alert('Jumlah konversi harus lebih dari 1');
+                return;
+            }
+
+            satuanDataPurchaseList.push({
+                nama_satuan: nama,
+                jumlah_konversi: jml,
+                harga_jual: harga,
+                barcode: '',
+                is_default: 0
+            });
+
+            renderSatuanPurchaseTable();
+            document.getElementById('inputNamaSatuanPurchase').value = '';
+            document.getElementById('inputJumlahKonversiPurchase').value = '';
+            document.getElementById('inputHargaSatuanPurchase').value = '';
+        }
+
+        function hapusSatuanPurchase(index) {
+            satuanDataPurchaseList.splice(index, 1);
+            renderSatuanPurchaseTable();
+        }
+
+        function renderSatuanPurchaseTable() {
+            const tbody = document.querySelector('#tableSatuanPurchase tbody');
+            const hiddenInput = document.getElementById('satuanDataPurchase');
+            hiddenInput.value = JSON.stringify(satuanDataPurchaseList);
+
+            if (satuanDataPurchaseList.length === 0) {
+                tbody.innerHTML = '<tr class="text-center text-muted" id="emptySatuanPurchaseRow"><td colspan="4"><em>Belum ada satuan konversi tambahan</em></td></tr>';
+                return;
+            }
+
+            let html = '';
+            satuanDataPurchaseList.forEach((s, idx) => {
+                html += `<tr>
+                    <td><strong>${s.nama_satuan}</strong></td>
+                    <td>${s.jumlah_konversi}</td>
+                    <td>Rp ${parseInt(s.harga_jual).toLocaleString('id-ID')}</td>
+                    <td>
+                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" onclick="hapusSatuanPurchase(${idx})">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function submitProdukBaruPurchase() {
+            const form = document.getElementById('formTambahProdukPurchase');
+            const kode = document.getElementById('kodeTambahPurchase').value.trim();
+            const nama = document.getElementById('namaTambahPurchase').value.trim();
+            const beli = parseFloat(document.getElementById('hargaBeliTambahPurchase').value);
+            const jual = parseFloat(document.getElementById('hargaJualTambahPurchase').value);
+
+            if (!kode || !nama) {
+                alert('Kode dan nama produk wajib diisi!');
+                return;
+            }
+            if (isNaN(beli) || beli <= 0 || isNaN(jual) || jual <= 0) {
+                alert('Harga beli dan harga jual harus lebih besar dari 0!');
+                return;
+            }
+            if (jual < beli) {
+                alert('Harga jual tidak boleh lebih kecil dari harga beli/modal!');
+                return;
+            }
+
+            updateSatuanTerkecilPurchaseDisplay();
+            const formData = new FormData(form);
+
+            const btn = document.getElementById('btnSimpanProdukPurchase');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyimpan...';
+
+            fetch('../products/add_product.php', {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success && data.product) {
+                    // Tutup modal
+                    const modalEl = document.getElementById('modalTambahProdukPurchase');
+                    const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                    if (modalInstance) modalInstance.hide();
+
+                    // Tambahkan produk baru ke <select id="productSelect">
+                    const selectEl = document.getElementById('productSelect');
+                    const newOpt = document.createElement('option');
+                    newOpt.value = data.product.id;
+                    newOpt.setAttribute('data-kode', data.product.kode || '');
+                    newOpt.setAttribute('data-barcode', data.product.kode_bar || '');
+                    newOpt.setAttribute('data-name', data.product.nama);
+                    newOpt.setAttribute('data-cost', data.product.harga_beli);
+                    newOpt.setAttribute('data-sell', data.product.harga_jual);
+                    newOpt.setAttribute('data-unit', data.product.satuan_default || 'pcs');
+                    newOpt.textContent = data.product.nama;
+                    selectEl.appendChild(newOpt);
+
+                    // Auto-pilih produk baru di form pembelian
+                    selectEl.value = data.product.id;
+                    const searchInput = document.getElementById('productSearchInput');
+                    if (searchInput) {
+                        searchInput.value = data.product.nama;
+                    }
+                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+
+                    // Isi harga beli & jual
+                    const costInput = document.getElementById('productCost');
+                    if (costInput) costInput.value = data.product.harga_beli;
+                    const sellInput = document.getElementById('productSell');
+                    if (sellInput) sellInput.value = data.product.harga_jual;
+
+                    // Fokus ke input jumlah pembelian
+                    const qtyInput = document.getElementById('productQty');
+                    if (qtyInput) {
+                        qtyInput.value = 1;
+                        qtyInput.focus();
+                        qtyInput.select();
+                    }
+
+                    // Reset form tambah produk
+                    form.reset();
+                    satuanDataPurchaseList = [];
+                    renderSatuanPurchaseTable();
+                    document.getElementById('stokTambahPurchase').value = 0;
+
+                    // Feedback notifikasi
+                    alert(`Produk "${data.product.nama}" berhasil ditambahkan dan otomatis dipilih. Silakan masukkan jumlah pembelian.`);
+                } else {
+                    alert('Gagal menyimpan produk: ' + (data.message || 'Terjadi kesalahan sistem'));
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Terjadi kesalahan jaringan atau sistem saat menyimpan produk.');
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-save me-1"></i> Simpan Produk';
+            });
+        }
     </script>
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>

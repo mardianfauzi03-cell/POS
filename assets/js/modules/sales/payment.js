@@ -365,10 +365,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (key === 'F1') {
             event.preventDefault();
-            const searchInput = document.getElementById('product_search');
-            if (searchInput && !isModalOpen) {
-                searchInput.focus();
-                searchInput.select();
+            if (!isModalOpen) {
+                if (typeof window.openSearchOverlay === 'function') {
+                    window.openSearchOverlay();
+                } else {
+                    const searchInput = document.getElementById('product_search');
+                    if (searchInput) {
+                        searchInput.focus();
+                        searchInput.select();
+                    }
+                }
             }
             return;
         }

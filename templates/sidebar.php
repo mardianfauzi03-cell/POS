@@ -65,14 +65,18 @@ $is_management_active = (
 $is_report_active = (
     in_array($current_page, [
         'sales_report.php',
+        'sales_by_product.php',
         'purchases_report.php',
         'stock_report.php',
+        'stock_card.php',
         'profit_report.php',
         'receivables_report.php',
         'slip_keuangan.php'
     ], true) ||
     // some report filenames are nested, check path specifically for detail report
     strpos($current_path, 'transaction_detail_report') !== false ||
+    strpos($current_path, 'sales_by_product') !== false ||
+    strpos($current_path, 'stock_card') !== false ||
     $current_page === 'transactions.php'
 );
 
@@ -126,6 +130,14 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
         <?php if (sidebarCanAccess($menuAccessMap, 'sales', $currentUserRole)): ?>
         <li><a href="<?php echo $base_url; ?>/sales.php" class="<?php echo ($current_page === 'sales.php') ? 'active' : ''; ?>"><i class="fas fa-shopping-cart"></i> Penjualan</a></li>
         <?php endif; ?>
+
+        <?php if (sidebarCanAccess($menuAccessMap, 'shift', $currentUserRole)): ?>
+        <li><a href="<?php echo $base_url; ?>/modules/shift/index.php" class="<?php echo (strpos($current_path, 'modules/shift') !== false) ? 'active' : ''; ?>"><i class="fas fa-user-clock"></i> Shift Kasir</a></li>
+        <?php endif; ?>
+
+        <?php if (sidebarCanAccess($menuAccessMap, 'setoran', $currentUserRole)): ?>
+        <li><a href="<?php echo $base_url; ?>/modules/setoran/index.php" class="<?php echo (strpos($current_path, 'modules/setoran') !== false) ? 'active' : ''; ?>"><i class="fas fa-hand-holding-usd"></i> Setoran Kas</a></li>
+        <?php endif; ?>
         
         <?php if (sidebarCanAccess($menuAccessMap, 'receivables', $currentUserRole)): ?>
         <li><a href="<?php echo $base_url; ?>/modules/receivables/piutang.php" class="<?php echo $is_receivables_active ? 'active' : ''; ?>"><i class="fas fa-file-invoice-dollar"></i> Piutang</a></li>
@@ -177,9 +189,11 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
         <!-- Laporan Menu - Tampilkan jika ada akses ke minimal satu submenu -->
         <?php 
         $canAccessReports = sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'sales_by_product', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'transaction_detail_report', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'purchases_report', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'stock_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'stock_card', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'receivables_report', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'profit_report', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'slip_keuangan', $currentUserRole);
@@ -191,6 +205,9 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
                 <?php if (sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/sales_report.php" class="<?php echo ($current_page === 'sales_report.php') ? 'active' : ''; ?>">Laporan Penjualan</a></li>
                 <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'sales_by_product', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/reports/sales_by_product.php" class="<?php echo ($current_page === 'sales_by_product.php' || strpos($current_path, 'sales_by_product') !== false) ? 'active' : ''; ?>"><i class="fas fa-boxes me-1"></i> Penjualan per Produk</a></li>
+                <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'transaction_detail_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/reports/transaction_detail_report.php" class="<?php echo ($current_page === 'transaction_detail_report.php' || strpos($current_path, 'transaction_detail_report') !== false) ? 'active' : ''; ?>">Laporan Detail Transaksi</a></li>
                 <?php endif; ?>
@@ -199,6 +216,9 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
                 <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'stock_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/stock_report.php" class="<?php echo ($current_page === 'stock_report.php') ? 'active' : ''; ?>">Laporan Stok</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'stock_card', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/reports/stock_card.php" class="<?php echo ($current_page === 'stock_card.php' || strpos($current_path, 'stock_card') !== false) ? 'active' : ''; ?>"><i class="fas fa-clipboard-list me-1"></i> Kartu Stok (Mutasi)</a></li>
                 <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'receivables_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/reports/receivables_report.php" class="<?php echo ($current_page === 'receivables_report.php') ? 'active' : ''; ?>">Laporan Piutang</a></li>

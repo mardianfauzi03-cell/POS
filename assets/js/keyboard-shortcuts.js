@@ -30,20 +30,26 @@
             const targetTag = ((event.target && event.target.tagName) || '').toLowerCase();
             const isTypingField = ['input', 'textarea', 'select'].includes(targetTag) || (event.target && event.target.isContentEditable);
 
-            // F1 - Focus on search input (Menu Pencarian)
+            // F1 - Buka / Toggle Overlay Pencarian Produk Luas
             if (event.key === 'F1') {
                 event.preventDefault();
-                const searchInput = document.getElementById('product_search');
-                if (searchInput) {
-                    searchInput.focus();
-                    searchInput.select();
-                    console.log('✓ F1: Focus to product search');
+                if (typeof window.openSearchOverlay === 'function') {
+                    window.openSearchOverlay();
+                } else {
+                    const searchInput = document.getElementById('product_search');
+                    if (searchInput) {
+                        searchInput.focus();
+                        searchInput.select();
+                        console.log('✓ F1: Focus to product search');
+                    }
                 }
             }
-            // F2 - Open payment form (Buka form pembayaran)
+            // F2 - Submit Bayar Sekarang / Buka Pembayaran
             else if (event.key === 'F2') {
                 event.preventDefault();
-                if (typeof bayar === 'function') {
+                if (typeof submitPaymentDirect === 'function') {
+                    submitPaymentDirect();
+                } else if (typeof bayar === 'function') {
                     bayar();
                     console.log('✓ F2: Payment form opened');
                 }

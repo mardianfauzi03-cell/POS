@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
 
 ini_set('display_errors', 0);
 error_reporting(0);
@@ -281,6 +282,14 @@ if ($action === 'approve') {
             $stmt_hist->bind_param("iiiiiis", $opname_id, $detail['id'], $produk_id, 
                                    $jumlah_awal, $jumlah_akhir, $selisih, $tipe);
             $stmt_hist->execute();
+            
+            // Log mutasi stok opname
+            $q_in_op = ($selisih > 0) ? (float)$abs_selisih : 0;
+            $q_out_op = ($selisih < 0) ? (float)$abs_selisih : 0;
+            $satuan_op_res = $conn->query("SELECT COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = " . intval($produk_id));
+            $satuan_op_row = $satuan_op_res ? $satuan_op_res->fetch_assoc() : null;
+            $satuan_op = $satuan_op_row['satuan'] ?? 'pcs';
+            logStockMutation($conn, $produk_id, 'stok_opname', 'OPN-' . $opname_id, $q_in_op, $q_out_op, (float)$jumlah_akhir, $satuan_op, "Hasil stok opname selisih: " . $selisih, $pengguna_id, $user_name);
         }
         
         if (ob_get_length()) ob_clean();

@@ -11,6 +11,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once '../../../config/db.php';
 require_once '../../../helpers/menu_access_helper.php';
 require_once '../../../helpers/log_helper.php';
+require_once '../../../helpers/stock_mutation_helper.php';
 
 // Check menu access untuk retur pembelian
 try {
@@ -174,6 +175,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stok_stmt->execute();
                 $stok_stmt->close();
             }
+
+            // Log mutasi stok
+            $res_stk = $conn->query("SELECT stok, COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = " . intval($produk_id));
+            $cur_stk = $res_stk ? $res_stk->fetch_assoc() : null;
+            $saldo_retur = $cur_stk ? (float)$cur_stk['stok'] : 0;
+            $satuan_retur = $cur_stk['satuan'] ?? 'pcs';
+            logStockMutation($conn, $produk_id, 'retur_pembelian', $nomor_retur, 0, (float)$jumlah_retur, $saldo_retur, $satuan_retur, "Retur pembelian: " . ($purchase['nomor_pembelian'] ?? ''), $user_id, $_SESSION['username'] ?? 'Petugas');
             
             // Log activity
             if ($user_id) {

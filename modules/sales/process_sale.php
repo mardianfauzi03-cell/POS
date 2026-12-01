@@ -4,9 +4,12 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/point_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/pricing_engine.php';
+require_once dirname(__DIR__, 2) . '/helpers/shift_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 
 // Pastikan skema poin tersedia
 ensurePointSchema($conn);
+ensureMasterPosSchema($conn);
 
 // Start output buffering to catch any unwanted output before JSON
 ob_start();
@@ -298,16 +301,19 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $tier_min_qty_val = ($matched_tier && isset($matched_tier['min_qty'])) ? intval($matched_tier['min_qty']) : "NULL";
             $tier_max_qty_val = ($matched_tier && isset($matched_tier['max_qty']) && $matched_tier['max_qty'] !== null) ? intval($matched_tier['max_qty']) : "NULL";
 
-            // Insert sale with kasir_id, satuan_digunakan, biaya_ongkir, split payment data, diskon_transaksi, dan customer level snapshot
+            // Insert sale with kasir_id, satuan_digunakan, biaya_ongkir, split payment data, diskon_transaksi, shift_id, dan customer level snapshot
             $kasir_id = $_SESSION['user_id'] ?? null;
+            $active_shift = getActiveShift($conn, $kasir_id);
+            $shift_id_val = ($active_shift && !empty($active_shift['id'])) ? intval($active_shift['id']) : "NULL";
+
             $satuan_digunakan_esc = $conn->real_escape_string($satuan_digunakan);
             $payment_method = $_POST['payment_method'] ?? 'cash';
             
-            // Build INSERT statement dengan snapshot level pelanggan
+            // Build INSERT statement dengan snapshot level pelanggan dan shift_id
             if ($payment_method === 'split') {
-                $sql = "INSERT INTO penjualan (produk_id, jumlah, total, nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, metode_pembayaran, satuan_digunakan, biaya_ongkir, uang_tunai, uang_non_tunai, metode_non_tunai, diskon_transaksi) VALUES ($product_id, $quantity, $total, '$receipt_number', '$customer_name', $customer_level_id_val, '$customer_level_name_esc', " . ($kasir_id ? $kasir_id : "NULL") . ", '$payment_method', '$satuan_digunakan_esc', $biaya_ongkir, $split_cash, $split_non_tunai, '$split_method', $diskon_transaksi)";
+                $sql = "INSERT INTO penjualan (produk_id, jumlah, total, nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id, metode_pembayaran, satuan_digunakan, biaya_ongkir, uang_tunai, uang_non_tunai, metode_non_tunai, diskon_transaksi) VALUES ($product_id, $quantity, $total, '$receipt_number', '$customer_name', $customer_level_id_val, '$customer_level_name_esc', " . ($kasir_id ? $kasir_id : "NULL") . ", $shift_id_val, '$payment_method', '$satuan_digunakan_esc', $biaya_ongkir, $split_cash, $split_non_tunai, '$split_method', $diskon_transaksi)";
             } else {
-                $sql = "INSERT INTO penjualan (produk_id, jumlah, total, nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, metode_pembayaran, satuan_digunakan, biaya_ongkir, diskon_transaksi) VALUES ($product_id, $quantity, $total, '$receipt_number', '$customer_name', $customer_level_id_val, '$customer_level_name_esc', " . ($kasir_id ? $kasir_id : "NULL") . ", '$payment_method', '$satuan_digunakan_esc', $biaya_ongkir, $diskon_transaksi)";
+                $sql = "INSERT INTO penjualan (produk_id, jumlah, total, nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id, metode_pembayaran, satuan_digunakan, biaya_ongkir, diskon_transaksi) VALUES ($product_id, $quantity, $total, '$receipt_number', '$customer_name', $customer_level_id_val, '$customer_level_name_esc', " . ($kasir_id ? $kasir_id : "NULL") . ", $shift_id_val, '$payment_method', '$satuan_digunakan_esc', $biaya_ongkir, $diskon_transaksi)";
             }
             if ($conn->query($sql) === TRUE) {
                 $sale_id = $conn->insert_id;
@@ -340,8 +346,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $diskon_amount_insert = (float)$diskon_amount;
                 
                 $detail_sql = "INSERT INTO transaksi_detail 
-                (nomor_struk, tanggal_transaksi, produk_id, nama_produk, kode_produk, harga_beli, harga_jual, jumlah, subtotal, diskon, keuntungan, kasir_id, nama_kasir, nama_pelanggan, satuan_digunakan, berat_kg_satuan, level_pelanggan_id, nama_level_pelanggan, harga_bertingkat_id, tier_min_qty, tier_max_qty, harga_standar)
-                    VALUES ('$receipt_number', NOW(), $product_id, '$product_name', '$product_code', $cost_per_unit, $price, $quantity, $total, $diskon_amount_insert, $keuntungan, " . ($kasir_id ? $kasir_id : "NULL") . ", '$kasir_name', '$customer_name', '$satuan_digunakan_esc', $konversi_satuan, $customer_level_id_val, '$customer_level_name_esc', $harga_bertingkat_id_val, $tier_min_qty_val, $tier_max_qty_val, $harga_standar)";
+                (nomor_struk, tanggal_transaksi, produk_id, nama_produk, kode_produk, harga_beli, harga_jual, jumlah, subtotal, diskon, keuntungan, kasir_id, shift_id, nama_kasir, nama_pelanggan, satuan_digunakan, berat_kg_satuan, level_pelanggan_id, nama_level_pelanggan, harga_bertingkat_id, tier_min_qty, tier_max_qty, harga_standar)
+                    VALUES ('$receipt_number', NOW(), $product_id, '$product_name', '$product_code', $cost_per_unit, $price, $quantity, $total, $diskon_amount_insert, $keuntungan, " . ($kasir_id ? $kasir_id : "NULL") . ", $shift_id_val, '$kasir_name', '$customer_name', '$satuan_digunakan_esc', $konversi_satuan, $customer_level_id_val, '$customer_level_name_esc', $harga_bertingkat_id_val, $tier_min_qty_val, $tier_max_qty_val, $harga_standar)";
                 
                 $conn->query($detail_sql);
 
@@ -353,9 +359,26 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $updStockStmt->execute();
                     $updStockStmt->close();
                 }
+
+                // Catat ke kartu stok (mutasi stok)
+                logStockMutation($conn, $product_id, 'penjualan', $receipt_number, 0, $qty_berkurang, $new_stock, $satuan_digunakan, "Penjualan: $product_name x $quantity $satuan_digunakan ($receipt_number)", $kasir_id, $kasir_name);
             } else {
                 error_log("Gagal menyimpan transaksi_detail: " . $conn->error);
                 respond_json(false, 'Gagal menyimpan rincian penjualan.');
+            }
+        }
+
+        // Update akumulasi shift kasir aktif
+        if ($active_shift) {
+            $act_shift_id = (int)$active_shift['id'];
+            if ($payment_method === 'cash') {
+                $conn->query("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + $total_transaction, kas_seharusnya = kas_seharusnya + $total_transaction WHERE id = $act_shift_id");
+            } elseif ($payment_method === 'split') {
+                $conn->query("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + $split_cash, total_penjualan_transfer = total_penjualan_transfer + $split_non_tunai, kas_seharusnya = kas_seharusnya + $split_cash WHERE id = $act_shift_id");
+            } elseif ($payment_method === 'piutang') {
+                $conn->query("UPDATE shift_kasir SET total_penjualan_piutang = total_penjualan_piutang + $total_transaction WHERE id = $act_shift_id");
+            } else {
+                $conn->query("UPDATE shift_kasir SET total_penjualan_transfer = total_penjualan_transfer + $total_transaction WHERE id = $act_shift_id");
             }
         }
 

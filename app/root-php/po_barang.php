@@ -322,6 +322,7 @@ if ($po_result) {
                         </div>
                         <div class="card-body">
                             <form id="po-form" method="POST" action="process_po_barang.php">
+                                <input type="hidden" name="items_json" id="po_items_json" value="[]">
                                 <!-- Header Info -->
                                 <div class="row mb-3">
                                     <div class="col-md-6">
@@ -629,8 +630,8 @@ if ($po_result) {
     
     <script>
         // Print functionality untuk PO Barang
-        let currentPoData = null;
-        let isPoSubmitting = false;
+        var currentPoData = window.currentPoData || null;
+        var isPoSubmitting = window.isPoSubmitting || false;
 
         function parsePoNumber(value, fallback = 0) {
             const parsed = parseFloat(value);
@@ -676,6 +677,26 @@ if ($po_result) {
         }
 
         function buildPoItemsFromForm() {
+            if (typeof poCart !== 'undefined' && Array.isArray(poCart) && poCart.length > 0) {
+                return poCart.map(function(item) {
+                    const konversi = parsePoNumber(item.konversi_satuan, 1);
+                    const qty = parsePoNumber(item.jumlah, 0);
+                    const price = parsePoNumber(item.harga_satuan, 0);
+                    return {
+                        produk_id: parseInt(item.produk_id, 10),
+                        nama_produk: item.nama_produk || '',
+                        jumlah: qty,
+                        satuan: item.satuan || 'unit',
+                        satuan_id: item.satuan_id ? parseInt(item.satuan_id, 10) : null,
+                        produk_satuan_id: item.produk_satuan_id ? parseInt(item.produk_satuan_id, 10) : null,
+                        konversi_satuan: konversi > 0 ? konversi : 1,
+                        jumlah_konversi: parsePoNumber(item.jumlah_konversi, qty * (konversi > 0 ? konversi : 1)),
+                        harga_satuan: price,
+                        subtotal: parsePoNumber(item.subtotal, qty * price)
+                    };
+                });
+            }
+
             const items = [];
 
             $('#po-items-container').find('.po-item-row').each(function() {
@@ -750,6 +771,22 @@ if ($po_result) {
                             currentPoData = response;
                             showPrintModal(response.po, response.items);
                             
+                            // Reset form & cart setelah sukses simpan
+                            if (typeof poCart !== 'undefined') {
+                                poCart = [];
+                                if (typeof renderPoCart === 'function') {
+                                    renderPoCart();
+                                }
+                            }
+                            $('#po-form')[0].reset();
+                            $('#tanggal_po').val(new Date().toISOString().slice(0, 10));
+                            $('#entryPoSearchInput').val('').removeData('selected-id').removeData('selected-name');
+                            $('#entryPoProductSelect').val('');
+                            $('#entryPoUnit').empty().append('<option value="">-- Satuan --</option>');
+                            $('#entryPoPriceInfo').text('');
+                            $('#poTotalSummary').text('Rp 0');
+                            $('#total_harga').val('0');
+
                             // Show success message
                             alert('✅ ' + response.message);
                         } else {

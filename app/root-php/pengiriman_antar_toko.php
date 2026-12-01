@@ -327,6 +327,7 @@ function get_app_setting($key, $default = '') {
                         </div>
                         <div class="card-body">
                             <form id="pengiriman-form" method="POST" action="process_pengiriman_antar_toko.php">
+                                <input type="hidden" name="items_json" id="pengiriman_items_json" value="[]">
                                 <!-- Header Info Toko Asal, Tujuan, Tanggal -->
                                 <div class="row mb-3">
                                     <div class="col-md-4">
@@ -631,8 +632,8 @@ function get_app_setting($key, $default = '') {
         };
 
         // Print functionality untuk Pengiriman Antar Toko
-        let currentPengirimanData = null;
-        let isPengirimanSubmitting = false;
+        var currentPengirimanData = window.currentPengirimanData || null;
+        var isPengirimanSubmitting = window.isPengirimanSubmitting || false;
 
         function parsePengirimanNumber(value, fallback = 0) {
             const parsed = parseFloat(value);
@@ -645,16 +646,26 @@ function get_app_setting($key, $default = '') {
                 formEl.reset();
             }
 
+            if (typeof deliveryCart !== 'undefined') {
+                deliveryCart = [];
+                if (typeof renderDeliveryCart === 'function') {
+                    renderDeliveryCart();
+                }
+            }
+
             $('#pengiriman-form').find('input[name="items_json"]').remove();
             $('#items-container').empty();
             $('#total_jumlah').val('0');
+            $('#totalQtySummary').text('0');
+            $('#totalCostSummary').text('Rp 0');
+            $('#entryDeliverySearchInput').val('').removeData('selected-id').removeData('selected-name');
+            $('#entryDeliveryProductSelect').val('');
+            $('#entryDeliveryStockInfo').text('');
+            $('#entryDeliveryPriceInfo').text('');
+            $('#entryDeliveryUnit').empty().append('<option value="">-- Satuan --</option>');
 
             const today = new Date().toISOString().slice(0, 10);
             $('#tanggal_pengiriman').val(today);
-
-            if (typeof addDeliveryItem === 'function') {
-                addDeliveryItem();
-            }
         }
 
         function openBrowserPrintDialog(htmlContent) {
@@ -696,6 +707,26 @@ function get_app_setting($key, $default = '') {
         }
 
         function buildPengirimanItemsFromForm() {
+            if (typeof deliveryCart !== 'undefined' && Array.isArray(deliveryCart) && deliveryCart.length > 0) {
+                return deliveryCart.map(function(item) {
+                    const konversi = parsePengirimanNumber(item.konversi_satuan, 1);
+                    const qty = parsePengirimanNumber(item.jumlah, 0);
+                    const price = parsePengirimanNumber(item.harga_per_unit, 0);
+                    return {
+                        produk_id: parseInt(item.produk_id, 10),
+                        nama_produk: item.nama_produk || '',
+                        jumlah: qty,
+                        satuan: item.satuan || 'unit',
+                        satuan_id: item.satuan_id ? parseInt(item.satuan_id, 10) : null,
+                        produk_satuan_id: item.produk_satuan_id ? parseInt(item.produk_satuan_id, 10) : null,
+                        konversi_satuan: konversi > 0 ? konversi : 1,
+                        jumlah_konversi: parsePengirimanNumber(item.jumlah_konversi, qty * (konversi > 0 ? konversi : 1)),
+                        harga_per_unit: price,
+                        subtotal: parsePengirimanNumber(item.subtotal, qty * price)
+                    };
+                });
+            }
+
             const items = [];
 
             $('#items-container').find('.item-row').each(function() {
