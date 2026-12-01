@@ -1,218 +1,201 @@
 /**
- * Print Service Client (Browser Mode)
- * Gunakan browser print dialog secara langsung (tanpa server-side headless print)
+ * Print Service Client (Silent Auto-Print + Mobile Android Bridge + Manual Fallback)
+ * Mode Otomatis mengirim pekerjaan cetak langsung ke server (/api/print-jobs.php) atau
+ * Android Print Bridge tanpa memanggil window.print() / dialog cetak.
  */
 
 const PrintServiceClient = {
-    printViaBrowser: function(htmlContent) {
-        const popup = window.open('', '_blank', 'width=900,height=700');
-        if (!popup) {
-            alert('❌ Popup diblokir browser. Izinkan popup untuk melanjutkan cetak.');
-            return false;
-        }
-
-        popup.document.open();
-        popup.document.write(htmlContent);
-        popup.document.close();
-        popup.focus();
-
-        const doPrint = function() {
-            try {
-                popup.print();
-            } catch (error) {
-                console.error('❌ Browser print error:', error);
-            }
-        };
-
-        if (popup.document.readyState === 'complete') {
-            doPrint();
-        } else {
-            popup.onload = doPrint;
-        }
-
-        return true;
-    },
-
-    buildFriendlyErrorMessage: function(rawErrorMessage) {
-        const message = String(rawErrorMessage || '').trim();
-        const lower = message.toLowerCase();
-
-        if (!message) {
-            return '❌ Gagal mencetak. Penyebab tidak diketahui.';
-        }
-
-        if (lower.includes('microsoft edge tidak ditemukan')) {
-            return '❌ Gagal mencetak: Microsoft Edge tidak ditemukan.\n\nSolusi: Install Microsoft Edge di komputer server, lalu coba lagi.';
-        }
-
-        if (lower.includes('printer target tidak ditemukan')) {
-            return '❌ Gagal mencetak: printer yang dipilih tidak ditemukan di Windows.\n\nSolusi: cek nama printer di pengaturan, pastikan printer aktif, lalu tes ulang.';
-        }
-
-        if (lower.includes('non-json response')) {
-            return '❌ Gagal mencetak: respons server tidak valid (bukan JSON).\n\nSolusi: cek konfigurasi web server/PHP lalu ulangi tes.';
-        }
-
-        if (lower.includes('invalid json response')) {
-            return '❌ Gagal mencetak: format respons server tidak valid.\n\nSolusi: cek log aplikasi (`debug_print.log`) lalu ulangi tes.';
-        }
-
-        if (lower.includes('http 500')) {
-            return '❌ Gagal mencetak: terjadi error internal pada server print.\n\nSolusi: cek log aplikasi (`debug_print.log`) untuk detail penyebab.';
-        }
-
-        if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
-            return '❌ Gagal terhubung ke server print.\n\nSolusi: pastikan aplikasi berjalan normal dan koneksi lokal tidak bermasalah.\nPastikan juga service cetak (start_print_service.bat atau file serupa) sudah dijalankan di mesin server.';
-        }
-
-        return '❌ Gagal mencetak: ' + message;
+    detectClientDevice: function() {
+        const ua = (navigator.userAgent || '').toLowerCase();
+        if (ua.indexOf('android') !== -1) return 'android';
+        if (/iphone|ipad|ipod/.test(ua)) return 'ios';
+        return 'desktop';
     },
 
     getBaseUrl: function() {
         if (window.POS_BASE_URL) {
             return window.POS_BASE_URL.replace(/\/$/, '');
         }
-
         const path = window.location.pathname;
-        // Handle both encoded and unencoded old folder names and current /pos path.
-        if (path.indexOf('/pos%20beras/') !== -1 || path.indexOf('/pos beras/') !== -1 || path.indexOf('/pos/') !== -1) {
+        if (path.indexOf('/pos/') !== -1) {
             return window.location.origin + '/pos';
         }
-
+        const m = path.match(/^(.*)\/(modules|app|api)\//);
+        if (m && m[1]) {
+            return window.location.origin + m[1];
+        }
         return window.location.origin;
     },
 
-    /**
-     * Send content to printer via server
-     * @param {Object} options
-     * @param {string} options.printerName - Target printer name
-     * @param {string} options.htmlContent - HTML content to print
-     * @param {string} options.printerType - 'small' (58mm) or 'large' (A4)
-     * @param {Function} options.onSuccess - Callback on success
-     * @param {Function} options.onError - Callback on error
-     */
-    sendToPrinter: async function(options) {
-        const {
-            printerName: directPrinterName,
-            printer_name: legacyPrinterName,
-            htmlContent: directHtmlContent,
-            html_content: legacyHtmlContent,
-            printerType: directPrinterType,
-            printer_type: legacyPrinterType,
-            onSuccess = null,
-            onError = null,
-            showSuccessAlert = false
-        } = options;
-
-        const printerName = directPrinterName || legacyPrinterName || '';
-        const htmlContent = directHtmlContent || legacyHtmlContent || '';
-        const printerType = directPrinterType || legacyPrinterType || 'large';
-
-        if (!htmlContent) {
-            const msg = 'Tidak ada konten untuk dicetak';
-            console.error(msg);
-            if (onError) onError(msg);
-            alert(this.buildFriendlyErrorMessage(msg));
-            return false;
+    buildFriendlyErrorMessage: function(rawErrorMessage) {
+        const message = String(rawErrorMessage || '').trim();
+        const lower = message.toLowerCase();
+        if (!message) return 'Gagal mencetak. Penyebab tidak diketahui.';
+        if (lower.includes('printer target tidak ditemukan') || lower.includes('openprinter failed')) {
+            return 'Printer tidak ditemukan / belum aktif di Windows: ' + message;
         }
-
-        console.log('🖨️ Browser print langsung:', {
-            printer: printerName || '(default browser)',
-            type: printerType,
-            contentSize: htmlContent.length
-        });
-
-        const printed = this.printViaBrowser(htmlContent);
-        if (printed) {
-            if (onSuccess) onSuccess({ success: true, mode: 'browser' });
-            if (showSuccessAlert) {
-                alert('✅ Dialog cetak dibuka');
-            }
-            return true;
+        if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
+            return 'Gagal terhubung ke Print Service server. Pastikan koneksi Wi-Fi / server aktif.';
         }
-
-        const err = new Error('Browser print dialog gagal dibuka');
-        if (onError) onError(err);
-        return false;
+        return 'Gagal mencetak: ' + message;
     },
 
     /**
-     * Test connection to print service
-     * @param {Function} callback - Callback with (isConnected) boolean
+     * Explicit Manual Browser Print (ONLY used when user chooses manual mode/button).
      */
+    printViaBrowser: function(htmlContent) {
+        const popup = window.open('', '_blank', 'width=900,height=700');
+        if (!popup) {
+            alert('Popup diblokir browser. Izinkan popup untuk cetak manual.');
+            return false;
+        }
+        popup.document.open();
+        popup.document.write(htmlContent);
+        popup.document.close();
+        popup.focus();
+        const doPrint = function() {
+            try { popup.print(); } catch (e) { console.error(e); }
+        };
+        if (popup.document.readyState === 'complete') doPrint();
+        else popup.onload = doPrint;
+        return true;
+    },
+
+    /**
+     * Enqueue and execute silent print job (Desktop Windows Spooler, LAN TCP 9100, or Android Print Bridge).
+     * Never opens window.print() dialog in auto mode.
+     */
+    printReceiptJob: async function(nomorStruk, options = {}) {
+        const baseUrl = this.getBaseUrl();
+        const jobType = options.jobType || 'receipt';
+        const clientDevice = this.detectClientDevice();
+
+        try {
+            const resp = await fetch(baseUrl + '/api/print-jobs.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'enqueue_and_print',
+                    nomor_struk: nomorStruk || '',
+                    job_type: jobType,
+                    client_device: clientDevice,
+                    printer_name: options.printerName || undefined,
+                    paper_width: options.paperWidth || undefined,
+                    copies: options.copies || undefined
+                })
+            });
+
+            const data = await resp.json();
+
+            // Skenario A: Android Print Bridge lokal di perangkat Android
+            if (data && data.dispatch_to_client_bridge && data.escpos_base64) {
+                const bridgeUrl = data.bridge_url || 'http://127.0.0.1:9191/print';
+                try {
+                    const bResp = await fetch(bridgeUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            job_uid: data.job_uid,
+                            escpos_base64: data.escpos_base64,
+                            paper_width: data.paper_width,
+                            copies: data.copies
+                        })
+                    });
+                    if (!bResp.ok) {
+                        throw new Error('Android Print Bridge mengembalikan HTTP ' + bResp.status);
+                    }
+                    await fetch(baseUrl + '/api/print-jobs.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'mark_client_result', job_uid: data.job_uid, success: true })
+                    });
+                    return { success: true, status: 'success', mode: 'android_bridge', job_uid: data.job_uid, message: 'Struk dicetak melalui Android Print Bridge.' };
+                } catch (bridgeErr) {
+                    await fetch(baseUrl + '/api/print-jobs.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'mark_client_result', job_uid: data.job_uid, success: false, error: bridgeErr.message })
+                    }).catch(() => {});
+                    return { success: false, status: 'failed', mode: 'android_bridge', job_uid: data.job_uid, error: 'Android Print Bridge tidak aktif (' + bridgeErr.message + '). Pastikan aplikasi bridge berjalan atau gunakan Cetak Ulang.' };
+                }
+            }
+
+            if (resp.ok && data && data.success) {
+                return data;
+            }
+            return {
+                success: false,
+                status: (data && data.status) || 'failed',
+                job_uid: data ? data.job_uid : null,
+                error: (data && (data.error || data.message)) || ('HTTP ' + resp.status)
+            };
+        } catch (err) {
+            return {
+                success: false,
+                status: 'failed',
+                error: this.buildFriendlyErrorMessage(err.message)
+            };
+        }
+    },
+
+    retryJob: async function(jobUid) {
+        const baseUrl = this.getBaseUrl();
+        try {
+            const resp = await fetch(baseUrl + '/api/print-jobs.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'retry_job', job_uid: jobUid })
+            });
+            return await resp.json();
+        } catch (err) {
+            return { success: false, error: this.buildFriendlyErrorMessage(err.message) };
+        }
+    },
+
     testConnection: async function(callback) {
         try {
             const baseUrl = this.getBaseUrl();
-            const response = await fetch(baseUrl + '/api/printer-detector.php');
-            const isConnected = response.ok;
-            
-            if (callback) callback(isConnected);
-            return isConnected;
+            const response = await fetch(baseUrl + '/api/print-jobs.php?action=status');
+            if (!response.ok) {
+                if (callback) callback(false, null);
+                return false;
+            }
+            const data = await response.json();
+            const ok = !!(data && data.success);
+            if (callback) callback(ok, data);
+            return ok;
         } catch (error) {
-            console.warn('Print Service not available:', error.message);
-            if (callback) callback(false);
+            if (callback) callback(false, null);
             return false;
         }
     },
 
-    /**
-     * Format HTML untuk thermal printer (58mm)
-     * @param {string} content - Plain content
-     * @returns {string} Formatted HTML
-     */
-    formatForSmallPrinter: function(content) {
-        return `
-<div style="width: 58mm; font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.4;">
-    ${content}
-</div>
-        `;
+    testPrint: async function() {
+        return this.printReceiptJob('', { jobType: 'test' });
     },
 
-    /**
-     * Format HTML untuk A4 printer
-     * @param {string} content - Plain content
-     * @returns {string} Formatted HTML
-     */
-    formatForLargePrinter: function(content) {
-        return `
-<div style="width: 210mm; font-family: Arial, sans-serif; font-size: 14px; max-width: 100%;">
-    ${content}
-</div>
-        `;
-    },
-
-    /**
-     * Create print button
-     * @param {Object} options - Button options
-     * @returns {HTMLElement}
-     */
-    createPrintButton: function(options) {
-        const {
-            text = 'Cetak',
-            printerName = '',
-            htmlContent = '',
-            printerType = 'large',
-            className = 'btn btn-primary'
-        } = options;
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = className;
-        button.innerHTML = '<i class="fas fa-print"></i> ' + text;
-        
-        button.addEventListener('click', () => {
-            this.sendToPrinter({
-                printerName: printerName,
-                htmlContent: htmlContent,
-                printerType: printerType
-            });
-        });
-
-        return button;
+    sendToPrinter: async function(options = {}) {
+        const { nomorStruk, htmlContent, onSuccess = null, onError = null, allowBrowserFallback = false } = options;
+        if (nomorStruk) {
+            const res = await this.printReceiptJob(nomorStruk, options);
+            if (res.success) {
+                if (onSuccess) onSuccess(res);
+                return true;
+            }
+            if (allowBrowserFallback && htmlContent) {
+                const printed = this.printViaBrowser(htmlContent);
+                if (printed && onSuccess) onSuccess({ success: true, mode: 'browser_manual' });
+                return printed;
+            }
+            if (onError) onError(res.error || 'Gagal mencetak');
+            return false;
+        }
+        if (allowBrowserFallback && htmlContent) {
+            return this.printViaBrowser(htmlContent);
+        }
+        if (onError) onError('Nomor struk diperlukan untuk silent print.');
+        return false;
     }
 };
 
-// Global access
 window.PrintServiceClient = PrintServiceClient;
-
-console.log('✅ PrintServiceClient loaded (Browser print mode)');

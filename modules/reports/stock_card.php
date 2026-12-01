@@ -115,6 +115,10 @@ function getBadgeJenis($jenis) {
             return '<span class="badge bg-purple text-white" style="background:#8b5cf6;"><i class="fas fa-clipboard-check me-1"></i>Opname</span>';
         case 'penyesuaian_stok':
             return '<span class="badge bg-secondary"><i class="fas fa-sliders-h me-1"></i>Penyesuaian</span>';
+        case 'bundling':
+            return '<span class="badge bg-warning text-dark"><i class="fas fa-boxes-stacked me-1"></i>Keluar Bundling</span>';
+        case 'retur_bundling':
+            return '<span class="badge bg-info text-dark"><i class="fas fa-undo me-1"></i>Retur Bundling</span>';
         default:
             return '<span class="badge bg-info text-dark">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $jenis))) . '</span>';
     }

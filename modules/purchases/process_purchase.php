@@ -5,6 +5,9 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
+
+ensureTaxBundlePrintSchema($conn);
 
 // Check if logged in
 if (!isset($_SESSION['loggedin'])) {
@@ -125,25 +128,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // Only FIRST row gets the nomor_pembelian, rest will be NULL or same group
             $stmt = $conn->prepare("
                 INSERT INTO pembelian 
-                (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, total_biaya, 
+                (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
+                 harga_sebelum_pajak, pajak_persen, pajak_nominal, pajak_inklusif, harga_setelah_pajak,
                  status_pembayaran, notes, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
         
         if (!$stmt) {
             throw new Exception('Prepare statement failed: ' . $conn->error);
         }
         
+        $globalTax = getGlobalTaxSettings($conn);
         $grand_total = 0;
         foreach ($cart as $index => $item) {
             $product_id = (int)$item['id'];
             
-            // Get product name for snapshot
-            $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ?");
+            // Get product tax policy & name for snapshot
+            $prod_query = $conn->prepare("SELECT id, nama, harga_jual, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ?");
             $prod_query->bind_param("i", $product_id);
             $prod_query->execute();
             $prod_result = $prod_query->get_result();
-            $prod_data = $prod_result->fetch_assoc();
+            $prod_data = $prod_result->fetch_assoc() ?: [];
             $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
             $prod_query->close();
             
@@ -157,18 +162,34 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $jumlah_konversi = isset($item['qty_konversi']) ? (float)$item['qty_konversi'] : ($quantity * $konversi_satuan);
             $cost = isset($item['price']) ? (float)$item['price'] : (float)($item['cost'] ?? 0);
             $sell = isset($item['sell_price']) ? (float)$item['sell_price'] : (float)($item['sell'] ?? 0);
+            $origSell = isset($item['original_sell_price']) ? (float)$item['original_sell_price'] : $sell;
+            $sellExplicitlyModified = !empty($item['sell_changed']) || !empty($item['apply_default_sell']) || (abs($sell - $origSell) > 0.01);
             $ms_price = isset($item['ms_price']) ? (float)$item['ms_price'] : 0;
             $ps_id = isset($item['ps_id']) ? (int)$item['ps_id'] : 0;
 
+            // Server-side authoritative purchase tax calculation
+            $buyPolicy = resolveProductPurchaseTaxPolicy($conn, $prod_data, $globalTax);
+            $lineInputCost = $quantity * $cost;
+            $lineTaxCalc = calculatePurchaseCostWithTax($lineInputCost, $buyPolicy['active'] ? $buyPolicy['rate'] : 0.0, $buyPolicy['is_inclusive']);
+            $unitTaxCalc = calculatePurchaseCostWithTax($cost, $buyPolicy['active'] ? $buyPolicy['rate'] : 0.0, $buyPolicy['is_inclusive']);
+
+            $harga_sebelum_pajak_line = $lineTaxCalc['harga_sebelum_pajak'];
+            $pajak_persen_line = $lineTaxCalc['pajak_persen'];
+            $pajak_nominal_line = $lineTaxCalc['pajak_nominal'];
+            $pajak_inklusif_line = $lineTaxCalc['pajak_inklusif'];
+            $harga_setelah_pajak_line = $lineTaxCalc['harga_setelah_pajak'];
+
             // Harga per satuan dasar (pcs/unit terkecil) untuk update master produk
-            $base_cost = $konversi_satuan > 0 ? ($cost / $konversi_satuan) : $cost;
-            $base_sell = $konversi_satuan > 0 ? ($sell / $konversi_satuan) : $sell;
-            $total = $quantity * $cost;
+            $base_pre_tax = $konversi_satuan > 0 ? round($unitTaxCalc['harga_sebelum_pajak'] / $konversi_satuan, 2) : $unitTaxCalc['harga_sebelum_pajak'];
+            $base_tax_amt = $konversi_satuan > 0 ? round($unitTaxCalc['pajak_nominal'] / $konversi_satuan, 2) : $unitTaxCalc['pajak_nominal'];
+            $base_cost_after_tax = $konversi_satuan > 0 ? round($unitTaxCalc['harga_setelah_pajak'] / $konversi_satuan, 2) : $unitTaxCalc['harga_setelah_pajak'];
+            $base_sell = ($sellExplicitlyModified && $konversi_satuan > 0) ? ($sell / $konversi_satuan) : 0;
+            $total = $harga_setelah_pajak_line;
             $grand_total += $total;
 
-            // Set nomor pembelian untuk setiap baris (index unik sudah dihapus)
+            // Set nomor pembelian untuk setiap baris
             $stmt->bind_param(
-                    'siisidsidddsssddd',
+                'siisidsidddddddidsssddd',
                 $no_sj,
                 $supplier_id,
                 $product_id,
@@ -178,8 +199,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $satuan_digunakan,
                 $satuan_id,
                 $konversi_satuan,
-                $cost,
+                $unitTaxCalc['harga_setelah_pajak'],
+                $pajak_nominal_line,
                 $total,
+                $harga_sebelum_pajak_line,
+                $pajak_persen_line,
+                $pajak_nominal_line,
+                $pajak_inklusif_line,
+                $harga_setelah_pajak_line,
                 $payment_status,
                 $notes,
                 $purchase_date,
@@ -202,11 +229,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             
             error_log("[$request_id] Inserted product $product_id with no_sj: $no_sj");
             
-            // Update product stock and cost
+            // Update product stock and cost (harga_jual HANYA diubah jika user mengubah/setuju eksplisit)
             $update_stmt = $conn->prepare("
                 UPDATE produk 
                 SET stok = stok + ?, 
                     harga_beli = ?,
+                    harga_modal_sebelum_pajak = ?,
+                    nominal_pajak_modal = ?,
+                    harga_modal_setelah_pajak = ?,
                     harga_jual = IF(? > 0, ?, harga_jual)
                 WHERE id = ?
             ");
@@ -215,7 +245,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 throw new Exception('Failed to prepare update: ' . $conn->error);
             }
             
-            $update_stmt->bind_param('ddddi', $jumlah_konversi, $base_cost, $base_sell, $base_sell, $product_id);
+            $update_stmt->bind_param('dddddddi', $jumlah_konversi, $base_cost_after_tax, $base_pre_tax, $base_tax_amt, $base_cost_after_tax, $base_sell, $base_sell, $product_id);
             
             if (!$update_stmt->execute()) {
                 throw new Exception('Failed to update stock: ' . $update_stmt->error);

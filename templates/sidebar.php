@@ -159,6 +159,7 @@ $asset_ver = '20261201';
         <!-- Manajemen Menu - Tampilkan jika ada akses ke minimal satu submenu -->
         <?php 
         $canAccessManagement = sidebarCanAccess($menuAccessMap, 'products', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'bundles', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'smart_pricing', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'customers', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'customer_levels', $currentUserRole) ||
@@ -172,7 +173,10 @@ $asset_ver = '20261201';
             <a href="#" class="dropdown-toggle <?php echo $is_management_active ? 'active' : ''; ?>"><i class="fas fa-cogs"></i> Manajemen</a>
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'products', $currentUserRole)): ?>
-                <li><a href="<?php echo $base_url; ?>/products.php" class="<?php echo ($current_page === 'products.php' || strpos($current_path, 'modules/products') !== false) ? 'active' : ''; ?>">Produk</a></li>
+                <li><a href="<?php echo $base_url; ?>/products.php" class="<?php echo ($current_page === 'products.php' || (strpos($current_path, 'modules/products') !== false && $current_page !== 'bundles.php')) ? 'active' : ''; ?>">Produk</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'bundles', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/products/bundles.php" class="<?php echo ($current_page === 'bundles.php') ? 'active' : ''; ?>"><i class="fas fa-boxes-stacked me-1"></i> Paket Bundling</a></li>
                 <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'smart_pricing', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/smart_pricing.php" class="<?php echo ($current_page === 'smart_pricing.php' || strpos($current_path, 'modules/smart_pricing') !== false) ? 'active' : ''; ?>"><i class="fas fa-layer-group me-1"></i> Harga Bertingkat</a></li>
@@ -209,7 +213,9 @@ $asset_ver = '20261201';
                             sidebarCanAccess($menuAccessMap, 'stock_card', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'receivables_report', $currentUserRole) ||
                             sidebarCanAccess($menuAccessMap, 'profit_report', $currentUserRole) ||
-                            sidebarCanAccess($menuAccessMap, 'slip_keuangan', $currentUserRole);
+                            sidebarCanAccess($menuAccessMap, 'slip_keuangan', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'tax_report', $currentUserRole) ||
+                            sidebarCanAccess($menuAccessMap, 'bundle_report', $currentUserRole);
         ?>
         <?php if ($canAccessReports): ?>
         <li class="dropdown <?php echo $is_report_active ? 'open' : ''; ?>">
@@ -241,6 +247,12 @@ $asset_ver = '20261201';
                 <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'slip_keuangan', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/reports/slip_keuangan.php" class="<?php echo ($current_page === 'slip_keuangan.php') ? 'active' : ''; ?>">Slip Pemasukan &amp; Pengeluaran</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'tax_report', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/reports/tax_report.php" class="<?php echo ($current_page === 'tax_report.php') ? 'active' : ''; ?>"><i class="fas fa-percent me-1"></i> Laporan Pajak</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'bundle_report', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/reports/bundle_report.php" class="<?php echo ($current_page === 'bundle_report.php') ? 'active' : ''; ?>"><i class="fas fa-boxes-stacked me-1"></i> Laporan Bundling</a></li>
                 <?php endif; ?>
             </ul>
         </li>

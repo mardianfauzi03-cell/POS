@@ -31,10 +31,13 @@ if (empty($id)) {
 $stmt = $conn->prepare("SELECT 
                             p.id, 
                             p.nomor_struk, 
+                            p.produk_id,
                             pd.nama as nama_produk, 
                             pd.harga_jual, 
+                            COALESCE(pd.is_bundle, 0) as is_bundle,
                             p.satuan_digunakan,
-                            p.jumlah
+                            p.jumlah,
+                            p.total
                         FROM penjualan p 
                         LEFT JOIN produk pd ON p.produk_id = pd.id 
                         WHERE p.id = ? 
@@ -45,6 +48,21 @@ $result = $stmt->get_result();
 
 if ($result->num_rows > 0) {
     $data = $result->fetch_assoc();
+    if ((int)($data['is_bundle'] ?? 0) === 1) {
+        $cStmt = $conn->prepare("SELECT bsd.component_product_id, cp.nama, bsd.quantity_per_bundle, bsd.satuan_digunakan, bsd.konversi, bsd.quantity_sold, bsd.returned_qty
+                                 FROM bundle_sales_detail bsd
+                                 JOIN produk cp ON cp.id = bsd.component_product_id
+                                 WHERE bsd.nomor_struk = ? AND bsd.bundle_product_id = ?");
+        $comps = [];
+        if ($cStmt) {
+            $cStmt->bind_param('si', $data['nomor_struk'], $data['produk_id']);
+            $cStmt->execute();
+            $cRes = $cStmt->get_result();
+            while ($c = $cRes->fetch_assoc()) $comps[] = $c;
+            $cStmt->close();
+        }
+        $data['bundle_components'] = $comps;
+    }
     echo json_encode($data);
 } else {
     echo json_encode(['error' => 'Data tidak ditemukan']);

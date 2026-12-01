@@ -296,8 +296,18 @@ function setupEventListeners() {
 
     // Normalize harga inputs on blur to remove trailing zeros
     if (productCostInput) {
+        productCostInput.addEventListener('input', function() {
+            updatePurchaseTaxPreview();
+        });
         productCostInput.addEventListener('blur', function() {
             this.value = formatInputNumber(this.value);
+            updatePurchaseTaxPreview();
+        });
+    }
+    const applySellChk = document.getElementById('purchaseApplyDefaultSellPrice');
+    if (applySellChk) {
+        applySellChk.addEventListener('change', function() {
+            updatePurchaseTaxPreview();
         });
     }
     if (productSellInput) {
@@ -338,11 +348,63 @@ function setPurchaseDateToNow(dateInput) {
 /**
  * Update product fields when product is selected
  */
+function resolveSelectedProductPurchaseTax() {
+    const productSelect = document.getElementById('productSelect');
+    const g = window.POS_PURCHASE_TAX_CONFIG || {};
+    let mode = 'inherit';
+    let customPct = 0;
+    let inclVal = '';
+    if (productSelect && productSelect.value) {
+        const opt = productSelect.options[productSelect.selectedIndex];
+        mode = opt?.getAttribute('data-pajak-mode') || 'inherit';
+        customPct = parseFloat(opt?.getAttribute('data-pajak-persen') || '0') || 0;
+        inclVal = opt?.getAttribute('data-pajak-incl') ?? '';
+    }
+    let rate = 0;
+    if (mode === 'custom') rate = customPct;
+    else if (mode === 'inherit' && Number(g.pajak_pembelian_aktif) === 1) rate = parseFloat(g.pajak_pembelian_persen || 0) || 0;
+    const isIncl = (inclVal === '1') ? true : ((inclVal === '0') ? false : Number(g.pajak_pembelian_inklusif) === 1);
+    return { rate, isIncl, mode };
+}
+
+function calcPurchaseTaxPreview(costInputVal, rate, isIncl) {
+    const inp = Math.max(0, parseFloat(costInputVal) || 0);
+    if (rate <= 0) return { pre: inp, tax: 0, post: inp, rate: 0, isIncl };
+    if (isIncl) {
+        const pre = Math.round((inp / (1 + rate / 100)) * 100) / 100;
+        return { pre, tax: Math.round((inp - pre) * 100) / 100, post: inp, rate, isIncl };
+    }
+    const tax = Math.round((inp * (rate / 100)) * 100) / 100;
+    return { pre: inp, tax, post: Math.round((inp + tax) * 100) / 100, rate, isIncl };
+}
+
+function updatePurchaseTaxPreview() {
+    const infoEl = document.getElementById('purchaseTaxPreviewInfo');
+    const costInput = document.getElementById('productCost');
+    const sellInput = document.getElementById('productSell');
+    const applyChk = document.getElementById('purchaseApplyDefaultSellPrice');
+    if (!infoEl) return;
+
+    const pol = resolveSelectedProductPurchaseTax();
+    const res = calcPurchaseTaxPreview(costInput ? costInput.value : 0, pol.rate, pol.isIncl);
+
+    if (res.rate > 0) {
+        infoEl.textContent = `Pajak Modal ${res.rate}% (${res.isIncl ? 'Inklusif' : 'Eksklusif'}): +Rp ${formatNumber(res.tax)} → Modal Efektif: Rp ${formatNumber(res.post)}`;
+    } else {
+        infoEl.textContent = 'Pajak modal: 0% (tidak dikenakan / nonaktif)';
+    }
+
+    if (applyChk && applyChk.checked && sellInput && res.post > 0) {
+        sellInput.value = formatInputNumber(res.post);
+    }
+}
+
 async function updateProductFields() {
     const productSelect = document.getElementById('productSelect');
     if (!productSelect || !productSelect.value) {
         clearProductFields();
         updatePricePerKgInfo('', 0);
+        updatePurchaseTaxPreview();
         return;
     }
 
@@ -359,6 +421,7 @@ async function updateProductFields() {
     applySelectedUnitPricing();
 
     updatePricePerKgInfo(productName, parseFloat(document.getElementById('productCost').value) || cost);
+    updatePurchaseTaxPreview();
     console.log('Product updated - Cost:', cost, 'Sell:', sell);
 }
 
@@ -539,6 +602,10 @@ function addToCart() {
         return;
     }
 
+    const applyDefaultSell = !!(document.getElementById('purchaseApplyDefaultSellPrice')?.checked);
+    const taxPol = resolveSelectedProductPurchaseTax();
+    const taxPreview = calcPurchaseTaxPreview(price, taxPol.rate, taxPol.isIncl);
+
     // Check if product already exists
     const existingIndex = cart.findIndex(item => item.id === String(productId) && String(item.satuan || '') === String(satuan));
 
@@ -559,6 +626,11 @@ function addToCart() {
         cart[existingIndex].satuan_id = satuan_id;
         cart[existingIndex].ps_id = ps_id;
         cart[existingIndex].ms_price = sell_price;
+        cart[existingIndex].tax_rate = taxPreview.rate;
+        cart[existingIndex].tax_per_unit = taxPreview.tax;
+        cart[existingIndex].post_tax_price = taxPreview.post;
+        cart[existingIndex].apply_default_sell = applyDefaultSell;
+        cart[existingIndex].sell_changed = hasPriceChanged(sell_price, cart[existingIndex].original_sell_price) || applyDefaultSell;
         console.log('Updated existing product:', cart[existingIndex]);
     } else {
         // Add new product
@@ -575,7 +647,12 @@ function addToCart() {
             qty_konversi: qty * konversi,
             ms_price: sell_price,
             original_price: price,
-            original_sell_price: sell_price
+            original_sell_price: sell_price,
+            tax_rate: taxPreview.rate,
+            tax_per_unit: taxPreview.tax,
+            post_tax_price: taxPreview.post,
+            apply_default_sell: applyDefaultSell,
+            sell_changed: applyDefaultSell
         });
         console.log('Added new product to cart:', cart[cart.length - 1]);
     }
@@ -624,10 +701,13 @@ function updateCartDisplay() {
 
     let totalQty = 0;
     let totalPrice = 0;
+    let totalTax = 0;
 
     // Render each cart item
     cart.forEach((item, index) => {
-        const subtotal = item.price * item.qty;
+        const effectiveUnit = Number(item.post_tax_price || 0) > 0 ? Number(item.post_tax_price) : Number(item.price || 0);
+        const subtotal = effectiveUnit * item.qty;
+        const lineTax = (Number(item.tax_per_unit || 0) * item.qty);
         const buyChanged = hasPriceChanged(item.price, item.original_price ?? item.price);
         const sellChanged = hasPriceChanged(item.sell_price, item.original_sell_price ?? item.sell_price);
         let changeIndicator = '';
@@ -637,13 +717,17 @@ function updateCartDisplay() {
             if (sellChanged) labels.push('Harga Jual diubah');
             changeIndicator = `<small class="text-warning d-block mt-1"><i class="fas fa-edit"></i> ${labels.join(' • ')}</small>`;
         }
+        const taxNote = Number(item.tax_rate || 0) > 0
+            ? `<small class="text-success d-block">Pajak ${item.tax_rate}%: +Rp ${formatNumber(lineTax)}</small>`
+            : '';
         totalQty += item.qty;
         totalPrice += subtotal;
+        totalTax += lineTax;
 
         const unitLabel = item.satuan ? `<small class="text-muted d-block">Satuan: ${escapeHtml(item.satuan)}</small>` : '';
         const row = `
             <tr>
-            <td>${escapeHtml(item.name)}${unitLabel}${changeIndicator}</td>
+            <td>${escapeHtml(item.name)}${unitLabel}${taxNote}${changeIndicator}</td>
                 <td style="text-align: center;">
                     <input type="number" class="form-control form-control-sm qty-input" min="1" step="1"
                         value="${item.qty}" inputmode="numeric"
@@ -670,19 +754,24 @@ function updateCartDisplay() {
         cartBody.innerHTML += row;
     });
 
-    updateCartSummary(totalQty, totalPrice);
+    updateCartSummary(totalQty, totalPrice, totalTax);
     console.log('Cart display updated. Items:', cart.length, 'Total Qty:', totalQty, 'Total Price:', totalPrice);
 }
 
 /**
  * Update cart summary (badge and total)
  */
-function updateCartSummary(totalQty, totalPrice) {
+function updateCartSummary(totalQty, totalPrice, totalTax = 0) {
     const cartCount = document.getElementById('cartCount');
     const totalCost = document.getElementById('totalCost');
+    const totalTaxEl = document.getElementById('totalPurchaseTax');
 
     if (cartCount) {
         cartCount.textContent = `${cart.length} item`;
+    }
+
+    if (totalTaxEl) {
+        totalTaxEl.textContent = `Rp ${formatNumber(totalTax || 0)}`;
     }
 
     if (totalCost) {
@@ -757,6 +846,7 @@ function updateSellPriceDirect(index, value) {
     }
 
     cart[index].sell_price = newSellPrice;
+    cart[index].sell_changed = true;
     updateCartDisplay();
     saveCartToStorage();
 }

@@ -18,6 +18,10 @@ function getMenuAccessDefinitions() {
             'label' => 'Manajemen - Produk',
             'roles' => ['admin']
         ],
+        'bundles' => [
+            'label' => 'Manajemen - Paket Bundling (Promo)',
+            'roles' => ['admin']
+        ],
         'customers' => [
             'label' => 'Manajemen - Pelanggan',
             'roles' => ['admin']
@@ -132,6 +136,14 @@ function getMenuAccessDefinitions() {
         ],
         'stock_card' => [
             'label' => 'Laporan - Kartu Stok',
+            'roles' => ['admin']
+        ],
+        'tax_report' => [
+            'label' => 'Laporan - Pajak Penjualan & Modal',
+            'roles' => ['admin']
+        ],
+        'bundle_report' => [
+            'label' => 'Laporan - Penjualan Paket Bundling',
             'roles' => ['admin']
         ]
     ];

@@ -23,6 +23,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if ($action == 'add') {
         $nama_kategori = trim($_POST['nama_kategori'] ?? '');
         $deskripsi = trim($_POST['deskripsi'] ?? '');
+        $pajak_mode = in_array($_POST['pajak_penjualan_mode'] ?? 'inherit', ['inherit', 'custom', 'exempt'], true) ? $_POST['pajak_penjualan_mode'] : 'inherit';
+        $pajak_persen = ($pajak_mode === 'custom' && $_POST['pajak_penjualan_persen'] !== '') ? max(0, min(100, floatval($_POST['pajak_penjualan_persen']))) : null;
 
         if (empty($nama_kategori)) {
             $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama kategori tidak boleh kosong'];
@@ -30,8 +32,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             exit;
         }
 
-        $stmt = $conn->prepare("INSERT INTO kategori (nama_kategori, deskripsi) VALUES (?, ?)");
-        $stmt->bind_param("ss", $nama_kategori, $deskripsi);
+        $colCheck = $conn->query("SHOW COLUMNS FROM kategori LIKE 'nama_kategori'");
+        $nameCol = ($colCheck && $colCheck->num_rows > 0) ? 'nama_kategori' : 'nama';
+        $stmt = $conn->prepare("INSERT INTO kategori ({$nameCol}, deskripsi, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?)");
+        $stmt->bind_param("sssd", $nama_kategori, $deskripsi, $pajak_mode, $pajak_persen);
         
         if ($stmt->execute()) {
             // Log aktivitas
@@ -49,9 +53,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
 
     } elseif ($action == 'edit') {
-        $id = $_POST['id'];
+        $id = intval($_POST['id']);
         $nama_kategori = trim($_POST['nama_kategori'] ?? '');
         $deskripsi = trim($_POST['deskripsi'] ?? '');
+        $pajak_mode = in_array($_POST['pajak_penjualan_mode'] ?? 'inherit', ['inherit', 'custom', 'exempt'], true) ? $_POST['pajak_penjualan_mode'] : 'inherit';
+        $pajak_persen = ($pajak_mode === 'custom' && $_POST['pajak_penjualan_persen'] !== '') ? max(0, min(100, floatval($_POST['pajak_penjualan_persen']))) : null;
 
         if (empty($nama_kategori)) {
             $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama kategori tidak boleh kosong'];
@@ -59,8 +65,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             exit;
         }
 
-        $stmt = $conn->prepare("UPDATE kategori SET nama_kategori=?, deskripsi=? WHERE id=?");
-        $stmt->bind_param("ssi", $nama_kategori, $deskripsi, $id);
+        $colCheck = $conn->query("SHOW COLUMNS FROM kategori LIKE 'nama_kategori'");
+        $nameCol = ($colCheck && $colCheck->num_rows > 0) ? 'nama_kategori' : 'nama';
+        $stmt = $conn->prepare("UPDATE kategori SET {$nameCol}=?, deskripsi=?, pajak_penjualan_mode=?, pajak_penjualan_persen=? WHERE id=?");
+        $stmt->bind_param("sssdi", $nama_kategori, $deskripsi, $pajak_mode, $pajak_persen, $id);
         
         if ($stmt->execute()) {
             // Log aktivitas
@@ -79,8 +87,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 } elseif (isset($_GET['action']) && $_GET['action'] == 'delete') {
     $id = $_GET['id'];
 
+    $colCheck = $conn->query("SHOW COLUMNS FROM kategori LIKE 'nama_kategori'");
+    $nameCol = ($colCheck && $colCheck->num_rows > 0) ? 'nama_kategori' : 'nama';
     // Get kategori name for logging BEFORE deleting
-    $getStmt = $conn->prepare("SELECT nama_kategori FROM kategori WHERE id=?");
+    $getStmt = $conn->prepare("SELECT {$nameCol} AS nama_kategori FROM kategori WHERE id=?");
     $getStmt->bind_param("i", $id);
     $getStmt->execute();
     $getResult = $getStmt->get_result();

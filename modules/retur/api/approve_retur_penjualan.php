@@ -23,7 +23,9 @@ set_exception_handler(function ($exception) {
 });
 
 try {
-    session_start();
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
     if (!isset($_SESSION['loggedin'])) {
         http_response_code(401);
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -33,6 +35,10 @@ try {
     require_once '../../../config/db.php';
     require_once '../../../helpers/menu_access_helper.php';
     require_once '../../../helpers/log_helper.php';
+    require_once '../../../helpers/stock_mutation_helper.php';
+    require_once '../../../helpers/feature_migration_helper.php';
+
+    ensureTaxBundlePrintSchema($conn);
     
     // Check menu access
     if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
@@ -81,7 +87,10 @@ try {
     $retur = $result->fetch_assoc();
     $stmt->close();
     
-    // Update status retur using prepared statement
+    $conn->begin_transaction();
+
+    // Update status retur using prepared statement (hanya jika belum rejected sebelumnya agar tidak double-reverse stok)
+    $prevStatus = strtolower((string)($retur['status'] ?? 'pending'));
     $update_stmt = $conn->prepare("UPDATE retur_penjualan 
             SET status = ?, 
                 disetujui_oleh = ?, 
@@ -91,6 +100,7 @@ try {
             WHERE id = ?");
     
     if (!$update_stmt) {
+        $conn->rollback();
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
         exit;
     }
@@ -98,6 +108,59 @@ try {
     $update_stmt->bind_param('sisi', $status, $user_id, $keterangan_persetujuan, $id);
     
     if ($update_stmt->execute()) {
+        $update_stmt->close();
+
+        // Jika retur DITOLAK dan sebelumnya status bukan rejected, batalkan pengembalian stok awal
+        if ($status === 'rejected' && $prevStatus !== 'rejected') {
+            $isBundleRet = ((int)($retur['is_bundle'] ?? 0) === 1);
+            $retQty = (int)($retur['jumlah_retur'] ?? 0);
+            $username = $_SESSION['username'] ?? 'Admin';
+            if ($isBundleRet) {
+                $kompId = !empty($retur['komponen_produk_id']) ? (int)$retur['komponen_produk_id'] : 0;
+                $bsdSql = "SELECT * FROM bundle_sales_detail WHERE nomor_struk = ? AND bundle_product_id = ?"
+                        . ($kompId > 0 ? " AND component_product_id = ?" : "") . " FOR UPDATE";
+                $bsdStmt = $conn->prepare($bsdSql);
+                if ($kompId > 0) $bsdStmt->bind_param('sii', $retur['nomor_struk'], $retur['produk_id'], $kompId);
+                else $bsdStmt->bind_param('si', $retur['nomor_struk'], $retur['produk_id']);
+                $bsdStmt->execute();
+                $bRows = $bsdStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $bsdStmt->close();
+
+                foreach ($bRows as $bRow) {
+                    $revQty = ($kompId > 0)
+                        ? ($retQty * max(0.001, (float)$bRow['konversi']))
+                        : ($retQty * (float)$bRow['quantity_per_bundle'] * max(0.001, (float)$bRow['konversi']));
+                    $revQty = min((float)$bRow['returned_qty'], $revQty);
+                    if ($revQty > 0) {
+                        $upBsd = $conn->prepare("UPDATE bundle_sales_detail SET returned_qty = GREATEST(0, returned_qty - ?) WHERE id = ?");
+                        $upBsd->bind_param('di', $revQty, $bRow['id']);
+                        $upBsd->execute();
+                        $upBsd->close();
+
+                        $revInt = (int)round($revQty);
+                        $upStk = $conn->prepare("UPDATE produk SET stok = GREATEST(0, stok - ?) WHERE id = ?");
+                        $upStk->bind_param('ii', $revInt, $bRow['component_product_id']);
+                        $upStk->execute();
+                        $upStk->close();
+
+                        $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id=" . (int)$bRow['component_product_id'])->fetch_assoc();
+                        logStockMutation($conn, (int)$bRow['component_product_id'], 'penyesuaian_stok', $retur['nomor_retur'], 0, $revQty, (float)($sRes['stok'] ?? 0), $sRes['sat'] ?? 'pcs', "Penolakan retur bundling {$retur['nomor_retur']}", $user_id, $username);
+                    }
+                }
+            } else {
+                $konv = max(0.001, (float)($retur['konversi_satuan'] ?? 1));
+                $revBase = (int)round($retQty * $konv);
+                $upStk = $conn->prepare("UPDATE produk SET stok = GREATEST(0, stok - ?) WHERE id = ?");
+                $upStk->bind_param('ii', $revBase, $retur['produk_id']);
+                $upStk->execute();
+                $upStk->close();
+                $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id=" . (int)$retur['produk_id'])->fetch_assoc();
+                logStockMutation($conn, (int)$retur['produk_id'], 'penyesuaian_stok', $retur['nomor_retur'], 0, (float)$revBase, (float)($sRes['stok'] ?? 0), $sRes['sat'] ?? 'pcs', "Penolakan retur {$retur['nomor_retur']}", $user_id, $username);
+            }
+        }
+
+        $conn->commit();
+
         // Log activity
         if ($user_id > 0) {
             try {
@@ -106,7 +169,6 @@ try {
                 logActivity($conn, $user_id, $desc, "retur_penjualan", $id);
             } catch (Exception $log_e) {
                 error_log("Log activity error: " . $log_e->getMessage());
-                // Continue anyway, logging error is not critical
             }
         }
         
@@ -115,10 +177,11 @@ try {
             'message' => "Retur berhasil " . ($status === 'approved' ? 'disetujui' : 'ditolak'),
             'status' => $status
         ]);
-        $update_stmt->close();
     } else {
-        echo json_encode(['success' => false, 'message' => 'Gagal mengupdate status: ' . $update_stmt->error]);
+        $err = $update_stmt->error;
         $update_stmt->close();
+        $conn->rollback();
+        echo json_encode(['success' => false, 'message' => 'Gagal mengupdate status: ' . $err]);
     }
     
     $conn->close();

@@ -15,8 +15,66 @@ enforceMenuAccess($conn, 'settings');
 
 require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/printer_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/feature_migration_helper.php';
+
+ensureTaxBundlePrintSchema($conn);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // BAGIAN: Handle Pengaturan Pajak (Pembelian/Modal & Penjualan) & Kebijakan Stok
+    if (isset($_POST['save_tax_settings'])) {
+        $pajak_pembelian_aktif = isset($_POST['pajak_pembelian_aktif']) ? 1 : 0;
+        $pajak_pembelian_persen = max(0, min(100, (float)($_POST['pajak_pembelian_persen'] ?? 0)));
+        $pajak_pembelian_inklusif = ((int)($_POST['pajak_pembelian_inklusif'] ?? 0) === 1) ? 1 : 0;
+
+        $pajak_penjualan_aktif = isset($_POST['pajak_penjualan_aktif']) ? 1 : 0;
+        $pajak_penjualan_persen = max(0, min(100, (float)($_POST['pajak_penjualan_persen'] ?? 11)));
+        $pajak_penjualan_inklusif = ((int)($_POST['pajak_penjualan_inklusif'] ?? 0) === 1) ? 1 : 0;
+        $allow_negative_stock = isset($_POST['allow_negative_stock']) ? 1 : 0;
+
+        $stmt = $conn->prepare("UPDATE pengaturan SET
+            pajak_pembelian_aktif = ?,
+            pajak_pembelian_persen = ?,
+            pajak_pembelian_inklusif = ?,
+            pajak_penjualan_aktif = ?,
+            pajak_penjualan_persen = ?,
+            pajak_penjualan_inklusif = ?,
+            allow_negative_stock = ?
+            WHERE id = 1");
+
+        if ($stmt) {
+            $stmt->bind_param(
+                'idiidii',
+                $pajak_pembelian_aktif,
+                $pajak_pembelian_persen,
+                $pajak_pembelian_inklusif,
+                $pajak_penjualan_aktif,
+                $pajak_penjualan_persen,
+                $pajak_penjualan_inklusif,
+                $allow_negative_stock
+            );
+            if ($stmt->execute()) {
+                $_SESSION['alert'] = [
+                    'type' => 'success',
+                    'message' => 'Pengaturan pajak pembelian, pajak penjualan, dan kebijakan stok berhasil disimpan!'
+                ];
+            } else {
+                $_SESSION['alert'] = [
+                    'type' => 'danger',
+                    'message' => 'Gagal menyimpan pengaturan pajak: ' . $stmt->error
+                ];
+            }
+            $stmt->close();
+        } else {
+            $_SESSION['alert'] = [
+                'type' => 'danger',
+                'message' => 'Error prepare statement pajak: ' . $conn->error
+            ];
+        }
+
+        header('Location: ../../modules/settings/settings.php?tab=pajak');
+        exit;
+    }
+
     // BAGIAN: Handle Pengaturan Poin Pelanggan (Loyalty Points)
     if (isset($_POST['save_point_settings'])) {
         require_once dirname(__DIR__, 2) . '/helpers/point_helper.php';
@@ -199,7 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        isset($_POST['printer_slip_keuangan_type']) || isset($_POST['printer_piutang_type']) ||
                        isset($_POST['printer_pengiriman_type']) ||
                        isset($_POST['nama_printer']) || isset($_POST['nama_printer_kecil']) || isset($_POST['nama_printer_besar']) ||
-                       isset($_POST['auto_cut_thermal']);
+                       isset($_POST['auto_cut_thermal']) || isset($_POST['print_mode']);
     $is_toko_settings = isset($_POST['nama_toko']);
     
     if ($is_printer_only && !$is_toko_settings) {
@@ -286,6 +344,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         if ($stmt->execute()) {
+            // Simpan pengaturan cetak mobile & silent print tambahan
+            $print_mode = (($_POST['print_mode'] ?? 'auto') === 'manual') ? 'manual' : 'auto';
+            $print_copies = max(1, min(5, (int)($_POST['print_copies'] ?? 1)));
+            $print_after_sale = isset($_POST['print_after_sale']) ? ((string)$_POST['print_after_sale'] === '1' ? 1 : 0) : 1;
+            $android_strategy = in_array($_POST['android_print_strategy'] ?? 'server_bridge', ['server_bridge', 'android_bridge', 'browser_fallback'], true)
+                ? $_POST['android_print_strategy']
+                : 'server_bridge';
+            $android_bridge_url = trim((string)($_POST['android_bridge_url'] ?? 'http://127.0.0.1:9191/print'));
+            $lan_printer_ip = trim((string)($_POST['lan_printer_ip'] ?? ''));
+            $lan_printer_port = max(1, min(65535, (int)($_POST['lan_printer_port'] ?? 9100)));
+            $paper_width = in_array((int)($_POST['paper_width_quick'] ?? 58), [58, 65, 80], true) ? (int)$_POST['paper_width_quick'] : 58;
+            $pwStr = (string)$paper_width;
+
+            $upMob = $conn->prepare("UPDATE pengaturan SET
+                print_mode = ?,
+                print_copies = ?,
+                print_after_sale = ?,
+                android_print_strategy = ?,
+                android_bridge_url = ?,
+                lan_printer_ip = ?,
+                lan_printer_port = ?,
+                printer_penjualan = ?,
+                ukuran_kertas_struk = ?,
+                kertas_print_width = ?
+                WHERE id = 1");
+            if ($upMob) {
+                $upMob->bind_param('siisssissi', $print_mode, $print_copies, $print_after_sale, $android_strategy, $android_bridge_url, $lan_printer_ip, $lan_printer_port, $pwStr, $pwStr, $paper_width);
+                $upMob->execute();
+                $upMob->close();
+            }
+
+            if (!empty($_POST['regenerate_print_token'])) {
+                $newTok = bin2hex(random_bytes(16));
+                $upTok = $conn->prepare("UPDATE pengaturan SET print_api_token = ? WHERE id = 1");
+                if ($upTok) {
+                    $upTok->bind_param('s', $newTok);
+                    $upTok->execute();
+                    $upTok->close();
+                }
+            }
+
             // Sinkronkan ke Windows Control Panel jika berjalan di Windows
             if (!empty($nama_printer)) {
                 setWindowsDefaultPrinterName($nama_printer);
@@ -295,7 +394,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $_SESSION['alert'] = [
                 'type' => 'success',
-                'message' => 'Pengaturan printer berhasil disimpan! Printer "' . htmlspecialchars($nama_printer) . '" aktif untuk transaksi.'
+                'message' => 'Pengaturan printer & cetak otomatis mobile berhasil disimpan! Printer "' . htmlspecialchars($nama_printer) . '" aktif (' . strtoupper($print_mode) . ', ' . $paper_width . 'mm).'
             ];
         } else {
             $_SESSION['alert'] = [
@@ -304,7 +403,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
         }
         $stmt->close();
-        header('Location: ../../modules/settings/settings.php');
+        header('Location: ../../modules/settings/settings.php?tab=printer');
         exit;
     }
     

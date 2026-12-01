@@ -10,6 +10,9 @@ require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 // Enforce menu access - izinkan jika memiliki akses ke menu 'products'
 enforceMenuAccess($conn, 'products');
 require_once __DIR__ . '/../../helpers/price_calculator.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
+
+$globalTax = getGlobalTaxSettings($conn);
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 if ($id <= 0) {
@@ -152,24 +155,105 @@ foreach ($satuan_list as $row_ps) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Harga Beli <span class="text-danger">*</span></label>
-                            <input type="number" step="0.01" class="form-control form-control-sm" id="hargaBeliEdit" name="harga_beli" value="<?php echo rtrim(rtrim(number_format($product['harga_beli'], 2, '.', ''), '0'), '.'); ?>" required onchange="updatePricePerKgDisplayEdit()">
-                            <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
+                            <input type="number" step="0.01" class="form-control form-control-sm" id="hargaBeliEdit" name="harga_beli" value="<?php echo rtrim(rtrim(number_format(((float)($product['harga_modal_sebelum_pajak'] ?? 0) > 0 && (($product['pajak_pembelian_mode'] ?? 'inherit') !== 'exempt') ? (float)$product['harga_modal_sebelum_pajak'] : (float)$product['harga_beli']), 2, '.', ''), '0'), '.'); ?>" required onchange="updatePricePerKgDisplayEdit(); updateProductTaxPreviewEdit();">
+                            <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg (sesuai status pajak modal)</small>
                             <small id="hargaPerKgInfoEdit" class="text-info d-block mt-1" style="font-style: italic; display: none;"></small>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Harga Jual <span class="text-danger">*</span></label>
-                            <input type="number" step="0.01" class="form-control form-control-sm" name="harga_jual" value="<?php echo rtrim(rtrim(number_format($product['harga_jual'], 2, '.', ''), '0'), '.'); ?>" required>
-                            <small class="text-muted" style="font-size: 0.75rem;">per pcs/kg</small>
+                            <div class="input-group input-group-sm">
+                                <input type="number" step="0.01" class="form-control form-control-sm" id="hargaJualEdit" name="harga_jual" value="<?php echo rtrim(rtrim(number_format($product['harga_jual'], 2, '.', ''), '0'), '.'); ?>" required>
+                                <button type="button" class="btn btn-outline-success" id="btnApplyDefaultSellEdit" onclick="applyDefaultSellFromTaxEdit()" title="Gunakan Modal + Pajak sebagai Harga Jual">Modal+Pjk</button>
+                            </div>
+                            <small class="text-muted" style="font-size: 0.75rem;">per pcs/kg (dapat diedit bebas)</small>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Stok <span class="text-danger">*</span></label>
                             <input type="number" class="form-control form-control-sm" name="stok" value="<?php echo (int) $product['stok']; ?>" required>
                         </div>
 
+                        <!-- Pengaturan Pajak Produk (Mekanisme C + Pengecualian) -->
+                        <div class="col-12 mt-2">
+                            <div class="card border-success-subtle">
+                                <div class="card-header bg-light py-1 d-flex justify-content-between align-items-center">
+                                    <h6 class="mb-0" style="font-size: 0.9rem;"><i class="fas fa-percent text-success me-1"></i> Pajak Produk &amp; Mekanisme Harga Modal</h6>
+                                    <small class="text-muted">Opsional per produk</small>
+                                </div>
+                                <div class="card-body py-2 px-3">
+                                    <div class="row g-2">
+                                        <div class="col-md-4">
+                                            <label class="form-label small mb-1">Pajak Pembelian/Modal</label>
+                                            <select class="form-select form-select-sm" name="pajak_pembelian_mode" id="editPajakBeliMode" onchange="updateProductTaxPreviewEdit()">
+                                                <option value="inherit" <?php echo (($product['pajak_pembelian_mode'] ?? 'inherit') === 'inherit') ? 'selected' : ''; ?>>Ikut Global (<?php echo $globalTax['pajak_pembelian_aktif'] ? number_format((float)$globalTax['pajak_pembelian_persen'], 2) . '%' : 'Nonaktif'; ?>)</option>
+                                                <option value="custom" <?php echo (($product['pajak_pembelian_mode'] ?? '') === 'custom') ? 'selected' : ''; ?>>Tarif Khusus (%)</option>
+                                                <option value="exempt" <?php echo (($product['pajak_pembelian_mode'] ?? '') === 'exempt') ? 'selected' : ''; ?>>Bebas Pajak Modal</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-2">
+                                            <label class="form-label small mb-1">Tarif Modal (%)</label>
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm" name="pajak_pembelian_persen" id="editPajakBeliPersen" value="<?php echo $product['pajak_pembelian_persen'] !== null ? htmlspecialchars($product['pajak_pembelian_persen']) : ''; ?>" placeholder="Global" oninput="updateProductTaxPreviewEdit()">
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label small mb-1">Status Modal Input</label>
+                                            <select class="form-select form-select-sm" name="harga_beli_inklusif_pajak" id="editHargaBeliIncl" onchange="updateProductTaxPreviewEdit()">
+                                                <option value="" <?php echo ($product['harga_beli_inklusif_pajak'] === null) ? 'selected' : ''; ?>>Ikut Global (<?php echo $globalTax['pajak_pembelian_inklusif'] ? 'Sudah Termasuk' : 'Belum Termasuk'; ?>)</option>
+                                                <option value="0" <?php echo ($product['harga_beli_inklusif_pajak'] !== null && (int)$product['harga_beli_inklusif_pajak'] === 0) ? 'selected' : ''; ?>>Belum Termasuk Pajak</option>
+                                                <option value="1" <?php echo ($product['harga_beli_inklusif_pajak'] !== null && (int)$product['harga_beli_inklusif_pajak'] === 1) ? 'selected' : ''; ?>>Sudah Termasuk Pajak</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label small mb-1">Pajak Penjualan (Kasir)</label>
+                                            <div class="input-group input-group-sm">
+                                                <select class="form-select form-select-sm" name="pajak_penjualan_mode" id="editPajakJualMode">
+                                                    <option value="inherit" <?php echo (($product['pajak_penjualan_mode'] ?? 'inherit') === 'inherit') ? 'selected' : ''; ?>>Ikut Kat/Global</option>
+                                                    <option value="custom" <?php echo (($product['pajak_penjualan_mode'] ?? '') === 'custom') ? 'selected' : ''; ?>>Khusus (%)</option>
+                                                    <option value="exempt" <?php echo (($product['pajak_penjualan_mode'] ?? '') === 'exempt') ? 'selected' : ''; ?>>Bebas Pajak</option>
+                                                </select>
+                                                <input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm" name="pajak_penjualan_persen" value="<?php echo $product['pajak_penjualan_persen'] !== null ? htmlspecialchars($product['pajak_penjualan_persen']) : ''; ?>" placeholder="%">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="small text-muted mt-2" id="editModalTaxPreview"></div>
+                                </div>
+                            </div>
+                        </div>
+
                         <script>
-                        // Initialize harga per kg display on page load
+                        window.POS_GLOBAL_TAX_EDIT = <?php echo json_encode($globalTax); ?>;
+                        function calcModalAfterTaxEdit() {
+                            const inp = parseFloat(document.getElementById('hargaBeliEdit')?.value || 0) || 0;
+                            const mode = document.getElementById('editPajakBeliMode')?.value || 'inherit';
+                            const customPct = parseFloat(document.getElementById('editPajakBeliPersen')?.value || 0) || 0;
+                            const inclVal = document.getElementById('editHargaBeliIncl')?.value ?? '';
+                            const g = window.POS_GLOBAL_TAX_EDIT || {};
+                            let rate = 0;
+                            if (mode === 'custom') rate = customPct;
+                            else if (mode === 'inherit' && Number(g.pajak_pembelian_aktif) === 1) rate = parseFloat(g.pajak_pembelian_persen || 0) || 0;
+                            const isIncl = (inclVal === '1') ? true : ((inclVal === '0') ? false : Number(g.pajak_pembelian_inklusif) === 1);
+                            if (rate <= 0) return { pre: inp, tax: 0, post: inp, rate: 0 };
+                            if (isIncl) {
+                                const pre = Math.round((inp / (1 + rate / 100)) * 100) / 100;
+                                return { pre: pre, tax: Math.round((inp - pre) * 100) / 100, post: inp, rate: rate };
+                            }
+                            const tax = Math.round((inp * (rate / 100)) * 100) / 100;
+                            return { pre: inp, tax: tax, post: Math.round((inp + tax) * 100) / 100, rate: rate };
+                        }
+                        function updateProductTaxPreviewEdit() {
+                            const el = document.getElementById('editModalTaxPreview');
+                            if (!el) return;
+                            const r = calcModalAfterTaxEdit();
+                            el.innerHTML = 'Modal Sebelum Pajak: <strong>Rp ' + r.pre.toLocaleString('id-ID') + '</strong> | Pajak Modal (' + r.rate + '%): <strong>Rp ' + r.tax.toLocaleString('id-ID') + '</strong> | Modal Efektif &amp; Saran Harga Jual Default: <strong class="text-success">Rp ' + r.post.toLocaleString('id-ID') + '</strong>';
+                        }
+                        function applyDefaultSellFromTaxEdit() {
+                            const r = calcModalAfterTaxEdit();
+                            const sellEl = document.getElementById('hargaJualEdit');
+                            if (sellEl && r.post > 0) {
+                                sellEl.value = r.post;
+                            }
+                        }
                         document.addEventListener('DOMContentLoaded', function() {
                             updatePricePerKgDisplayEdit();
+                            updateProductTaxPreviewEdit();
                         });
                         </script>
 

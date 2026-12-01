@@ -31,10 +31,14 @@ function editCategory(data) {
     const editId = document.getElementById('editId');
     const editNama = document.getElementById('editNama');
     const editDeskripsi = document.getElementById('editDeskripsi');
+    const editPajakMode = document.getElementById('editPajakMode');
+    const editPajakPersen = document.getElementById('editPajakPersen');
     
     if (editId) editId.value = data.id || '';
     if (editNama) editNama.value = data.nama_kategori || data.nama || '';
     if (editDeskripsi) editDeskripsi.value = data.deskripsi || '';
+    if (editPajakMode) editPajakMode.value = data.pajak_penjualan_mode || 'inherit';
+    if (editPajakPersen) editPajakPersen.value = data.pajak_penjualan_persen !== null && data.pajak_penjualan_persen !== undefined ? data.pajak_penjualan_persen : '';
     
     const modal = getEditCategoryModal();
     if (modal) {

@@ -2,6 +2,9 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
+
+ensureTaxBundlePrintSchema($conn);
 
 // Ensure produk_satuan table exists
 $create_table_sql = "CREATE TABLE IF NOT EXISTS produk_satuan (
@@ -37,19 +40,50 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $kode = trim($_POST['kode']);
     $kode_bar = trim($_POST['barcode']); // Form uses 'barcode' but we save to 'kode_bar'
     $nama = trim($_POST['nama']);
-    $harga_beli = floatval($_POST['harga_beli']);
+    $harga_beli_input = floatval($_POST['harga_beli']);
     $harga_jual = floatval($_POST['harga_jual']);
     $stok = intval($_POST['stok']);
     $kategori_id = isset($_POST['kategori_id']) && !empty($_POST['kategori_id']) ? intval($_POST['kategori_id']) : 0;
 
+    // Tax settings per product
+    $pajak_pembelian_mode = in_array($_POST['pajak_pembelian_mode'] ?? 'inherit', ['inherit', 'custom', 'exempt'], true) ? $_POST['pajak_pembelian_mode'] : 'inherit';
+    $pajak_pembelian_persen = ($pajak_pembelian_mode === 'custom' && isset($_POST['pajak_pembelian_persen']) && $_POST['pajak_pembelian_persen'] !== '')
+        ? max(0, min(100, floatval($_POST['pajak_pembelian_persen'])))
+        : null;
+    $harga_beli_inklusif_raw = $_POST['harga_beli_inklusif_pajak'] ?? '';
+    $harga_beli_inklusif_pajak = ($harga_beli_inklusif_raw === '0' || $harga_beli_inklusif_raw === '1') ? intval($harga_beli_inklusif_raw) : null;
+
+    $pajak_penjualan_mode = in_array($_POST['pajak_penjualan_mode'] ?? 'inherit', ['inherit', 'custom', 'exempt'], true) ? $_POST['pajak_penjualan_mode'] : 'inherit';
+    $pajak_penjualan_persen = ($pajak_penjualan_mode === 'custom' && isset($_POST['pajak_penjualan_persen']) && $_POST['pajak_penjualan_persen'] !== '')
+        ? max(0, min(100, floatval($_POST['pajak_penjualan_persen'])))
+        : null;
+
+    // Mekanisme C: Hitung pajak modal & modal setelah pajak di server
+    $globalTax = getGlobalTaxSettings($conn);
+    $buyPolicy = resolveProductPurchaseTaxPolicy($conn, [
+        'pajak_pembelian_mode' => $pajak_pembelian_mode,
+        'pajak_pembelian_persen' => $pajak_pembelian_persen,
+        'harga_beli_inklusif_pajak' => $harga_beli_inklusif_pajak,
+    ], $globalTax);
+    $costTaxCalc = calculatePurchaseCostWithTax($harga_beli_input, $buyPolicy['active'] ? $buyPolicy['rate'] : 0.0, $buyPolicy['is_inclusive']);
+    $harga_modal_sebelum_pajak = $costTaxCalc['harga_sebelum_pajak'];
+    $nominal_pajak_modal = $costTaxCalc['pajak_nominal'];
+    $harga_modal_setelah_pajak = $costTaxCalc['harga_setelah_pajak'];
+    $harga_beli = $harga_modal_setelah_pajak;
+
+    // Jika user tidak mengisi harga jual manual / memilih Mekanisme C default
+    if ($harga_jual <= 0 && !empty($_POST['use_default_sell_from_tax'])) {
+        $harga_jual = $harga_modal_setelah_pajak;
+    }
+
     // Validation
-    if (empty($kode) || empty($nama) || $harga_beli <= 0 || $harga_jual <= 0 || $stok < 0) {
+    if (empty($kode) || empty($nama) || $harga_beli_input <= 0 || $harga_jual <= 0 || $stok < 0) {
         respondAddProductFail('Data tidak valid. Pastikan semua field diisi dengan benar.', $is_ajax);
     }
 
-    // Guard: jual tidak boleh lebih kecil dari modal
+    // Guard: jual tidak boleh lebih kecil dari modal (setelah pajak modal)
     if ($harga_jual < $harga_beli) {
-        $msg = '❌ Harga jual tidak boleh lebih kecil dari harga modal. Harga jual (Rp ' . number_format($harga_jual, 0, ',', '.') . ') harus lebih besar atau sama dengan harga modal (Rp ' . number_format($harga_beli, 0, ',', '.') . ')';
+        $msg = '❌ Harga jual tidak boleh lebih kecil dari harga modal setelah pajak. Harga jual (Rp ' . number_format($harga_jual, 0, ',', '.') . ') harus lebih besar atau sama dengan modal efektif (Rp ' . number_format($harga_beli, 0, ',', '.') . ')';
         if ($is_ajax) {
             respondAddProductFail($msg, $is_ajax);
         }
@@ -99,11 +133,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         : (isset($_POST['satuan_terkecil_nama']) ? trim($_POST['satuan_terkecil_nama']) : 'pcs');
 
     if ($kategori_id > 0) {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, kategori_id, satuan_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssddiis", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama);
+        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, kategori_id, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssddiissdidddsd", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
     } else {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, satuan_default) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssddis", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $satuan_terkecil_nama);
+        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssddissdidddsd", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
     }
     
     if ($stmt->execute()) {

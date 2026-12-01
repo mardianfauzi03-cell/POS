@@ -6,9 +6,11 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'purchases'
 enforceMenuAccess($conn, 'purchases');
+$globalPurchaseTax = getGlobalTaxSettings($conn);
 
 function purchase_column_exists($conn, $column_name) {
         $sql = "SELECT 1
@@ -467,11 +469,14 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                               }
 
                                               $sql = "SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_beli, p.harga_jual, p.satuan_default,
+                                                        p.pajak_pembelian_mode, p.pajak_pembelian_persen, p.harga_beli_inklusif_pajak,
+                                                        p.harga_modal_sebelum_pajak, p.nominal_pajak_modal, p.harga_modal_setelah_pajak,
                                                         ps.id as ps_id, ps.harga_jual as ms_harga,
                                                         s.nama_satuan, s.konversi" . $berat_select . "\n"
                                                      . "FROM produk p\n"
                                                      . "LEFT JOIN produk_satuan ps ON ps.produk_id = p.id AND ps.is_default = 1\n"
                                                      . "LEFT JOIN satuan s ON s.id = ps.satuan_id\n"
+                                                     . "WHERE (p.is_bundle = 0 OR p.is_bundle IS NULL)\n"
                                                      . "ORDER BY p.nama";
                                             $result = $conn->query($sql);
                                             if ($result && $result->num_rows > 0) {
@@ -484,7 +489,13 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                                     $unitInfo = $ms_unit ? $ms_unit : ($default_unit !== '' ? $default_unit : 'Satuan terkecil');
                                                     $bKode = htmlspecialchars($row["kode"] ?? '');
                                                     $bBarcode = htmlspecialchars($row["kode_bar"] ?? '');
-                                                    echo "<option value='" . $row["id"] . "' data-kode='" . $bKode . "' data-barcode='" . $bBarcode . "' data-name='" . htmlspecialchars($row["nama"]) . "' data-cost='" . $row["harga_beli"] . "' data-sell='" . $row["harga_jual"] . "' data-msprice='" . $ms_harga . "' data-msunit='" . htmlspecialchars($ms_unit) . "' data-mskonv='" . $ms_konv . "' data-psid='" . $ps_id . "' data-unit='" . htmlspecialchars($unitInfo) . "' data-beratkg='" . ($row["berat_kg"] ?? '') . "'>" . htmlspecialchars($row["nama"]) . "</option>";
+                                                    $pTaxMode = htmlspecialchars($row["pajak_pembelian_mode"] ?? 'inherit');
+                                                    $pTaxPct = $row["pajak_pembelian_persen"] !== null ? htmlspecialchars($row["pajak_pembelian_persen"]) : '';
+                                                    $pTaxIncl = $row["harga_beli_inklusif_pajak"] !== null ? (int)$row["harga_beli_inklusif_pajak"] : '';
+                                                    $rawCost = ((float)($row["harga_modal_sebelum_pajak"] ?? 0) > 0 && ($row["pajak_pembelian_mode"] ?? 'inherit') !== 'exempt')
+                                                        ? $row["harga_modal_sebelum_pajak"]
+                                                        : $row["harga_beli"];
+                                                    echo "<option value='" . $row["id"] . "' data-kode='" . $bKode . "' data-barcode='" . $bBarcode . "' data-name='" . htmlspecialchars($row["nama"]) . "' data-cost='" . $rawCost . "' data-sell='" . $row["harga_jual"] . "' data-msprice='" . $ms_harga . "' data-msunit='" . htmlspecialchars($ms_unit) . "' data-mskonv='" . $ms_konv . "' data-psid='" . $ps_id . "' data-unit='" . htmlspecialchars($unitInfo) . "' data-beratkg='" . ($row["berat_kg"] ?? '') . "' data-pajak-mode='" . $pTaxMode . "' data-pajak-persen='" . $pTaxPct . "' data-pajak-incl='" . $pTaxIncl . "'>" . htmlspecialchars($row["nama"]) . "</option>";
                                                 }
                                             }
                                             ?>
@@ -509,10 +520,19 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                         <input type="number" class="form-control" id="productSell" placeholder="0" min="0" step="0.01">
                                     </div>
                                 </div>
-                                <!-- Harga Modal Per Kg Info -->
-                                <div class="row mt-2">
-                                    <div class="col-md-12">
-                                        <small id="pricePerKgInfo" class="text-info" style="font-style: italic;"></small>
+                                <!-- Harga Modal Per Kg & Pajak Modal Info -->
+                                <div class="row g-2 mt-1 align-items-center">
+                                    <div class="col-md-7">
+                                        <small id="pricePerKgInfo" class="text-info d-block" style="font-style: italic;"></small>
+                                        <small id="purchaseTaxPreviewInfo" class="text-success d-block fw-semibold"></small>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="purchaseApplyDefaultSellPrice">
+                                            <label class="form-check-label small" for="purchaseApplyDefaultSellPrice">
+                                                Pakai Modal+Pajak sbg Saran Harga Jual (Mekanisme C)
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="row mt-2">
@@ -551,8 +571,12 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                                 </tr>
                                             </tbody>
                                             <tfoot>
+                                                <tr class="table-light">
+                                                    <td colspan="4" class="text-end"><small class="text-muted">Total Pajak Modal:</small></td>
+                                                    <td colspan="2"><small class="fw-bold text-success" id="totalPurchaseTax">Rp 0</small></td>
+                                                </tr>
                                                 <tr class="table-secondary" style="position: sticky; bottom: 0; z-index: 10; background: #e9ecef;">
-                                                    <td colspan="4" class="text-end"><strong>Total Pembelian:</strong></td>
+                                                    <td colspan="4" class="text-end"><strong>Total Pembelian (Termasuk Pajak):</strong></td>
                                                     <td colspan="2"><strong id="totalCost">Rp 0</strong></td>
                                                 </tr>
                                             </tfoot>
@@ -1534,6 +1558,9 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 btn.innerHTML = '<i class="fas fa-save me-1"></i> Simpan Produk';
             });
         }
+    </script>
+    <script>
+        window.POS_PURCHASE_TAX_CONFIG = <?php echo json_encode($globalPurchaseTax); ?>;
     </script>
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>

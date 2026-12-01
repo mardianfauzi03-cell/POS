@@ -1,6 +1,9 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
+
+ensureTaxBundlePrintSchema($conn);
 
 function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefault, float $hargaJual, string $barcode): bool
 {
@@ -119,13 +122,37 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $name = isset($_POST['nama']) ? trim($_POST['nama']) : '';
     $barcode = isset($_POST['kode_bar']) ? trim($_POST['kode_bar']) : ($current['kode_bar'] ?? '');
     $kategori_id = isset($_POST['kategori_id']) ? (int) $_POST['kategori_id'] : 0;
-    $cost_price = isset($_POST['harga_beli']) ? floatval($_POST['harga_beli']) : 0;
+    $cost_price_input = isset($_POST['harga_beli']) ? floatval($_POST['harga_beli']) : 0;
     $price = isset($_POST['harga_jual']) ? floatval($_POST['harga_jual']) : 0;
     $stock = isset($_POST['stok']) ? (int) $_POST['stok'] : 0;
     $satuan_default = isset($_POST['satuan_default']) && !empty($_POST['satuan_default']) ? trim($_POST['satuan_default']) : 'pcs';
 
+    $pajak_pembelian_mode = in_array($_POST['pajak_pembelian_mode'] ?? 'inherit', ['inherit', 'custom', 'exempt'], true) ? $_POST['pajak_pembelian_mode'] : 'inherit';
+    $pajak_pembelian_persen = ($pajak_pembelian_mode === 'custom' && isset($_POST['pajak_pembelian_persen']) && $_POST['pajak_pembelian_persen'] !== '')
+        ? max(0, min(100, floatval($_POST['pajak_pembelian_persen'])))
+        : null;
+    $harga_beli_inklusif_raw = $_POST['harga_beli_inklusif_pajak'] ?? '';
+    $harga_beli_inklusif_pajak = ($harga_beli_inklusif_raw === '0' || $harga_beli_inklusif_raw === '1') ? intval($harga_beli_inklusif_raw) : null;
+
+    $pajak_penjualan_mode = in_array($_POST['pajak_penjualan_mode'] ?? 'inherit', ['inherit', 'custom', 'exempt'], true) ? $_POST['pajak_penjualan_mode'] : 'inherit';
+    $pajak_penjualan_persen = ($pajak_penjualan_mode === 'custom' && isset($_POST['pajak_penjualan_persen']) && $_POST['pajak_penjualan_persen'] !== '')
+        ? max(0, min(100, floatval($_POST['pajak_penjualan_persen'])))
+        : null;
+
+    $globalTax = getGlobalTaxSettings($conn);
+    $buyPolicy = resolveProductPurchaseTaxPolicy($conn, [
+        'pajak_pembelian_mode' => $pajak_pembelian_mode,
+        'pajak_pembelian_persen' => $pajak_pembelian_persen,
+        'harga_beli_inklusif_pajak' => $harga_beli_inklusif_pajak,
+    ], $globalTax);
+    $costTaxCalc = calculatePurchaseCostWithTax($cost_price_input, $buyPolicy['active'] ? $buyPolicy['rate'] : 0.0, $buyPolicy['is_inclusive']);
+    $harga_modal_sebelum_pajak = $costTaxCalc['harga_sebelum_pajak'];
+    $nominal_pajak_modal = $costTaxCalc['pajak_nominal'];
+    $harga_modal_setelah_pajak = $costTaxCalc['harga_setelah_pajak'];
+    $cost_price = $harga_modal_setelah_pajak;
+
     // Validation
-    if ($id <= 0 || $kode === '' || $name === '' || $kategori_id <= 0 || $cost_price <= 0 || $price <= 0 || $stock < 0) {
+    if ($id <= 0 || $kode === '' || $name === '' || $kategori_id <= 0 || $cost_price_input <= 0 || $price <= 0 || $stock < 0) {
         $_SESSION['alert'] = [
             'type' => 'danger',
             'message' => '⚠️ Data tidak valid. Pastikan semua field diisi dengan benar.'
@@ -138,15 +165,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if ($price < $cost_price) {
         $_SESSION['alert'] = [
             'type' => 'danger',
-            'message' => '❌ Harga jual tidak boleh lebih kecil dari harga modal. Harga jual (Rp ' . number_format($price, 0, ',', '.') . ') harus lebih besar atau sama dengan harga modal (Rp ' . number_format($cost_price, 0, ',', '.') . ')'
+            'message' => '❌ Harga jual tidak boleh lebih kecil dari harga modal setelah pajak. Harga jual (Rp ' . number_format($price, 0, ',', '.') . ') harus lebih besar atau sama dengan modal efektif (Rp ' . number_format($cost_price, 0, ',', '.') . ')'
         ];
         header('Location: products.php');
         exit;
     }
 
     // Use prepared statement for security
-    $stmt = $conn->prepare("UPDATE produk SET kode = ?, nama = ?, kode_bar = ?, kategori_id = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ? WHERE id = ?");
-    $stmt->bind_param("sssiddisi", $kode, $name, $barcode, $kategori_id, $cost_price, $price, $stock, $satuan_default, $id);
+    $stmt = $conn->prepare("UPDATE produk SET kode = ?, nama = ?, kode_bar = ?, kategori_id = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ?, pajak_pembelian_mode = ?, pajak_pembelian_persen = ?, harga_beli_inklusif_pajak = ?, harga_modal_sebelum_pajak = ?, nominal_pajak_modal = ?, harga_modal_setelah_pajak = ?, pajak_penjualan_mode = ?, pajak_penjualan_persen = ? WHERE id = ?");
+    $stmt->bind_param("sssiddissdidddsdi", $kode, $name, $barcode, $kategori_id, $cost_price, $price, $stock, $satuan_default, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen, $id);
     
     if ($stmt->execute()) {
         $syncOk = syncDefaultSatuanProduk($conn, $id, $satuan_default, $price, $barcode);

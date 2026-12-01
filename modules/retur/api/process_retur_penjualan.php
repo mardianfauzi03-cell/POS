@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 header('Content-Type: application/json');
 
 if (!isset($_SESSION['loggedin'])) {
@@ -12,8 +14,10 @@ require_once '../../../config/db.php';
 require_once '../../../helpers/menu_access_helper.php';
 require_once '../../../helpers/log_helper.php';
 require_once '../../../helpers/stock_mutation_helper.php';
+require_once '../../../helpers/feature_migration_helper.php';
 
-// Check menu access untuk retur penjualan
+ensureTaxBundlePrintSchema($conn);
+
 try {
     enforceMenuAccess($conn, 'retur_penjualan');
 } catch (Exception $e) {
@@ -22,165 +26,276 @@ try {
     exit;
 }
 
-function ensure_retur_penjualan_columns($conn) {
-    $table_check = $conn->query("SHOW TABLES LIKE 'retur_penjualan'");
-    if (!$table_check || $table_check->num_rows === 0) {
-        return;
-    }
-
-    $column_defs = [
-        'nama_produk' => "ALTER TABLE retur_penjualan ADD COLUMN nama_produk VARCHAR(255) NULL AFTER produk_id"
-    ];
-
-    foreach ($column_defs as $column => $alter_sql) {
-        $col_check = $conn->query("SHOW COLUMNS FROM retur_penjualan LIKE '{$column}'");
-        if ($col_check && $col_check->num_rows === 0) {
-            $conn->query($alter_sql);
-        }
-    }
-}
-
-ensure_retur_penjualan_columns($conn);
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $alasan_retur = $_POST['alasan_retur'] ?? '';
-    $keterangan = $_POST['keterangan'] ?? '';
-    $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
-    $selected_items_json = $_POST['selected_items'] ?? '[]';
-    
-    // Parse selected items from JSON
-    $selected_items = json_decode($selected_items_json, true);
-    
-    // Validate input
-    if (empty($alasan_retur) || empty($selected_items) || !is_array($selected_items)) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Semua field yang wajib harus diisi']);
-        exit;
-    }
-    
-    $success_count = 0;
-    $error_messages = [];
-    
-    // Process each selected item
-    foreach ($selected_items as $item) {
-        $penjualan_id = $item['id'] ?? null;
-        $jumlah_retur = $item['jumlah_retur'] ?? 0;
-        $harga_satuan = 0;
-        
-        if (empty($penjualan_id) || empty($jumlah_retur)) {
-            $error_messages[] = 'Item tidak lengkap';
-            continue;
-        }
-
-        // Get sale details
-        $stmt = $conn->prepare("SELECT p.nomor_struk, p.produk_id, p.jumlah, p.total, p.nama_pelanggan, pd.nama as nama_produk, p.satuan_digunakan 
-                               FROM penjualan p 
-                               LEFT JOIN produk pd ON p.produk_id = pd.id 
-                               WHERE p.id = ? LIMIT 1");
-        $stmt->bind_param('i', $penjualan_id);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        
-        if ($result->num_rows === 0) {
-            $error_messages[] = 'Transaksi tidak ditemukan untuk ID ' . $penjualan_id;
-            continue;
-        }
-
-        $sale = $result->fetch_assoc();
-        $stmt->close();
-        
-        // CRITICAL VALIDATION: Check total retur against original sale
-        // Get all existing retur for this sales item (both pending and approved)
-        $stmt = $conn->prepare("SELECT SUM(jumlah_retur) as total_existing FROM retur_penjualan 
-                               WHERE penjualan_id = ? AND status IN ('pending', 'approved')");
-        $stmt->bind_param('i', $penjualan_id);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $existing = $result->fetch_assoc();
-        $stmt->close();
-        
-        $total_existing_retur = (int)($existing['total_existing'] ?? 0);
-        $total_all_return = $total_existing_retur + (int)$jumlah_retur;
-        
-        // Validate total return does not exceed sale quantity
-        if ((int)$jumlah_retur > (int)$sale['jumlah']) {
-            $error_messages[] = 'Jumlah retur (' . $jumlah_retur . ') melebihi jumlah penjualan (' . $sale['jumlah'] . ')';
-            continue;
-        }
-        
-        if ($total_all_return > (int)$sale['jumlah']) {
-            $error_messages[] = 'Total retur (' . $total_all_return . ' pcs) melebihi jumlah penjualan asli (' . $sale['jumlah'] . ' pcs). Retur yang sudah ada: ' . $total_existing_retur . ' pcs';
-            continue;
-        }
-
-        // Harga satuan retur penjualan harus berasal dari data transaksi asli.
-        $harga_satuan = ((float)($sale['jumlah'] ?? 0) > 0)
-            ? ((float)$sale['total'] / (float)$sale['jumlah'])
-            : (float)($sale['total'] ?? 0);
-
-        // Calculate total return
-        $total_retur = $jumlah_retur * $harga_satuan;
-        $nama_produk_esc = $conn->real_escape_string($sale['nama_produk'] ?? 'Produk');
-        $alasan_retur_esc = $conn->real_escape_string($alasan_retur);
-        $keterangan_esc = $conn->real_escape_string($keterangan);
-        $satuan_digunakan_esc = $conn->real_escape_string($sale['satuan_digunakan'] ?? '');
-
-        // Generate nomor retur - format: RTP + YYYYMMDD + 4 digit sequential
-        $today = date('Ymd');
-        $count_today = $conn->query("SELECT COUNT(*) as cnt FROM retur_penjualan WHERE DATE(tanggal_retur) = CURDATE()")->fetch_assoc()['cnt'] ?? 0;
-        $nomor_retur = 'RTP' . $today . str_pad($count_today + 1, 4, '0', STR_PAD_LEFT);
-        
-        // Insert new return
-        $sql = "INSERT INTO retur_penjualan 
-                (nomor_retur, nomor_struk, tanggal_retur, penjualan_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan, 
-                 harga_satuan, total_retur, alasan_retur, keterangan, status, diinput_oleh) 
-                VALUES 
-                ('$nomor_retur', '$sale[nomor_struk]', NOW(), $penjualan_id, '$sale[produk_id]', '$nama_produk_esc', $jumlah_retur, 
-                 '$satuan_digunakan_esc', $harga_satuan, $total_retur, '$alasan_retur_esc', '$keterangan_esc', 'pending', " . ($user_id ? $user_id : 'NULL') . ")";
-        
-        if ($conn->query($sql) === TRUE) {
-            $retur_id = $conn->insert_id;
-            
-            // Update stok produk - RETUR PENJUALAN: stok BERTAMBAH (barang masuk dari customer)
-            $update_stok_sql = "UPDATE produk SET stok = stok + $jumlah_retur WHERE id = '$sale[produk_id]'";
-            $conn->query($update_stok_sql);
-
-            // Log mutasi stok
-            $res_stk = $conn->query("SELECT stok, COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = '$sale[produk_id]'");
-            $cur_stk = $res_stk ? $res_stk->fetch_assoc() : null;
-            $saldo_retur = $cur_stk ? (float)$cur_stk['stok'] : 0;
-            $satuan_retur = $cur_stk['satuan'] ?? ($sale['satuan_digunakan'] ?: 'pcs');
-            logStockMutation($conn, $sale['produk_id'], 'retur_penjualan', $nomor_retur, (float)$jumlah_retur, 0, $saldo_retur, $satuan_retur, "Retur penjualan struk: " . $sale['nomor_struk'], $user_id, $_SESSION['username'] ?? 'Kasir');
-            
-            // Log activity
-            if ($user_id) {
-                $desc = "Tambah retur penjualan - $nomor_retur untuk struk $sale[nomor_struk] (Rp " . number_format($total_retur, 0, ',', '.') . ") | Stok +$jumlah_retur";
-                logActivity($conn, $user_id, $desc, "retur_penjualan", $retur_id);
-            }
-            $success_count++;
-        } else {
-            $error_messages[] = 'Gagal menyimpan retur: ' . $conn->error;
-        }
-    }
-    
-    // Return result
-    if ($success_count > 0) {
-        http_response_code(201);
-        echo json_encode([
-            'success' => true, 
-            'message' => 'Retur berhasil ditambahkan (' . $success_count . ' item)' . (!empty($error_messages) ? '. Peringatan: ' . implode(', ', $error_messages) : ''),
-            'count' => $success_count
-        ]);
-    } else {
-        http_response_code(400);
-        echo json_encode([
-            'success' => false,
-            'message' => 'Gagal memproses retur: ' . implode(', ', $error_messages)
-        ]);
-    }
-} else {
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['success' => false, 'message' => 'Method not allowed']);
     exit;
 }
-?>
+
+$alasan_retur = trim((string)($_POST['alasan_retur'] ?? ''));
+$keterangan = trim((string)($_POST['keterangan'] ?? ''));
+$user_id = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
+$username = $_SESSION['username'] ?? 'Kasir';
+$selected_items = json_decode($_POST['selected_items'] ?? '[]', true);
+
+if ($alasan_retur === '' || empty($selected_items) || !is_array($selected_items)) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'message' => 'Semua field yang wajib harus diisi']);
+    exit;
+}
+
+$success_count = 0;
+$error_messages = [];
+
+foreach ($selected_items as $item) {
+    $penjualan_id = (int)($item['id'] ?? 0);
+    $jumlah_retur = (int)($item['jumlah_retur'] ?? 0);
+    $komponen_id = !empty($item['komponen_produk_id']) ? (int)$item['komponen_produk_id'] : 0;
+
+    if ($penjualan_id <= 0 || $jumlah_retur <= 0) {
+        $error_messages[] = 'Item tidak lengkap';
+        continue;
+    }
+
+    try {
+        $conn->begin_transaction();
+
+        // Lock penjualan row
+        $stmt = $conn->prepare("SELECT p.id, p.nomor_struk, p.produk_id, p.jumlah, p.total, p.nama_pelanggan,
+                                       p.satuan_digunakan, COALESCE(pd.nama, 'Produk') AS nama_produk,
+                                       COALESCE(pd.is_bundle, 0) AS is_bundle, COALESCE(pd.satuan_default, 'pcs') AS satuan_default
+                                FROM penjualan p
+                                LEFT JOIN produk pd ON p.produk_id = pd.id
+                                WHERE p.id = ? LIMIT 1 FOR UPDATE");
+        $stmt->bind_param('i', $penjualan_id);
+        $stmt->execute();
+        $sale = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$sale) {
+            throw new Exception('Transaksi tidak ditemukan untuk ID ' . $penjualan_id);
+        }
+
+        $is_bundle = ((int)$sale['is_bundle'] === 1);
+        $retur_mode = $is_bundle ? ($komponen_id > 0 ? 'partial_component' : 'full_bundle') : 'regular';
+
+        // Check existing pending/approved retur count
+        $exStmt = $conn->prepare("SELECT COALESCE(SUM(jumlah_retur), 0) AS total_existing
+                                  FROM retur_penjualan
+                                  WHERE penjualan_id = ? AND status IN ('pending', 'approved')");
+        $exStmt->bind_param('i', $penjualan_id);
+        $exStmt->execute();
+        $total_existing_retur = (int)($exStmt->get_result()->fetch_assoc()['total_existing'] ?? 0);
+        $exStmt->close();
+
+        if ($retur_mode !== 'partial_component') {
+            if ($jumlah_retur > (int)$sale['jumlah'] || ($total_existing_retur + $jumlah_retur) > (int)$sale['jumlah']) {
+                throw new Exception('Total retur melebihi jumlah penjualan asli (' . $sale['jumlah'] . ' ' . ($sale['satuan_digunakan'] ?: 'pcs') . '). Sudah diretur: ' . $total_existing_retur);
+            }
+        }
+
+        $harga_satuan = ((float)$sale['jumlah'] > 0) ? ((float)$sale['total'] / (float)$sale['jumlah']) : (float)$sale['total'];
+        $total_retur = round($jumlah_retur * $harga_satuan, 2);
+
+        $today = date('Ymd');
+        $cntRow = $conn->query("SELECT COUNT(*) AS cnt FROM retur_penjualan WHERE DATE(tanggal_retur) = CURDATE()")->fetch_assoc();
+        $nomor_retur = 'RTP' . $today . str_pad(((int)($cntRow['cnt'] ?? 0)) + 1, 4, '0', STR_PAD_LEFT);
+
+        // Determine unit conversion for regular items
+        $konversi = 1.0;
+        if (!$is_bundle) {
+            $tdStmt = $conn->prepare("SELECT berat_kg_satuan FROM transaksi_detail WHERE nomor_struk = ? AND produk_id = ? LIMIT 1");
+            if ($tdStmt) {
+                $tdStmt->bind_param('si', $sale['nomor_struk'], $sale['produk_id']);
+                $tdStmt->execute();
+                $tdRow = $tdStmt->get_result()->fetch_assoc();
+                $tdStmt->close();
+                if ($tdRow && (float)($tdRow['berat_kg_satuan'] ?? 0) > 0) {
+                    $konversi = (float)$tdRow['berat_kg_satuan'];
+                }
+            }
+            if ($konversi <= 1.0 && !empty($sale['satuan_digunakan'])) {
+                $sStmt = $conn->prepare("SELECT COALESCE(ps.konversi_override, s.konversi, 1) AS k
+                                         FROM satuan s
+                                         LEFT JOIN produk_satuan ps ON ps.satuan_id = s.id AND ps.produk_id = ?
+                                         WHERE LOWER(s.nama_satuan) = LOWER(?) LIMIT 1");
+                if ($sStmt) {
+                    $sStmt->bind_param('is', $sale['produk_id'], $sale['satuan_digunakan']);
+                    $sStmt->execute();
+                    $sRow = $sStmt->get_result()->fetch_assoc();
+                    $sStmt->close();
+                    if ($sRow && (float)$sRow['k'] > 0) {
+                        $konversi = (float)$sRow['k'];
+                    }
+                }
+            }
+        }
+
+        $insStmt = $conn->prepare("INSERT INTO retur_penjualan
+            (nomor_retur, nomor_struk, tanggal_retur, penjualan_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan,
+             harga_satuan, total_retur, alasan_retur, keterangan, status, diinput_oleh, is_bundle, retur_mode, konversi_satuan, komponen_produk_id)
+            VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)");
+        $satUsed = $sale['satuan_digunakan'] ?: $sale['satuan_default'];
+        $kompDb = $komponen_id > 0 ? $komponen_id : null;
+        $isBundleInt = $is_bundle ? 1 : 0;
+        $insStmt->bind_param(
+            'ssiisisddssiisdi',
+            $nomor_retur,
+            $sale['nomor_struk'],
+            $penjualan_id,
+            $sale['produk_id'],
+            $sale['nama_produk'],
+            $jumlah_retur,
+            $satUsed,
+            $harga_satuan,
+            $total_retur,
+            $alasan_retur,
+            $keterangan,
+            $user_id,
+            $isBundleInt,
+            $retur_mode,
+            $konversi,
+            $kompDb
+        );
+        if (!$insStmt->execute()) {
+            throw new Exception('Gagal menyimpan retur: ' . $insStmt->error);
+        }
+        $retur_id = (int)$conn->insert_id;
+        $insStmt->close();
+
+        if ($is_bundle) {
+            // Kembalikan stok komponen bundling dari bundle_sales_detail (anti double return)
+            $bsdSql = "SELECT * FROM bundle_sales_detail WHERE nomor_struk = ? AND bundle_product_id = ?"
+                    . ($komponen_id > 0 ? " AND component_product_id = ?" : "")
+                    . " FOR UPDATE";
+            $bsdStmt = $conn->prepare($bsdSql);
+            if ($komponen_id > 0) {
+                $bsdStmt->bind_param('sii', $sale['nomor_struk'], $sale['produk_id'], $komponen_id);
+            } else {
+                $bsdStmt->bind_param('si', $sale['nomor_struk'], $sale['produk_id']);
+            }
+            $bsdStmt->execute();
+            $bsdRows = $bsdStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $bsdStmt->close();
+
+            if (empty($bsdRows)) {
+                throw new Exception('Detail komponen paket pada struk ' . $sale['nomor_struk'] . ' tidak ditemukan.');
+            }
+
+            $partialTotalAdjusted = 0.0;
+            foreach ($bsdRows as $bRow) {
+                $compId = (int)$bRow['component_product_id'];
+                $soldBase = (float)$bRow['quantity_sold'];
+                $alreadyRet = (float)$bRow['returned_qty'];
+                $remainingAllowed = max(0.0, $soldBase - $alreadyRet);
+
+                $perBundleBase = (float)$bRow['quantity_per_bundle'] * max(0.001, (float)$bRow['konversi']);
+                $restoreQty = ($retur_mode === 'partial_component')
+                    ? min($remainingAllowed, (float)$jumlah_retur * max(0.001, (float)$bRow['konversi']))
+                    : ($perBundleBase * $jumlah_retur);
+
+                if ($restoreQty <= 0 || ($restoreQty - $remainingAllowed) > 0.0001) {
+                    throw new Exception("Jumlah retur melebihi sisa kuota retur komponen (tersisa {$remainingAllowed} unit dasar).");
+                }
+
+                // Update returned_qty on bundle_sales_detail
+                $upBsd = $conn->prepare("UPDATE bundle_sales_detail SET returned_qty = returned_qty + ? WHERE id = ?");
+                $upBsd->bind_param('di', $restoreQty, $bRow['id']);
+                $upBsd->execute();
+                $upBsd->close();
+
+                // Restore component physical stock safely
+                $addInt = (int)round($restoreQty);
+                $upStk = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
+                $upStk->bind_param('ii', $addInt, $compId);
+                $upStk->execute();
+                $upStk->close();
+
+                $stkRes = $conn->prepare("SELECT stok, COALESCE(satuan_default, 'pcs') AS sat, nama FROM produk WHERE id = ?");
+                $stkRes->bind_param('i', $compId);
+                $stkRes->execute();
+                $cProd = $stkRes->get_result()->fetch_assoc();
+                $stkRes->close();
+
+                logStockMutation(
+                    $conn,
+                    $compId,
+                    'retur_bundling',
+                    $nomor_retur,
+                    $restoreQty,
+                    0,
+                    (float)($cProd['stok'] ?? 0),
+                    $cProd['sat'] ?? 'pcs',
+                    "Retur paket {$sale['nama_produk']} struk {$sale['nomor_struk']}",
+                    $user_id,
+                    $username
+                );
+
+                if ($retur_mode === 'partial_component') {
+                    $partialTotalAdjusted += round(($jumlah_retur * (float)$bRow['harga_jual_snapshot']), 2);
+                }
+            }
+
+            if ($retur_mode === 'partial_component' && $partialTotalAdjusted > 0) {
+                $upRetAmt = $conn->prepare("UPDATE retur_penjualan SET total_retur = ?, harga_satuan = ? WHERE id = ?");
+                $unitPartial = $partialTotalAdjusted / max(1, $jumlah_retur);
+                $upRetAmt->bind_param('ddi', $partialTotalAdjusted, $unitPartial, $retur_id);
+                $upRetAmt->execute();
+                $upRetAmt->close();
+                $total_retur = $partialTotalAdjusted;
+            }
+        } else {
+            // Produk reguler dengan konversi satuan
+            $restoreBase = (int)round($jumlah_retur * $konversi);
+            $upStk = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
+            $upStk->bind_param('ii', $restoreBase, $sale['produk_id']);
+            $upStk->execute();
+            $upStk->close();
+
+            $resStk = $conn->prepare("SELECT stok, COALESCE(satuan_default, 'pcs') AS sat FROM produk WHERE id = ?");
+            $resStk->bind_param('i', $sale['produk_id']);
+            $resStk->execute();
+            $curStk = $resStk->get_result()->fetch_assoc();
+            $resStk->close();
+
+            logStockMutation(
+                $conn,
+                (int)$sale['produk_id'],
+                'retur_penjualan',
+                $nomor_retur,
+                (float)$restoreBase,
+                0,
+                (float)($curStk['stok'] ?? 0),
+                $curStk['sat'] ?? ($sale['satuan_digunakan'] ?: 'pcs'),
+                "Retur penjualan struk: {$sale['nomor_struk']}",
+                $user_id,
+                $username
+            );
+        }
+
+        if ($user_id) {
+            logActivity($conn, $user_id, "Tambah retur penjualan - $nomor_retur untuk struk {$sale['nomor_struk']} (Rp " . number_format($total_retur, 0, ',', '.') . ")", "retur_penjualan", $retur_id);
+        }
+
+        $conn->commit();
+        $success_count++;
+    } catch (Throwable $e) {
+        @$conn->rollback();
+        $error_messages[] = $e->getMessage();
+    }
+}
+
+if ($success_count > 0) {
+    http_response_code(201);
+    echo json_encode([
+        'success' => true,
+        'message' => 'Retur berhasil ditambahkan (' . $success_count . ' item)' . (!empty($error_messages) ? '. Peringatan: ' . implode(', ', $error_messages) : ''),
+        'count' => $success_count
+    ]);
+} else {
+    http_response_code(400);
+    echo json_encode([
+        'success' => false,
+        'message' => 'Gagal memproses retur: ' . implode(', ', $error_messages)
+    ]);
+}

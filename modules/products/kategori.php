@@ -56,12 +56,26 @@ enforceMenuAccess($conn, 'products');
             </div>
             <div class="card-body">
                 <form method="post" action="process_kategori.php">
-                    <div class="row g-2">
-                        <div class="col-md-4">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Nama Kategori</label>
                             <input type="text" class="form-control" name="nama_kategori" placeholder="Nama Kategori" required>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Deskripsi</label>
                             <input type="text" class="form-control" name="deskripsi" placeholder="Deskripsi">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold">Pajak Penjualan</label>
+                            <select class="form-select" name="pajak_penjualan_mode">
+                                <option value="inherit">Ikut Global</option>
+                                <option value="custom">Persen Khusus</option>
+                                <option value="exempt">Bebas Pajak</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold">Tarif (%)</label>
+                            <input type="number" step="0.01" min="0" max="100" class="form-control" name="pajak_penjualan_persen" placeholder="Global">
                         </div>
                         <div class="col-md-2">
                             <button type="submit" name="action" value="add" class="btn btn-primary w-100">Tambah</button>
@@ -84,6 +98,7 @@ enforceMenuAccess($conn, 'products');
                             <th>Nama Kategori</th>
                             <th>ID</th>
                             <th>Deskripsi</th>
+                            <th>Pajak Penjualan</th>
                             <th>Status</th>
                             <th>Aksi</th>
                         </tr>
@@ -98,11 +113,19 @@ enforceMenuAccess($conn, 'products');
                                 $activeFlag = $statusValue !== null ? ($statusValue === 'aktif') : (isset($row['is_active']) ? (int)$row['is_active'] === 1 : 1);
                                 $status = $activeFlag ? 'Aktif' : 'Tidak Aktif';
                                 $statusClass = $activeFlag ? 'success' : 'danger';
-                                $namaKategori = isset($row['nama_kategori']) ? $row['nama_kategori'] : '';
+                                $namaKategori = $row['nama_kategori'] ?? ($row['nama'] ?? '');
+                                $taxMode = $row['pajak_penjualan_mode'] ?? 'inherit';
+                                $taxPct = $row['pajak_penjualan_persen'] ?? null;
+                                $taxLabel = $taxMode === 'exempt'
+                                    ? '<span class="badge bg-secondary">Bebas Pajak</span>'
+                                    : ($taxMode === 'custom'
+                                        ? '<span class="badge bg-info text-dark">' . number_format((float)$taxPct, 2, ',', '.') . '%</span>'
+                                        : '<span class="text-muted small">Ikut Global</span>');
                                 echo "<tr>";
                                 echo "<td data-label='Nama Kategori'><strong>" . htmlspecialchars($namaKategori) . "</strong></td>";
                                 echo "<td data-label='ID'>#" . $row['id'] . "</td>";
                                 echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
+                                echo "<td data-label='Pajak Penjualan'>" . $taxLabel . "</td>";
                                 echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
                                 echo "<td data-label='Aksi'>";
                                 echo "<div class='btn-group'>";
@@ -139,6 +162,20 @@ enforceMenuAccess($conn, 'products');
                         <div class="mb-3">
                             <label class="form-label">Deskripsi</label>
                             <input type="text" class="form-control" name="deskripsi" id="editDeskripsi">
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label">Pajak Penjualan</label>
+                                <select class="form-select" name="pajak_penjualan_mode" id="editPajakMode">
+                                    <option value="inherit">Ikut Global</option>
+                                    <option value="custom">Persen Khusus</option>
+                                    <option value="exempt">Bebas Pajak</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">Tarif (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" class="form-control" name="pajak_penjualan_persen" id="editPajakPersen" placeholder="Global">
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer">

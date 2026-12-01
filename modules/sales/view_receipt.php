@@ -37,21 +37,53 @@ if (!empty($nomor_struk) || $id > 0) {
     if ($td_res && $td_res->num_rows > 0) {
         $items = [];
         $total_raw = 0;
+        $total_dpp_vr = 0;
+        $total_pajak_vr = 0;
         $customer_name = '';
         $kasir_name = '';
         $date = '';
         $actual_nomor_struk = '';
+        $bundleCompVr = [];
+
+        $nsForBundle = !empty($nomor_struk) ? $conn->real_escape_string($nomor_struk) : ($ns_esc ?? '');
+        if ($nsForBundle !== '') {
+            $bsdVr = @$conn->query("SELECT bsd.transaksi_detail_id, p.nama, bsd.quantity_per_bundle AS qty_per_bundle, (bsd.quantity_per_bundle * bsd.bundle_qty) AS qty_total, bsd.satuan_digunakan AS satuan FROM bundle_sales_detail bsd LEFT JOIN produk p ON bsd.component_product_id = p.id WHERE bsd.nomor_struk = '$nsForBundle' ORDER BY bsd.id ASC");
+            if ($bsdVr) {
+                while ($br = $bsdVr->fetch_assoc()) {
+                    $k = (int)$br['transaksi_detail_id'];
+                    if (!isset($bundleCompVr[$k])) $bundleCompVr[$k] = [];
+                    $bundleCompVr[$k][] = [
+                        'nama' => $br['nama'] ?? 'Komponen',
+                        'qty_per_bundle' => (float)$br['qty_per_bundle'],
+                        'qty_total' => (float)$br['qty_total'],
+                        'satuan' => $br['satuan'] ?? 'pcs',
+                    ];
+                }
+            }
+        }
         
         while ($row = $td_res->fetch_assoc()) {
+            $tdId = (int)$row['id'];
+            $dppVal = (float)($row['dpp'] ?? $row['subtotal']);
+            $pjkVal = (float)($row['pajak_nominal'] ?? 0);
             $items[] = [
                 'name' => $row['nama_produk'],
                 'quantity' => (int)$row['jumlah'],
                 'price' => (float)$row['harga_jual'],
+                'gross_total' => ((float)$row['harga_jual'] * (int)$row['jumlah']),
                 'subtotal' => (float)$row['subtotal'],
                 'discount' => (float)($row['diskon'] ?? 0),
+                'dpp' => $dppVal,
+                'pajak_persen' => (float)($row['pajak_persen'] ?? 0),
+                'pajak_nominal' => $pjkVal,
+                'pajak_mode' => $row['pajak_mode'] ?? 'none',
+                'is_bundle' => (int)($row['is_bundle'] ?? 0),
+                'bundle_components' => $bundleCompVr[$tdId] ?? [],
                 'satuan' => $row['satuan_digunakan'] ?? ''
             ];
-            $total_raw += (float)$row['subtotal'];
+            $total_raw += ((float)$row['harga_jual'] * (int)$row['jumlah']) - (float)($row['diskon'] ?? 0);
+            $total_dpp_vr += $dppVal;
+            $total_pajak_vr += $pjkVal;
             $customer_name = $row['nama_pelanggan'];
             $customer_level_name = $row['nama_level_pelanggan'] ?? '';
             $kasir_name = $row['nama_kasir'] ?? '';
@@ -64,6 +96,11 @@ if (!empty($nomor_struk) || $id > 0) {
         if (empty($customer_level_name) && !empty($pj['nama_level_pelanggan'])) {
             $customer_level_name = $pj['nama_level_pelanggan'];
         }
+        $pjSumVr = $conn->query("SELECT COALESCE(SUM(total),0) AS tot, COALESCE(SUM(tax),0) AS tx, COALESCE(SUM(dpp_total),0) AS dpp FROM penjualan WHERE " . (!empty($actual_nomor_struk) ? "nomor_struk = '" . $conn->real_escape_string($actual_nomor_struk) . "'" : $where_pj));
+        $vrSum = ($pjSumVr && $pjSumVr->num_rows > 0) ? $pjSumVr->fetch_assoc() : [];
+        $pjTotalAll = (float)($vrSum['tot'] ?? 0);
+        $pjTaxAll = (float)($vrSum['tx'] ?? 0);
+        $pjDppAll = (float)($vrSum['dpp'] ?? 0);
 
         $sale = [
             'receipt_number' => $actual_nomor_struk ?: $nomor_struk,
@@ -75,12 +112,16 @@ if (!empty($nomor_struk) || $id > 0) {
             'biaya_ongkir' => (float)($pj['biaya_ongkir'] ?? 0),
             'rounding_amount' => (float)($pj['pembulatan'] ?? 0),
             'total_raw' => $total_raw,
-            'total' => (float)($pj['total'] ?? $total_raw),
-            'payment' => (float)($pj['bayar'] ?? ($pj['total'] ?? $total_raw)),
+            'total_dpp' => $pjDppAll > 0 ? $pjDppAll : $total_dpp_vr,
+            'total_pajak' => $pjTaxAll > 0 ? $pjTaxAll : $total_pajak_vr,
+            'pajak_persen_summary' => $pj['pajak_persen_summary'] ?? '',
+            'pajak_status_inklusif' => $pj['pajak_status_inklusif'] ?? 'none',
+            'total' => ($pjTotalAll > 0 ? ($pjTotalAll + (float)($pj['biaya_ongkir'] ?? 0) + (float)($pj['pembulatan'] ?? 0)) : (float)($pj['total'] ?? $total_raw)),
+            'payment' => (float)($pj['bayar'] ?? $pj['uang_tunai'] ?? ($pj['total'] ?? $total_raw)),
             'change' => (float)($pj['kembalian'] ?? 0),
-            'split_cash' => (float)($pj['split_cash'] ?? 0),
-            'split_non_tunai' => (float)($pj['split_non_tunai'] ?? 0),
-            'split_method' => $pj['split_method'] ?? 'Transfer',
+            'split_cash' => (float)($pj['split_cash'] ?? $pj['uang_tunai'] ?? 0),
+            'split_non_tunai' => (float)($pj['split_non_tunai'] ?? $pj['uang_non_tunai'] ?? 0),
+            'split_method' => $pj['split_method'] ?? $pj['metode_non_tunai'] ?? 'Transfer',
             'diskon_transaksi' => (float)($pj['diskon_transaksi'] ?? 0),
             'items' => $items
         ];
@@ -383,8 +424,18 @@ $footerFW = $printer_layout['footer_font_weight'];
                                             if (!empty($item['satuan'])) {
                                                 echo ' (' . htmlspecialchars($item['satuan']) . ')';
                                             }
+                                            if (!empty($item['is_bundle'])) {
+                                                echo ' <span class="badge bg-warning text-dark" style="font-size:10px;">PAKET</span>';
+                                            }
                                         ?>
                                     </div>
+                                    <?php if (!empty($item['is_bundle']) && !empty($item['bundle_components'])): ?>
+                                    <div style="font-size: 11.5px; color: #555; padding-left: 8px; margin-bottom: 3px;">
+                                        <?php foreach ($item['bundle_components'] as $bcomp): ?>
+                                            <div>- <?php echo rtrim(rtrim(number_format((float)($bcomp['qty_total'] ?? $bcomp['qty_per_bundle'] ?? 1), 2, ',', '.'), '0'), ','); ?> <?php echo htmlspecialchars($bcomp['satuan'] ?? ''); ?> <?php echo htmlspecialchars($bcomp['nama'] ?? ''); ?></div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                    <?php endif; ?>
                                     <table style="width: 100%; font-size: 13.5px;" cellpadding="0" cellspacing="0">
                                         <tr>
                                             <td style="width: 60%; text-align: left;">
@@ -433,6 +484,24 @@ $footerFW = $printer_layout['footer_font_weight'];
                             <tr>
                                 <td>Diskon Transaksi</td>
                                 <td style="text-align: right;">- Rp <?php echo number_format($diskon_transaksi, 0, ',', '.'); ?></td>
+                            </tr>
+                        <?php endif; ?>
+                        <?php
+                            $vr_dpp = floatval($sale['total_dpp'] ?? 0);
+                            $vr_pajak = floatval($sale['total_pajak'] ?? 0);
+                            $vr_rate_lbl = trim((string)($sale['pajak_persen_summary'] ?? ''));
+                            $vr_mode_lbl = trim((string)($sale['pajak_status_inklusif'] ?? ''));
+                        ?>
+                        <?php if ($vr_pajak > 0): ?>
+                            <?php if ($vr_dpp > 0): ?>
+                                <tr>
+                                    <td>DPP</td>
+                                    <td style="text-align: right;">Rp <?php echo number_format($vr_dpp, 0, ',', '.'); ?></td>
+                                </tr>
+                            <?php endif; ?>
+                            <tr>
+                                <td>Pajak<?php echo $vr_rate_lbl !== '' ? ' (' . htmlspecialchars($vr_rate_lbl) . ($vr_mode_lbl === 'inclusive' ? ' Incl' : '') . ')' : ''; ?></td>
+                                <td style="text-align: right;">Rp <?php echo number_format($vr_pajak, 0, ',', '.'); ?></td>
                             </tr>
                         <?php endif; ?>
                         <?php if ($biaya_ongkir > 0): ?>

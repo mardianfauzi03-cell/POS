@@ -16,10 +16,12 @@ require_once __DIR__ . '/../../config/printers/transaction_layout.php';
 require_once __DIR__ . '/../../app/root-php/migrate_add_printer_layout.php';
 require_once __DIR__ . '/../../helpers/printer_helper.php';
 require_once __DIR__ . '/../../helpers/point_helper.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
 
-// Ensure point settings schema exists and load values
+// Ensure point & feature settings schema exist and load values
 ensurePointSchema($conn);
 $pointSettings = getPointSettings($conn);
+$taxSettings = getGlobalTaxSettings($conn, true);
 
 // Fetch current store name for dynamic titles
 $store_name_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
@@ -87,6 +89,9 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                     </button>
                     <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('poin', this)">
                         <i class="fas fa-coins text-warning me-1"></i> Pengaturan Poin
+                    </button>
+                    <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('pajak', this)">
+                        <i class="fas fa-percent text-success me-1"></i> Pengaturan Pajak
                     </button>
                     <?php if ($_SESSION['role'] === 'admin'): ?>
                     <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('aplikasi', this)">
@@ -259,6 +264,106 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                                 <div class="mt-4 d-flex justify-content-end">
                                     <button type="submit" class="btn btn-warning btn-lg px-4 fw-bold text-dark shadow-sm">
                                         <i class="fas fa-save me-1"></i> Simpan Pengaturan Poin
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Pengaturan Pajak -->
+                <div id="pajak" class="settings-tab" style="display: none;">
+                    <div class="card">
+                        <div class="card-header bg-success text-white">
+                            <h5 class="mb-0"><i class="fas fa-percent me-1"></i> Pengaturan Pajak Pembelian &amp; Pajak Penjualan</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="alert alert-info py-2 px-3 small">
+                                <strong><i class="fas fa-layer-group me-1"></i> Prioritas Pajak Penjualan:</strong>
+                                (1) Pajak Khusus / Pengecualian Produk &rarr; (2) Pajak Kategori &rarr; (3) Pajak Global. Transaksi lama mempertahankan snapshot pajak saat transaksi dibuat.
+                            </div>
+
+                            <form method="post" action="../../app/root-php/process_app_settings.php">
+                                <input type="hidden" name="save_tax_settings" value="1">
+                                <div class="row g-3">
+                                    <!-- A. Pajak Pembelian / Modal -->
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded-3 border bg-light h-100">
+                                            <h6 class="fw-bold text-primary mb-3"><i class="fas fa-truck-loading me-1"></i> A. Pajak Pembelian / Modal</h6>
+                                            <div class="form-check form-switch mb-3">
+                                                <input class="form-check-input" type="checkbox" id="pajak_pembelian_aktif" name="pajak_pembelian_aktif" value="1" <?php echo ((int)$taxSettings['pajak_pembelian_aktif'] === 1) ? 'checked' : ''; ?> onchange="hitungSimulasiPajak()">
+                                                <label class="form-check-label fw-semibold" for="pajak_pembelian_aktif">Aktifkan Pajak Modal Global</label>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="pajak_pembelian_persen" class="form-label small fw-bold">Persentase Pajak Modal Global (%)</label>
+                                                <div class="input-group">
+                                                    <input type="number" step="0.01" min="0" max="100" class="form-control" id="pajak_pembelian_persen" name="pajak_pembelian_persen" value="<?php echo number_format((float)$taxSettings['pajak_pembelian_persen'], 2, '.', ''); ?>" oninput="hitungSimulasiPajak()">
+                                                    <span class="input-group-text">%</span>
+                                                </div>
+                                            </div>
+                                            <div class="mb-1">
+                                                <label for="pajak_pembelian_inklusif" class="form-label small fw-bold">Status Harga Modal yang Diinput</label>
+                                                <select class="form-select" id="pajak_pembelian_inklusif" name="pajak_pembelian_inklusif" onchange="hitungSimulasiPajak()">
+                                                    <option value="0" <?php echo ((int)$taxSettings['pajak_pembelian_inklusif'] === 0) ? 'selected' : ''; ?>>Belum Termasuk Pajak (Exclusive: Modal + Pajak)</option>
+                                                    <option value="1" <?php echo ((int)$taxSettings['pajak_pembelian_inklusif'] === 1) ? 'selected' : ''; ?>>Sudah Termasuk Pajak (Inclusive)</option>
+                                                </select>
+                                                <div class="form-text">Digunakan untuk menghitung harga modal setelah pajak dan saran harga jual default (Mekanisme C).</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- B. Pajak Penjualan -->
+                                    <div class="col-md-6">
+                                        <div class="p-3 rounded-3 border bg-light h-100">
+                                            <h6 class="fw-bold text-success mb-3"><i class="fas fa-cash-register me-1"></i> B. Pajak Penjualan (PPN Kasir)</h6>
+                                            <div class="form-check form-switch mb-3">
+                                                <input class="form-check-input" type="checkbox" id="pajak_penjualan_aktif" name="pajak_penjualan_aktif" value="1" <?php echo ((int)$taxSettings['pajak_penjualan_aktif'] === 1) ? 'checked' : ''; ?> onchange="hitungSimulasiPajak()">
+                                                <label class="form-check-label fw-semibold" for="pajak_penjualan_aktif">Aktifkan Pajak Penjualan Global</label>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="pajak_penjualan_persen" class="form-label small fw-bold">Persentase Pajak Penjualan Global (%)</label>
+                                                <div class="input-group">
+                                                    <input type="number" step="0.01" min="0" max="100" class="form-control" id="pajak_penjualan_persen" name="pajak_penjualan_persen" value="<?php echo number_format((float)$taxSettings['pajak_penjualan_persen'], 2, '.', ''); ?>" oninput="hitungSimulasiPajak()">
+                                                    <span class="input-group-text">%</span>
+                                                </div>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="pajak_penjualan_inklusif" class="form-label small fw-bold">Skema Harga Jual Kasir</label>
+                                                <select class="form-select" id="pajak_penjualan_inklusif" name="pajak_penjualan_inklusif" onchange="hitungSimulasiPajak()">
+                                                    <option value="0" <?php echo ((int)$taxSettings['pajak_penjualan_inklusif'] === 0) ? 'selected' : ''; ?>>Belum Termasuk Pajak (Exclusive: DPP + Pajak)</option>
+                                                    <option value="1" <?php echo ((int)$taxSettings['pajak_penjualan_inklusif'] === 1) ? 'selected' : ''; ?>>Sudah Termasuk Pajak (Inclusive di Harga Jual)</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" id="allow_negative_stock" name="allow_negative_stock" value="1" <?php echo ((int)$taxSettings['allow_negative_stock'] === 1) ? 'checked' : ''; ?>>
+                                                <label class="form-check-label small fw-semibold" for="allow_negative_stock">Izinkan Stok Negatif (Disarankan Nonaktif)</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Simulator Mekanisme C -->
+                                <div class="card mt-3 border-0" style="background: #f8fafc; border-left: 4px solid #198754 !important;">
+                                    <div class="card-body">
+                                        <h6 class="fw-bold text-dark mb-2"><i class="fas fa-calculator text-success me-1"></i> Simulasi Mekanisme C (Modal + Pajak Modal &rarr; Pajak Penjualan)</h6>
+                                        <div class="row g-2 align-items-end">
+                                            <div class="col-md-4">
+                                                <label class="small text-muted">Contoh Input Modal Produk (Rp)</label>
+                                                <input type="number" class="form-control form-control-sm fw-bold" id="sim_modal_input" value="3000" oninput="hitungSimulasiPajak()">
+                                            </div>
+                                            <div class="col-md-8">
+                                                <div class="p-2 rounded bg-white border small" id="sim_pajak_output">Memuat simulasi...</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-3 d-flex justify-content-end gap-2">
+                                    <a href="../reports/tax_report.php" class="btn btn-outline-success">
+                                        <i class="fas fa-chart-bar me-1"></i> Lihat Laporan Pajak
+                                    </a>
+                                    <button type="submit" class="btn btn-success fw-bold px-4">
+                                        <i class="fas fa-save me-1"></i> Simpan Pengaturan Pajak
                                     </button>
                                 </div>
                             </form>
@@ -500,17 +605,101 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                                                                     <div class="form-text">Membaca printer yang ada di Control Panel Windows. Printer yang dipilih akan otomatis digunakan saat transaksi selesai.</div>
                                                                 </div>
 
-                                                                <div class="mb-1">
+                                                                <div class="mb-3">
                                                                     <input type="hidden" name="auto_cut_thermal" value="0">
                                                                     <div class="form-check">
                                                                         <input class="form-check-input" type="checkbox" id="auto_cut_thermal" name="auto_cut_thermal" value="1" <?php echo ((int)($settings['auto_cut_thermal'] ?? 0) === 1) ? 'checked' : ''; ?>>
                                                                         <label class="form-check-label" for="auto_cut_thermal">
-                                                                            Auto Cut (khusus printer thermal)
+                                                                            Auto Cut (khusus printer thermal ESC/POS)
                                                                         </label>
                                                                     </div>
-                                                                    <div class="form-text">Jika aktif, sistem akan kirim perintah potong kertas otomatis setelah print thermal.</div>
+                                                                </div>
+
+                                                                <hr class="my-3">
+                                                                <h6 class="fw-bold text-dark mb-3"><i class="fas fa-mobile-screen-button text-success me-1"></i> Pengaturan Cetak Otomatis Desktop &amp; Mobile Android</h6>
+
+                                                                <div class="row g-3">
+                                                                    <div class="col-md-4">
+                                                                        <label class="form-label small fw-bold">Mode Pencetakan Struk</label>
+                                                                        <select class="form-select" name="print_mode" id="print_mode">
+                                                                            <option value="auto" <?php echo (($settings['print_mode'] ?? 'auto') === 'auto') ? 'selected' : ''; ?>>Otomatis (Silent Print Tanpa Dialog)</option>
+                                                                            <option value="manual" <?php echo (($settings['print_mode'] ?? '') === 'manual') ? 'selected' : ''; ?>>Manual (Hanya saat klik Cetak)</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div class="col-md-4">
+                                                                        <label class="form-label small fw-bold">Ukuran Kertas Thermal</label>
+                                                                        <select class="form-select" name="paper_width_quick" id="paper_width_quick">
+                                                                            <?php $curW = (int)($settings['kertas_print_width'] ?? ($settings['printer_penjualan'] ?? 58)); ?>
+                                                                            <option value="58" <?php echo ($curW === 58) ? 'selected' : ''; ?>>58 mm (Thermal Standar)</option>
+                                                                            <option value="65" <?php echo ($curW === 65) ? 'selected' : ''; ?>>65 mm (Medium)</option>
+                                                                            <option value="80" <?php echo ($curW === 80) ? 'selected' : ''; ?>>80 mm (Lebar)</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div class="col-md-4">
+                                                                        <label class="form-label small fw-bold">Jumlah Salinan</label>
+                                                                        <input type="number" class="form-control" name="print_copies" min="1" max="5" value="<?php echo max(1, (int)($settings['print_copies'] ?? 1)); ?>">
+                                                                    </div>
+                                                                    <div class="col-md-6">
+                                                                        <label class="form-label small fw-bold">Strategi Cetak HP Android</label>
+                                                                        <select class="form-select" name="android_print_strategy" id="android_print_strategy">
+                                                                            <option value="server_bridge" <?php echo (($settings['android_print_strategy'] ?? 'server_bridge') === 'server_bridge') ? 'selected' : ''; ?>>Skenario B: Server Windows Print Service (Wi-Fi Lokal)</option>
+                                                                            <option value="android_bridge" <?php echo (($settings['android_print_strategy'] ?? '') === 'android_bridge') ? 'selected' : ''; ?>>Skenario A: Android Print Bridge App Lokal</option>
+                                                                            <option value="browser_fallback" <?php echo (($settings['android_print_strategy'] ?? '') === 'browser_fallback') ? 'selected' : ''; ?>>Manual / Browser Print Fallback</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div class="col-md-6">
+                                                                        <label class="form-label small fw-bold">URL Android Print Bridge (Skenario A)</label>
+                                                                        <input type="text" class="form-control" name="android_bridge_url" value="<?php echo htmlspecialchars($settings['android_bridge_url'] ?: 'http://127.0.0.1:9191/print'); ?>" placeholder="http://127.0.0.1:9191/print">
+                                                                    </div>
+                                                                    <div class="col-md-4">
+                                                                        <label class="form-label small fw-bold">IP Printer Wi-Fi/LAN (Opsional, Port 9100)</label>
+                                                                        <input type="text" class="form-control" name="lan_printer_ip" value="<?php echo htmlspecialchars($settings['lan_printer_ip'] ?? ''); ?>" placeholder="Contoh: 192.168.1.200">
+                                                                    </div>
+                                                                    <div class="col-md-2">
+                                                                        <label class="form-label small fw-bold">Port</label>
+                                                                        <input type="number" class="form-control" name="lan_printer_port" value="<?php echo (int)($settings['lan_printer_port'] ?? 9100); ?>">
+                                                                    </div>
+                                                                    <div class="col-md-6 d-flex align-items-end">
+                                                                        <div class="form-check mb-2">
+                                                                            <input type="hidden" name="print_after_sale" value="0">
+                                                                            <input class="form-check-input" type="checkbox" id="print_after_sale" name="print_after_sale" value="1" <?php echo ((int)($settings['print_after_sale'] ?? 1) === 1) ? 'checked' : ''; ?>>
+                                                                            <label class="form-check-label fw-semibold" for="print_after_sale">
+                                                                                Cetak Struk Otomatis Setelah Transaksi Berhasil
+                                                                            </label>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="col-12">
+                                                                        <label class="form-label small fw-bold">Token Keamanan Print Service API (Bridge / Internal)</label>
+                                                                        <div class="input-group input-group-sm">
+                                                                            <input type="text" class="form-control font-monospace" readonly value="<?php echo htmlspecialchars($settings['print_api_token'] ?? '-'); ?>">
+                                                                            <div class="input-group-text">
+                                                                                <input class="form-check-input mt-0 me-1" type="checkbox" name="regenerate_print_token" value="1" id="regenTok">
+                                                                                <label class="small mb-0" for="regenTok">Buat Token Baru saat Simpan</label>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
                                                                 </div>
                                                             </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Status Koneksi Print Service & Tes Printer -->
+                                                <div class="card mb-3 border-primary-subtle shadow-sm">
+                                                    <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                        <h6 class="mb-0"><i class="fas fa-plug text-primary me-1"></i> Status Print Service &amp; Tes Printer</h6>
+                                                        <div class="d-flex gap-2">
+                                                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="checkLivePrinterStatus()"><i class="fas fa-sync me-1"></i> Cek Status</button>
+                                                            <button type="button" class="btn btn-success btn-sm" id="btnRunSilentTestPrint" onclick="runSilentTestPrint()"><i class="fas fa-print me-1"></i> Tes Cetak Silent</button>
+                                                        </div>
+                                                    </div>
+                                                    <div class="card-body">
+                                                        <div id="livePrinterStatusPanel" class="small text-muted mb-2">Memeriksa status print service...</div>
+                                                        <div class="table-responsive">
+                                                            <table class="table table-sm table-bordered mb-0" style="font-size: 0.8rem;">
+                                                                <thead class="table-light"><tr><th>Struk / Tipe</th><th>Target</th><th>Status</th><th>Waktu</th><th>Aksi</th></tr></thead>
+                                                                <tbody id="recentPrintJobsBody"><tr><td colspan="5" class="text-center text-muted">Memuat log antrean cetak...</td></tr></tbody>
+                                                            </table>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1033,6 +1222,73 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
     
     <!-- Printer Layout Preview JS - Live preview untuk setting ukran kertas & margin -->
     <script src="../../assets/js/printer-layout-preview.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/print-service-client.js?v=<?php echo time(); ?>"></script>
+    <script>
+        async function checkLivePrinterStatus() {
+            var panel = document.getElementById('livePrinterStatusPanel');
+            var tbody = document.getElementById('recentPrintJobsBody');
+            if (!panel || typeof PrintServiceClient === 'undefined') return;
+            panel.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Memeriksa status...';
+            await PrintServiceClient.testConnection(function(ok, data) {
+                if (!ok || !data) {
+                    panel.innerHTML = '<span class="badge bg-danger me-1">Print Service Offline</span> Tidak dapat terhubung ke endpoint print service.';
+                    return;
+                }
+                var prBadge = data.printer_installed
+                    ? '<span class="badge bg-success me-2"><i class="fas fa-check-circle me-1"></i>Printer Terhubung: ' + (data.printer_name || '-') + '</span>'
+                    : '<span class="badge bg-warning text-dark me-2"><i class="fas fa-triangle-exclamation me-1"></i>Printer Belum Terdeteksi: ' + (data.printer_name || 'Belum dipilih') + '</span>';
+                var lanBadge = data.lan_printer_ip
+                    ? (data.lan_reachable
+                        ? '<span class="badge bg-success me-2">LAN OK (' + data.lan_printer_ip + ')</span>'
+                        : '<span class="badge bg-danger me-2">LAN Offline (' + data.lan_printer_ip + ')</span>')
+                    : '';
+                panel.innerHTML = '<span class="badge bg-primary me-2">Print Service Aktif (' + data.os + ')</span>' + prBadge + lanBadge;
+                if (tbody && Array.isArray(data.recent_jobs)) {
+                    if (!data.recent_jobs.length) {
+                        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Belum ada riwayat cetak.</td></tr>';
+                    } else {
+                        tbody.innerHTML = data.recent_jobs.map(function(j) {
+                            var bCls = j.status === 'success' ? 'bg-success' : (j.status === 'failed' ? 'bg-danger' : 'bg-info text-dark');
+                            var act = j.status === 'failed'
+                                ? '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="retryPrintJobFromSettings(\'' + j.job_uid + '\')">Retry</button>'
+                                : '-';
+                            return '<tr><td><code>' + (j.nomor_struk || j.job_type) + '</code></td><td>' + (j.printer_name || j.target_mode) + '</td><td><span class="badge ' + bCls + '">' + j.status + '</span></td><td>' + (j.created_at || '') + '</td><td>' + act + '</td></tr>';
+                        }).join('');
+                    }
+                }
+            });
+        }
+
+        async function runSilentTestPrint() {
+            var btn = document.getElementById('btnRunSilentTestPrint');
+            if (btn) btn.disabled = true;
+            try {
+                var res = await PrintServiceClient.testPrint();
+                if (res && res.success) {
+                    alert('✅ Tes cetak silent berhasil dikirim ke printer!');
+                } else {
+                    alert('❌ Tes cetak gagal: ' + ((res && res.error) || 'Printer offline / tidak ditemukan'));
+                }
+                checkLivePrinterStatus();
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function retryPrintJobFromSettings(jobUid) {
+            var res = await PrintServiceClient.retryJob(jobUid);
+            if (res && res.success) {
+                alert('✅ Cetak ulang job berhasil!');
+            } else {
+                alert('❌ Retry gagal: ' + ((res && res.error) || 'Error'));
+            }
+            checkLivePrinterStatus();
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            checkLivePrinterStatus();
+        });
+    </script>
     
     <!-- Initialize Settings Module -->
     <script>
@@ -1068,9 +1324,77 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                         btn.classList.add('active');
                     }
                 });
+            } else if (tab === 'pajak') {
+                showTab('pajak');
+                var menuButtons = document.querySelectorAll('.list-group-item');
+                menuButtons.forEach(function(btn) {
+                    btn.classList.remove('active');
+                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('pajak')") !== -1) {
+                        btn.classList.add('active');
+                    }
+                });
+            } else if (tab === 'printer') {
+                var ptrTrigger = document.getElementById('printer-tab');
+                if (ptrTrigger && window.bootstrap && bootstrap.Tab) {
+                    bootstrap.Tab.getOrCreateInstance(ptrTrigger).show();
+                }
+                showTab('aplikasi');
+                var menuButtons = document.querySelectorAll('.list-group-item');
+                menuButtons.forEach(function(btn) {
+                    btn.classList.remove('active');
+                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('aplikasi')") !== -1) {
+                        btn.classList.add('active');
+                    }
+                });
             }
             hitungSimulasiPoin();
+            hitungSimulasiPajak();
         })();
+
+        function hitungSimulasiPajak() {
+            var out = document.getElementById('sim_pajak_output');
+            if (!out) return;
+            var modal = Math.max(0, parseFloat(document.getElementById('sim_modal_input')?.value || 0));
+            var buyActive = !!document.getElementById('pajak_pembelian_aktif')?.checked;
+            var buyRate = buyActive ? Math.max(0, parseFloat(document.getElementById('pajak_pembelian_persen')?.value || 0)) : 0;
+            var buyIncl = (document.getElementById('pajak_pembelian_inklusif')?.value === '1');
+
+            var modalAfterTax = modal;
+            var buyTax = 0;
+            if (buyRate > 0) {
+                if (buyIncl) {
+                    var pre = modal / (1 + buyRate / 100);
+                    buyTax = Math.round(modal - pre);
+                    modalAfterTax = Math.round(modal);
+                } else {
+                    buyTax = Math.round(modal * (buyRate / 100));
+                    modalAfterTax = Math.round(modal + buyTax);
+                }
+            }
+
+            var sellActive = !!document.getElementById('pajak_penjualan_aktif')?.checked;
+            var sellRate = sellActive ? Math.max(0, parseFloat(document.getElementById('pajak_penjualan_persen')?.value || 0)) : 0;
+            var sellIncl = (document.getElementById('pajak_penjualan_inklusif')?.value === '1');
+
+            var defaultSell = modalAfterTax;
+            var dpp = defaultSell;
+            var sellTax = 0;
+            var totalBayar = defaultSell;
+            if (sellRate > 0) {
+                if (sellIncl) {
+                    dpp = Math.round(defaultSell / (1 + sellRate / 100));
+                    sellTax = Math.round(defaultSell - dpp);
+                    totalBayar = defaultSell;
+                } else {
+                    dpp = defaultSell;
+                    sellTax = Math.round(dpp * (sellRate / 100));
+                    totalBayar = dpp + sellTax;
+                }
+            }
+
+            out.innerHTML = 'Pajak Modal (' + buyRate + '%): <strong>Rp ' + buyTax.toLocaleString('id-ID') + '</strong> &rarr; Harga Jual Default: <strong class="text-primary">Rp ' + defaultSell.toLocaleString('id-ID') + '</strong><br>' +
+                'DPP Penjualan: <strong>Rp ' + dpp.toLocaleString('id-ID') + '</strong> | Pajak Penjualan (' + sellRate + '% ' + (sellIncl ? 'Inclusive' : 'Exclusive') + '): <strong>Rp ' + sellTax.toLocaleString('id-ID') + '</strong> &rarr; Total Bayar: <strong class="text-success">Rp ' + totalBayar.toLocaleString('id-ID') + '</strong>';
+        }
 
         function hitungSimulasiPoin() {
             var belanjaInput = document.getElementById('simulasi_belanja');

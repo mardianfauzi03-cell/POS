@@ -11,6 +11,8 @@ enforceMenuAccess($conn, 'products');
 // Load DB config directly
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/price_calculator.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
+$globalTaxSettings = getGlobalTaxSettings($conn);
 // Ensure necessary columns exist (verified at most once per user session)
 if (empty($_SESSION['__produk_schema_verified'])) {
     try {
@@ -163,6 +165,9 @@ if (!function_exists('getProductInitials')) {
                         <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalTambahProduk">
                             <i class="fa fa-plus me-1"></i> Tambah Produk
                         </button>
+                        <a href="bundles.php" class="btn btn-warning text-dark fw-semibold">
+                            <i class="fas fa-boxes-stacked me-1"></i> Paket Bundling
+                        </a>
                     </div>
                 </div>
 
@@ -722,12 +727,15 @@ if (!function_exists('getProductInitials')) {
             <div class="row g-2 mt-1">
                 <div class="col-md-4">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Beli <span class="text-danger">*</span></label>
-                    <input type="number" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambah" placeholder="0" step="0.01" required>
+                    <input type="number" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambah" placeholder="0" step="0.01" required oninput="updateTambahProductTaxPreview()">
                     <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Jual <span class="text-danger">*</span></label>
-                    <input type="number" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambah" placeholder="0" step="0.01" required>
+                    <div class="input-group input-group-sm">
+                        <input type="number" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambah" placeholder="0" step="0.01" required>
+                        <button type="button" class="btn btn-outline-success" onclick="applyTambahDefaultSellFromTax()" title="Gunakan Modal + Pajak">Modal+Pjk</button>
+                    </div>
                     <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
                 </div>
                 <div class="col-md-4">
@@ -735,6 +743,66 @@ if (!function_exists('getProductInitials')) {
                     <input type="number" class="form-control form-control-sm" name="stok" placeholder="0" required>
                 </div>
             </div>
+            <div class="row g-2 mt-1 p-2 rounded border bg-light mx-0">
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Pajak Modal</label>
+                    <select class="form-select form-select-sm" name="pajak_pembelian_mode" id="tambahPajakBeliMode" onchange="updateTambahProductTaxPreview()">
+                        <option value="inherit">Ikut Global (<?php echo $globalTaxSettings['pajak_pembelian_aktif'] ? number_format((float)$globalTaxSettings['pajak_pembelian_persen'], 2) . '%' : 'Nonaktif'; ?>)</option>
+                        <option value="custom">Khusus (%)</option>
+                        <option value="exempt">Bebas Pajak</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-1">Tarif Modal %</label>
+                    <input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm" name="pajak_pembelian_persen" id="tambahPajakBeliPersen" placeholder="Global" oninput="updateTambahProductTaxPreview()">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Pajak Penjualan</label>
+                    <select class="form-select form-select-sm" name="pajak_penjualan_mode" id="tambahPajakJualMode">
+                        <option value="inherit">Ikut Kat/Global</option>
+                        <option value="custom">Khusus (%)</option>
+                        <option value="exempt">Bebas Pajak</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Tarif Jual %</label>
+                    <input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm" name="pajak_penjualan_persen" placeholder="Global">
+                </div>
+                <div class="col-12">
+                    <small class="text-muted" id="tambahProductTaxPreview"></small>
+                </div>
+            </div>
+            <script>
+            window.POS_GLOBAL_TAX_ADD = <?php echo json_encode($globalTaxSettings); ?>;
+            function calcTambahModalAfterTax() {
+                const inp = parseFloat(document.getElementById('hargaBeliTambah')?.value || 0) || 0;
+                const mode = document.getElementById('tambahPajakBeliMode')?.value || 'inherit';
+                const customPct = parseFloat(document.getElementById('tambahPajakBeliPersen')?.value || 0) || 0;
+                const g = window.POS_GLOBAL_TAX_ADD || {};
+                let rate = 0;
+                if (mode === 'custom') rate = customPct;
+                else if (mode === 'inherit' && Number(g.pajak_pembelian_aktif) === 1) rate = parseFloat(g.pajak_pembelian_persen || 0) || 0;
+                const isIncl = Number(g.pajak_pembelian_inklusif) === 1;
+                if (rate <= 0) return { tax: 0, post: inp, rate: 0 };
+                if (isIncl) {
+                    const pre = Math.round((inp / (1 + rate / 100)) * 100) / 100;
+                    return { tax: Math.round((inp - pre) * 100) / 100, post: inp, rate: rate };
+                }
+                const tax = Math.round((inp * (rate / 100)) * 100) / 100;
+                return { tax: tax, post: Math.round((inp + tax) * 100) / 100, rate: rate };
+            }
+            function updateTambahProductTaxPreview() {
+                const el = document.getElementById('tambahProductTaxPreview');
+                if (!el) return;
+                const r = calcTambahModalAfterTax();
+                el.innerHTML = 'Pajak Modal (' + r.rate + '%): <strong>Rp ' + r.tax.toLocaleString('id-ID') + '</strong> &bull; Modal Efektif / Harga Jual Default: <strong class="text-success">Rp ' + r.post.toLocaleString('id-ID') + '</strong>';
+            }
+            function applyTambahDefaultSellFromTax() {
+                const r = calcTambahModalAfterTax();
+                const el = document.getElementById('hargaJualTambah');
+                if (el && r.post > 0) el.value = r.post;
+            }
+            </script>
 
             <!-- Multisatuan Section - Kasir Pintar Style -->
             <h6 class="border-bottom pb-1 mb-2 mt-2" style="font-size: 0.95rem;"><i class="fas fa-balance-scale"></i> Multi Satuan</h6>

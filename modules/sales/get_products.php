@@ -7,6 +7,11 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/bundle_helper.php';
+
+ensureTaxBundlePrintSchema($conn);
+$globalTax = getGlobalTaxSettings($conn);
 
 $has_active_column = false;
 $active_col = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
@@ -21,21 +26,48 @@ if ($kat_col && $kat_col->num_rows > 0) {
 }
 
 if ($has_kategori_column) {
-    $query = "SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_jual, p.harga_beli, p.stok, p.satuan_default, p.kategori_id, COALESCE(k.nama, 'Lainnya') as kategori_nama 
+    $query = "SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_jual, p.harga_beli, p.stok, p.satuan_default, p.kategori_id,
+                     p.pajak_penjualan_mode, p.pajak_penjualan_persen,
+                     COALESCE(p.is_bundle, 0) AS is_bundle, p.bundle_harga_normal, p.bundle_diskon_nominal, p.bundle_diskon_persen,
+                     p.bundle_tgl_mulai, p.bundle_tgl_berakhir, p.bundle_foto,
+                     k.pajak_penjualan_mode AS cat_pajak_mode, k.pajak_penjualan_persen AS cat_pajak_persen,
+                     COALESCE(k.nama, 'Lainnya') as kategori_nama 
               FROM produk p 
               LEFT JOIN kategori k ON p.kategori_id = k.id";
     if ($has_active_column) {
         $query .= " WHERE p.is_active = 1";
     }
-    $query .= " ORDER BY p.nama";
+    $query .= " ORDER BY COALESCE(p.is_bundle, 0) DESC, p.nama ASC";
 } else {
-    $query = "SELECT id, kode, kode_bar, nama, harga_jual, harga_beli, stok, satuan_default, 0 as kategori_id, 'Semua' as kategori_nama FROM produk";
+    $query = "SELECT id, kode, kode_bar, nama, harga_jual, harga_beli, stok, satuan_default, 0 as kategori_id,
+                     pajak_penjualan_mode, pajak_penjualan_persen,
+                     COALESCE(is_bundle, 0) AS is_bundle, bundle_harga_normal, bundle_diskon_nominal, bundle_diskon_persen,
+                     bundle_tgl_mulai, bundle_tgl_berakhir, bundle_foto,
+                     'inherit' AS cat_pajak_mode, NULL AS cat_pajak_persen,
+                     'Semua' as kategori_nama FROM produk";
     if ($has_active_column) {
         $query .= " WHERE is_active = 1";
     }
-    $query .= " ORDER BY nama";
+    $query .= " ORDER BY COALESCE(is_bundle, 0) DESC, nama ASC";
 }
 $result = $conn->query($query);
+
+// Pre-fetch all bundle_components in a single query
+$bundle_comp_map = [];
+$bcRes = @$conn->query("
+    SELECT bc.*, cp.nama AS component_nama, cp.kode AS component_kode, cp.stok AS component_stok,
+           cp.satuan_default AS component_satuan_default, cp.is_active AS component_is_active, cp.is_bundle AS component_is_bundle
+    FROM bundle_components bc
+    JOIN produk cp ON cp.id = bc.component_product_id
+    ORDER BY bc.bundle_product_id ASC, bc.id ASC
+");
+if ($bcRes && $bcRes->num_rows > 0) {
+    while ($bc = $bcRes->fetch_assoc()) {
+        $bid = (int)$bc['bundle_product_id'];
+        if (!isset($bundle_comp_map[$bid])) $bundle_comp_map[$bid] = [];
+        $bundle_comp_map[$bid][] = $bc;
+    }
+}
 
 // Pre-fetch all satuan in a single fast query
 $satuan_map = [];
@@ -128,10 +160,35 @@ if ($result && $result->num_rows > 0) {
             $smallest_satuan = $satuan_list[0];
         }
         
+        $is_bundle = ((int)($row['is_bundle'] ?? 0) === 1);
+        if ($is_bundle) {
+            if (!isBundlePromoActiveNow($row)) {
+                continue;
+            }
+            $bComps = $bundle_comp_map[$product_id] ?? [];
+            $row['stok'] = computeBundleAvailableStockFromComponents($bComps);
+            $row['bundle_components'] = array_map(function ($c) {
+                return [
+                    'component_product_id' => (int)$c['component_product_id'],
+                    'nama' => $c['component_nama'],
+                    'kode' => $c['component_kode'],
+                    'qty' => (float)$c['quantity'],
+                    'satuan' => $c['satuan_nama'],
+                    'konversi' => (float)$c['konversi'],
+                    'stok_base' => (float)$c['component_stok'],
+                    'satuan_default' => $c['component_satuan_default'] ?: 'pcs',
+                ];
+            }, $bComps);
+        } else {
+            $row['bundle_components'] = [];
+        }
+
+        $row['is_bundle'] = $is_bundle ? 1 : 0;
+        $row['tax_policy'] = resolveProductSalesTaxPolicy($conn, $row, null, $globalTax);
         $row['satuan_list'] = $satuan_list;
         $row['default_satuan'] = $default_by_name ?? $default_satuan ?? $smallest_satuan;
         $row['smallest_satuan'] = $smallest_satuan;
-        $row['tier_rules'] = $tier_map[$product_id] ?? [];
+        $row['tier_rules'] = $is_bundle ? [] : ($tier_map[$product_id] ?? []);
         $products[] = $row;
     }
 }
