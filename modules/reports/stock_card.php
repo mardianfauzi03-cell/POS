@@ -239,7 +239,7 @@ function getBadgeJenis($jenis) {
 
             <?php if ($selected_product): ?>
                 <!-- Product Information Banner -->
-                <div class="alert alert-light border shadow-sm d-flex justify-content-between align-items-center mb-4">
+                <div class="alert alert-light border shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                     <div>
                         <span class="badge bg-primary me-2"><?php echo htmlspecialchars($selected_product['kode'] ?? '-'); ?></span>
                         <strong class="fs-6"><?php echo htmlspecialchars($selected_product['nama']); ?></strong>
@@ -316,15 +316,15 @@ function getBadgeJenis($jenis) {
                                 <tbody>
                                     <!-- Baris Saldo Awal -->
                                     <tr class="table-secondary fw-bold">
-                                        <td><?php echo date('d/m/Y 00:00', strtotime($start_date)); ?></td>
-                                        <td>-</td>
-                                        <td><span class="badge bg-secondary">Saldo Awal</span></td>
-                                        <td class="text-end">-</td>
-                                        <td class="text-end">-</td>
-                                        <td class="text-end text-dark"><?php echo (fmod($saldo_awal_periode, 1.0) == 0.0) ? number_format($saldo_awal_periode, 0, ',', '.') : number_format($saldo_awal_periode, 2, ',', '.'); ?></td>
-                                        <td class="text-center"><?php echo htmlspecialchars($selected_product['satuan']); ?></td>
-                                        <td>Sistem</td>
-                                        <td><small class="text-muted">Saldo persediaan sebelum <?php echo date('d/m/Y', strtotime($start_date)); ?></small></td>
+                                        <td data-label="Tanggal"><?php echo date('d/m/Y 00:00', strtotime($start_date)); ?></td>
+                                        <td data-label="No. Referensi">-</td>
+                                        <td data-label="Jenis"><span class="badge bg-secondary">Saldo Awal</span></td>
+                                        <td class="text-end" data-label="Masuk (+)">-</td>
+                                        <td class="text-end" data-label="Keluar (-)">-</td>
+                                        <td class="text-end text-dark" data-label="Saldo Berjalan"><?php echo (fmod($saldo_awal_periode, 1.0) == 0.0) ? number_format($saldo_awal_periode, 0, ',', '.') : number_format($saldo_awal_periode, 2, ',', '.'); ?></td>
+                                        <td class="text-center" data-label="Satuan"><?php echo htmlspecialchars($selected_product['satuan']); ?></td>
+                                        <td data-label="User">Sistem</td>
+                                        <td data-label="Keterangan"><small class="text-muted">Saldo persediaan sebelum <?php echo date('d/m/Y', strtotime($start_date)); ?></small></td>
                                     </tr>
 
                                     <?php if (empty($mutasi_rows)): ?>
@@ -336,21 +336,21 @@ function getBadgeJenis($jenis) {
                                     <?php else: ?>
                                         <?php foreach ($mutasi_rows as $row): ?>
                                             <tr>
-                                                <td><small><?php echo date('d/m/Y H:i', strtotime($row['tanggal'])); ?></small></td>
-                                                <td><code><?php echo htmlspecialchars($row['nomor_referensi'] ?: '-'); ?></code></td>
-                                                <td><?php echo getBadgeJenis($row['jenis_transaksi']); ?></td>
-                                                <td class="text-end text-success fw-bold">
+                                                <td data-label="Tanggal"><small><?php echo date('d/m/Y H:i', strtotime($row['tanggal'])); ?></small></td>
+                                                <td data-label="No. Referensi"><code><?php echo htmlspecialchars($row['nomor_referensi'] ?: '-'); ?></code></td>
+                                                <td data-label="Jenis"><?php echo getBadgeJenis($row['jenis_transaksi']); ?></td>
+                                                <td class="text-end text-success fw-bold" data-label="Masuk (+)">
                                                     <?php echo $row['qty_masuk'] > 0 ? '+' . number_format($row['qty_masuk'], (fmod((float)$row['qty_masuk'], 1.0) == 0.0 ? 0 : 2), ',', '.') : '-'; ?>
                                                 </td>
-                                                <td class="text-end text-danger fw-bold">
+                                                <td class="text-end text-danger fw-bold" data-label="Keluar (-)">
                                                     <?php echo $row['qty_keluar'] > 0 ? '-' . number_format($row['qty_keluar'], (fmod((float)$row['qty_keluar'], 1.0) == 0.0 ? 0 : 2), ',', '.') : '-'; ?>
                                                 </td>
-                                                <td class="text-end fw-bold text-primary">
+                                                <td class="text-end fw-bold text-primary" data-label="Saldo Berjalan">
                                                     <?php echo number_format($row['running_balance'], (fmod((float)$row['running_balance'], 1.0) == 0.0 ? 0 : 2), ',', '.'); ?>
                                                 </td>
-                                                <td class="text-center"><small class="text-muted"><?php echo htmlspecialchars($row['satuan']); ?></small></td>
-                                                <td><small class="text-secondary"><?php echo htmlspecialchars($row['nama_user'] ?? 'Petugas'); ?></small></td>
-                                                <td><small class="text-muted"><?php echo htmlspecialchars($row['keterangan'] ?: '-'); ?></small></td>
+                                                <td class="text-center" data-label="Satuan"><small class="text-muted"><?php echo htmlspecialchars($row['satuan']); ?></small></td>
+                                                <td data-label="User"><small class="text-secondary"><?php echo htmlspecialchars($row['nama_user'] ?? 'Petugas'); ?></small></td>
+                                                <td data-label="Keterangan"><small class="text-muted"><?php echo htmlspecialchars($row['keterangan'] ?: '-'); ?></small></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php endif; ?>

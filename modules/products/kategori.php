@@ -56,7 +56,7 @@ enforceMenuAccess($conn, 'products');
             </div>
             <div class="card-body">
                 <form method="post" action="process_kategori.php">
-                    <div class="row">
+                    <div class="row g-2">
                         <div class="col-md-4">
                             <input type="text" class="form-control" name="nama_kategori" placeholder="Nama Kategori" required>
                         </div>
@@ -77,11 +77,12 @@ enforceMenuAccess($conn, 'products');
                 <h5>Daftar Kategori</h5>
             </div>
             <div class="card-body">
+                <div class="table-responsive">
                 <table class="table table-striped">
                     <thead>
                         <tr>
-                            <th>ID</th>
                             <th>Nama Kategori</th>
+                            <th>ID</th>
                             <th>Deskripsi</th>
                             <th>Status</th>
                             <th>Aksi</th>
@@ -99,11 +100,11 @@ enforceMenuAccess($conn, 'products');
                                 $statusClass = $activeFlag ? 'success' : 'danger';
                                 $namaKategori = isset($row['nama_kategori']) ? $row['nama_kategori'] : '';
                                 echo "<tr>";
-                                echo "<td>" . $row['id'] . "</td>";
-                                echo "<td>" . htmlspecialchars($namaKategori) . "</td>";
-                                echo "<td>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
-                                echo "<td><span class='badge bg-$statusClass'>$status</span></td>";
-                                echo "<td>";
+                                echo "<td data-label='Nama Kategori'><strong>" . htmlspecialchars($namaKategori) . "</strong></td>";
+                                echo "<td data-label='ID'>#" . $row['id'] . "</td>";
+                                echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
+                                echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
+                                echo "<td data-label='Aksi'>";
                                 echo "<div class='btn-group'>";
                                 echo "<button class='btn btn-sm btn-warning btn-edit-category' title='Edit' data-kategori='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
                                 echo "<button class='btn btn-sm btn-danger btn-delete-category' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
@@ -115,6 +116,7 @@ enforceMenuAccess($conn, 'products');
                         ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
     </div>

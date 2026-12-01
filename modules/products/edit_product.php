@@ -83,12 +83,20 @@ foreach ($satuan_list as $row_ps) {
 <body class="font-aria-readable">
     <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
     <div class="main-content">
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4" style="margin-left: -30px; margin-right: -30px; margin-top: -30px;">
-            <h2 class="h4 mb-0">Edit Produk</h2>
+        <nav class="navbar navbar-light bg-white shadow-sm mb-3 px-3 rounded-3 d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <a href="products.php" class="btn btn-outline-secondary btn-sm d-lg-none" style="min-height: 40px; display: inline-flex; align-items: center;">
+                    <i class="fas fa-arrow-left me-1"></i> Produk
+                </a>
+                <h2 class="h5 mb-0 fw-bold">Edit Produk</h2>
+            </div>
             <div class="user-info d-flex align-items-center">
                 <a href="products.php" class="btn btn-secondary btn-sm me-2 fw-semibold"><i class="fas fa-arrow-left me-1"></i> Kembali ke Produk</a>
-                <span class="me-3">Hi, <?php echo htmlspecialchars($_SESSION['username']); ?></span>
-                <a href="../../logout.php" class="btn btn-sm btn-danger">Logout</a>
+                <span class="me-3 text-dark">Hi, <?php echo htmlspecialchars($_SESSION['username']); ?></span>
+                <a href="../../auth/logout.php" class="btn btn-sm btn-danger">Logout</a>
             </div>
         </nav>
 

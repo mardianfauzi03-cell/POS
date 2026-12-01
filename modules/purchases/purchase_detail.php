@@ -98,6 +98,7 @@ ob_start();
 <div class="mb-2"><strong>No SJ:</strong> <?php echo htmlspecialchars($no_sj); ?></div>
 <div class="mb-2"><strong>Supplier:</strong> <?php echo htmlspecialchars($rows[0]['supplier'] ?? '-'); ?></div>
 <div class="mb-3"><strong>Tanggal:</strong> <?php echo date('d/m/Y H:i:s', strtotime($rows[0]['tanggal_pembelian'])); ?></div>
+<div class="table-responsive">
 <table class="table table-sm table-striped">
     <thead>
         <tr>
@@ -139,6 +140,7 @@ ob_start();
         </tr>
     </tfoot>
 </table>
+</div>
 <div class="mt-2"><strong>Status:</strong> <?php echo htmlspecialchars($rows[0]['status_pembayaran']); ?></div>
 <div class="mt-1"><strong>Catatan:</strong> <?php echo nl2br(htmlspecialchars($rows[0]['notes'] ?? '-')); ?></div>
 <?php

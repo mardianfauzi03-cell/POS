@@ -4,9 +4,11 @@ if (!isset($conn)) {
     require_once __DIR__ . '/../config/db.php';
 }
 require_once __DIR__ . '/../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../helpers/layout_helper.php';
 
 $currentUserRole = strtolower((string)($_SESSION['role'] ?? ''));
 $currentUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+$currentUsername = (string)($_SESSION['username'] ?? 'Kasir');
 $menuAccessMap = [];
 
 if ($currentUserRole === 'admin') {
@@ -18,8 +20,10 @@ if ($currentUserRole === 'admin') {
     }
 }
 
-function sidebarCanAccess($menuAccessMap, $key, $role) {
-    return canUserAccessMenu($menuAccessMap, $key, $role);
+if (!function_exists('sidebarCanAccess')) {
+    function sidebarCanAccess($menuAccessMap, $key, $role) {
+        return canUserAccessMenu($menuAccessMap, $key, $role);
+    }
 }
 
 $nama_toko = 'POS Toko Beras'; // Default value
@@ -45,17 +49,20 @@ if (isset($conn)) {
 }
 
 // Dapatkan path dari URL untuk menentukan halaman aktif
-$current_page = basename($_SERVER['PHP_SELF']);
-$current_path = $_SERVER['REQUEST_URI'];
+$current_page = basename($_SERVER['PHP_SELF'] ?? '');
+$current_path = (string)($_SERVER['REQUEST_URI'] ?? '');
+$is_dashboard_active = ($current_page === 'index.php' && strpos($current_path, 'modules/') === false);
 
 // Status untuk membuka dropdown secara server-side (lebih stabil daripada JS saja)
 $is_management_active = (
     $current_page === 'products.php' || strpos($current_path, 'modules/products') !== false ||
+    $current_page === 'kategori.php' || $current_page === 'multisatuan.php' ||
     $current_page === 'smart_pricing.php' || strpos($current_path, 'modules/smart_pricing') !== false ||
+    $current_page === 'pelanggan.php' ||
     $current_page === 'customer_levels.php' || strpos($current_path, 'modules/customer_levels') !== false ||
     $current_page === 'suppliers.php' ||
     $current_page === 'users.php' || strpos($current_path, 'modules/users') !== false ||
-    $current_page === 'purchases.php' ||
+    $current_page === 'purchases.php' || strpos($current_path, 'modules/purchases') !== false ||
     $current_page === 'discounts.php' || strpos($current_path, 'modules/discounts') !== false
 );
 
@@ -73,7 +80,6 @@ $is_report_active = (
         'receivables_report.php',
         'slip_keuangan.php'
     ], true) ||
-    // some report filenames are nested, check path specifically for detail report
     strpos($current_path, 'transaction_detail_report') !== false ||
     strpos($current_path, 'sales_by_product') !== false ||
     strpos($current_path, 'stock_card') !== false ||
@@ -81,7 +87,7 @@ $is_report_active = (
 );
 
 $is_receivables_active = (
-    $current_page === 'piutang.php' || strpos($current_path, 'modules/receivables') !== false
+    $current_page === 'piutang.php' || $current_page === 'detail_piutang.php'
 );
 
 $is_administration_active = (
@@ -106,10 +112,17 @@ $is_retur_active = (
     $current_page === 'retur_pembelian.php'
 );
 
-// Dapatkan base URL dinamis sesuai nama folder aplikasi
-$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' || $_SERVER['SERVER_PORT'] == 443) ? "https://" : "http://";
-$base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
+// Dapatkan base path & URL dinamis sesuai folder aplikasi
+$base_path = getAppBasePath();
+$base_url = getAppBaseUrl();
+$asset_ver = '20261201';
 ?>
+<link rel="stylesheet" href="<?php echo htmlspecialchars($base_url . '/assets/css/mobile-nav.css?v=' . $asset_ver); ?>">
+<script>
+    window.POS_BASE_PATH = <?php echo json_encode($base_path); ?>;
+    window.POS_BASE_URL = <?php echo json_encode($base_url); ?>;
+</script>
+<div id="posGlobalOfflineBar" class="pos-global-offline-bar" role="status" aria-live="polite"></div>
 <div class="sidebar" id="sidebar">
     <div class="sidebar-header">
         <?php if (!empty($logo_toko) && file_exists(dirname(__DIR__) . '/' . ltrim(str_replace('\\', '/', $logo_toko), '/'))): ?>
@@ -124,7 +137,7 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
     </div>
     <ul class="sidebar-menu">
         <?php if (sidebarCanAccess($menuAccessMap, 'dashboard', $currentUserRole)): ?>
-        <li><a href="<?php echo $base_url; ?>/index.php" class="<?php echo ($current_page === 'index.php') ? 'active' : ''; ?>"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+        <li><a href="<?php echo $base_url; ?>/index.php" class="<?php echo $is_dashboard_active ? 'active' : ''; ?>"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
         <?php endif; ?>
         
         <?php if (sidebarCanAccess($menuAccessMap, 'sales', $currentUserRole)): ?>
@@ -235,8 +248,11 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
 
         <!-- Manajemen Retur Menu -->
         <?php 
-        $canAccessRetur = sidebarCanAccess($menuAccessMap, 'retur_penjualan', $currentUserRole) ||
-                          sidebarCanAccess($menuAccessMap, 'retur_pembelian', $currentUserRole);
+        $canAccessReturAction = sidebarCanAccess($menuAccessMap, 'retur_penjualan', $currentUserRole) ||
+                                sidebarCanAccess($menuAccessMap, 'retur_pembelian', $currentUserRole);
+        $canAccessReturReport = sidebarCanAccess($menuAccessMap, 'retur_penjualan_report', $currentUserRole) ||
+                                sidebarCanAccess($menuAccessMap, 'retur_pembelian_report', $currentUserRole);
+        $canAccessRetur = $canAccessReturAction || $canAccessReturReport;
         ?>
         <?php if ($canAccessRetur): ?>
         <li class="dropdown <?php echo $is_retur_active ? 'open' : ''; ?>">
@@ -248,7 +264,9 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
                 <?php if (sidebarCanAccess($menuAccessMap, 'retur_pembelian', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/retur/retur_pembelian.php" class="<?php echo ($current_page === 'retur_pembelian.php') ? 'active' : ''; ?>">Retur Pembelian</a></li>
                 <?php endif; ?>
+                <?php if ($canAccessReturAction && $canAccessReturReport): ?>
                 <li><hr class="dropdown-divider"></li>
+                <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'retur_penjualan_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/retur/retur_penjualan_report.php" class="<?php echo ($current_page === 'retur_penjualan_report.php') ? 'active' : ''; ?>"><i class="fas fa-chart-line"></i> Laporan Retur Penjualan</a></li>
                 <?php endif; ?>
@@ -310,6 +328,62 @@ $base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
         <?php endif; ?>
     </ul>
     <div class="sidebar-footer">
-        <a href="<?php echo $base_url; ?>/logout.php" class="btn btn-danger w-100">Logout</a>
+        <div class="sidebar-user-card">
+            <div class="sidebar-user-meta">
+                <div class="sidebar-user-avatar">
+                    <i class="fas fa-user"></i>
+                </div>
+                <div class="min-width-0">
+                    <div class="sidebar-user-name"><?php echo htmlspecialchars($currentUsername); ?></div>
+                    <div class="sidebar-user-role"><?php echo htmlspecialchars(ucfirst($currentUserRole ?: 'Kasir')); ?></div>
+                </div>
+            </div>
+            <span id="sidebarNetPill" class="pos-net-pill is-online"><i class="fas fa-circle" style="font-size:7px;"></i> Online</span>
+        </div>
+        <a href="<?php echo $base_url; ?>/auth/logout.php" class="btn btn-danger w-100">
+            <i class="fas fa-sign-out-alt"></i> <span>Logout</span>
+        </a>
     </div>
 </div>
+
+<!-- Mobile Bottom Navigation Bar (Smartphone & Tablet <= 1024px) -->
+<nav class="pos-mobile-bottom-nav" id="posMobileBottomNav" aria-label="Navigasi Cepat Mobile">
+    <?php if (sidebarCanAccess($menuAccessMap, 'dashboard', $currentUserRole)): ?>
+    <a href="<?php echo $base_url; ?>/index.php" class="pos-bottom-nav-item <?php echo $is_dashboard_active ? 'active' : ''; ?>">
+        <i class="fas fa-home"></i>
+        <span>Dashboard</span>
+    </a>
+    <?php endif; ?>
+
+    <?php if (sidebarCanAccess($menuAccessMap, 'sales', $currentUserRole)): ?>
+    <a href="<?php echo $base_url; ?>/sales.php" class="pos-bottom-nav-item <?php echo ($current_page === 'sales.php') ? 'active' : ''; ?>">
+        <i class="fas fa-cash-register"></i>
+        <span>Kasir</span>
+    </a>
+    <?php endif; ?>
+
+    <?php if (sidebarCanAccess($menuAccessMap, 'products', $currentUserRole)): ?>
+    <a href="<?php echo $base_url; ?>/products.php" class="pos-bottom-nav-item <?php echo ($current_page === 'products.php' || strpos($current_path, 'modules/products') !== false) ? 'active' : ''; ?>">
+        <i class="fas fa-box-open"></i>
+        <span>Produk</span>
+    </a>
+    <?php endif; ?>
+
+    <?php if (sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole)): ?>
+    <a href="<?php echo $base_url; ?>/transactions.php" class="pos-bottom-nav-item <?php echo ($current_page === 'transactions.php' || $current_page === 'sales_report.php') ? 'active' : ''; ?>">
+        <i class="fas fa-receipt"></i>
+        <span>Transaksi</span>
+    </a>
+    <?php elseif (sidebarCanAccess($menuAccessMap, 'shift', $currentUserRole)): ?>
+    <a href="<?php echo $base_url; ?>/modules/shift/index.php" class="pos-bottom-nav-item <?php echo (strpos($current_path, 'modules/shift') !== false) ? 'active' : ''; ?>">
+        <i class="fas fa-user-clock"></i>
+        <span>Shift</span>
+    </a>
+    <?php endif; ?>
+
+    <button type="button" class="pos-bottom-nav-item" id="mobileBottomMoreBtn" aria-label="Buka semua menu">
+        <i class="fas fa-bars"></i>
+        <span>Lainnya</span>
+    </button>
+</nav>
+<script src="<?php echo htmlspecialchars($base_url . '/assets/js/mobile-ux.js?v=' . $asset_ver); ?>"></script>

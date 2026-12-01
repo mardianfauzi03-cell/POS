@@ -73,14 +73,16 @@ enforceMenuAccess($conn, 'suppliers');
                 <div class="card-body">
                     <div class="table-scroll-container">
                     <table class="table table-striped">
+                        <thead>
                             <tr>
-                                <th>ID</th>
                                 <th>Nama</th>
+                                <th>ID</th>
                                 <th>Telepon</th>
                                 <th>Alamat</th>
                                 <th>Dibuat</th>
                                 <th>Aksi</th>
                             </tr>
+                        </thead>
                         <tbody>
                             <?php
                             $sql = "SELECT * FROM pemasok ORDER BY dibuat_pada DESC";
@@ -88,8 +90,8 @@ enforceMenuAccess($conn, 'suppliers');
                             if ($result && $result->num_rows > 0) {
                                 while($row = $result->fetch_assoc()) {
                                     echo "<tr>";
-                                    echo "<td data-label='ID'>#" . $row['id'] . "</td>";
                                     echo "<td data-label='Nama Supplier'><strong>" . htmlspecialchars($row['nama']) . "</strong></td>";
+                                    echo "<td data-label='ID'>#" . $row['id'] . "</td>";
                                     echo "<td data-label='Telepon'>" . htmlspecialchars($row['telepon'] ?? '-') . "</td>";
                                     echo "<td data-label='Alamat'>" . htmlspecialchars($row['alamat'] ?? '-') . "</td>";
                                     echo "<td data-label='Tanggal'>" . date('d/m/Y', strtotime($row['dibuat_pada'])) . "</td>";

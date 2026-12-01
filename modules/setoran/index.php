@@ -171,14 +171,14 @@ if ($active_shift) {
                                 <?php if ($result && $result->num_rows > 0): ?>
                                     <?php while ($row = $result->fetch_assoc()): ?>
                                         <tr>
-                                            <td><strong><?php echo htmlspecialchars($row['nomor_setoran']); ?></strong></td>
-                                            <td><?php echo date('d/m/Y H:i', strtotime($row['tanggal_jam'])); ?></td>
-                                            <td><?php echo htmlspecialchars($row['nama_kasir']); ?></td>
-                                            <td><?php echo htmlspecialchars($row['shift_number'] ?? '-'); ?></td>
-                                            <td class="text-end fw-bold text-success">Rp <?php echo number_format($row['nominal'], 0, ',', '.'); ?></td>
-                                            <td class="text-uppercase"><?php echo htmlspecialchars($row['metode_setoran']); ?></td>
-                                            <td><small class="text-muted"><?php echo htmlspecialchars($row['keterangan'] ?? '-'); ?></small></td>
-                                            <td class="text-center">
+                                            <td data-label="No. Setoran"><strong><?php echo htmlspecialchars($row['nomor_setoran']); ?></strong></td>
+                                            <td data-label="Waktu"><?php echo date('d/m/Y H:i', strtotime($row['tanggal_jam'])); ?></td>
+                                            <td data-label="Kasir"><?php echo htmlspecialchars($row['nama_kasir']); ?></td>
+                                            <td data-label="Shift"><?php echo htmlspecialchars($row['shift_number'] ?? '-'); ?></td>
+                                            <td class="text-end fw-bold text-success" data-label="Nominal">Rp <?php echo number_format($row['nominal'], 0, ',', '.'); ?></td>
+                                            <td class="text-uppercase" data-label="Metode"><?php echo htmlspecialchars($row['metode_setoran']); ?></td>
+                                            <td data-label="Keterangan"><small class="text-muted"><?php echo htmlspecialchars($row['keterangan'] ?? '-'); ?></small></td>
+                                            <td class="text-center" data-label="Lampiran">
                                                 <?php if (!empty($row['bukti_lampiran'])): ?>
                                                     <a href="../../<?php echo htmlspecialchars($row['bukti_lampiran']); ?>" target="_blank" class="btn btn-sm btn-outline-info py-0 px-2">
                                                         <i class="fas fa-paperclip"></i>
@@ -187,12 +187,12 @@ if ($active_shift) {
                                                     -
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="text-center">
+                                            <td class="text-center" data-label="Status">
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 text-uppercase">
                                                     <?php echo htmlspecialchars($row['status']); ?>
                                                 </span>
                                             </td>
-                                            <td class="text-center">
+                                            <td class="text-center" data-label="Aksi">
                                                 <a href="print_setoran.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="Cetak Bukti Setoran">
                                                     <i class="fas fa-print"></i>
                                                 </a>

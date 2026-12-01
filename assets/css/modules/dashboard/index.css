@@ -205,7 +205,7 @@
     padding: 3px 10px;
 }
 
-@media (min-width: 769px) {
+@media (min-width: 1400px) {
     .welcome-header .pos-timedate-center {
         position: absolute;
         left: 50%;
@@ -544,4 +544,93 @@
 
 .chart-container {
     animation: fadeInUp 0.6s ease-out 0.1s backwards;
+}
+
+/* ============================================
+   MODERN KPI & MOBILE DASHBOARD REFINEMENTS
+   ============================================ */
+.dashboard-chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 250px;
+}
+
+@media (max-width: 768px) {
+    .welcome-header {
+        margin-bottom: 14px !important;
+        gap: 8px !important;
+    }
+
+    .welcome-header h4 {
+        font-size: 17px !important;
+    }
+
+    .kpi-stat-box {
+        padding: 12px 14px !important;
+        border-radius: 12px !important;
+        border-left-width: 4px !important;
+    }
+
+    .kpi-stat-label {
+        font-size: 10.5px !important;
+        letter-spacing: 0.2px;
+    }
+
+    .kpi-stat-value {
+        font-size: 1.08rem !important;
+        line-height: 1.2;
+        word-break: break-word;
+    }
+
+    .kpi-stat-sub {
+        font-size: 11px !important;
+    }
+
+    .kpi-stat-icon {
+        font-size: 1.55rem !important;
+    }
+
+    .shift-dashboard-card {
+        padding: 14px !important;
+    }
+
+    .shift-stat-val {
+        font-size: 0.98rem !important;
+    }
+
+    .dashboard-shift-cash-bar {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+    }
+
+    .dashboard-shift-actions {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .dashboard-shift-actions .btn {
+        flex: 1 1 130px;
+        min-height: 44px;
+    }
+
+    .dashboard-chart-wrap {
+        height: 205px;
+    }
+}
+
+@media (max-width: 375px) {
+    .kpi-stat-box {
+        padding: 10px 11px !important;
+    }
+
+    .kpi-stat-value {
+        font-size: 0.98rem !important;
+    }
+
+    .kpi-stat-icon {
+        display: none;
+    }
 }

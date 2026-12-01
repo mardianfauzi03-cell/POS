@@ -1,60 +1,52 @@
 {
   "name": "POS Toko Beras",
   "short_name": "POS Beras",
-  "description": "Sistem Point of Sale untuk Toko Beras dengan fitur penjualan, pembelian, dan laporan",
-  "start_url": "/pos%20beras/index.php",
-  "scope": "/pos%20beras/",
+  "description": "Sistem Point of Sale untuk Toko Beras dengan fitur penjualan, pembelian, stok, dan laporan",
+  "start_url": "./index.php",
+  "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "theme_color": "#667eea",
-  "background_color": "#ffffff",
+  "background_color": "#f8fafc",
   "icons": [
     {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect fill='%23667eea' width='192' height='192'/><text x='50%' y='50%' font-size='100' font-weight='bold' text-anchor='middle' dominant-baseline='middle' fill='white' font-family='Arial'>POS</text></svg>",
+      "src": "./assets/icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect fill='%23667eea' width='512' height='512'/><text x='50%' y='50%' font-size='280' font-weight='bold' text-anchor='middle' dominant-baseline='middle' fill='white' font-family='Arial'>POS</text></svg>",
+      "src": "./assets/icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ],
   "categories": ["business", "productivity"],
-  "screenshots": [
-    {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 540 720'><rect fill='%23f8f9fa' width='540' height='720'/><rect fill='%23667eea' width='540' height='100'/><text x='270' y='60' font-size='40' text-anchor='middle' dominant-baseline='middle' fill='white' font-family='Arial'>POS Toko Beras</text></svg>",
-      "sizes": "540x720",
-      "type": "image/svg+xml",
-      "form_factor": "narrow"
-    }
-  ],
   "shortcuts": [
     {
-      "name": "Penjualan",
-      "short_name": "Jual",
-      "description": "Buat transaksi penjualan baru",
-      "url": "/pos%20beras/sales.php",
+      "name": "Kasir / Penjualan",
+      "short_name": "Kasir",
+      "description": "Buka halaman transaksi kasir",
+      "url": "./modules/sales/sales.php",
       "icons": [
         {
-          "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect fill='%234ade80' width='96' height='96'/><path fill='white' d='M48 24c13.3 0 24 10.7 24 24s-10.7 24-24 24-24-10.7-24-24 10.7-24 24-24m0-4C31.2 20 20 31.2 20 48s11.2 28 28 28 28-11.2 28-28-11.2-28-28-28z'/></svg>",
+          "src": "./assets/icons/icon-96-sales.png",
           "sizes": "96x96",
-          "type": "image/svg+xml"
+          "type": "image/png"
         }
       ]
     },
     {
-      "name": "Laporan",
+      "name": "Laporan Penjualan",
       "short_name": "Laporan",
       "description": "Lihat laporan penjualan",
-      "url": "/pos%20beras/sales_report.php",
+      "url": "./modules/reports/sales_report.php",
       "icons": [
         {
-          "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect fill='%23f59e0b' width='96' height='96'/><path fill='white' d='M32 32h32v40H32z'/></svg>",
+          "src": "./assets/icons/icon-96-reports.png",
           "sizes": "96x96",
-          "type": "image/svg+xml"
+          "type": "image/png"
         }
       ]
     }

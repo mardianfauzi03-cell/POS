@@ -153,7 +153,7 @@ while ($row = $result->fetch_assoc()) {
             <?php include __DIR__ . '/../../templates/sidebar.php'; ?>
             
             <!-- Main Content -->
-            <main class="col-md-10 ms-sm-auto px-md-4 main-content">
+            <main class="main-content">
                 <div class="page-header mb-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">

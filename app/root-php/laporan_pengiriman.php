@@ -126,7 +126,7 @@ if (!empty($pengiriman_data)) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Laporan Pengiriman - <?php echo htmlspecialchars($nama_toko); ?></title>
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -178,19 +178,20 @@ if (!empty($pengiriman_data)) {
     <!-- Main Content -->
     <div class="main-content">
         <!-- Top Navbar -->
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
-            <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
-                <i class="fas fa-bars"></i>
-            </button>
-            <h3 class="h4 mb-0">📊 LAPORAN PENGIRIMAN</h3>
-            <div class="user-info d-flex align-items-center">
-                <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
-                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
+        <nav class="top-navbar mb-3 sticky-top">
+            <div class="top-navbar-left">
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h3 class="h5 mb-0 text-truncate">📊 Laporan Pengiriman</h3>
+            </div>
+            <div class="top-info d-none d-md-flex align-items-center">
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
             </div>
         </nav>
 
         <!-- Content -->
-        <div class="container-fluid px-4">
+        <div class="container-fluid px-2 px-md-4">
             <!-- Filter Section -->
             <div class="card mb-4">
                 <div class="card-body">
@@ -302,8 +303,9 @@ if (!empty($pengiriman_data)) {
                 <?php if ($filter_type === 'all' || $filter_type === 'po'): ?>
                 <div class="tab-pane fade show active" id="po-content" role="tabpanel" aria-labelledby="po-tab">
                     <div class="card">
-                        <div class="card-body">
-                            <table class="table table-hover table-report">
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                            <table class="table table-hover table-report mb-0">
                                 <thead class="table-light">
                                     <tr>
                                         <th>No PO</th>
@@ -322,12 +324,12 @@ if (!empty($pengiriman_data)) {
                                     <?php else: ?>
                                         <?php foreach ($po_data as $po): ?>
                                             <tr>
-                                                <td><strong><?php echo htmlspecialchars($po['nomor_po']); ?></strong></td>
-                                                <td><?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?></td>
-                                                <td><?php echo htmlspecialchars($po['nama_supplier'] ?? '-'); ?></td>
-                                                <td><?php echo format_item_count_label($po['jumlah_item']); ?></td>
-                                                <td><?php echo format_rupiah_id($po['total_harga']); ?></td>
-                                                <td>
+                                                <td data-label="No PO"><strong><?php echo htmlspecialchars($po['nomor_po']); ?></strong></td>
+                                                <td data-label="Tanggal"><?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?></td>
+                                                <td data-label="Supplier"><?php echo htmlspecialchars($po['nama_supplier'] ?? '-'); ?></td>
+                                                <td data-label="Jumlah Item"><?php echo format_item_count_label($po['jumlah_item']); ?></td>
+                                                <td data-label="Total Nominal"><?php echo format_rupiah_id($po['total_harga']); ?></td>
+                                                <td data-label="Status">
                                                     <span class="status-badge status-<?php echo strtolower($po['status']); ?>">
                                                         <?php echo $po['status']; ?>
                                                     </span>
@@ -337,6 +339,7 @@ if (!empty($pengiriman_data)) {
                                     <?php endif; ?>
                                 </tbody>
                             </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -346,8 +349,9 @@ if (!empty($pengiriman_data)) {
                 <?php if ($filter_type === 'all' || $filter_type === 'pengiriman'): ?>
                 <div class="tab-pane fade <?php echo $filter_type === 'pengiriman' ? 'show active' : ''; ?>" id="pengiriman-content" role="tabpanel" aria-labelledby="pengiriman-tab">
                     <div class="card">
-                        <div class="card-body">
-                            <table class="table table-hover table-report">
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                            <table class="table table-hover table-report mb-0">
                                 <thead class="table-light">
                                     <tr>
                                         <th>No Pengiriman</th>
@@ -367,13 +371,13 @@ if (!empty($pengiriman_data)) {
                                     <?php else: ?>
                                         <?php foreach ($pengiriman_data as $pengiriman): ?>
                                             <tr>
-                                                <td><strong><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></strong></td>
-                                                <td><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></td>
-                                                <td><?php echo htmlspecialchars($pengiriman['toko_asal']); ?></td>
-                                                <td><?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></td>
-                                                <td><?php echo format_item_count_label($pengiriman['jumlah_item']); ?></td>
-                                                <td><?php echo format_rupiah_id($pengiriman['total_nominal'] ?? 0); ?></td>
-                                                <td>
+                                                <td data-label="No Pengiriman"><strong><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></strong></td>
+                                                <td data-label="Tanggal"><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></td>
+                                                <td data-label="Dari Toko"><?php echo htmlspecialchars($pengiriman['toko_asal']); ?></td>
+                                                <td data-label="Ke Toko"><?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></td>
+                                                <td data-label="Jumlah Item"><?php echo format_item_count_label($pengiriman['jumlah_item']); ?></td>
+                                                <td data-label="Total Nominal"><?php echo format_rupiah_id($pengiriman['total_nominal'] ?? 0); ?></td>
+                                                <td data-label="Status">
                                                     <span class="status-badge status-<?php echo str_replace(' ', '', strtolower($pengiriman['status'])); ?>">
                                                         <?php echo $pengiriman['status']; ?>
                                                     </span>
@@ -383,6 +387,7 @@ if (!empty($pengiriman_data)) {
                                     <?php endif; ?>
                                 </tbody>
                             </table>
+                            </div>
                         </div>
                     </div>
                 </div>

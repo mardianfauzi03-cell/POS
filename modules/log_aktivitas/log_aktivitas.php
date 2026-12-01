@@ -120,7 +120,7 @@ if (!defined('BASE_URL')) {
             <?php include __DIR__ . '/../../templates/sidebar.php'; ?>
             
             <!-- Main Content -->
-            <main class="col-md-10 ms-sm-auto px-md-4 main-content">
+            <main class="main-content">
                 <div class="page-header d-flex align-items-center gap-2 mb-3">
                     <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
                         <i class="fas fa-bars"></i>

@@ -552,15 +552,15 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 $nama_printer_penjualan = $printer_settings['printer_name'];
 $ukuran_kertas_penjualan = (string)$printer_layout['kertas_width'];
 
-$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' || (int)($_SERVER['SERVER_PORT'] ?? 80) === 443) ? 'https://' : 'http://';
-$base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
+require_once dirname(__DIR__, 2) . '/helpers/layout_helper.php';
+$base_url = getAppBaseUrl();
 $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Penjualan - <?php echo htmlspecialchars($settings['nama_toko'] ?? 'POS Toko Beras'); ?></title>
     <link rel="icon" type="image/svg+xml" href="../../assets/images/favicon.svg">
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
@@ -1192,6 +1192,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
     </style>
     <link href="../../assets/css/modules/sales-kasir-pintar.css?v=4.0" rel="stylesheet">
+    <link href="../../assets/css/modules/sales-mobile.css?v=20261201" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -1232,6 +1233,46 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
         <!-- Unified POS 2-Column Redesign (Left: Wide Cart Table, Right: Fixed 410px Payment Form) -->
         <div class="transaction-content kp-pos-wrapper">
+            <!-- Mobile & Tablet Inline Catalog Section (Visible <= 1024px, Hidden on Desktop > 1024px) -->
+            <div class="pos-mobile-catalog-section" id="posMobileCatalogSection">
+                <div class="pos-mobile-catalog-bar">
+                    <div class="pos-mobile-search-row">
+                        <div class="pos-mobile-search-box">
+                            <i class="fas fa-search text-muted me-1"></i>
+                            <input type="search" id="kpMobileCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
+                            <button type="button" class="btn btn-link text-muted p-1 text-decoration-none" id="btnKpMobileClearSearch" style="display: none; min-width: 32px; min-height: 32px;" aria-label="Hapus pencarian">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <button type="button" class="pos-mobile-tool-btn btn-scan" id="btnKpMobileScanBarcode" title="Scan Barcode Kamera HP" aria-label="Scan Barcode">
+                            <i class="fas fa-barcode"></i>
+                        </button>
+                        <button type="button" class="pos-mobile-tool-btn" id="btnKpViewToggle" onclick="toggleCatalogViewMode()" title="Ubah Tampilan Grid / List" aria-label="Ubah Tampilan">
+                            <i class="fas fa-list" id="kpViewToggleIcon"></i>
+                        </button>
+                    </div>
+                    <div class="pos-mobile-quick-tools">
+                        <button type="button" class="pos-mobile-quick-chip" onclick="openCustomerSelectionModal()">
+                            <i class="fas fa-user text-primary"></i> <span id="mobileCustomerChipText">Umum</span>
+                        </button>
+                        <button type="button" class="pos-mobile-quick-chip" onclick="openGlobalDiscountModal()">
+                            <i class="fas fa-tags text-danger"></i> Diskon
+                        </button>
+                        <button type="button" class="pos-mobile-quick-chip" onclick="openOngkirPrompt()">
+                            <i class="fas fa-truck text-info"></i> Ongkir
+                        </button>
+                        <button type="button" class="pos-mobile-quick-chip" onclick="document.getElementById('btnKpManualAdd')?.click()">
+                            <i class="fas fa-keyboard text-secondary"></i> Kode Manual
+                        </button>
+                        <button type="button" class="pos-mobile-quick-chip text-danger" onclick="clearCart()">
+                            <i class="fas fa-trash-alt"></i> Reset
+                        </button>
+                    </div>
+                </div>
+                <div class="pos-mobile-category-bar" id="kpCategoryChips"></div>
+                <div id="kpProductList"></div>
+            </div>
+
             <!-- Main POS 2-Column Body -->
             <div class="kp-pos-body pos-redesign-body">
                 <!-- ========================================================
@@ -1344,7 +1385,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 <!-- ========================================================
                      KOLOM KANAN: FORM PEMBAYARAN (FIXED 410px DESKTOP WIDTH)
                      ======================================================== -->
-                <div class="pos-payment-main-column">
+                <div class="pos-payment-main-column" id="posPaymentMainColumn">
+                    <div class="pos-mobile-payment-topbar">
+                        <button type="button" class="btn btn-sm btn-light rounded-pill px-3 fw-bold" style="min-height: 40px;" onclick="closeMobilePaymentScreen()">
+                            <i class="fas fa-arrow-left me-1"></i> Kembali
+                        </button>
+                        <div class="text-center">
+                            <div class="fw-bold" style="font-size: 15px;">Pembayaran</div>
+                            <div class="small opacity-75" id="mobilePaymentHeaderTotal">Rp 0</div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-2" style="min-height: 40px;" onclick="openMobileCartDrawer()" title="Lihat Keranjang">
+                            <i class="fas fa-shopping-cart"></i>
+                        </button>
+                    </div>
                     <div class="card border-0 shadow-sm rounded-4 h-100 d-flex flex-column overflow-hidden pos-payment-card">
                         <!-- Header Pelanggan -->
                         <div class="pos-payment-header py-3 px-3 border-bottom bg-light">
@@ -1544,14 +1597,14 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 </div>
             </div>
 
-            <!-- Sticky Bottom Floating Cart Bar for Mobile (Screens <= 768px) -->
-            <div class="kp-bottom-bar" id="kpBottomBar" style="display: none;">
+            <!-- Sticky Bottom Floating Cart Bar for Mobile (Screens <= 1024px) -->
+            <div class="kp-bottom-bar" id="kpBottomBar">
                 <div class="kp-cart-badge-pill" id="kpCartPill" onclick="openMobileCartDrawer()">
                     <span class="kp-cart-qty-number" id="kpCartTotalQty">0</span>
-                    <span class="kp-cart-qty-label">Barang</span>
+                    <span class="kp-cart-qty-label">Item</span>
                 </div>
-                <button type="button" class="kp-btn-lanjut" id="btnKpLanjut" onclick="openMobileCartDrawer()">
-                    <span class="kp-lanjut-text">LANJUT</span>
+                <button type="button" class="kp-btn-lanjut is-empty" id="btnKpLanjut" onclick="openMobileCartDrawer()">
+                    <span class="kp-lanjut-text">KERANJANG</span>
                     <span class="kp-lanjut-total" id="kpBarTotal">Rp 0</span>
                     <i class="fas fa-chevron-right ms-1"></i>
                 </button>
@@ -1801,6 +1854,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 <input type="hidden" name="split_cash" id="splitCashInput" value="0">
                 <input type="hidden" name="split_non_tunai" id="splitNonTunaiInput" value="0">
                 <input type="hidden" name="split_method" id="splitMethodInput" value="">
+                <input type="hidden" name="client_tx_id" id="clientTxIdInput" value="">
                 <div id="cartInputs"></div>
             </form>
 
@@ -1927,19 +1981,26 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 <i class="fas fa-check-circle me-2"></i> Transaksi Berhasil!
                             </h5>
                         </div>
-                        <div class="modal-body text-center py-4">
-                            <div class="mb-3">
-                                <i class="fas fa-check-circle" style="font-size: 64px; color: #28a745;"></i>
+                        <div class="modal-body text-center py-3">
+                            <div class="mb-2">
+                                <i class="fas fa-check-circle" style="font-size: 54px; color: #28a745;"></i>
                             </div>
-                            <h5 class="mb-3" style="color: #28a745; font-weight: bold;">Pembayaran Sukses</h5>
+                            <h5 class="mb-1" style="color: #28a745; font-weight: bold;">Pembayaran Sukses</h5>
+                            <div class="mb-2">
+                                <span id="successStatusBadge" class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">Lunas</span>
+                            </div>
+                            <div class="p-2 mb-2 rounded-3 bg-light border d-flex justify-content-between align-items-center small">
+                                <span class="text-muted">Total Pembayaran</span>
+                                <strong class="text-dark fs-6" id="successTotalAmountDisplay">Rp 0</strong>
+                            </div>
                             <div id="changeDisplayContainer" style="display: none;">
-                                <div class="p-3 mb-3" style="background: #f8f9fa; border-radius: 10px; border: 2px dashed #28a745;">
-                                    <div class="text-muted mb-1" style="font-size: 14px;">Kembalian</div>
-                                    <div id="changeDisplayAmount" style="font-size: 28px; font-weight: bold; color: #28a745;">Rp 0</div>
+                                <div class="p-2 mb-2" style="background: #f0fdf4; border-radius: 10px; border: 1.5px dashed #28a745;">
+                                    <div class="text-muted" style="font-size: 12px;">Kembalian</div>
+                                    <div id="changeDisplayAmount" style="font-size: 24px; font-weight: bold; color: #28a745;">Rp 0</div>
                                 </div>
                             </div>
                             <div class="text-muted" style="font-size: 13px;">
-                                <i class="fas fa-receipt me-1"></i> Struk: <span id="receiptNumberDisplay">-</span>
+                                <i class="fas fa-receipt me-1"></i> Struk: <strong id="receiptNumberDisplay">-</strong>
                             </div>
                         </div>
                         <div class="modal-footer flex-column gap-2" style="border-top: none; padding: 0 15px 15px;">
@@ -4664,6 +4725,14 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             });
         }
 
+        function closeMobilePaymentScreen() {
+            const paymentCol = document.getElementById('posPaymentMainColumn') || document.querySelector('.pos-payment-main-column');
+            if (paymentCol) {
+                paymentCol.classList.remove('is-mobile-payment-open');
+            }
+            document.body.classList.remove('pos-payment-sheet-open');
+        }
+
         function bayar() {
             if (cart.length === 0) {
                 alert("Keranjang belanja masih kosong!");
@@ -4672,15 +4741,22 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             updateModalTotal();
             handlePaymentMethodChange();
             setupCustomerAutocomplete();
-            
-            const paymentAmountInput = document.getElementById('modalPaymentAmount');
-            if (paymentAmountInput) {
-                paymentAmountInput.focus();
-                paymentAmountInput.select();
-            }
-            const paymentCol = document.querySelector('.pos-payment-main-column');
-            if (paymentCol && window.innerWidth <= 991) {
-                paymentCol.scrollIntoView({ behavior: 'smooth' });
+
+            const paymentCol = document.getElementById('posPaymentMainColumn') || document.querySelector('.pos-payment-main-column');
+            if (paymentCol && window.innerWidth <= 1024) {
+                paymentCol.classList.add('is-mobile-payment-open');
+                document.body.classList.add('pos-payment-sheet-open');
+                const hdrTotal = document.getElementById('mobilePaymentHeaderTotal');
+                const deskTotal = document.getElementById('total');
+                if (hdrTotal && deskTotal) {
+                    hdrTotal.innerText = deskTotal.innerText;
+                }
+            } else {
+                const paymentAmountInput = document.getElementById('modalPaymentAmount');
+                if (paymentAmountInput) {
+                    paymentAmountInput.focus();
+                    paymentAmountInput.select();
+                }
             }
         }
 
@@ -5057,7 +5133,57 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
             
             // Submit form via AJAX to handle JSON responses
-            let formData = new FormData(document.getElementById('paymentForm'));
+            const submittedTotalRaw = parseInt(document.getElementById('totalRawInput')?.value || 0, 10);
+            const submittedMethod = document.getElementById('paymentMethodInput')?.value || 'cash';
+            const submittedCustName = document.getElementById('customerNameInput')?.value || 'Umum';
+            const submittedItemCount = Array.isArray(cart) ? cart.length : 0;
+            const clientTxInput = document.getElementById('clientTxIdInput');
+            if (clientTxInput && window.POSOfflineQueue) {
+                clientTxInput.value = window.POSOfflineQueue.generateClientTxId();
+            }
+            const paymentFormEl = document.getElementById('paymentForm');
+            let formData = new FormData(paymentFormEl);
+
+            function handleOfflineQueueFallback() {
+                if (!window.POSOfflineQueue || !paymentFormEl) return false;
+                const queued = window.POSOfflineQueue.enqueueFromForm(paymentFormEl, {
+                    total: submittedTotalRaw,
+                    customerName: submittedCustName,
+                    method: submittedMethod,
+                    itemCount: submittedItemCount
+                });
+                if (!queued) return false;
+                if (typeof closeMobilePaymentScreen === 'function') {
+                    closeMobilePaymentScreen();
+                }
+                cart = [];
+                window.transactionDiscount = { type: 'rp', value: 0, amount: 0 };
+                const manualDiscVal = document.getElementById('manualDiscountValue');
+                if (manualDiscVal) manualDiscVal.value = '';
+                clearCartStorage();
+                const defLevel = window.DEFAULT_CUSTOMER_LEVEL || { id: 1, nama: 'Eceran', kode: 'ECERAN' };
+                applyCustomerState({
+                    id: null,
+                    nama: 'Umum',
+                    telepon: '',
+                    level_id: defLevel.id,
+                    level_nama: defLevel.nama || defLevel.nama_level || 'Eceran',
+                    level_kode: defLevel.kode || defLevel.kode_level || 'ECERAN'
+                });
+                renderCart();
+                const ongkirEl = document.getElementById('biayaOngkir');
+                if (ongkirEl) ongkirEl.value = '';
+                if (typeof showPosToast === 'function') {
+                    showPosToast('Mode Offline: Transaksi disimpan ke antrean lokal dan akan disinkronkan otomatis saat online.', 'warning');
+                } else {
+                    alert('Mode Offline: Transaksi disimpan ke antrean lokal (' + queued.clientTxId + ') dan akan otomatis dikirim saat online.', { tone: 'warning', title: 'Disimpan di Antrean Offline' });
+                }
+                return true;
+            }
+
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (handleOfflineQueueFallback()) return;
+            }
             
             fetch('process_sale.php', {
                 method: 'POST',
@@ -5075,6 +5201,11 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             })
             .then(function(data) {
                 if (data.success === true) {
+                    // Close mobile payment overlay if open
+                    if (typeof closeMobilePaymentScreen === 'function') {
+                        closeMobilePaymentScreen();
+                    }
+
                     // Success - CLEAR CART IMMEDIATELY
                     cart = [];
                     window.transactionDiscount = { type: 'rp', value: 0, amount: 0 };
@@ -5094,18 +5225,31 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     // Reset biaya ongkir field
                     document.getElementById('biayaOngkir').value = '';
                     
-                    console.log('✓ Transaction success, cart cleared'); // Debug
-                    console.log('Transaction data:', data); // Debug
-                    
                     // Update modal content
                     document.getElementById('receiptNumberDisplay').innerText = data.receipt_number || '-';
                     window.__lastReceiptNumber = data.receipt_number || '';
+
+                    const successTotalEl = document.getElementById('successTotalAmountDisplay');
+                    const successStatusEl = document.getElementById('successStatusBadge');
+                    const finalAmt = parseInt(data.total || submittedTotalRaw || 0, 10);
+                    if (successTotalEl) {
+                        successTotalEl.innerText = 'Rp ' + formatRupiah(finalAmt);
+                    }
+                    if (successStatusEl) {
+                        const m = (data.payment_method || submittedMethod || 'cash').toLowerCase();
+                        if (m === 'piutang') {
+                            successStatusEl.className = 'badge bg-warning-subtle text-dark border border-warning rounded-pill px-3 py-1';
+                            successStatusEl.innerText = 'Piutang / Kasbon';
+                        } else {
+                            const labelMap = { cash: 'Lunas (Tunai)', transfer: 'Lunas (Transfer/QRIS)', debit: 'Lunas (Debit)', credit: 'Lunas (Kredit)', split: 'Lunas (Split)' };
+                            successStatusEl.className = 'badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1';
+                            successStatusEl.innerText = labelMap[m] || 'Lunas';
+                        }
+                    }
                     
                     // Show/hide change display based on payment method
                     const changeContainer = document.getElementById('changeDisplayContainer');
                     const changeAmount = document.getElementById('changeDisplayAmount');
-                    
-                    console.log('Payment method:', data.payment_method, 'Change:', data.change); // Debug
                     
                     if ((data.payment_method === 'cash' || data.payment_method === 'split') && data.change > 0) {
                         changeAmount.innerText = 'Rp ' + formatRupiah(data.change);
@@ -5154,6 +5298,12 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             })
             .catch(function(error) {
                 console.error('Error:', error);
+                const isNetworkErr = (error && (error.name === 'TypeError' || /Failed to fetch|NetworkError/i.test(error.message || '')));
+                if ((typeof navigator !== 'undefined' && !navigator.onLine) || isNetworkErr) {
+                    if (typeof handleOfflineQueueFallback === 'function' && handleOfflineQueueFallback()) {
+                        return;
+                    }
+                }
                 alert(error.message || 'Terjadi kesalahan saat memproses transaksi. Silakan coba lagi.', { tone: 'error', title: 'Terjadi Kesalahan' });
             });
         }
@@ -6258,7 +6408,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 .replace(/'/g, '&#039;');
         }
 
-        let catalogViewMode = localStorage.getItem('pos_catalog_view_mode') || 'list';
+        let catalogViewMode = localStorage.getItem('pos_catalog_view_mode') || (window.innerWidth <= 1024 ? 'grid' : 'list');
 
         function toggleCatalogViewMode() {
             catalogViewMode = (catalogViewMode === 'list') ? 'grid' : 'list';
@@ -6391,7 +6541,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 '<span class="kp-card-price">Rp ' + formattedHarga + '</span>' +
                                 '<span class="' + stockClass + '">Sisa: ' + effective_stok + ' ' + escapeHtml(defaultSatuan.nama_satuan || barang.satuan || 'pcs') + '</span>' +
                             '</div>' +
-                            '<button type="button" class="btn btn-sm btn-primary rounded-circle" style="width: 32px; height: 32px; padding: 0;" title="Tambah">' +
+                            '<button type="button" class="btn btn-primary kp-card-add-btn" title="Tambah">' +
                                 '<i class="fas fa-plus"></i>' +
                             '</button>' +
                         '</div>' +
@@ -6501,8 +6651,22 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     mobileOngkirInput.value = mainOngkirInput.value;
                 }
 
-                if (bottomBar) {
-                    bottomBar.style.display = (cart.length > 0) ? 'flex' : 'none';
+                const btnLanjut = document.getElementById('btnKpLanjut');
+                if (btnLanjut) {
+                    if (cart.length > 0) {
+                        btnLanjut.classList.remove('is-empty');
+                    } else {
+                        btnLanjut.classList.add('is-empty');
+                    }
+                }
+                const mobileCustChip = document.getElementById('mobileCustomerChipText');
+                const deskCustName = document.getElementById('kpDesktopCustomerName');
+                if (mobileCustChip && deskCustName) {
+                    mobileCustChip.innerText = deskCustName.innerText || 'Umum';
+                }
+                const mobilePayHdrTotal = document.getElementById('mobilePaymentHeaderTotal');
+                if (mobilePayHdrTotal) {
+                    mobilePayHdrTotal.innerText = "Rp " + (totalWithOngkir || 0).toLocaleString('id-ID');
                 }
             } catch (err) {
                 console.error("Error updating cart totals:", err);
@@ -6685,27 +6849,33 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     }
                 }
 
+                const mBarang = dataBarang.find(function(b) { return b.kode === item.kode; });
+                const hasMultiUnit = mBarang && mBarang.satuan_list && mBarang.satuan_list.length > 1;
+                const unitChip = hasMultiUnit
+                    ? '<button type="button" class="btn btn-outline-primary py-0 px-2 rounded-pill ms-1" style="font-size: 11px; min-height: 28px;" onclick="editItemSatuan(' + index + ')"><i class="fas fa-exchange-alt me-1"></i>' + escapeHtml(item.satuan || 'pcs') + '</button>'
+                    : '<span class="badge bg-light text-dark border ms-1" style="font-size: 11px;">' + escapeHtml(item.satuan || 'pcs') + '</span>';
+
                 html += '<div class="mobile-cart-item">' +
                     '<div style="flex: 1; min-width: 0;">' +
                         '<div class="mobile-cart-item-title">' + escapeHtml(item.nama) + '</div>' +
                         '<div class="mobile-cart-item-meta">' +
-                            mobileStrikethrough + 'Rp ' + (parseFloat(item.harga) || 0).toLocaleString('id-ID') + ' / ' + (item.satuan || 'pcs') + mobileTierBadge +
+                            mobileStrikethrough + 'Rp ' + (parseFloat(item.harga) || 0).toLocaleString('id-ID') + unitChip + mobileTierBadge +
                             discountText +
                         '</div>' +
-                        '<strong class="text-primary small">Rp ' + itemSubtotal.toLocaleString('id-ID') + '</strong>' +
+                        '<strong class="text-primary">Rp ' + itemSubtotal.toLocaleString('id-ID') + '</strong>' +
                     '</div>' +
                     '<div class="d-flex align-items-center gap-2">' +
                         '<div class="mobile-cart-stepper">' +
-                            '<button type="button" class="mobile-stepper-btn" onclick="stepMobileCartQty(' + index + ', -1)">' +
+                            '<button type="button" class="mobile-stepper-btn" onclick="stepMobileCartQty(' + index + ', -1)" aria-label="Kurangi">' +
                                 '<i class="fas fa-minus"></i>' +
                             '</button>' +
-                            '<input type="number" inputmode="numeric" pattern="[0-9]*" class="mobile-stepper-input" id="mobile-qty-' + index + '" value="' + item.qty + '" min="1" max="' + (effective_stok || 9999) + '" onfocus="this.select()" onchange="updateCartQtyDirect(' + index + ', this.value)" onkeypress="if(event.key===\'Enter\'){this.blur();}" style="width: 44px; text-align: center; border: 1.5px solid #cbd5e1; border-radius: 6px; padding: 2px; font-weight: 700; font-size: 13.5px;">' +
-                            '<button type="button" class="mobile-stepper-btn" onclick="stepMobileCartQty(' + index + ', 1)">' +
+                            '<input type="number" inputmode="numeric" pattern="[0-9]*" class="mobile-stepper-input" id="mobile-qty-' + index + '" value="' + item.qty + '" min="1" max="' + (effective_stok || 9999) + '" onfocus="this.select()" onchange="updateCartQtyDirect(' + index + ', this.value)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
+                            '<button type="button" class="mobile-stepper-btn" onclick="stepMobileCartQty(' + index + ', 1)" aria-label="Tambah">' +
                                 '<i class="fas fa-plus"></i>' +
                             '</button>' +
                         '</div>' +
-                        '<button type="button" class="btn btn-outline-danger btn-sm p-1" style="width: 28px; height: 28px;" onclick="removeItem(' + index + ')" title="Hapus">' +
-                            '<i class="fas fa-trash-alt" style="font-size: 11px;"></i>' +
+                        '<button type="button" class="btn btn-outline-danger btn-sm d-inline-flex align-items-center justify-content-center" style="width: 38px; height: 38px; min-width: 38px; min-height: 38px; border-radius: 10px;" onclick="removeItem(' + index + ')" title="Hapus" aria-label="Hapus item">' +
+                            '<i class="fas fa-trash-alt"></i>' +
                         '</button>' +
                     '</div>' +
                 '</div>';
@@ -6817,7 +6987,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
         async function fetchActiveDiscountsAuto() {
             try {
-                const res = await fetch('/pos/modules/discounts/process_discount.php?action=get_active_discounts');
+                const discBase = (typeof window.POS_BASE_PATH !== 'undefined' ? window.POS_BASE_PATH : '/pos');
+                const res = await fetch(discBase + '/modules/discounts/process_discount.php?action=get_active_discounts');
                 const result = await res.json();
                 if (result.status === 'success') {
                     activeDiscountsList = result.data || [];
@@ -7233,19 +7404,60 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         function setupMobileEventListeners() {
             const searchInput = document.getElementById('product_search');
             const clearSearchBtn = document.getElementById('btnKpClearSearch');
+            const mobileCatSearch = document.getElementById('kpMobileCatalogSearch');
+            const mobileCatClear = document.getElementById('btnKpMobileClearSearch');
+            const mobileScanBtn = document.getElementById('btnKpMobileScanBarcode');
 
-            if (searchInput) {
+            if (searchInput && !searchInput.dataset.bound) {
+                searchInput.dataset.bound = '1';
                 searchInput.addEventListener('input', function() {
                     lastSelectedItem = null;
                     mobileSearchTerm = (this.value || '').trim();
-                    if (clearSearchBtn) {
-                        clearSearchBtn.style.display = mobileSearchTerm ? 'block' : 'none';
-                    }
+                    if (mobileCatSearch) mobileCatSearch.value = this.value;
+                    if (clearSearchBtn) clearSearchBtn.style.display = mobileSearchTerm ? 'block' : 'none';
+                    if (mobileCatClear) mobileCatClear.style.display = mobileSearchTerm ? 'inline-flex' : 'none';
                     renderMobileProductList();
                 });
             }
 
-            if (clearSearchBtn && searchInput) {
+            if (mobileCatSearch && !mobileCatSearch.dataset.bound) {
+                mobileCatSearch.dataset.bound = '1';
+                mobileCatSearch.addEventListener('input', function() {
+                    mobileSearchTerm = (this.value || '').trim();
+                    if (mobileCatClear) mobileCatClear.style.display = mobileSearchTerm ? 'inline-flex' : 'none';
+                    renderMobileProductList();
+                });
+                mobileCatSearch.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const term = (this.value || '').trim().toLowerCase();
+                        if (!term) return;
+                        const exact = (dataBarang || []).find(function(b) {
+                            return ((b.kode_bar || '').toLowerCase() === term) || ((b.kode || '').toLowerCase() === term);
+                        });
+                        if (exact) {
+                            handleMobileProductTap(exact.kode);
+                            this.value = '';
+                            mobileSearchTerm = '';
+                            if (mobileCatClear) mobileCatClear.style.display = 'none';
+                            renderMobileProductList();
+                        }
+                    }
+                });
+            }
+
+            if (mobileCatClear && mobileCatSearch && !mobileCatClear.dataset.bound) {
+                mobileCatClear.dataset.bound = '1';
+                mobileCatClear.addEventListener('click', function() {
+                    mobileCatSearch.value = '';
+                    mobileSearchTerm = '';
+                    mobileCatClear.style.display = 'none';
+                    renderMobileProductList();
+                });
+            }
+
+            if (clearSearchBtn && searchInput && !clearSearchBtn.dataset.bound) {
+                clearSearchBtn.dataset.bound = '1';
                 clearSearchBtn.addEventListener('click', function() {
                     searchInput.value = '';
                     mobileSearchTerm = '';
@@ -7272,50 +7484,58 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 };
             }
 
-            // Mobile Barcode Scan Button
-            const kpScanBtn = document.getElementById('btnKpScanBarcode');
-            if (kpScanBtn) {
-                kpScanBtn.onclick = function(e) {
-                    e.preventDefault();
-                    if (typeof window.openCameraBarcodeScanner === 'function') {
-                        window.openCameraBarcodeScanner({
-                            targetInput: '#product_search',
-                            closeOnScan: true,
-                            onScan: function(barcode) {
-                                var cleanBarcode = (barcode || '').trim().toLowerCase();
-                                var found = dataBarang.find(function(b) {
-                                    return ((b.kode_bar || '').toLowerCase() === cleanBarcode) ||
-                                           ((b.kode || '').toLowerCase() === cleanBarcode);
-                                });
-                                var sInput = document.getElementById('product_search');
-                                if (found) {
-                                    handleMobileProductTap(found.kode);
-                                } else {
-                                    if (sInput) sInput.value = barcode;
-                                    tambahBarang();
-                                }
+            // Mobile Barcode Scan Handler (shared by desktop toolbar button & mobile catalog bar button)
+            function triggerCameraBarcodeScan(e) {
+                if (e) e.preventDefault();
+                if (typeof window.openCameraBarcodeScanner === 'function') {
+                    window.openCameraBarcodeScanner({
+                        targetInput: '#product_search',
+                        closeOnScan: true,
+                        onScan: function(barcode) {
+                            var cleanBarcode = (barcode || '').trim().toLowerCase();
+                            var found = dataBarang.find(function(b) {
+                                return ((b.kode_bar || '').toLowerCase() === cleanBarcode) ||
+                                       ((b.kode || '').toLowerCase() === cleanBarcode);
+                            });
+                            var sInput = document.getElementById('product_search');
+                            if (found) {
+                                handleMobileProductTap(found.kode);
+                            } else {
+                                if (sInput) sInput.value = barcode;
+                                tambahBarang();
                             }
-                        });
-                    }
-                };
+                        }
+                    });
+                }
             }
 
-            // Listen for window resize to toggle between desktop grid and mobile list
-            window.addEventListener('resize', function() {
-                renderMobileProductList();
-            });
+            const kpScanBtn = document.getElementById('btnKpScanBarcode');
+            if (kpScanBtn) kpScanBtn.onclick = triggerCameraBarcodeScan;
+            if (mobileScanBtn) mobileScanBtn.onclick = triggerCameraBarcodeScan;
 
-            // Global F2 keyboard shortcut for Bayar
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'F2') {
-                    e.preventDefault();
-                    const paymentModal = document.getElementById('paymentModal');
-                    const isModalOpen = paymentModal && (paymentModal.classList.contains('show') || paymentModal.style.display === 'block');
-                    if (!isModalOpen) {
-                        bayar();
+            if (!window._posMobileListenersAttached) {
+                window._posMobileListenersAttached = true;
+
+                // Listen for window resize to toggle between desktop grid and mobile list
+                window.addEventListener('resize', function() {
+                    if (window.innerWidth > 1024) {
+                        closeMobilePaymentScreen();
                     }
-                }
-            });
+                    renderMobileProductList();
+                });
+
+                // Global F2 keyboard shortcut for Bayar
+                document.addEventListener('keydown', function(e) {
+                    if (e.key === 'F2') {
+                        e.preventDefault();
+                        const paymentModal = document.getElementById('paymentModal');
+                        const isModalOpen = paymentModal && (paymentModal.classList.contains('show') || paymentModal.style.display === 'block');
+                        if (!isModalOpen) {
+                            bayar();
+                        }
+                    }
+                });
+            }
         }
 
         // Setup desktop barcode scan button
@@ -7721,6 +7941,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             window.updateCartQtyDirect = updateCartQtyDirect;
             window.stepMobileCartQty = stepMobileCartQty;
             window.openMobileCartDrawer = openMobileCartDrawer;
+            window.closeMobilePaymentScreen = closeMobilePaymentScreen;
             window.submitPaymentDirect = submitPaymentDirect;
             window.setUangPas = setUangPas;
             window.addPaymentQuickCash = addPaymentQuickCash;
@@ -7731,6 +7952,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
         });
     </script>
+    <script src="../../assets/js/modules/sales/offline-queue.js?v=<?php echo filemtime(__DIR__ . '/../../assets/js/modules/sales/offline-queue.js'); ?>"></script>
 </body>
 </html>
 

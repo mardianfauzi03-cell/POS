@@ -227,16 +227,21 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     <!-- Main Content -->
     <div class="main-content" id="main-content">
         <!-- Top Bar -->
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
+        <nav class="navbar navbar-light bg-white shadow-sm mb-3 mb-md-4 px-2 px-md-4 sticky-top">
             <div class="container-fluid">
-                <span class="navbar-brand mb-0 h1">Cetak Transaksi Penjualan</span>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <span class="navbar-brand mb-0 h1">Cetak Transaksi Penjualan</span>
+                </div>
                 <div class="top-info">
                     <span><i class="fas fa-user-circle me-1"></i> <?php echo htmlspecialchars($_SESSION['username']); ?></span>
                 </div>
             </div>
         </nav>
 
-        <div class="container-fluid px-4">
+        <div class="container-fluid px-2 px-md-4">
             <div class="row">
                 <div class="col-md-12">
                     <div class="print-selection-card">
@@ -323,6 +328,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     </div>
 
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
     <script>
         let allTransactions = [];
         const storeSettings = <?php echo json_encode($settings); ?>;

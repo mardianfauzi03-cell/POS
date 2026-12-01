@@ -70,7 +70,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Edit PO - <?php echo htmlspecialchars($nama_toko); ?></title>
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -81,6 +81,17 @@ if ($result_toko && $result_toko->num_rows > 0) {
             padding: 20px;
             border-radius: 8px;
             margin-bottom: 20px;
+        }
+        @media (max-width: 767.98px) {
+            .po-form-section {
+                padding: 12px;
+            }
+            .po-items-header {
+                display: none !important;
+            }
+            .po-items-body {
+                max-height: none;
+            }
         }
         .po-items-table {
             border: 1px solid #dee2e6;
@@ -131,15 +142,19 @@ if ($result_toko && $result_toko->num_rows > 0) {
     <?php include 'templates/sidebar.php'; ?>
 
     <div class="main-content">
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
-            <h3 class="h4 mb-0">✏️ Edit PO #<?php echo htmlspecialchars($po['nomor_po']); ?></h3>
-            <div class="user-info d-flex align-items-center">
-                <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
-                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
+        <nav class="top-navbar mb-3 sticky-top">
+            <div class="top-navbar-left">
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h3 class="h5 mb-0 text-truncate">Edit PO #<?php echo htmlspecialchars($po['nomor_po']); ?></h3>
+            </div>
+            <div class="top-info d-none d-md-flex align-items-center gap-2">
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
             </div>
         </nav>
 
-        <div class="container-fluid px-4">
+        <div class="container-fluid px-2 px-md-4">
             <div class="alert alert-warning">
                 <i class="fas fa-info-circle"></i> Anda sedang mengedit PO dalam status Draft. Ubah data sesuai kebutuhan dan klik Simpan.
             </div>

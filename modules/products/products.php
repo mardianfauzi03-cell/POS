@@ -48,11 +48,10 @@ if (!function_exists('getProductInitials')) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Produk - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Common CSS -->
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
@@ -259,7 +258,7 @@ if (!function_exists('getProductInitials')) {
                                     </td>
                                 </tr>
                                 <tr id="edit-row-<?php echo $id; ?>" class="d-none">
-                                    <td colspan="7" style="background-color: #f8f9fa; padding: 1rem;">
+                                    <td colspan="9" style="background-color: #f8f9fa; padding: 1rem;">
                                         <form method="post" action="update_product_inline.php" class="form-edit-produk" data-product-id="<?php echo $id; ?>">
                                             <input type="hidden" name="id" value="<?php echo $id; ?>">
                                             
@@ -1055,25 +1054,25 @@ if (!function_exists('getProductInitials')) {
                             </div>
                         </div>
                         <div class="row g-2 mb-3">
-                            <div class="col-3">
+                            <div class="col-6 col-sm-3">
                                 <div class="stat-card-mini bg-light border">
                                     <small class="text-muted d-block">Total Baris</small>
                                     <strong class="fs-5 text-dark" id="resTotalCount">0</strong>
                                 </div>
                             </div>
-                            <div class="col-3">
+                            <div class="col-6 col-sm-3">
                                 <div class="stat-card-mini bg-success bg-opacity-10 border-success">
                                     <small class="text-success d-block">Ditambahkan</small>
                                     <strong class="fs-5 text-success" id="resInsertedCount">0</strong>
                                 </div>
                             </div>
-                            <div class="col-3">
+                            <div class="col-6 col-sm-3">
                                 <div class="stat-card-mini bg-primary bg-opacity-10 border-primary">
                                     <small class="text-primary d-block">Diperbarui</small>
                                     <strong class="fs-5 text-primary" id="resUpdatedCount">0</strong>
                                 </div>
                             </div>
-                            <div class="col-3">
+                            <div class="col-6 col-sm-3">
                                 <div class="stat-card-mini bg-warning bg-opacity-10 border-warning">
                                     <small class="text-warning d-block">Dilewati</small>
                                     <strong class="fs-5 text-warning" id="resSkippedCount">0</strong>

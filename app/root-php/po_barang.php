@@ -214,6 +214,7 @@ if ($po_result) {
             top: 0;
             z-index: 10;
             background: #f8fafc !important;
+        }
         .status-badge {
             padding: 6px 12px;
             border-radius: 20px;
@@ -266,9 +267,6 @@ if ($po_result) {
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch !important;
             }
-            .table-po {
-                min-width: 650px !important;
-            }
         }
 
         @media (min-width: 769px) {
@@ -297,7 +295,7 @@ if ($po_result) {
         </nav>
 
         <!-- Content -->
-        <div class="container-fluid px-4">
+        <div class="container-fluid px-2 px-md-4">
             <!-- Tab Navigation -->
             <ul class="nav nav-tabs mb-4" role="tablist">
                 <li class="nav-item" role="presentation">

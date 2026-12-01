@@ -83,11 +83,12 @@ try {
                 <h5>Daftar Satuan</h5>
             </div>
             <div class="card-body">
+                <div class="table-responsive">
                 <table class="table table-striped">
                     <thead>
                         <tr>
-                            <th>ID</th>
                             <th>Nama Satuan</th>
+                            <th>ID</th>
                             <th>Konversi</th>
                             <th>Deskripsi</th>
                             <th>Status</th>
@@ -109,12 +110,12 @@ try {
                                 $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
                                 
                                 echo "<tr>";
-                                echo "<td>" . $row['id'] . "</td>";
-                                echo "<td><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
-                                echo "<td>" . $konversiDisplay . "</td>";
-                                echo "<td>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
-                                echo "<td><span class='badge bg-$statusClass'>$status</span></td>";
-                                echo "<td>";
+                                echo "<td data-label='Nama Satuan'><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
+                                echo "<td data-label='ID'>#" . $row['id'] . "</td>";
+                                echo "<td data-label='Konversi'>" . $konversiDisplay . "</td>";
+                                echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
+                                echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
+                                echo "<td data-label='Aksi'>";
                                 echo "<div class='btn-group'>";
                                 echo "<button class='btn btn-sm btn-warning btn-edit-unit' title='Edit' data-unit='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
                                 echo "<button class='btn btn-sm btn-danger btn-delete-unit' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
@@ -126,6 +127,7 @@ try {
                         ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
 
@@ -136,7 +138,7 @@ try {
             </div>
             <div class="card-body">
                 <form method="post" action="process_produk_satuan.php" id="productUnitForm">
-                    <div class="row mb-3">
+                    <div class="row g-2 mb-3">
                         <div class="col-md-4">
                             <label class="form-label">Pilih Produk</label>
                             <select class="form-control" name="produk_id" id="produkSelect" required onchange="loadProductUnits()">
@@ -158,7 +160,7 @@ try {
                                 ?>
                             </select>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label">Pilih Satuan</label>
                             <select class="form-control" name="satuan_id" id="satuanSelect" required onchange="calculatePrice()">
                                 <option value="">-- Pilih Satuan --</option>
@@ -186,8 +188,7 @@ try {
                             <label class="form-label">Harga Jual</label>
                             <input type="number" class="form-control" name="harga_jual" id="hargaJual" step="0.01" required>
                         </div>
-                        <div class="col-md-1">
-                            <label class="form-label">&nbsp;</label>
+                        <div class="col-md-2 d-flex align-items-end">
                             <button type="submit" name="action" value="add" class="btn btn-success w-100">Tambah</button>
                         </div>
                     </div>

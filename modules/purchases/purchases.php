@@ -194,7 +194,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
 
         /* Modal pembelian: lebih lebar, lebih ringkas */
         #addPurchaseModal .modal-dialog {
-            max-width: 980px;
+            max-width: min(980px, calc(100vw - 1rem));
         }
 
         #addPurchaseModal .modal-header,
@@ -390,7 +390,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 <div class="modal-body">
                     <form id="purchaseForm">
                         <!-- Header Info -->
-                        <div class="row mb-4">
+                        <div class="row g-2 mb-4">
                             <div class="col-md-4">
                                 <label class="form-label"><strong>No SJ (Surat Jalan)</strong> <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="noSJ" name="no_sj" placeholder="Contoh: SJ-20260118-001" required>
@@ -438,7 +438,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 <strong>Tambah Produk ke Pembelian</strong>
                             </div>
                             <div class="card-body">
-                                <div class="row">
+                                <div class="row g-2">
                                     <div class="col-md-3">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <label class="form-label mb-0"><strong>Produk</strong></label>
@@ -649,7 +649,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
 
     <!-- Modal Tambah Produk Baru Langsung dari Pembelian -->
     <div class="modal fade" id="modalTambahProdukPurchase" tabindex="-1" aria-labelledby="modalTambahProdukPurchaseLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg" style="max-width: 720px;">
+        <div class="modal-dialog modal-lg" style="max-width: min(720px, calc(100vw - 1rem));">
             <div class="modal-content font-aria-readable">
                 <div class="modal-header bg-success text-white">
                     <h5 class="modal-title" id="modalTambahProdukPurchaseLabel"><i class="fas fa-plus-circle me-1"></i> Tambah Produk Baru</h5>

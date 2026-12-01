@@ -69,7 +69,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Detail Pengiriman - <?php echo htmlspecialchars($nama_toko); ?></title>
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -79,15 +79,19 @@ if ($result_toko && $result_toko->num_rows > 0) {
     <?php include 'templates/sidebar.php'; ?>
 
     <div class="main-content">
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
-            <h3 class="h4 mb-0">📦 Detail Pengiriman #<?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></h3>
-            <div class="user-info d-flex align-items-center">
-                <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
-                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
+        <nav class="top-navbar mb-3 sticky-top">
+            <div class="top-navbar-left">
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h3 class="h5 mb-0 text-truncate">Detail Pengiriman #<?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></h3>
+            </div>
+            <div class="top-info d-none d-md-flex align-items-center gap-2">
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
             </div>
         </nav>
 
-        <div class="container-fluid px-4">
+        <div class="container-fluid px-2 px-md-4">
             <div class="card">
                 <div class="card-body">
                     <div class="row mb-4">
@@ -104,6 +108,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
                     </div>
 
                     <h5>Detail Barang</h5>
+                    <div class="table-responsive">
                     <table class="table table-sm table-bordered">
                         <thead class="table-light">
                             <tr>
@@ -130,18 +135,19 @@ if ($result_toko && $result_toko->num_rows > 0) {
                                 }
                             ?>
                             <tr>
-                                <td><?php echo $i + 1; ?></td>
-                                <td><?php echo htmlspecialchars($item['kode_produk']); ?></td>
-                                <td><?php echo htmlspecialchars($item['nama_produk']); ?></td>
-                                <td><?php echo number_format($item['jumlah'], 2, ',', '.'); ?></td>
-                                <td><?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></td>
-                                <td><?php echo $hargaModalPerKg; ?></td>
-                                <td>Rp <?php echo number_format($item['harga_per_unit'], 0, ',', '.'); ?></td>
-                                <td>Rp <?php echo number_format($item['subtotal'], 0, ',', '.'); ?></td>
+                                <td data-label="No"><?php echo $i + 1; ?></td>
+                                <td data-label="Kode Produk"><?php echo htmlspecialchars($item['kode_produk']); ?></td>
+                                <td data-label="Nama Produk"><?php echo htmlspecialchars($item['nama_produk']); ?></td>
+                                <td data-label="Jumlah"><?php echo number_format($item['jumlah'], 2, ',', '.'); ?></td>
+                                <td data-label="Satuan"><?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></td>
+                                <td data-label="Harga Modal/kg"><?php echo $hargaModalPerKg; ?></td>
+                                <td data-label="Harga/Unit">Rp <?php echo number_format($item['harga_per_unit'], 0, ',', '.'); ?></td>
+                                <td data-label="Subtotal">Rp <?php echo number_format($item['subtotal'], 0, ',', '.'); ?></td>
                             </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
 
                     <?php if ($pengiriman['keterangan']): ?>
                     <div class="alert alert-info">

@@ -232,25 +232,25 @@ $history_result = $conn->query($history_query);
                                         $selisih_color = ($selisih == 0) ? 'text-success' : (($selisih > 0) ? 'text-primary' : 'text-danger');
                                         ?>
                                         <tr>
-                                            <td><strong><?php echo htmlspecialchars($row['shift_number']); ?></strong></td>
-                                            <td><?php echo htmlspecialchars($row['nama_kasir']); ?></td>
-                                            <td><?php echo date('d/m/Y H:i', strtotime($row['waktu_buka'])); ?></td>
-                                            <td><?php echo $row['waktu_tutup'] ? date('d/m/Y H:i', strtotime($row['waktu_tutup'])) : '<span class="text-success"><i class="fas fa-spinner fa-spin me-1"></i>Aktif</span>'; ?></td>
-                                            <td class="text-end">Rp <?php echo number_format($row['modal_awal'], 0, ',', '.'); ?></td>
-                                            <td class="text-end text-success fw-bold">Rp <?php echo number_format($row['total_penjualan_tunai'], 0, ',', '.'); ?></td>
-                                            <td class="text-end fw-bold">Rp <?php echo number_format($row['kas_seharusnya'], 0, ',', '.'); ?></td>
-                                            <td class="text-end"><?php echo ($row['kas_aktual'] !== null) ? 'Rp ' . number_format($row['kas_aktual'], 0, ',', '.') : '-'; ?></td>
-                                            <td class="text-end fw-bold <?php echo $selisih_color; ?>">
+                                            <td data-label="No. Shift"><strong><?php echo htmlspecialchars($row['shift_number']); ?></strong></td>
+                                            <td data-label="Kasir"><?php echo htmlspecialchars($row['nama_kasir']); ?></td>
+                                            <td data-label="Buka"><?php echo date('d/m/Y H:i', strtotime($row['waktu_buka'])); ?></td>
+                                            <td data-label="Tutup"><?php echo $row['waktu_tutup'] ? date('d/m/Y H:i', strtotime($row['waktu_tutup'])) : '<span class="text-success"><i class="fas fa-spinner fa-spin me-1"></i>Aktif</span>'; ?></td>
+                                            <td class="text-end" data-label="Modal Awal">Rp <?php echo number_format($row['modal_awal'], 0, ',', '.'); ?></td>
+                                            <td class="text-end text-success fw-bold" data-label="Penjualan Tunai">Rp <?php echo number_format($row['total_penjualan_tunai'], 0, ',', '.'); ?></td>
+                                            <td class="text-end fw-bold" data-label="Kas Seharusnya">Rp <?php echo number_format($row['kas_seharusnya'], 0, ',', '.'); ?></td>
+                                            <td class="text-end" data-label="Kas Aktual"><?php echo ($row['kas_aktual'] !== null) ? 'Rp ' . number_format($row['kas_aktual'], 0, ',', '.') : '-'; ?></td>
+                                            <td class="text-end fw-bold <?php echo $selisih_color; ?>" data-label="Selisih">
                                                 <?php echo ($row['kas_aktual'] !== null) ? 'Rp ' . number_format($selisih, 0, ',', '.') : '-'; ?>
                                             </td>
-                                            <td class="text-center">
+                                            <td class="text-center" data-label="Status">
                                                 <?php if ($row['status'] === 'open'): ?>
                                                     <span class="badge shift-badge-open px-2 py-1">OPEN</span>
                                                 <?php else: ?>
                                                     <span class="badge shift-badge-closed px-2 py-1">CLOSED</span>
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="text-center">
+                                            <td class="text-center" data-label="Aksi">
                                                 <div class="btn-group btn-group-sm">
                                                     <a href="print_shift.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-outline-secondary" title="Cetak Laporan Shift">
                                                         <i class="fas fa-print"></i>

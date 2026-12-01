@@ -103,6 +103,13 @@ while ($row = $products_result->fetch_assoc()) {
         .product-item:hover .remove-product-btn {
             opacity: 1;
         }
+        @media (max-width: 1024px), (hover: none) {
+            .remove-product-btn {
+                opacity: 1 !important;
+                min-width: 40px;
+                min-height: 40px;
+            }
+        }
     </style>
 </head>
 <body>
@@ -112,14 +119,19 @@ while ($row = $products_result->fetch_assoc()) {
             <?php include __DIR__ . '/../../templates/sidebar.php'; ?>
             
             <!-- Main Content -->
-            <main class="col-md-10 ms-sm-auto px-md-4 main-content">
+            <main class="main-content">
                 <div class="page-header">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h1 class="page-title">
-                                <i class="fas fa-edit"></i> Edit Stok Opname
-                            </h1>
-                            <p class="text-muted">Edit data stok opname dengan status draft</p>
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                                <i class="fas fa-bars"></i>
+                            </button>
+                            <div>
+                                <h1 class="page-title mb-0">
+                                    <i class="fas fa-edit"></i> Edit Stok Opname
+                                </h1>
+                                <p class="text-muted mb-0">Edit data stok opname dengan status draft</p>
+                            </div>
                         </div>
                         <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/penyesuaian_stok.php" class="btn btn-secondary">
                             <i class="fas fa-arrow-left"></i> Kembali

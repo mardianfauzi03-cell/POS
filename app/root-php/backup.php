@@ -25,7 +25,7 @@ if (isset($_GET['success'])) {
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <base href="<?php echo rtrim($_SERVER['REQUEST_SCHEME'] . '://' . $_SERVER['HTTP_HOST'] . dirname($_SERVER['REQUEST_URI']), '/') . '/'; ?>">
     <title>Backup Database - POS Toko Beras</title>
     <link href="./assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
@@ -33,7 +33,7 @@ if (isset($_GET['success'])) {
     <link href="./assets/css/common.css" rel="stylesheet">
 </head>
 <body class="bg-light">
-<div class="container-fluid" style="max-width: 900px; margin-top: 2rem;">
+<div class="container-fluid py-3 py-md-4 px-3" style="max-width: 900px;">
     <?php if ($alert): ?>
         <div class="alert alert-<?php echo htmlspecialchars($alert['type']); ?> alert-dismissible fade show" role="alert">
             <?php echo htmlspecialchars($alert['msg']); ?>
@@ -48,7 +48,7 @@ if (isset($_GET['success'])) {
                 <div class="card-body">
                     <h6 class="card-title text-primary"><i class="fas fa-download"></i> Backup Database</h6>
                     <p class="small text-muted mb-3">Unduh snapshot database dalam format SQL</p>
-                    <button type="button" class="btn btn-primary btn-sm w-100" data-bs-toggle="modal" data-bs-target="#backupTypeModal">
+                    <button type="button" class="btn btn-primary w-100 py-2" style="min-height: 44px;" data-bs-toggle="modal" data-bs-target="#backupTypeModal">
                         <i class="fas fa-download"></i> Buat Backup
                     </button>
                 </div>
@@ -61,7 +61,7 @@ if (isset($_GET['success'])) {
                 <div class="card-body">
                     <h6 class="card-title text-info"><i class="fas fa-upload"></i> Restore Database</h6>
                     <p class="small text-muted mb-3">Pulihkan database dari file backup</p>
-                    <button type="button" class="btn btn-info btn-sm w-100" data-bs-toggle="modal" data-bs-target="#restoreModal">
+                    <button type="button" class="btn btn-info w-100 py-2 text-white" style="min-height: 44px;" data-bs-toggle="modal" data-bs-target="#restoreModal">
                         <i class="fas fa-upload"></i> Restore Database
                     </button>
                 </div>
@@ -70,7 +70,7 @@ if (isset($_GET['success'])) {
     </div>
 
     <div class="mt-3 text-center">
-        <a href="modules/settings/settings.php" class="btn btn-sm btn-outline-secondary">
+        <a href="modules/settings/settings.php" class="btn btn-outline-secondary px-4" style="min-height: 44px; display: inline-flex; align-items: center; gap: 6px;">
             <i class="fas fa-arrow-left"></i> Kembali
         </a>
     </div>

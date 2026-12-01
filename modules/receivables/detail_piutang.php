@@ -141,6 +141,7 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
             </div>
             <div class="card-body">
                 <?php if ($pembayaran_list->num_rows > 0): ?>
+                <div class="table-responsive">
                 <table class="table table-striped">
                     <thead>
                         <tr>
@@ -154,20 +155,21 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
                     <tbody>
                         <?php while ($pembayaran = $pembayaran_list->fetch_assoc()): ?>
                         <tr>
-                            <td><?php echo date('d/m/Y H:i', strtotime($pembayaran['tanggal_pembayaran'])); ?></td>
-                            <td>Rp <?php echo number_format($pembayaran['jumlah_pembayaran'], 0, ',', '.'); ?></td>
-                            <td>
+                            <td data-label="Tanggal"><?php echo date('d/m/Y H:i', strtotime($pembayaran['tanggal_pembayaran'])); ?></td>
+                            <td data-label="Jumlah">Rp <?php echo number_format($pembayaran['jumlah_pembayaran'], 0, ',', '.'); ?></td>
+                            <td data-label="Metode">
                                 <?php
                                 $metode_label = ['cash' => 'Cash', 'transfer' => 'Transfer', 'debit' => 'Debit', 'credit' => 'Credit'];
                                 echo $metode_label[$pembayaran['metode_pembayaran']];
                                 ?>
                             </td>
-                            <td><?php echo htmlspecialchars($pembayaran['catatan'] ?? '-'); ?></td>
-                            <td><?php echo htmlspecialchars($pembayaran['dibuat_oleh_nama'] ?? '-'); ?></td>
+                            <td data-label="Catatan"><?php echo htmlspecialchars($pembayaran['catatan'] ?? '-'); ?></td>
+                            <td data-label="Diproses Oleh"><?php echo htmlspecialchars($pembayaran['dibuat_oleh_nama'] ?? '-'); ?></td>
                         </tr>
                         <?php endwhile; ?>
                     </tbody>
                 </table>
+                </div>
                 <?php else: ?>
                 <p class="text-muted">Belum ada pembayaran untuk piutang ini.</p>
                 <?php endif; ?>

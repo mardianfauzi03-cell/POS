@@ -224,19 +224,19 @@ if ($res) {
                 <div class="card-body">
                     <form method="GET" action="">
                         <div class="row g-2 align-items-end">
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-6 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Tanggal Mulai</label>
                                 <input type="date" class="form-control form-control-sm" name="start_date" value="<?php echo htmlspecialchars($start_date); ?>">
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-6 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Tanggal Akhir</label>
                                 <input type="date" class="form-control form-control-sm" name="end_date" value="<?php echo htmlspecialchars($end_date); ?>">
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-12 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Cari Produk</label>
                                 <input type="text" class="form-control form-control-sm" name="search_nama" placeholder="Kode / Nama Produk..." value="<?php echo htmlspecialchars($search_nama); ?>">
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-6 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Kategori</label>
                                 <select class="form-select form-select-sm" name="kategori_id">
                                     <option value="">-- Semua Kategori --</option>
@@ -247,7 +247,7 @@ if ($res) {
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-6 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Kasir</label>
                                 <select class="form-select form-select-sm" name="kasir_id">
                                     <option value="">-- Semua Kasir --</option>
@@ -258,7 +258,7 @@ if ($res) {
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-12 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Urutkan</label>
                                 <select class="form-select form-select-sm" name="sort_by">
                                     <option value="qty_desc" <?php echo $sort_by === 'qty_desc' ? 'selected' : ''; ?>>Produk Terlaris (Qty Terbanyak)</option>
@@ -267,7 +267,7 @@ if ($res) {
                                     <option value="laba_desc" <?php echo $sort_by === 'laba_desc' ? 'selected' : ''; ?>>Laba Tertinggi</option>
                                 </select>
                             </div>
-                            <div class="col-12 d-flex justify-content-between pt-2">
+                            <div class="col-12 d-flex flex-wrap justify-content-between gap-2 pt-2">
                                 <div class="d-flex gap-2">
                                     <button type="submit" class="btn btn-sm btn-primary">
                                         <i class="fas fa-filter me-1"></i> Terapkan Filter
@@ -358,20 +358,20 @@ if ($res) {
                                 <?php else: ?>
                                     <?php $no = 1; foreach ($items as $item): ?>
                                         <tr>
-                                            <td class="text-center"><?php echo $no++; ?></td>
-                                            <td><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($item['kode_produk']); ?></span></td>
-                                            <td class="fw-bold"><?php echo htmlspecialchars($item['nama_produk']); ?></td>
-                                            <td><small class="text-muted"><?php echo htmlspecialchars($item['kategori_nama']); ?></small></td>
-                                            <td class="text-center fw-bold text-primary">
+                                            <td class="text-center" data-label="#"><?php echo $no++; ?></td>
+                                            <td data-label="Kode"><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($item['kode_produk']); ?></span></td>
+                                            <td class="fw-bold" data-label="Nama Produk"><?php echo htmlspecialchars($item['nama_produk']); ?></td>
+                                            <td data-label="Kategori"><small class="text-muted"><?php echo htmlspecialchars($item['kategori_nama']); ?></small></td>
+                                            <td class="text-center fw-bold text-primary" data-label="Terjual">
                                                 <?php echo (fmod((float)$item['total_qty'], 1.0) == 0.0) ? number_format($item['total_qty'], 0, ',', '.') : number_format($item['total_qty'], 2, ',', '.'); ?>
                                             </td>
-                                            <td class="text-center"><small class="text-secondary"><?php echo htmlspecialchars($item['satuan_dasar']); ?></small></td>
-                                            <td class="text-end"><?php echo format_rupiah_id($item['total_omzet']); ?></td>
-                                            <td class="text-end text-danger"><?php echo $item['total_diskon'] > 0 ? '-' . format_rupiah_id($item['total_diskon']) : '-'; ?></td>
-                                            <td class="text-end text-warning"><?php echo $item['total_retur'] > 0 ? '-' . format_rupiah_id($item['total_retur']) : '-'; ?></td>
-                                            <td class="text-end fw-bold"><?php echo format_rupiah_id($item['penjualan_bersih']); ?></td>
-                                            <td class="text-end text-muted"><?php echo format_rupiah_id($item['total_modal']); ?></td>
-                                            <td class="text-end fw-bold <?php echo $item['laba_bersih'] >= 0 ? 'text-success' : 'text-danger'; ?>">
+                                            <td class="text-center" data-label="Satuan"><small class="text-secondary"><?php echo htmlspecialchars($item['satuan_dasar']); ?></small></td>
+                                            <td class="text-end" data-label="Omzet"><?php echo format_rupiah_id($item['total_omzet']); ?></td>
+                                            <td class="text-end text-danger" data-label="Diskon"><?php echo $item['total_diskon'] > 0 ? '-' . format_rupiah_id($item['total_diskon']) : '-'; ?></td>
+                                            <td class="text-end text-warning" data-label="Retur"><?php echo $item['total_retur'] > 0 ? '-' . format_rupiah_id($item['total_retur']) : '-'; ?></td>
+                                            <td class="text-end fw-bold" data-label="Penjualan Bersih"><?php echo format_rupiah_id($item['penjualan_bersih']); ?></td>
+                                            <td class="text-end text-muted" data-label="Harga Modal"><?php echo format_rupiah_id($item['total_modal']); ?></td>
+                                            <td class="text-end fw-bold <?php echo $item['laba_bersih'] >= 0 ? 'text-success' : 'text-danger'; ?>" data-label="Estimasi Laba">
                                                 <?php echo format_rupiah_id($item['laba_bersih']); ?>
                                             </td>
                                         </tr>

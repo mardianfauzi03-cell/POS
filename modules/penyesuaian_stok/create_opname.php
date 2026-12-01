@@ -52,8 +52,7 @@ while ($row = $result_produk->fetch_assoc()) {
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css" rel="stylesheet">
     <style>
-        .main-content { margin-left: 270px; padding: 20px; }
-        @media (max-width: 768px) { .main-content { margin-left: 0; } }
+        @media (max-width: 1024px) { .main-content { margin-left: 0; } }
         .product-list { max-height: 400px; overflow-y: auto; }
         .product-item { padding: 8px; cursor: pointer; border-bottom: 1px solid #eee; transition: background-color 0.2s; }
         .product-item:hover { background-color: #f5f5f5; }
@@ -71,7 +70,7 @@ while ($row = $result_produk->fetch_assoc()) {
             <div class="row">
                 <div class="col-lg-8">
                     <div class="d-flex align-items-center gap-2 mb-2">
-                        <button class="btn btn-outline-secondary d-md-none" id="menuToggle" type="button" aria-label="Buka Menu">
+                        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Buka Menu">
                             <i class="fas fa-bars"></i>
                         </button>
                         <h2 class="mb-0"><i class="fas fa-plus-circle text-success"></i> Buat Stok Opname Baru</h2>

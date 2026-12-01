@@ -307,8 +307,9 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
             </table>
             </div>
 
-            <div style="margin-top: 18px;">
+            <div class="mt-3">
                 <h4 style="margin: 0 0 10px 0; font-size: 16px;">Detail Potongan Profit Retur (Disetujui)</h4>
+                <div class="table-responsive">
                 <table class="table table-hover mb-0" style="border-collapse: collapse; border: 2px solid #333;">
                     <thead style="background: #f8f9fa; border: 2px solid #333;">
                         <tr>
@@ -330,10 +331,10 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                                     : number_format($qty_retur, 3, ',', '.');
                                 ?>
                                 <tr style="border: 2px solid #333;">
-                                    <td style="border: 2px solid #333; padding: 7px;"><?php echo htmlspecialchars($detail['nama_produk'] ?? '-'); ?></td>
-                                    <td style="border: 2px solid #333; padding: 7px; text-align: center;"><?php echo $qty_retur_display; ?></td>
-                                    <td style="border: 2px solid #333; padding: 7px; text-align: right;">Rp <?php echo number_format($potongan_per_unit, 0, ',', '.'); ?></td>
-                                    <td style="border: 2px solid #333; padding: 7px; text-align: right; color: #dc3545; font-weight: 600;">Rp <?php echo number_format($total_potongan, 0, ',', '.'); ?></td>
+                                    <td style="border: 2px solid #333; padding: 7px;" data-label="Produk"><?php echo htmlspecialchars($detail['nama_produk'] ?? '-'); ?></td>
+                                    <td style="border: 2px solid #333; padding: 7px; text-align: center;" data-label="Qty Retur"><?php echo $qty_retur_display; ?></td>
+                                    <td style="border: 2px solid #333; padding: 7px; text-align: right;" data-label="Potongan / Unit">Rp <?php echo number_format($potongan_per_unit, 0, ',', '.'); ?></td>
+                                    <td style="border: 2px solid #333; padding: 7px; text-align: right; color: #dc3545; font-weight: 600;" data-label="Total Potongan">Rp <?php echo number_format($total_potongan, 0, ',', '.'); ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php else: ?>
@@ -343,6 +344,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                         <?php endif; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
         <?php else: ?>

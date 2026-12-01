@@ -250,9 +250,6 @@ function get_app_setting($key, $default = '') {
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch !important;
             }
-            .table-pengiriman {
-                min-width: 700px !important;
-            }
         }
         
         /* Autocomplete styling */
@@ -302,7 +299,7 @@ function get_app_setting($key, $default = '') {
         </nav>
 
         <!-- Content -->
-        <div class="container-fluid px-4">
+        <div class="container-fluid px-2 px-md-4">
             <!-- Tab Navigation -->
             <ul class="nav nav-tabs mb-4" role="tablist">
                 <li class="nav-item" role="presentation">

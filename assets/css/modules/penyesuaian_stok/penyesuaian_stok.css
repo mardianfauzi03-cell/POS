@@ -668,12 +668,6 @@
     }
 }
 
-@media (prefers-print: landscape) {
-    .no-print {
-        display: none !important;
-    }
-}
-
 /* Scrollbar Styling */
 ::-webkit-scrollbar {
     width: 8px;

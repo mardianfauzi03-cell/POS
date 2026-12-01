@@ -73,11 +73,40 @@ if ($metode_res) {
 // 7. Ringkasan Shift Kasir Aktif
 $active_shift = getActiveShift($conn);
 $shift_summary = null;
+$saldo_kas_aktif = 0;
 if ($active_shift) {
     $shift_summary = calculateShiftSummary($conn, $active_shift['id']);
+    $saldo_kas_aktif = (float)($shift_summary['kas_seharusnya'] ?? $active_shift['saldo_awal'] ?? 0);
 }
 
-// 8. Barang terlaris (best sellers - 30 hari)
+// 8. Data Grafik Penjualan 7 Hari Terakhir (MySQL asli)
+$chart_labels = [];
+$chart_omset = [];
+$chart_map = [];
+for ($i = 6; $i >= 0; $i--) {
+    $d = date('Y-m-d', strtotime("-{$i} days"));
+    $chart_map[$d] = 0.0;
+}
+$chart_sql = "SELECT DATE(tanggal_transaksi) as tgl, COALESCE(SUM(subtotal), 0) as total_omset
+              FROM transaksi_detail
+              WHERE DATE(tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+              GROUP BY DATE(tanggal_transaksi)
+              ORDER BY tgl ASC";
+$chart_res = $conn->query($chart_sql);
+if ($chart_res) {
+    while ($crow = $chart_res->fetch_assoc()) {
+        $tglKey = $crow['tgl'];
+        if (isset($chart_map[$tglKey])) {
+            $chart_map[$tglKey] = (float)$crow['total_omset'];
+        }
+    }
+}
+foreach ($chart_map as $tglKey => $val) {
+    $chart_labels[] = date('d/m', strtotime($tglKey));
+    $chart_omset[] = $val;
+}
+
+// 9. Barang terlaris (best sellers - 30 hari)
 $best_sellers_query = "SELECT p.id, p.nama, p.kode, SUM(td.jumlah) as total_terjual 
                        FROM transaksi_detail td 
                        JOIN produk p ON td.produk_id = p.id 
@@ -87,7 +116,7 @@ $best_sellers_query = "SELECT p.id, p.nama, p.kode, SUM(td.jumlah) as total_terj
                        LIMIT 8";
 $best_sellers_result = $conn->query($best_sellers_query);
 
-// 9. Barang dengan stok paling sedikit (low stock)
+// 10. Barang dengan stok paling sedikit (low stock)
 $low_stock_query = "SELECT id, nama, kode, stok, COALESCE(satuan_default, 'pcs') as satuan 
                     FROM produk 
                     ORDER BY stok ASC 
@@ -98,8 +127,9 @@ $low_stock_result = $conn->query($low_stock_query);
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#667eea">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="POS">
@@ -187,14 +217,14 @@ $low_stock_result = $conn->query($low_stock_query);
         </nav>
 
         <!-- Dashboard Content -->
-        <div class="container-fluid px-3 px-md-4 pb-4">
-            <div class="welcome-header d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div class="container-fluid px-2 px-md-4 pb-4">
+            <div class="welcome-header d-flex justify-content-between align-items-center mb-3 mb-md-4 flex-wrap gap-2">
                 <div>
                     <h4 class="mb-1 fw-bold text-dark">Ringkasan Operasional Toko</h4>
                     <span class="text-muted small">Update otomatis transaksi dan status persediaan hari ini</span>
                 </div>
 
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center flex-wrap gap-2">
                     <span class="cloud-badge-pill"><i class="fas fa-cloud text-success"></i> Cloud Ready</span>
                     <span class="cloud-badge-pill" id="pwaStatusPill"><i class="fas fa-wifi text-primary"></i> Online POS</span>
                     <div class="pos-timedate-center pos-live-clock shadow-sm px-3 py-1 bg-white rounded border">
@@ -207,7 +237,7 @@ $low_stock_result = $conn->query($low_stock_query);
 
             <!-- Overdue Receivables Alert if exists -->
             <?php if ($count_overdue > 0): ?>
-                <div class="alert alert-warning border-0 shadow-sm d-flex justify-content-between align-items-center mb-4">
+                <div class="alert alert-warning border-0 shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 mb-md-4">
                     <div class="d-flex align-items-center gap-2">
                         <i class="fas fa-exclamation-triangle fs-4 text-warning"></i>
                         <div>
@@ -221,19 +251,19 @@ $low_stock_result = $conn->query($low_stock_query);
                 </div>
             <?php endif; ?>
 
-            <!-- Main Stats Cards (Omzet, Transaksi, Laba Kotor, Pengeluaran) -->
-            <div class="row g-3 mb-4">
-                <div class="col-xl-3 col-md-6">
+            <!-- Main Stats Cards (Omzet, Transaksi, Laba Kotor, Pengeluaran, Saldo Kas, Piutang) -->
+            <div class="row g-2 g-md-3 mb-3 mb-md-4">
+                <div class="col-6 col-md-4">
                     <div class="kpi-stat-box success">
                         <div>
-                            <div class="kpi-stat-label">Omzet Hari Ini</div>
+                            <div class="kpi-stat-label">Penjualan Hari Ini</div>
                             <div class="kpi-stat-value text-success"><?php echo format_rupiah_dash($omset); ?></div>
-                            <div class="kpi-stat-sub">Dari total transaksi penjualan</div>
+                            <div class="kpi-stat-sub">Total omzet penjualan</div>
                         </div>
                         <i class="fas fa-cash-register kpi-stat-icon text-success"></i>
                     </div>
                 </div>
-                <div class="col-xl-3 col-md-6">
+                <div class="col-6 col-md-4">
                     <div class="kpi-stat-box info">
                         <div>
                             <div class="kpi-stat-label">Jumlah Transaksi</div>
@@ -243,24 +273,57 @@ $low_stock_result = $conn->query($low_stock_query);
                         <i class="fas fa-receipt kpi-stat-icon text-info"></i>
                     </div>
                 </div>
-                <div class="col-xl-3 col-md-6">
+                <div class="col-6 col-md-4">
                     <div class="kpi-stat-box purple">
                         <div>
-                            <div class="kpi-stat-label">Laba Kotor Hari Ini</div>
+                            <div class="kpi-stat-label">Laba Kotor</div>
                             <div class="kpi-stat-value text-primary"><?php echo format_rupiah_dash($profit); ?></div>
-                            <div class="kpi-stat-sub">Margin omzet - harga pokok</div>
+                            <div class="kpi-stat-sub">Margin omzet - HPP</div>
                         </div>
                         <i class="fas fa-chart-line kpi-stat-icon text-primary"></i>
                     </div>
                 </div>
-                <div class="col-xl-3 col-md-6">
+                <div class="col-6 col-md-4">
                     <div class="kpi-stat-box danger">
                         <div>
-                            <div class="kpi-stat-label">Pengeluaran Hari Ini</div>
+                            <div class="kpi-stat-label">Pengeluaran</div>
                             <div class="kpi-stat-value text-danger"><?php echo format_rupiah_dash($total_expense); ?></div>
-                            <div class="kpi-stat-sub">Biaya operasional kas hari ini</div>
+                            <div class="kpi-stat-sub">Biaya kas hari ini</div>
                         </div>
                         <i class="fas fa-hand-holding-usd kpi-stat-icon text-danger"></i>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="kpi-stat-box warning">
+                        <div>
+                            <div class="kpi-stat-label">Saldo Kas Laci</div>
+                            <div class="kpi-stat-value text-warning"><?php echo format_rupiah_dash($saldo_kas_aktif); ?></div>
+                            <div class="kpi-stat-sub"><?php echo $active_shift ? 'Shift #' . (int)$active_shift['id'] . ' aktif' : 'Shift belum dibuka'; ?></div>
+                        </div>
+                        <i class="fas fa-wallet kpi-stat-icon text-warning"></i>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="kpi-stat-box">
+                        <div>
+                            <div class="kpi-stat-label">Total Piutang</div>
+                            <div class="kpi-stat-value text-dark"><?php echo format_rupiah_dash($total_piutang_belum_lunas); ?></div>
+                            <div class="kpi-stat-sub">Belum lunas (<?php echo $count_overdue; ?> jatuh tempo)</div>
+                        </div>
+                        <i class="fas fa-file-invoice-dollar kpi-stat-icon text-primary"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik Penjualan 7 Hari Terakhir -->
+            <div class="card border-0 shadow-sm mb-3 mb-md-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-chart-area me-2 text-primary"></i>Tren Penjualan 7 Hari Terakhir</h6>
+                    <a href="sales_report.php" class="small text-primary text-decoration-none">Detail Laporan <i class="fas fa-chevron-right ms-1"></i></a>
+                </div>
+                <div class="card-body">
+                    <div class="dashboard-chart-wrap">
+                        <canvas id="dashboardSalesChart"></canvas>
                     </div>
                 </div>
             </div>
@@ -271,7 +334,7 @@ $low_stock_result = $conn->query($low_stock_query);
                 <div class="col-lg-7">
                     <div class="shift-dashboard-card h-100 d-flex flex-column justify-content-between">
                         <div>
-                            <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="fas fa-user-clock fs-4 text-warning"></i>
                                     <div>
@@ -314,13 +377,13 @@ $low_stock_result = $conn->query($low_stock_query);
                                     </div>
                                 </div>
 
-                                <div class="p-3 rounded bg-white bg-opacity-10 d-flex justify-content-between align-items-center">
+                                <div class="p-3 rounded bg-white bg-opacity-10 d-flex justify-content-between align-items-center dashboard-shift-cash-bar">
                                     <div>
                                         <div class="shift-stat-label text-warning">Estimasi Kas di Laci Saat Ini:</div>
                                         <div class="fs-4 fw-bold text-warning"><?php echo format_rupiah_dash($shift_summary['kas_seharusnya'] ?? $active_shift['saldo_awal']); ?></div>
                                         <small class="text-white-50" style="font-size: 11px;">(Modal Awal + Penjualan Tunai - Setoran Tunai - Pengeluaran Tunai)</small>
                                     </div>
-                                    <div class="d-flex gap-2">
+                                    <div class="d-flex gap-2 dashboard-shift-actions">
                                         <a href="modules/setoran/index.php" class="btn btn-sm btn-outline-warning">
                                             <i class="fas fa-hand-holding-usd me-1"></i> Setoran Kas
                                         </a>
@@ -392,8 +455,8 @@ $low_stock_result = $conn->query($low_stock_query);
                                 <table class="table table-hover table-striped mb-0 align-middle">
                                     <thead class="table-light">
                                         <tr>
-                                            <th>Kode</th>
                                             <th>Nama Produk</th>
+                                            <th>Kode</th>
                                             <th class="text-end">Terjual</th>
                                         </tr>
                                     </thead>
@@ -401,9 +464,9 @@ $low_stock_result = $conn->query($low_stock_query);
                                         <?php if ($best_sellers_result && $best_sellers_result->num_rows > 0): ?>
                                             <?php while ($row = $best_sellers_result->fetch_assoc()): ?>
                                                 <tr>
-                                                    <td><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
-                                                    <td class="fw-semibold text-dark"><?php echo htmlspecialchars($row['nama']); ?></td>
-                                                    <td class="text-end">
+                                                    <td class="fw-semibold text-dark" data-label="Produk"><?php echo htmlspecialchars($row['nama']); ?></td>
+                                                    <td data-label="Kode"><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
+                                                    <td class="text-end" data-label="Terjual">
                                                         <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold fs-7">
                                                             <?php echo number_format($row['total_terjual'], 0, ',', '.'); ?> item
                                                         </span>
@@ -432,8 +495,8 @@ $low_stock_result = $conn->query($low_stock_query);
                                 <table class="table table-hover table-striped mb-0 align-middle">
                                     <thead class="table-light">
                                         <tr>
-                                            <th>Kode</th>
                                             <th>Nama Produk</th>
+                                            <th>Kode</th>
                                             <th class="text-end">Sisa Stok</th>
                                         </tr>
                                     </thead>
@@ -444,9 +507,9 @@ $low_stock_result = $conn->query($low_stock_query);
                                                 $badge_color = ($stk <= 0) ? 'danger' : (($stk <= 5) ? 'warning text-dark' : 'secondary');
                                             ?>
                                                 <tr>
-                                                    <td><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
-                                                    <td class="fw-semibold text-dark"><?php echo htmlspecialchars($row['nama']); ?></td>
-                                                    <td class="text-end">
+                                                    <td class="fw-semibold text-dark" data-label="Produk"><?php echo htmlspecialchars($row['nama']); ?></td>
+                                                    <td data-label="Kode"><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
+                                                    <td class="text-end" data-label="Sisa Stok">
                                                         <span class="badge bg-<?php echo $badge_color; ?> fw-bold">
                                                             <?php echo number_format($stk, 0, ',', '.'); ?> <?php echo htmlspecialchars($row['satuan'] ?: 'pcs'); ?>
                                                         </span>
@@ -468,28 +531,81 @@ $low_stock_result = $conn->query($low_stock_query);
 
     <!-- Scripts -->
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/vendor/chartjs/chart.min.js"></script>
     <script src="assets/js/common.js"></script>
     
-    <!-- Service Worker Registration for PWA & Offline Support -->
+    <!-- Dashboard Responsive Chart & Online Status -->
     <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', function() {
-                navigator.serviceWorker.register('assets/js/service-worker.js').then(function(reg) {
-                    console.log('PWA Service Worker registered:', reg.scope);
-                }).catch(function(err) {
-                    console.log('PWA Service Worker registration failed:', err);
+        document.addEventListener('DOMContentLoaded', function() {
+            const ctx = document.getElementById('dashboardSalesChart');
+            if (ctx && typeof Chart !== 'undefined') {
+                const labels = <?php echo json_encode($chart_labels); ?>;
+                const values = <?php echo json_encode($chart_omset); ?>;
+                const isCompact = window.innerWidth <= 576;
+
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Omzet (Rp)',
+                            data: values,
+                            backgroundColor: 'rgba(102, 126, 234, 0.85)',
+                            borderColor: '#5a67d8',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                            maxBarThickness: 42
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const val = Number(context.raw || 0);
+                                        return 'Omzet: Rp ' + val.toLocaleString('id-ID');
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { display: false },
+                                ticks: {
+                                    font: { size: isCompact ? 10 : 12 }
+                                }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    font: { size: isCompact ? 10 : 11 },
+                                    callback: function(value) {
+                                        if (value >= 1000000) return (value / 1000000).toFixed(1).replace(/\.0$/, '') + ' Jt';
+                                        if (value >= 1000) return Math.round(value / 1000) + ' Rb';
+                                        return value;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 });
-            });
-        }
+            }
 
-        window.addEventListener('online', function() {
-            const pill = document.getElementById('pwaStatusPill');
-            if (pill) pill.innerHTML = '<i class="fas fa-wifi text-success"></i> Online POS';
-        });
-
-        window.addEventListener('offline', function() {
-            const pill = document.getElementById('pwaStatusPill');
-            if (pill) pill.innerHTML = '<i class="fas fa-plane-slash text-danger"></i> Offline Mode';
+            function syncDashNetPill() {
+                const pill = document.getElementById('pwaStatusPill');
+                if (!pill) return;
+                if (navigator.onLine) {
+                    pill.innerHTML = '<i class="fas fa-wifi text-success"></i> Online POS';
+                } else {
+                    pill.innerHTML = '<i class="fas fa-plane-slash text-danger"></i> Offline Mode';
+                }
+            }
+            window.addEventListener('online', syncDashNetPill);
+            window.addEventListener('offline', syncDashNetPill);
+            syncDashNetPill();
         });
     </script>
 </body>

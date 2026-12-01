@@ -2,145 +2,171 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Mode Offline - POS Toko Beras</title>
-    <link href="/pos%20beras/assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/pos%20beras/assets/vendor/fontawesome/css/all.min.css">
+    <link href="./assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="./assets/vendor/fontawesome/css/all.min.css">
     <style>
         body {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
+            min-height: 100dvh;
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
         .offline-container {
-            background: white;
-            border-radius: 15px;
-            padding: 40px;
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 32px 24px;
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
             text-align: center;
-            max-width: 500px;
-            margin: 20px;
+            max-width: 480px;
+            width: 100%;
         }
         .offline-icon {
-            font-size: 80px;
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 16px;
+            border-radius: 50%;
+            background: rgba(102, 126, 234, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
             color: #667eea;
-            margin-bottom: 20px;
         }
         .offline-title {
-            font-size: 28px;
+            font-size: 24px;
             font-weight: 700;
-            color: #333;
+            color: #1e293b;
             margin-bottom: 10px;
         }
         .offline-text {
-            font-size: 16px;
-            color: #666;
+            font-size: 15px;
+            color: #475569;
             line-height: 1.6;
-            margin-bottom: 30px;
+            margin-bottom: 22px;
         }
         .offline-tips {
-            background: #f8f9fa;
+            background: #f8fafc;
             border-left: 4px solid #667eea;
-            padding: 15px;
-            border-radius: 8px;
+            padding: 14px 16px;
+            border-radius: 10px;
             text-align: left;
-            margin-bottom: 30px;
+            margin-bottom: 22px;
         }
         .offline-tips h5 {
             font-size: 14px;
-            font-weight: 600;
-            color: #667eea;
-            margin-bottom: 10px;
+            font-weight: 700;
+            color: #4f46e5;
+            margin-bottom: 8px;
         }
         .offline-tips ul {
-            font-size: 14px;
-            color: #555;
+            font-size: 13.5px;
+            color: #475569;
             margin: 0;
-            padding-left: 20px;
+            padding-left: 18px;
         }
         .offline-tips li {
-            margin-bottom: 8px;
+            margin-bottom: 6px;
         }
         .status-badge {
             display: inline-block;
             background: #dc3545;
-            color: white;
-            padding: 8px 15px;
+            color: #ffffff;
+            padding: 6px 14px;
             border-radius: 20px;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 600;
-            margin-bottom: 20px;
+            margin-bottom: 14px;
         }
-        .spinner-border {
-            color: #667eea;
+        .offline-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 16px;
         }
-        @media (max-width: 600px) {
-            .offline-container {
-                padding: 25px;
-            }
-            .offline-icon {
-                font-size: 60px;
-            }
-            .offline-title {
-                font-size: 22px;
-            }
-            .offline-text {
-                font-size: 14px;
-            }
+        .offline-actions .btn {
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border-radius: 10px;
+            font-weight: 600;
         }
     </style>
 </head>
 <body>
     <div class="offline-container">
         <div class="offline-icon">
-            <i class="fas fa-wifi-slash"></i>
+            <i class="fas fa-plug"></i>
         </div>
-        <div class="status-badge">Offline Mode</div>
+        <div class="status-badge"><i class="fas fa-circle-exclamation me-1"></i> Mode Offline</div>
         <div class="offline-title">Tidak Ada Koneksi Internet</div>
         <div class="offline-text">
-            Anda sedang dalam mode offline. Beberapa fitur mungkin tidak tersedia.
+            Perangkat sedang tidak terhubung ke jaringan atau server kasir belum merespons.
         </div>
-        
+
         <div class="offline-tips">
-            <h5><i class="fas fa-info-circle"></i> Tips:</h5>
+            <h5><i class="fas fa-info-circle me-1"></i> Informasi &amp; Bantuan:</h5>
             <ul>
-                <li>Periksa koneksi internet Anda</li>
-                <li>Coba refresh halaman ketika kembali online</li>
-                <li>Data akan tersinkronisasi otomatis saat online</li>
-                <li>Transaksi saat offline akan disimpan lokal</li>
+                <li>Periksa koneksi Wi-Fi atau jaringan lokal toko Anda</li>
+                <li>Draf transaksi kasir yang tersimpan lokal akan disinkronkan saat online</li>
+                <li>Klik tombol di bawah untuk mencoba menghubungkan ulang</li>
             </ul>
         </div>
 
-        <div class="spinner-border spinner-border-sm me-2" role="status">
-            <span class="visually-hidden">Menunggu koneksi...</span>
+        <div class="offline-actions">
+            <button type="button" class="btn btn-primary px-4" onclick="retryConnectionNow()">
+                <i class="fas fa-rotate-right"></i> Coba Lagi Sekarang
+            </button>
+            <a href="./modules/sales/sales.php" class="btn btn-outline-secondary px-3">
+                <i class="fas fa-cash-register"></i> Buka Kasir
+            </a>
         </div>
-        <small class="text-muted">Menunggu koneksi internet kembali...</small>
+
+        <div class="d-flex align-items-center justify-content-center gap-2 text-muted small">
+            <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
+            <span>Memeriksa koneksi secara otomatis...</span>
+        </div>
     </div>
 
     <script>
-        // Check connection status
+        function getAppRootPath() {
+            const path = window.location.pathname || '/';
+            const idx = path.lastIndexOf('/offline.html');
+            if (idx !== -1) {
+                return path.slice(0, idx + 1);
+            }
+            return '/';
+        }
+
         function checkConnection() {
-            fetch('/pos%20beras/api/health-check.php', {
+            const root = getAppRootPath();
+            fetch(root + 'api/health-check.php', {
                 method: 'HEAD',
                 cache: 'no-store'
-            }).then(() => {
-                window.location.href = '/pos%20beras/index.php';
-            }).catch(() => {
-                // Still offline
+            }).then(function (resp) {
+                if (resp.ok) {
+                    window.location.href = root + 'index.php';
+                } else {
+                    setTimeout(checkConnection, 3000);
+                }
+            }).catch(function () {
                 setTimeout(checkConnection, 3000);
             });
         }
 
-        // Start checking after 3 seconds
-        setTimeout(checkConnection, 3000);
+        function retryConnectionNow() {
+            checkConnection();
+        }
 
-        // Listen for online event
-        window.addEventListener('online', () => {
-            window.location.href = '/pos%20beras/index.php';
-        });
+        setTimeout(checkConnection, 2500);
+        window.addEventListener('online', checkConnection);
     </script>
 </body>
 </html>

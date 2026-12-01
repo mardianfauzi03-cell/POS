@@ -97,7 +97,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
         <?php endif; ?>
 
         <!-- Summary Cards -->
-        <div class="row mb-4 summary-cards">
+        <div class="row g-3 mb-4 summary-cards">
             <?php
             $total_piutang = $conn->query("SELECT SUM(sisa_jumlah) as total FROM piutang WHERE status != 'paid'")->fetch_assoc()['total'] ?? 0;
             $jatuh_tempo = $conn->query("SELECT COUNT(*) as total FROM piutang WHERE tanggal_jatuh_tempo < CURDATE() AND status != 'paid'")->fetch_assoc()['total'] ?? 0;

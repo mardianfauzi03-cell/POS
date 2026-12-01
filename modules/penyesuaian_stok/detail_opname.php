@@ -118,11 +118,10 @@ while ($row = $result_detail->fetch_assoc()) {
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css" rel="stylesheet">
     <style>
-        .main-content { margin-left: 270px; padding: 20px; }
-        @media (max-width: 768px) { .main-content { margin-left: 0; } }
+        @media (max-width: 1024px) { .main-content { margin-left: 0; } }
         .stok-fisik-col {
-            min-width: 235px !important;
-            width: 245px !important;
+            min-width: 220px;
+            width: 235px;
         }
         .stok-input-wrapper {
             display: flex;
@@ -192,10 +191,10 @@ while ($row = $result_detail->fetch_assoc()) {
         }
         .opname-fab-scanner {
             position: fixed;
-            bottom: 25px;
-            right: 25px;
-            width: 60px;
-            height: 60px;
+            bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+            right: 16px;
+            width: 56px;
+            height: 56px;
             z-index: 1040;
             display: flex;
             align-items: center;
@@ -706,7 +705,7 @@ while ($row = $result_detail->fetch_assoc()) {
             </div>
 
             <!-- Action Buttons -->
-            <div class="mt-4 d-flex gap-2 no-print">
+            <div class="mt-4 d-flex flex-wrap gap-2 no-print pb-5">
                 <?php if ($opname['status'] === 'draft'): ?>
                     <button type="button" class="btn btn-success btn-lg" onclick="approveOpname(<?php echo $opname_id; ?>)" 
                             id="approveBtn"

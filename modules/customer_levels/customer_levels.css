@@ -71,3 +71,12 @@
     border-radius: 6px;
     font-size: 13px;
 }
+@media (max-width: 1024px) {
+    .btn-action-sm {
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+        min-height: 40px;
+        font-size: 15px;
+    }
+}

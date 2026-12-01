@@ -85,6 +85,24 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $action = $_POST['action'] ?? '';
     $expects_json = !empty($action);
 
+    // Idempotency check for offline transaction sync retries
+    $client_tx_id_raw = trim((string)($_POST['client_tx_id'] ?? ''));
+    $client_tx_id = preg_replace('/[^a-zA-Z0-9_-]/', '', $client_tx_id_raw);
+    $idempotency_file = '';
+    if ($client_tx_id !== '') {
+        $idem_dir = dirname(__DIR__, 2) . '/logs/offline_idempotency';
+        if (!is_dir($idem_dir)) {
+            @mkdir($idem_dir, 0775, true);
+        }
+        $idempotency_file = $idem_dir . '/tx_' . sha1($client_tx_id) . '.json';
+        if (is_file($idempotency_file)) {
+            $cached_payload = @json_decode((string)@file_get_contents($idempotency_file), true);
+            if (is_array($cached_payload) && !empty($cached_payload['receipt_number'])) {
+                respond_json(true, ($action == 'save_print') ? 'Penjualan berhasil! Struk siap dicetak.' : 'Penjualan berhasil disimpan.', $cached_payload);
+            }
+        }
+    }
+
     if (isset($_POST['cart'])) {
         // Handle cart submission
         $cart = $_POST['cart'];
@@ -541,6 +559,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $response_data['split_cash'] = $split_cash;
             $response_data['split_non_tunai'] = $split_non_tunai;
             $response_data['split_method'] = $split_method;
+        }
+
+        if (!empty($idempotency_file)) {
+            @file_put_contents($idempotency_file, json_encode($response_data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
         }
         
         respond_json(true, ($action == 'save_print') ? 'Penjualan berhasil! Struk siap dicetak.' : 'Penjualan berhasil disimpan.', $response_data);

@@ -109,7 +109,7 @@ $footerFW = $printer_layout['footer_font_weight'];
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Struk Transaksi - <?php echo htmlspecialchars($settings['nama_toko']); ?></title>
     <link rel="stylesheet" href="../../assets/vendor/bootstrap/css/bootstrap.min.css">
     <link rel="stylesheet" href="../../assets/vendor/fontawesome/css/all.min.css">
