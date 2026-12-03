@@ -1556,12 +1556,12 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                     <strong class="text-dark" id="subtotal">Rp 0</strong>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-center mb-1" id="rowDiskonProduk" style="display: none; color: #dc3545;">
+                                <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="rowDiskonProduk" style="color: #dc3545;">
                                     <span class="small">Diskon Produk:</span>
                                     <strong id="displayDiskonProduk">- Rp 0</strong>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-center mb-1" id="rowDiskonTransaksi" style="display: none; color: #dc3545;">
+                                <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="rowDiskonTransaksi" style="color: #dc3545;">
                                     <span class="small">Diskon Transaksi:</span>
                                     <div class="d-flex align-items-center gap-1">
                                         <strong id="displayDiskonTransaksi">- Rp 0</strong>
@@ -1569,12 +1569,12 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                     </div>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-center mb-1" id="rowDppPajak" style="display: none;">
+                                <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="rowDppPajak">
                                     <span class="text-muted small">Dasar Pengenaan Pajak (DPP):</span>
                                     <strong class="text-secondary small" id="displayDppPajak">Rp 0</strong>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-center mb-2" id="rowPajakPenjualan" style="display: none;">
+                                <div class="d-flex justify-content-between align-items-center mb-2 d-none" id="rowPajakPenjualan">
                                     <span class="text-muted small" id="labelPajakPenjualan">Pajak Penjualan:</span>
                                     <strong class="text-dark small" id="displayPajakPenjualan">Rp 0</strong>
                                 </div>
@@ -1752,22 +1752,22 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 <span class="text-muted small">Subtotal:</span>
                                 <strong class="text-dark" id="mobileDrawerSubtotal">Rp 0</strong>
                             </div>
-                            <div class="d-flex justify-content-between align-items-center mb-1" id="mobileRowDiskonProduk" style="display: none; color: #dc3545;">
+                            <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="mobileRowDiskonProduk" style="color: #dc3545;">
                                 <span class="small">Diskon Produk:</span>
                                 <strong id="mobileDisplayDiskonProduk" class="small">- Rp 0</strong>
                             </div>
-                            <div class="d-flex justify-content-between align-items-center mb-1" id="mobileRowDiskonTransaksi" style="display: none; color: #dc3545;">
+                            <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="mobileRowDiskonTransaksi" style="color: #dc3545;">
                                 <span class="small">Diskon Transaksi:</span>
                                 <div class="d-flex align-items-center gap-1">
                                     <strong id="mobileDisplayDiskonTransaksi" class="small">- Rp 0</strong>
                                     <button type="button" class="btn btn-link text-danger p-0 ms-1" style="font-size: 11px; text-decoration: none;" onclick="removeTransactionDiscount()" title="Hapus Diskon Transaksi"><i class="fas fa-times-circle"></i></button>
                                 </div>
                             </div>
-                            <div class="d-flex justify-content-between align-items-center mb-1" id="mobileRowDppPajak" style="display: none;">
+                            <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="mobileRowDppPajak">
                                 <span class="text-muted small">DPP:</span>
                                 <strong id="mobileDisplayDppPajak" class="text-secondary small">Rp 0</strong>
                             </div>
-                            <div class="d-flex justify-content-between align-items-center mb-2" id="mobileRowPajakPenjualan" style="display: none;">
+                            <div class="d-flex justify-content-between align-items-center mb-2 d-none" id="mobileRowPajakPenjualan">
                                 <span class="text-muted small" id="mobileLabelPajakPenjualan">Pajak Penjualan:</span>
                                 <strong id="mobileDisplayPajakPenjualan" class="text-dark small">Rp 0</strong>
                             </div>
@@ -3697,20 +3697,26 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const paymentAmountInput = document.getElementById('modalPaymentAmount');
             if (paymentAmountInput) {
                 paymentAmountInput.addEventListener('input', function() {
+                    const changeEl = document.getElementById('modalChange');
+                    if (!changeEl) return;
+
+                    const rawVal = (this.value || '').trim();
+                    if (!rawVal) {
+                        changeEl.innerText = 'Rp 0';
+                        changeEl.style.color = '#10b981';
+                        return;
+                    }
+
                     let totals = calculateTotals(calculateTotal());
                     let total = totals.total_final + getBiayaOngkir();
-                    let paymentAmount = parseInt(this.value) || 0;
+                    let paymentAmount = parseInt(rawVal, 10) || 0;
                     let change = paymentAmount - total;
-                    const changeEl = document.getElementById('modalChange');
-                    
-                    if (changeEl) {
-                        if (change < 0) {
-                            changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
-                            changeEl.style.color = '#dc3545';
-                        } else {
-                            changeEl.innerText = 'Rp ' + formatRupiah(change);
-                            changeEl.style.color = '#10b981';
-                        }
+                    if (change < 0) {
+                        changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
+                        changeEl.style.color = '#dc3545';
+                    } else {
+                        changeEl.innerText = 'Rp ' + formatRupiah(change);
+                        changeEl.style.color = '#10b981';
                     }
                 });
 
@@ -4910,6 +4916,54 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
         }
 
+        function resetPaymentInputsToDefault() {
+            const paymentAmountInput = document.getElementById('modalPaymentAmount');
+            if (paymentAmountInput) {
+                paymentAmountInput.value = '';
+            }
+
+            const changeEl = document.getElementById('modalChange');
+            if (changeEl) {
+                changeEl.innerText = 'Rp 0';
+                changeEl.style.color = '#10b981';
+            }
+
+            const splitCashEl = document.getElementById('splitCashAmount');
+            if (splitCashEl) splitCashEl.value = '';
+            const splitNonTunaiEl = document.getElementById('splitNonTunaiAmount');
+            if (splitNonTunaiEl) splitNonTunaiEl.value = '';
+            const splitReqEl = document.getElementById('splitTotalRequired');
+            if (splitReqEl) splitReqEl.innerText = 'Rp 0';
+            const splitInpEl = document.getElementById('splitTotalInput');
+            if (splitInpEl) splitInpEl.innerText = 'Rp 0';
+            const splitDiffEl = document.getElementById('splitDifference');
+            if (splitDiffEl) {
+                splitDiffEl.innerText = 'Rp 0';
+                splitDiffEl.style.color = '#dc3545';
+            }
+
+            const ongkirEl = document.getElementById('biayaOngkir');
+            if (ongkirEl) ongkirEl.value = '';
+            const mobileOngkirEl = document.getElementById('mobileOngkirInput');
+            if (mobileOngkirEl) mobileOngkirEl.value = '';
+
+            ['paymentInput', 'changeInput', 'splitCashInput', 'splitNonTunaiInput', 'biayaOngkirInput'].forEach(function(id) {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+
+            const methodEl = document.getElementById('paymentMethod');
+            if (methodEl) methodEl.value = 'cash';
+            const customerRequired = document.getElementById('customerRequired');
+            if (customerRequired) customerRequired.style.display = 'none';
+            const jumlahBayarContainer = document.getElementById('jumlahBayarContainer');
+            if (jumlahBayarContainer) jumlahBayarContainer.style.display = 'block';
+            const changeContainer = document.getElementById('changeContainer');
+            if (changeContainer) changeContainer.style.display = 'flex';
+            const splitPaymentContainer = document.getElementById('splitPaymentContainer');
+            if (splitPaymentContainer) splitPaymentContainer.style.display = 'none';
+        }
+
         function clearCart() {
             const ask = (message, options) => {
                 if (typeof showConfirmDialog === 'function') {
@@ -4938,6 +4992,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     level_nama: defLevel.nama || defLevel.nama_level || 'Eceran',
                     level_kode: defLevel.kode || defLevel.kode_level || 'ECERAN'
                 });
+                resetPaymentInputsToDefault();
                 renderCart();
             });
         }
@@ -5053,15 +5108,21 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
             const paymentAmountInput = document.getElementById('modalPaymentAmount');
             const changeEl = document.getElementById('modalChange');
-            if (paymentAmountInput && changeEl && paymentAmountInput.value) {
-                const pVal = parseInt(paymentAmountInput.value) || 0;
-                const change = pVal - totalFinal;
-                if (change < 0) {
-                    changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
-                    changeEl.style.color = '#dc3545';
-                } else {
-                    changeEl.innerText = 'Rp ' + formatRupiah(change);
+            if (paymentAmountInput && changeEl) {
+                const rawVal = (paymentAmountInput.value || '').trim();
+                if (!rawVal) {
+                    changeEl.innerText = 'Rp 0';
                     changeEl.style.color = '#10b981';
+                } else {
+                    const pVal = parseInt(rawVal, 10) || 0;
+                    const change = pVal - totalFinal;
+                    if (change < 0) {
+                        changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
+                        changeEl.style.color = '#dc3545';
+                    } else {
+                        changeEl.innerText = 'Rp ' + formatRupiah(change);
+                        changeEl.style.color = '#10b981';
+                    }
                 }
             }
         }
@@ -5241,22 +5302,18 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const rowDiscProd = document.getElementById("rowDiskonProduk");
             const dispDiscProd = document.getElementById("displayDiskonProduk");
             if (rowDiscProd && dispDiscProd) {
+                rowDiscProd.classList.toggle("d-none", !(s.item_discount_total > 0));
                 if (s.item_discount_total > 0) {
-                    rowDiscProd.style.display = "flex";
                     dispDiscProd.innerText = "- Rp " + s.item_discount_total.toLocaleString('id-ID');
-                } else {
-                    rowDiscProd.style.display = "none";
                 }
             }
 
             const rowDiskon = document.getElementById("rowDiskonTransaksi");
             const displayDiskon = document.getElementById("displayDiskonTransaksi");
             if (rowDiskon && displayDiskon) {
+                rowDiskon.classList.toggle("d-none", !(s.tx_discount > 0));
                 if (s.tx_discount > 0) {
-                    rowDiskon.style.display = "flex";
                     displayDiskon.innerText = "- Rp " + s.tx_discount.toLocaleString('id-ID');
-                } else {
-                    rowDiskon.style.display = "none";
                 }
             }
 
@@ -5267,11 +5324,11 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const dispPajak = document.getElementById("displayPajakPenjualan");
             const showTax = (s.total_pajak > 0);
             if (rowDpp && dispDpp) {
-                rowDpp.style.display = showTax ? "flex" : "none";
+                rowDpp.classList.toggle("d-none", !showTax);
                 dispDpp.innerText = "Rp " + s.total_dpp.toLocaleString('id-ID');
             }
             if (rowPajak && dispPajak && lblPajak) {
-                rowPajak.style.display = showTax ? "flex" : "none";
+                rowPajak.classList.toggle("d-none", !showTax);
                 const ratePart = s.tax_rates_summary ? (" (" + s.tax_rates_summary + (s.has_inclusive ? " Incl." : "") + ")") : "";
                 lblPajak.innerText = "Pajak Penjualan" + ratePart + ":";
                 dispPajak.innerText = "Rp " + s.total_pajak.toLocaleString('id-ID');
@@ -5319,18 +5376,24 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const modalDisplayTotal = document.getElementById("modalDisplayTotal");
             if (modalDisplayTotal) modalDisplayTotal.innerText = "Rp " + totalWithOngkir.toLocaleString('id-ID');
 
-            // Sync kembalian otomatis jika kasir sudah mengisi nominal uang
+            // Sync kembalian otomatis jika kasir sudah mengisi nominal uang, atau kosongkan ke default
             const paymentAmountInput = document.getElementById('modalPaymentAmount');
             const changeEl = document.getElementById('modalChange');
-            if (paymentAmountInput && changeEl && paymentAmountInput.value) {
-                const pVal = parseInt(paymentAmountInput.value) || 0;
-                const change = pVal - totalWithOngkir;
-                if (change < 0) {
-                    changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
-                    changeEl.style.color = '#dc3545';
-                } else {
-                    changeEl.innerText = 'Rp ' + formatRupiah(change);
+            if (paymentAmountInput && changeEl) {
+                const rawVal = (paymentAmountInput.value || '').trim();
+                if (!rawVal) {
+                    changeEl.innerText = 'Rp 0';
                     changeEl.style.color = '#10b981';
+                } else {
+                    const pVal = parseInt(rawVal, 10) || 0;
+                    const change = pVal - totalWithOngkir;
+                    if (change < 0) {
+                        changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
+                        changeEl.style.color = '#dc3545';
+                    } else {
+                        changeEl.innerText = 'Rp ' + formatRupiah(change);
+                        changeEl.style.color = '#10b981';
+                    }
                 }
             }
             
@@ -5550,9 +5613,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     level_nama: defLevel.nama || defLevel.nama_level || 'Eceran',
                     level_kode: defLevel.kode || defLevel.kode_level || 'ECERAN'
                 });
+                resetPaymentInputsToDefault();
                 renderCart();
-                const ongkirEl = document.getElementById('biayaOngkir');
-                if (ongkirEl) ongkirEl.value = '';
                 if (typeof showPosToast === 'function') {
                     showPosToast('Mode Offline: Transaksi disimpan ke antrean lokal dan akan disinkronkan otomatis saat online.', 'warning');
                 } else {
@@ -5601,9 +5663,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         level_nama: defLevel.nama || defLevel.nama_level || 'Eceran',
                         level_kode: defLevel.kode || defLevel.kode_level || 'ECERAN'
                     });
+                    resetPaymentInputsToDefault();
                     renderCart();
-                    // Reset biaya ongkir field
-                    document.getElementById('biayaOngkir').value = '';
                     
                     // Update modal content
                     document.getElementById('receiptNumberDisplay').innerText = data.receipt_number || '-';
@@ -5823,7 +5884,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             hideModalSafely('pilihJenisStrukModal');
             forceCleanModalBackdrops();
             
-            // Cart sudah di-clear saat transaksi sukses, jadi hanya perlu clear session
+            // Cart sudah di-clear saat transaksi sukses, pastikan form bayar dan session ikut bersih
+            resetPaymentInputsToDefault();
             // Clear session
             fetch('sales.php?clear_session=1')
                 .then(function() {
@@ -6303,8 +6365,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         }
         
         function clearCartAfterPrint() {
-            // Clear cart and session
+            // Clear cart, payment inputs, and session
             cart = [];
+            resetPaymentInputsToDefault();
             renderCart();
             clearCartStorage();
             forceCleanModalBackdrops();
@@ -7016,22 +7079,18 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 const mobileRowDiscProd = document.getElementById('mobileRowDiskonProduk');
                 const mobileDispDiscProd = document.getElementById('mobileDisplayDiskonProduk');
                 if (mobileRowDiscProd && mobileDispDiscProd) {
+                    mobileRowDiscProd.classList.toggle('d-none', !(s.item_discount_total > 0));
                     if (s.item_discount_total > 0) {
-                        mobileRowDiscProd.style.display = 'flex';
                         mobileDispDiscProd.innerText = "- Rp " + s.item_discount_total.toLocaleString('id-ID');
-                    } else {
-                        mobileRowDiscProd.style.display = 'none';
                     }
                 }
 
                 const mobileRowDiskon = document.getElementById('mobileRowDiskonTransaksi');
                 const mobileDisplayDiskon = document.getElementById('mobileDisplayDiskonTransaksi');
                 if (mobileRowDiskon && mobileDisplayDiskon) {
+                    mobileRowDiskon.classList.toggle('d-none', !(currentTxDisc > 0));
                     if (currentTxDisc > 0) {
-                        mobileRowDiskon.style.display = 'flex';
                         mobileDisplayDiskon.innerText = "- Rp " + currentTxDisc.toLocaleString('id-ID');
-                    } else {
-                        mobileRowDiskon.style.display = 'none';
                     }
                 }
 
@@ -7042,11 +7101,11 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 const mobileDispPjk = document.getElementById('mobileDisplayPajakPenjualan');
                 const showTax = (s.total_pajak > 0);
                 if (mobileRowDpp && mobileDispDpp) {
-                    mobileRowDpp.style.display = showTax ? 'flex' : 'none';
+                    mobileRowDpp.classList.toggle('d-none', !showTax);
                     mobileDispDpp.innerText = "Rp " + s.total_dpp.toLocaleString('id-ID');
                 }
                 if (mobileRowPjk && mobileDispPjk && mobileLblPjk) {
-                    mobileRowPjk.style.display = showTax ? 'flex' : 'none';
+                    mobileRowPjk.classList.toggle('d-none', !showTax);
                     const rTxt = s.tax_rates_summary ? (" (" + s.tax_rates_summary + (s.has_inclusive ? " Incl." : "") + ")") : "";
                     mobileLblPjk.innerText = "Pajak Penjualan" + rTxt + ":";
                     mobileDispPjk.innerText = "Rp " + s.total_pajak.toLocaleString('id-ID');
