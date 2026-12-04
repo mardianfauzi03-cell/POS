@@ -1,6 +1,12 @@
 # Environment files
 .env
 .env.local
+.env.real
+.env.*.local
+
+# Database backups (keep schema migrations!)
+database/backup_*.sql
+database/bck*.sql
 
 # Logs
 *.log

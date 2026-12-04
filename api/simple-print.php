@@ -80,6 +80,9 @@ function normalizeShellOutput($rawOutput) {
 }
 
 function executePrintScript($engine, $scriptPath, $printerName, $filePath, $logFile, $autoCut) {
+    if (!canExecuteShellCommand('shell_exec')) {
+        return ['command' => '', 'output' => 'shell_exec disabled on server'];
+    }
     $command = sprintf(
         '"%s" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%s" -PrinterName "%s" -FilePath "%s" -LogFile "%s" -AutoCut %d 2>&1',
         $engine,
@@ -106,7 +109,7 @@ function normalizePrinterKey($name) {
 
 function getWindowsInstalledPrinters() {
     $printers = getWindowsInstalledPrintersList();
-    if (!empty($printers)) {
+    if (!empty($printers) || !isWindowsOs() || !canExecuteShellCommand('exec')) {
         return $printers;
     }
     $cmd = 'powershell.exe -NoProfile -Command "Get-Printer | Select-Object -ExpandProperty Name"';

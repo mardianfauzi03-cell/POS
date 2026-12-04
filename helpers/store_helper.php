@@ -37,6 +37,8 @@ if (!function_exists('getStoreSettings')) {
     }
 }
 
+require_once __DIR__ . '/layout_helper.php';
+
 if (!function_exists('getStoreLogoUrl')) {
     function getStoreLogoUrl($logoPath) {
         if (empty($logoPath)) {
@@ -50,7 +52,8 @@ if (!function_exists('getStoreLogoUrl')) {
 
         $serverFile = dirname(__DIR__) . '/' . $normalized;
         if (file_exists($serverFile)) {
-            return '/pos/' . $normalized;
+            $base = getAppBasePath();
+            return $base . '/' . $normalized;
         }
 
         return '';

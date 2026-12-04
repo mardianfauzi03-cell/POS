@@ -7,6 +7,15 @@
 if (!function_exists('getAppBasePath')) {
     function getAppBasePath(): string
     {
+        $rawProject = rtrim(str_replace('\\', '/', dirname(__DIR__)), '/');
+        $rawDoc = !empty($_SERVER['DOCUMENT_ROOT']) ? rtrim(str_replace('\\', '/', $_SERVER['DOCUMENT_ROOT']), '/') : '';
+
+        if ($rawProject !== '' && $rawDoc !== '' && stripos($rawProject, $rawDoc) === 0) {
+            $rel = substr($rawProject, strlen($rawDoc));
+            $rel = '/' . ltrim($rel, '/');
+            return $rel === '/' ? '' : rtrim($rel, '/');
+        }
+
         $projectRoot = realpath(dirname(__DIR__));
         $docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
 
@@ -21,17 +30,18 @@ if (!function_exists('getAppBasePath')) {
             }
         }
 
-        // Fallback via SCRIPT_NAME jika DOCUMENT_ROOT berbeda (symlink/alias)
-        $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+        // Fallback via SCRIPT_NAME / PHP_SELF (termasuk pada Addon Domain / symlink cPanel)
+        $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ($_SERVER['PHP_SELF'] ?? ''));
         if ($scriptName !== '') {
             if (preg_match('#^(.*?)/(?:app|modules|auth|api|templates)/#i', $scriptName, $m)) {
                 return rtrim($m[1], '/');
             }
-            $dir = rtrim(dirname($scriptName), '/');
-            return $dir === '/' ? '' : $dir;
+            $dir = str_replace('\\', '/', dirname($scriptName));
+            $dir = rtrim($dir, '/');
+            return ($dir === '' || $dir === '.') ? '' : $dir;
         }
 
-        return '/pos';
+        return '';
     }
 }
 

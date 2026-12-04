@@ -132,7 +132,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (headerContainer && !document.querySelector('.btn-mobile-back') && !document.querySelector('.mobile-head-btn')) {
             const backBtn = document.createElement('a');
             backBtn.className = 'btn-mobile-back';
-            backBtn.href = window.POS_BASE_URL ? (window.POS_BASE_URL + '/index.php') : '/pos/index.php';
+            const fallbackBaseMatch = window.location.pathname.match(/^(.*?)\/(?:modules|app|auth)\//);
+            const resolvedBase = window.POS_BASE_URL ? window.POS_BASE_URL.replace(/\/$/, '') : (fallbackBaseMatch ? fallbackBaseMatch[1] : '');
+            backBtn.href = resolvedBase + '/index.php';
             backBtn.title = 'Kembali ke Dashboard';
             backBtn.setAttribute('aria-label', 'Kembali');
             backBtn.innerHTML = '<i class="fas fa-chevron-left"></i>';

@@ -43,6 +43,9 @@ if (!$isSessionAuthed && !$isTokenAuthed) {
 
 // Helper: Dispatch raw ESC/POS bytes to Windows Printer via winspool.Drv
 function dispatchRawEscPosWindows($printerName, $rawBinary) {
+    if (!isWindowsOs() || !canExecuteShellCommand('exec')) {
+        return ['ok' => false, 'error' => 'Print Spooler Windows tidak tersedia pada server Linux/cloud hosting. Gunakan Printer LAN/Wi-Fi atau Android Print Bridge.'];
+    }
     $printerName = trim((string)$printerName);
     if ($printerName === '') {
         return ['ok' => false, 'error' => 'Nama printer Windows belum dipilih'];

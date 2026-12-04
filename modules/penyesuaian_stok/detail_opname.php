@@ -3,9 +3,11 @@ session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
-// Define BASE_URL if not already defined
+require_once __DIR__ . '/../../helpers/layout_helper.php';
+
+// Define BASE_URL dynamically if not already defined
 if (!defined('BASE_URL')) {
-    define('BASE_URL', '/pos/');
+    define('BASE_URL', getAppBasePath() . '/');
 }
 
 if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
@@ -16,7 +18,7 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 enforceMenuAccess($conn, 'stock_adjustment');
 
 if ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager') {
-    header("Location: /pos/index.php");
+    header("Location: " . BASE_URL . "index.php");
     exit;
 }
 

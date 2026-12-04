@@ -2,10 +2,11 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/layout_helper.php';
 
-// Define BASE_URL if not already defined
+// Define BASE_URL dynamically if not already defined
 if (!defined('BASE_URL')) {
-    define('BASE_URL', '/pos/');
+    define('BASE_URL', getAppBasePath() . '/');
 }
 
 // Check if user is logged in
@@ -95,11 +96,6 @@ if (!empty($params)) {
 }
 $stmt->execute();
 $result = $stmt->get_result();
-
-// Define BASE_URL if not already defined
-if (!defined('BASE_URL')) {
-    define('BASE_URL', '/pos/');
-}
 ?>
 <!DOCTYPE html>
 <html lang="id">

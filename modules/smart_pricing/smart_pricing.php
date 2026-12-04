@@ -821,7 +821,8 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
             const lvlId = parseInt(document.getElementById('simLevelSelect').value) || currentLevelId;
             const qty = parseFloat(document.getElementById('simQtyInput').value) || 1;
 
-            const url = '/pos/api/get_smart_price.php?product_id=' + currentProductId + '&level_id=' + lvlId + '&quantity=' + qty;
+            const apiBase = (window.POS_BASE_URL || '').replace(/\/$/, '');
+            const url = apiBase + '/api/get_smart_price.php?product_id=' + currentProductId + '&level_id=' + lvlId + '&quantity=' + qty;
             fetch(url)
                 .then(res => res.json())
                 .then(res => {

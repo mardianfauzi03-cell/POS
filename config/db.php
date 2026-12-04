@@ -50,15 +50,24 @@ date_default_timezone_set($timezone);
 
 // Create connection with timeout
 $conn = mysqli_init();
+$connectErr = '';
 if ($conn) {
     $conn->options(MYSQLI_OPT_CONNECT_TIMEOUT, $timeout);
-    @$conn->real_connect($servername, $username, $password, $dbname, $port);
+    try {
+        @$conn->real_connect($servername, $username, $password, $dbname, $port);
+        if ($conn->connect_error) {
+            $connectErr = $conn->connect_error;
+        }
+    } catch (mysqli_sql_exception $e) {
+        $connectErr = $e->getMessage();
+    }
+} else {
+    $connectErr = 'Failed to initialize MySQLi';
 }
 
 // Check connection
-if (!$conn || $conn->connect_error) {
-    $errorMsg = $conn ? $conn->connect_error : 'Failed to initialize MySQLi';
-    error_log('[POS DB ERROR] ' . date('Y-m-d H:i:s') . ' - ' . $errorMsg);
+if (!$conn || $connectErr !== '') {
+    error_log('[POS DB ERROR] ' . date('Y-m-d H:i:s') . ' - ' . $connectErr);
     
     // Jangan tampilkan detail kredensial/error teknis ke user di antarmuka publik
     http_response_code(500);

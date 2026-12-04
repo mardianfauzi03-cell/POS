@@ -42,8 +42,7 @@ $report_printer = getReportPrinterSettings($settings, 'transaction_detail');
 // Cetak ulang struk (ikon aksi) harus mengikuti printer penjualan.
 $sales_printer = getSalesPrinterSettings($settings);
 
-$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' || (int)($_SERVER['SERVER_PORT'] ?? 80) === 443) ? 'https://' : 'http://';
-$base_url = $protocol . $_SERVER['HTTP_HOST'] . '/pos';
+$base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 $receipt_print_css_url = $base_url . '/assets/css/print-transaction.css';
 

@@ -11,7 +11,8 @@
                 return new URL(window.POS_BASE_URL).pathname.replace(/\/+$/, '');
             } catch (e) {}
         }
-        return '/pos';
+        const m = window.location.pathname.match(/^(.*?)\/(?:modules|app|auth|api)\//);
+        return m ? m[1] : '';
     })();
 
     // 1. Ensure viewport-fit=cover & valid zoom support for iPhone safe area

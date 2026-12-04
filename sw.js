@@ -4,7 +4,7 @@
  * without intercepting dynamic form submissions or API mutations.
  */
 
-const CACHE_NAME = 'pos-beras-v11';
+const CACHE_NAME = 'pos-beras-v12';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 
@@ -60,8 +60,10 @@ function shouldBypassRequest(request) {
     if (
         path.includes('process_') ||
         path.includes('/auth/') ||
+        path.includes('/api/') ||
+        path.includes('get_products') ||
+        path.includes('get_customers') ||
         path.endsWith('/logout.php') ||
-        path.includes('/api/health-check.php') ||
         url.searchParams.has('get_receipt') ||
         url.searchParams.has('ajax')
     ) {

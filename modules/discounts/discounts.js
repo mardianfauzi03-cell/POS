@@ -200,7 +200,7 @@ async function saveDiscount(event) {
         submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...';
 
         const formData = new FormData(form);
-        const res = await fetch('/pos/modules/discounts/process_discount.php', {
+        const res = await fetch('process_discount.php', {
             method: 'POST',
             body: formData
         });
@@ -231,7 +231,7 @@ async function toggleDiscountStatus(id) {
         formData.append('action', 'toggle_status');
         formData.append('id', id);
 
-        const res = await fetch('/pos/modules/discounts/process_discount.php', {
+        const res = await fetch('process_discount.php', {
             method: 'POST',
             body: formData
         });
@@ -272,7 +272,7 @@ async function deleteDiscount(id, promoName) {
         formData.append('action', 'delete');
         formData.append('id', id);
 
-        const res = await fetch('/pos/modules/discounts/process_discount.php', {
+        const res = await fetch('process_discount.php', {
             method: 'POST',
             body: formData
         });

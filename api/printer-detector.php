@@ -74,6 +74,10 @@ die(json_encode([
  * Detect printers on Windows
  */
 function detectWindowsPrinters() {
+    $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+    if (!function_exists('exec') || in_array('exec', $disabled, true)) {
+        return [];
+    }
     $printers = [];
     
     // Method 1: WMI Query (PowerShell)
@@ -113,6 +117,10 @@ function detectWindowsPrinters() {
  * Detect printers on Linux
  */
 function detectLinuxPrinters() {
+    $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+    if (!function_exists('exec') || in_array('exec', $disabled, true)) {
+        return [];
+    }
     $printers = [];
     
     // Method 1: CUPS lpstat

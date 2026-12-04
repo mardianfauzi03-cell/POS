@@ -6239,7 +6239,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
 
             if (mode === 'link') {
-                const publicUrl = window.location.origin + '/pos/modules/sales/view_receipt.php?nomor_struk=' + encodeURIComponent(receiptNo);
+                const appBase = (window.POS_BASE_URL || window.location.origin).replace(/\/$/, '');
+                const publicUrl = appBase + '/modules/sales/view_receipt.php?nomor_struk=' + encodeURIComponent(receiptNo);
                 const shareText = 'Berikut tautan struk belanja Anda dari ' + storeName + ':\n' + publicUrl;
 
                 hideModalSafely('pilihJenisStrukModal');
@@ -6796,8 +6797,6 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }, 2000);
         }
     </script>
-    <!-- Print Service Client for server-side printer support -->
-    <script src="../../assets/js/print-service-client.js"></script>
 
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
@@ -7624,7 +7623,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             `;
 
             try {
-                const res = await fetch('/pos/modules/discounts/process_discount.php?action=get_active_discounts');
+                const discBase = (window.POS_BASE_URL || '').replace(/\/$/, '');
+                const res = await fetch(discBase + '/modules/discounts/process_discount.php?action=get_active_discounts');
                 const result = await res.json();
 
                 if (result.status !== 'success') {

@@ -408,6 +408,6 @@ foreach ($discounts as $d) {
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
-    <script src="/pos/modules/discounts/discounts.js?v=<?php echo time(); ?>"></script>
+    <script src="discounts.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

@@ -3,7 +3,13 @@
  * Handles stock adjustments with add/edit/delete operations
  */
 
-const BASE_URL = '/pos/';
+const BASE_URL = (function () {
+    if (window.POS_BASE_PATH !== undefined) {
+        return (window.POS_BASE_PATH ? String(window.POS_BASE_PATH).replace(/\/+$/, '') : '') + '/';
+    }
+    const m = window.location.pathname.match(/^(.*?)\/(?:modules|app)\//);
+    return (m ? m[1] : '') + '/';
+})();
 let adjustmentModal = null;
 let selectedProductId = null;
 

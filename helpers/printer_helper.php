@@ -4,31 +4,57 @@
  * Mendeteksi default printer Windows (Control Panel) dan daftar printer terpasang di sistem.
  */
 
+if (!function_exists('isWindowsOs')) {
+    function isWindowsOs(): bool
+    {
+        return stripos(PHP_OS_FAMILY, 'Windows') === 0 || strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
+    }
+}
+
+if (!function_exists('canExecuteShellCommand')) {
+    function canExecuteShellCommand(string $fn = 'exec'): bool
+    {
+        if (!function_exists($fn)) {
+            return false;
+        }
+        $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+        return !in_array($fn, $disabled, true);
+    }
+}
+
 if (!function_exists('getWindowsDefaultPrinterName')) {
     function getWindowsDefaultPrinterName(): string
     {
+        if (!isWindowsOs()) {
+            return '';
+        }
+
         // 1. Cek registry HKCU (paling cepat ~10ms dan langsung membaca "Set as default printer" dari Control Panel)
-        $output = [];
-        $exitCode = 1;
-        @exec('reg query "HKCU\Software\Microsoft\Windows NT\CurrentVersion\Windows" /v Device 2>nul', $output, $exitCode);
-        if ($exitCode === 0 && !empty($output)) {
-            foreach ($output as $line) {
-                if (preg_match('/Device\s+REG_SZ\s+([^,]+)/i', $line, $matches)) {
-                    $name = trim($matches[1]);
-                    if ($name !== '') {
-                        return $name;
+        if (canExecuteShellCommand('exec')) {
+            $output = [];
+            $exitCode = 1;
+            @exec('reg query "HKCU\Software\Microsoft\Windows NT\CurrentVersion\Windows" /v Device 2>nul', $output, $exitCode);
+            if ($exitCode === 0 && !empty($output)) {
+                foreach ($output as $line) {
+                    if (preg_match('/Device\s+REG_SZ\s+([^,]+)/i', $line, $matches)) {
+                        $name = trim($matches[1]);
+                        if ($name !== '') {
+                            return $name;
+                        }
                     }
                 }
             }
         }
 
         // 2. Fallback via PowerShell Win32_Printer
-        $psCmd = 'powershell.exe -NoProfile -Command "(Get-CimInstance Win32_Printer | Where-Object { $_.Default -eq $true } | Select-Object -First 1).Name" 2>nul';
-        $psOut = @shell_exec($psCmd);
-        if ($psOut) {
-            $name = trim($psOut);
-            if ($name !== '') {
-                return $name;
+        if (canExecuteShellCommand('shell_exec')) {
+            $psCmd = 'powershell.exe -NoProfile -Command "(Get-CimInstance Win32_Printer | Where-Object { $_.Default -eq $true } | Select-Object -First 1).Name" 2>nul';
+            $psOut = @shell_exec($psCmd);
+            if ($psOut) {
+                $name = trim($psOut);
+                if ($name !== '') {
+                    return $name;
+                }
             }
         }
 
@@ -39,19 +65,25 @@ if (!function_exists('getWindowsDefaultPrinterName')) {
 if (!function_exists('getWindowsInstalledPrintersList')) {
     function getWindowsInstalledPrintersList(): array
     {
+        if (!isWindowsOs()) {
+            return [];
+        }
+
         // 1. Cek registry HKCU Devices (sangat cepat ~10ms, tanpa overhead PowerShell)
-        $output = [];
-        $exitCode = 1;
-        @exec('reg query "HKCU\Software\Microsoft\Windows NT\CurrentVersion\Devices" 2>nul', $output, $exitCode);
         $printers = [];
-        if ($exitCode === 0 && !empty($output)) {
-            foreach ($output as $line) {
-                $line = trim($line);
-                if (empty($line) || strpos($line, 'HKEY_') === 0) continue;
-                if (preg_match('/^\s*([^\t]+?)\s+REG_SZ\s+/i', $line, $matches)) {
-                    $pName = trim($matches[1]);
-                    if ($pName !== '') {
-                        $printers[] = $pName;
+        if (canExecuteShellCommand('exec')) {
+            $output = [];
+            $exitCode = 1;
+            @exec('reg query "HKCU\Software\Microsoft\Windows NT\CurrentVersion\Devices" 2>nul', $output, $exitCode);
+            if ($exitCode === 0 && !empty($output)) {
+                foreach ($output as $line) {
+                    $line = trim($line);
+                    if (empty($line) || strpos($line, 'HKEY_') === 0) continue;
+                    if (preg_match('/^\s*([^\t]+?)\s+REG_SZ\s+/i', $line, $matches)) {
+                        $pName = trim($matches[1]);
+                        if ($pName !== '') {
+                            $printers[] = $pName;
+                        }
                     }
                 }
             }
@@ -62,14 +94,16 @@ if (!function_exists('getWindowsInstalledPrintersList')) {
         }
 
         // 2. Fallback via PowerShell jika registry kosong
-        $psCmd = 'powershell.exe -NoProfile -Command "Get-CimInstance Win32_Printer | Select-Object -ExpandProperty Name" 2>nul';
-        $psOut = @shell_exec($psCmd);
-        if ($psOut) {
-            $lines = explode("\n", str_replace("\r", "", $psOut));
-            foreach ($lines as $line) {
-                $line = trim($line);
-                if ($line !== '') {
-                    $printers[] = $line;
+        if (canExecuteShellCommand('shell_exec')) {
+            $psCmd = 'powershell.exe -NoProfile -Command "Get-CimInstance Win32_Printer | Select-Object -ExpandProperty Name" 2>nul';
+            $psOut = @shell_exec($psCmd);
+            if ($psOut) {
+                $lines = explode("\n", str_replace("\r", "", $psOut));
+                foreach ($lines as $line) {
+                    $line = trim($line);
+                    if ($line !== '') {
+                        $printers[] = $line;
+                    }
                 }
             }
         }
@@ -152,7 +186,7 @@ if (!function_exists('setWindowsDefaultPrinterName')) {
     function setWindowsDefaultPrinterName(string $printerName): bool
     {
         $printerName = trim($printerName);
-        if ($printerName === '' || strtoupper(substr(PHP_OS, 0, 3)) !== 'WIN') {
+        if ($printerName === '' || !isWindowsOs() || !canExecuteShellCommand('exec')) {
             return false;
         }
         $curr = getWindowsDefaultPrinterName();

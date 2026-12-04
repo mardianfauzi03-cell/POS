@@ -165,6 +165,10 @@ function normalizePrinterKey($name) {
 }
 
 function getWindowsInstalledPrinters() {
+    $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+    if (stripos(PHP_OS_FAMILY, 'Windows') !== 0 || !function_exists('exec') || in_array('exec', $disabled, true)) {
+        return [];
+    }
     $cmd = 'powershell.exe -NoProfile -Command "Get-Printer | Select-Object -ExpandProperty Name"';
     $output = [];
     $exitCode = 1;
@@ -505,6 +509,10 @@ function printOnWindowsFallback($printerName, $filePath) {
  * Print on Linux (Async - Non-blocking)
  */
 function printOnLinuxAsync($printerName, $filePath) {
+    $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+    if (!function_exists('exec') || in_array('exec', $disabled, true)) {
+        return false;
+    }
     // Try lp command (CUPS - common on Linux)
     // lp is 'line printer' command
     $lpCommand = sprintf(
