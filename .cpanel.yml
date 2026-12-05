@@ -1,0 +1,6 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/aktivasi/public_html/
+    - /bin/mkdir -p $DEPLOYPATH
+    - if command -v rsync >/dev/null 2>&1; then rsync -a --exclude='.git' --exclude='.github' --exclude='.gitignore' --exclude='.cpanel.yml' --exclude='.env' --exclude='.env.*' --exclude='.vscode' --exclude='.venv' --exclude='database/backup_*.sql' --exclude='database/bck*.sql' --exclude='uploads' ./ $DEPLOYPATH; else /bin/cp -rf ./api ./app ./assets ./auth ./config ./database ./helpers ./includes ./modules ./templates ./tools ./utils *.php *.js *.json *.html *.svg .htaccess $DEPLOYPATH; fi
