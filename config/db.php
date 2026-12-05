@@ -38,9 +38,9 @@ $envFile = dirname(__DIR__) . '/.env';
 $appEnv = loadPosEnv($envFile);
 
 $servername = $appEnv['DB_HOST'] ?? 'localhost';
-$username   = $appEnv['DB_USER'] ?? 'root';
-$password   = $appEnv['DB_PASS'] ?? '';
-$dbname     = $appEnv['DB_NAME'] ?? 'pos';
+$username   = $appEnv['DB_USER'] ?? 'aktivasi_toko';
+$password   = $appEnv['DB_PASS'] ?? '96J3VSJU8N';
+$dbname     = $appEnv['DB_NAME'] ?? 'aktivasi_pos';
 $port       = (int)($appEnv['DB_PORT'] ?? 3306);
 $charset    = $appEnv['DB_CHARSET'] ?? 'utf8mb4';
 $timeout    = (int)($appEnv['DB_TIMEOUT'] ?? 5);
