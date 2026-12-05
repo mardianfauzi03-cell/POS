@@ -91,7 +91,7 @@ async function handleProductChange(preselectedSatuanId = null) {
     }
 
     try {
-        const res = await fetch(`/pos/modules/discounts/process_discount.php?action=get_product_units&produk_id=${produkId}`);
+        const res = await fetch(`process_discount.php?action=get_product_units&produk_id=${produkId}`);
         const result = await res.json();
         
         const units = (result.status === 'success' && Array.isArray(result.data)) ? result.data : [];
@@ -143,7 +143,7 @@ function openAddDiscountModal() {
 
 async function editDiscount(id) {
     try {
-        const res = await fetch(`/pos/modules/discounts/process_discount.php?action=get_single&id=${id}`);
+        const res = await fetch(`process_discount.php?action=get_single&id=${id}`);
         const result = await res.json();
 
         if (result.status !== 'success' || !result.data) {

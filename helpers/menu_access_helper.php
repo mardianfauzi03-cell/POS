@@ -267,7 +267,9 @@ function denyMenuAccess($menuKey = '') {
     echo '</head><body><div class="box">';
     echo '<h3>Akses Ditolak</h3>';
     echo '<p>Anda tidak memiliki izin untuk membuka halaman ini' . $extra . '.</p>';
-    echo '<p><a href="javascript:history.back()">Kembali</a> | <a href="/pos/logout.php">Logout</a></p>';
+    require_once __DIR__ . '/layout_helper.php';
+    $logoutHref = htmlspecialchars(getAppBasePath() . '/logout.php');
+    echo '<p><a href="javascript:history.back()">Kembali</a> | <a href="' . $logoutHref . '">Logout</a></p>';
     echo '</div></body></html>';
     exit;
 }

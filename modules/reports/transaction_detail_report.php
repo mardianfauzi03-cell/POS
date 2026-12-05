@@ -13,6 +13,7 @@ require_once dirname(__DIR__, 2) . '/config/printers/sales.php';
 // Include printer layout helper & migration untuk sinkronisasi setting margin
 require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/app/root-php/migrate_add_printer_layout.php';
+require_once dirname(__DIR__, 2) . '/helpers/layout_helper.php';
 
 function column_exists($conn, $table_name, $column_name) {
     $table = $conn->real_escape_string($table_name);
