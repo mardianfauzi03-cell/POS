@@ -52,6 +52,15 @@ if ($usr_res) {
     }
 }
 
+// Produk list untuk autocomplete pilihan nama produk
+$product_options = [];
+$prod_opt_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') AS satuan, stok FROM produk ORDER BY nama ASC");
+if ($prod_opt_res) {
+    while ($po = $prod_opt_res->fetch_assoc()) {
+        $product_options[] = $po;
+    }
+}
+
 // Build query
 $start_date_esc = $conn->real_escape_string($start_date);
 $end_date_esc = $conn->real_escape_string($end_date);
@@ -175,7 +184,6 @@ if ($res) {
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
-    <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
@@ -194,11 +202,15 @@ if ($res) {
         .table th { background: #f8fafc; font-size: 0.85rem; font-weight: 600; vertical-align: middle; }
         .table td { font-size: 0.85rem; vertical-align: middle; }
         @media print {
-            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card { display: none !important; }
-            .main-content { margin-left: 0 !important; padding: 0 !important; }
-            body { font-size: 10pt; background: #fff; }
-            .print-header { text-align: center; margin-bottom: 20px; display: block !important; }
-            .table { border: 1px solid #333 !important; }
+            @page { size: A4 landscape; margin: 10mm; }
+            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card, .mobile-report-container, .hide-in-print, #modalReportDetail { display: none !important; }
+            .main-content { margin-left: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
+            .desktop-report-table, .hide-in-mobile { display: block !important; }
+            .table-responsive { overflow: visible !important; }
+            body { font-size: 9pt; background: #fff !important; }
+            .print-header { text-align: center; margin-bottom: 16px; display: block !important; }
+            .kpi-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; padding: 8px 10px !important; }
+            .table { width: 100% !important; border: 1px solid #333 !important; font-size: 8.5pt !important; }
             .table th, .table td { border: 1px solid #333 !important; padding: 4px 6px !important; }
         }
         .print-header { display: none; }
@@ -224,7 +236,7 @@ if ($res) {
             <!-- Filter Card -->
             <div class="card border-0 shadow-sm mb-4 filter-card no-print">
                 <div class="card-body">
-                    <form method="GET" action="">
+                    <form method="GET" action="" id="formFilterSalesByProduct">
                         <div class="row g-2 align-items-end">
                             <div class="col-6 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Tanggal Mulai</label>
@@ -236,7 +248,14 @@ if ($res) {
                             </div>
                             <div class="col-12 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Cari Produk</label>
-                                <input type="text" class="form-control form-control-sm" name="search_nama" placeholder="Kode / Nama Produk..." value="<?php echo htmlspecialchars($search_nama); ?>">
+                                <div class="position-relative">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text bg-white"><i class="fas fa-search text-primary"></i></span>
+                                        <input type="text" class="form-control form-control-sm" id="searchProductSalesByProduct" name="search_nama" placeholder="Ketik nama / kode produk..." autocomplete="off" value="<?php echo htmlspecialchars($search_nama); ?>">
+                                        <button class="btn btn-outline-secondary" type="button" id="btnClearSalesProductSearch" title="Hapus Pencarian" style="<?php echo $search_nama !== '' ? '' : 'display: none;'; ?>"><i class="fas fa-times"></i></button>
+                                    </div>
+                                    <div id="salesProductSuggestions" class="list-group position-absolute w-100 shadow-lg border" style="display: none; z-index: 1050; max-height: 260px; overflow-y: auto; top: 100%; left: 0; background: #fff; border-radius: 8px;"></div>
+                                </div>
                             </div>
                             <div class="col-6 col-md-4 col-xl-2">
                                 <label class="form-label small fw-bold">Kategori</label>
@@ -466,6 +485,122 @@ if ($res) {
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const productOptions = <?php echo json_encode(array_map(function($p) {
+                return [
+                    'id' => (int)$p['id'],
+                    'kode' => (string)($p['kode'] ?? ''),
+                    'nama' => (string)$p['nama'],
+                    'kode_bar' => (string)($p['kode_bar'] ?? ''),
+                    'stok' => (float)$p['stok'],
+                    'satuan' => (string)($p['satuan'] ?? 'pcs')
+                ];
+            }, $product_options), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+            const searchInput = document.getElementById('searchProductSalesByProduct');
+            const suggestionsBox = document.getElementById('salesProductSuggestions');
+            const btnClear = document.getElementById('btnClearSalesProductSearch');
+            const formFilter = document.getElementById('formFilterSalesByProduct');
+
+            function escapeHtml(text) {
+                if (!text) return '';
+                return String(text).replace(/[&<>"']/g, function(m) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
+                });
+            }
+
+            function renderSuggestions(query) {
+                if (!suggestionsBox) return;
+                const q = (query || '').toLowerCase().trim();
+
+                let matches = productOptions;
+                if (q !== '') {
+                    matches = productOptions.filter(function(p) {
+                        const nama = p.nama.toLowerCase();
+                        const kode = p.kode.toLowerCase();
+                        const barcode = p.kode_bar.toLowerCase();
+                        return nama.indexOf(q) !== -1 || kode.indexOf(q) !== -1 || barcode.indexOf(q) !== -1;
+                    });
+                }
+
+                if (matches.length === 0) {
+                    suggestionsBox.innerHTML = '<div class="list-group-item text-muted py-3 text-center small"><i class="fas fa-box-open me-1"></i> Tidak ada produk yang cocok</div>';
+                    suggestionsBox.style.display = 'block';
+                    return;
+                }
+
+                let html = '';
+                matches.slice(0, 40).forEach(function(p) {
+                    const formattedStok = (p.stok % 1 === 0) ? p.stok.toLocaleString('id-ID') : p.stok.toFixed(2);
+                    html += '<a href="#" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 sbp-product-option" data-name="' + escapeHtml(p.nama) + '">' +
+                        '<div style="min-width: 0; flex: 1;" class="me-2">' +
+                            '<div class="fw-semibold text-dark text-truncate">' + escapeHtml(p.nama) + '</div>' +
+                            '<div class="small text-muted"><span class="badge bg-light text-secondary border me-1">' + escapeHtml(p.kode || '-') + '</span>' + (p.kode_bar ? '<i class="fas fa-barcode ms-1"></i> ' + escapeHtml(p.kode_bar) : '') + '</div>' +
+                        '</div>' +
+                        '<div class="text-end flex-shrink-0">' +
+                            '<span class="badge bg-light text-dark border">Stok: ' + formattedStok + ' ' + escapeHtml(p.satuan) + '</span>' +
+                        '</div>' +
+                    '</a>';
+                });
+
+                suggestionsBox.innerHTML = html;
+                suggestionsBox.style.display = 'block';
+            }
+
+            if (searchInput) {
+                searchInput.addEventListener('input', function() {
+                    const val = this.value.trim();
+                    if (btnClear) btnClear.style.display = val ? 'inline-block' : 'none';
+                    renderSuggestions(val);
+                });
+
+                searchInput.addEventListener('focus', function() {
+                    renderSuggestions(this.value);
+                });
+
+                searchInput.addEventListener('keydown', function(e) {
+                    if (e.key === 'Escape' && suggestionsBox) {
+                        suggestionsBox.style.display = 'none';
+                    }
+                });
+            }
+
+            if (suggestionsBox) {
+                suggestionsBox.addEventListener('click', function(e) {
+                    const item = e.target.closest('.sbp-product-option');
+                    if (!item) return;
+                    e.preventDefault();
+
+                    const name = item.getAttribute('data-name') || '';
+                    if (searchInput) searchInput.value = name;
+                    if (btnClear) btnClear.style.display = name ? 'inline-block' : 'none';
+                    suggestionsBox.style.display = 'none';
+
+                    if (formFilter) {
+                        formFilter.submit();
+                    }
+                });
+            }
+
+            if (btnClear && searchInput) {
+                btnClear.addEventListener('click', function() {
+                    searchInput.value = '';
+                    this.style.display = 'none';
+                    searchInput.focus();
+                    renderSuggestions('');
+                });
+            }
+
+            document.addEventListener('click', function(e) {
+                if (searchInput && suggestionsBox) {
+                    if (!searchInput.contains(e.target) && !suggestionsBox.contains(e.target) && !(btnClear && btnClear.contains(e.target))) {
+                        suggestionsBox.style.display = 'none';
+                    }
+                }
+            });
+        });
+    </script>
 </body>
 </html>
 

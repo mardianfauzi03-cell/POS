@@ -37,11 +37,7 @@ if ($prod_res) {
     }
 }
 
-// Jika belum memilih produk, pilih produk pertama jika ada
-if ($produk_id === 0 && !empty($products_list)) {
-    $produk_id = intval($products_list[0]['id']);
-}
-
+// Biarkan default kosong (blank) sampai pengguna memilih produk dari pencarian
 // Detail produk terpilih
 $selected_product = null;
 foreach ($products_list as $p) {
@@ -135,7 +131,6 @@ function getBadgeJenis($jenis) {
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
-    <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
@@ -154,11 +149,14 @@ function getBadgeJenis($jenis) {
         .table th { background: #f8fafc; font-size: 0.85rem; font-weight: 600; vertical-align: middle; }
         .table td { font-size: 0.85rem; vertical-align: middle; }
         @media print {
-            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card { display: none !important; }
-            .main-content { margin-left: 0 !important; padding: 0 !important; }
-            body { font-size: 10pt; background: #fff; }
-            .print-header { text-align: center; margin-bottom: 20px; display: block !important; }
-            .table { border: 1px solid #333 !important; }
+            @page { size: A4 landscape; margin: 10mm; }
+            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card, .mobile-report-container, .hide-in-print, #modalReportDetail { display: none !important; }
+            .main-content { margin-left: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
+            .desktop-report-table, .hide-in-mobile { display: block !important; }
+            .table-responsive { overflow: visible !important; }
+            body { font-size: 9pt; background: #fff !important; }
+            .print-header { text-align: center; margin-bottom: 16px; display: block !important; }
+            .table { width: 100% !important; border: 1px solid #333 !important; font-size: 8.5pt !important; }
             .table th, .table td { border: 1px solid #333 !important; padding: 4px 6px !important; }
         }
         .print-header { display: none; }
@@ -500,9 +498,15 @@ function getBadgeJenis($jenis) {
                     </div>
                 </div>
             <?php else: ?>
-                <div class="alert alert-warning">
-                    <i class="fas fa-exclamation-triangle me-2"></i> Belum ada data produk di sistem. Tambahkan produk terlebih dahulu.
-                </div>
+                <?php if (empty($products_list)): ?>
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i> Belum ada data produk di sistem. Tambahkan produk terlebih dahulu.
+                    </div>
+                <?php else: ?>
+                    <div class="alert alert-info border-0 shadow-sm">
+                        <i class="fas fa-search me-2"></i> Silakan pilih atau ketik nama produk di kolom <strong>Pilih / Cari Produk</strong> di atas untuk menampilkan Kartu Stok / Mutasi Stok.
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
@@ -579,6 +583,7 @@ function getBadgeJenis($jenis) {
             if (searchInput) {
                 searchInput.addEventListener('input', function() {
                     const val = this.value.trim();
+                    if (!val && hiddenIdInput) hiddenIdInput.value = '';
                     if (btnClear) btnClear.style.display = val ? 'inline-block' : 'none';
                     renderSuggestions(val);
                 });
