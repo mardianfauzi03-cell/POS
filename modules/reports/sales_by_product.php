@@ -10,6 +10,7 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/schema_helper.php';
 require_once dirname(__DIR__, 2) . '/config/printers/reports.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 
 ensureMasterPosSchema($conn);
 enforceMenuAccess($conn, 'sales_by_product');
@@ -176,6 +177,7 @@ if ($res) {
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .kpi-card {
             background: #fff;
@@ -323,8 +325,70 @@ if ($res) {
                 </div>
             </div>
 
-            <!-- Table Card -->
-            <div class="card border-0 shadow-sm">
+            <!-- Mobile Simple List (Stock Report Style) -->
+            <?php
+            $mobile_sbp_items = [];
+            $kat_counts = [];
+            foreach ($items as $item) {
+                $qty_str = (fmod((float)$item['total_qty'], 1.0) == 0.0) ? number_format($item['total_qty'], 0, ',', '.') : number_format($item['total_qty'], 2, ',', '.');
+                $kat_raw = !empty($item['kategori_nama']) ? (string)$item['kategori_nama'] : 'Tanpa Kategori';
+                $kat_slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($kat_raw));
+                $kat_counts[$kat_slug] = [
+                    'label' => $kat_raw,
+                    'count' => ($kat_counts[$kat_slug]['count'] ?? 0) + 1
+                ];
+                $is_profit = ((float)$item['laba_bersih'] >= 0);
+                $mobile_sbp_items[] = [
+                    'avatar' => getReportInitials($item['nama_produk'], 'PR'),
+                    'avatarTone' => $is_profit ? '' : 'danger',
+                    'title' => (string)$item['nama_produk'],
+                    'badge' => $kat_raw . ' • Laba ' . format_rupiah_id($item['laba_bersih']),
+                    'rightTop' => $qty_str . ' ' . $item['satuan_dasar'],
+                    'rightBottom' => format_rupiah_id($item['penjualan_bersih']),
+                    'search' => $item['nama_produk'] . ' ' . $item['kode_produk'] . ' ' . $kat_raw . ' ' . $item['satuan_dasar'],
+                    'filter' => $kat_slug,
+                    'detail' => [
+                        'avatar' => getReportInitials($item['nama_produk'], 'PR'),
+                        'avatarTone' => $is_profit ? '' : 'danger',
+                        'title' => (string)$item['nama_produk'],
+                        'statusLabel' => $kat_raw,
+                        'statusClass' => 'status-primary',
+                        'subtitle' => 'Kode: ' . $item['kode_produk'],
+                        'highlights' => [
+                            ['label' => 'Terjual', 'value' => $qty_str . ' ' . $item['satuan_dasar'], 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                            ['label' => 'Penjualan Bersih', 'value' => format_rupiah_id($item['penjualan_bersih']), 'bgClass' => 'bg-price', 'valClass' => 'text-primary'],
+                            ['label' => 'HPP / Modal', 'value' => format_rupiah_id($item['total_modal']), 'bgClass' => 'bg-cost', 'valClass' => 'text-secondary'],
+                            ['label' => 'Estimasi Laba', 'value' => format_rupiah_id($item['laba_bersih']), 'bgClass' => $is_profit ? 'bg-margin' : 'bg-danger-soft', 'valClass' => $is_profit ? 'text-success' : 'text-danger']
+                        ],
+                        'summary' => [
+                            ['label' => 'Omzet Kotor', 'value' => format_rupiah_id($item['total_omzet'])],
+                            ['label' => 'Diskon', 'value' => $item['total_diskon'] > 0 ? '-' . format_rupiah_id($item['total_diskon']) : '-', 'valClass' => 'text-danger'],
+                            ['label' => 'Retur Disetujui', 'value' => $item['total_retur'] > 0 ? '-' . format_rupiah_id($item['total_retur']) : '-', 'valClass' => 'text-warning']
+                        ]
+                    ]
+                ];
+            }
+            $sbp_pills = [['value' => 'all', 'label' => 'Semua', 'count' => count($mobile_sbp_items)]];
+            foreach ($kat_counts as $slug => $meta) {
+                $sbp_pills[] = ['value' => $slug, 'label' => $meta['label'], 'count' => $meta['count']];
+            }
+            renderMobileReportList([
+                'id' => 'salesByProduct',
+                'searchPlaceholder' => 'Cari nama atau kode produk...',
+                'pills' => $sbp_pills,
+                'items' => $mobile_sbp_items,
+                'emptyTitle' => 'Belum ada penjualan produk',
+                'emptyText' => 'Tidak ada transaksi pada periode atau filter yang dipilih.',
+                'footerSummary' => [
+                    ['label' => 'Total Penjualan Bersih', 'value' => format_rupiah_id($grand_penjualan_bersih)],
+                    ['label' => 'Total Modal (HPP)', 'value' => format_rupiah_id($grand_modal)],
+                    ['label' => 'Total Estimasi Laba', 'value' => format_rupiah_id($grand_laba), 'highlight' => true]
+                ]
+            ]);
+            ?>
+
+            <!-- Table Card (Desktop & Print) -->
+            <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile">
                 <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-list me-2"></i>Daftar Penjualan per Produk</h6>
                     <span class="badge bg-light text-dark border"><?php echo count($items); ?> Baris Produk</span>
@@ -398,8 +462,10 @@ if ($res) {
         </div>
     </div>
 
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>
 

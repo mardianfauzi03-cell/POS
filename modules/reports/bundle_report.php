@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/bundle_helper.php';
+require_once __DIR__ . '/../../helpers/report_mobile_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 enforceMenuAccess($conn, 'bundle_report');
@@ -106,6 +107,7 @@ $stmtMut->close();
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .bnd-kpi { background: #fff; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; height: 100%; }
         .bnd-kpi small { font-size: 0.76rem; color: #64748b; text-transform: uppercase; font-weight: 700; display: block; margin-bottom: 4px; }
@@ -160,7 +162,44 @@ $stmtMut->close();
 
             <div class="tab-content">
                 <div class="tab-pane fade show active" id="tabPaket">
-                    <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
+                    <?php
+                    $mobBndPaket = [];
+                    foreach ($bundleSales as $r) {
+                        $mobBndPaket[] = [
+                            'avatar' => getReportInitials($r['nama_paket'], 'PK'),
+                            'avatarTone' => 'warning',
+                            'title' => (string)$r['nama_paket'],
+                            'badge' => 'Kode: ' . $r['kode_paket'] . ' • Promo Rp ' . number_format((float)$r['total_diskon'], 0, ',', '.'),
+                            'rightTop' => (int)$r['qty_terjual'] . ' paket',
+                            'rightBottom' => 'Rp ' . number_format((float)$r['total_omzet'], 0, ',', '.'),
+                            'search' => $r['nama_paket'] . ' ' . $r['kode_paket'],
+                            'filter' => 'all',
+                            'detail' => [
+                                'avatar' => getReportInitials($r['nama_paket'], 'PK'),
+                                'avatarTone' => 'warning',
+                                'title' => (string)$r['nama_paket'],
+                                'statusLabel' => (int)$r['qty_terjual'] . ' Terjual',
+                                'statusClass' => 'status-warning',
+                                'subtitle' => 'Kode: ' . $r['kode_paket'],
+                                'highlights' => [
+                                    ['label' => 'Omzet (DPP)', 'value' => 'Rp ' . number_format((float)$r['total_omzet'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary'],
+                                    ['label' => 'Estimasi Laba', 'value' => 'Rp ' . number_format((float)$r['total_laba'], 0, ',', '.'), 'bgClass' => 'bg-stock', 'valClass' => 'text-success']
+                                ],
+                                'summary' => [
+                                    ['label' => 'Total Diskon Promo', 'value' => 'Rp ' . number_format((float)$r['total_diskon'], 0, ',', '.'), 'valClass' => 'text-warning']
+                                ]
+                            ]
+                        ];
+                    }
+                    renderMobileReportList([
+                        'id' => 'bundlePaket',
+                        'searchPlaceholder' => 'Cari nama atau kode paket...',
+                        'items' => $mobBndPaket,
+                        'emptyTitle' => 'Belum ada penjualan paket',
+                        'emptyText' => 'Tidak ada paket bundling terjual pada periode ini.'
+                    ]);
+                    ?>
+                    <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile"><div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead class="table-light"><tr><th>Nama Paket</th><th>Kode</th><th class="text-center">Paket Terjual</th><th class="text-end">Total Diskon Promo</th><th class="text-end">Omzet (DPP)</th><th class="text-end">Estimasi Laba</th></tr></thead>
                             <tbody>
@@ -182,7 +221,45 @@ $stmtMut->close();
                 </div>
 
                 <div class="tab-pane fade" id="tabKomponen">
-                    <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
+                    <?php
+                    $mobBndComp = [];
+                    foreach ($topComps as $r) {
+                        $outQty = formatReportQty($r['total_qty_terpakai']);
+                        $retQty = formatReportQty($r['total_qty_retur']);
+                        $mobBndComp[] = [
+                            'avatar' => getReportInitials($r['nama_komponen'], 'KM'),
+                            'avatarTone' => 'info',
+                            'title' => (string)$r['nama_komponen'],
+                            'badge' => 'Kode: ' . $r['kode_komponen'] . ' • ' . (int)$r['jml_transaksi'] . ' trx',
+                            'rightTop' => '-' . $outQty . ' ' . $r['satuan_dasar'],
+                            'rightTopClass' => 'text-danger',
+                            'rightBottom' => 'Retur: ' . $retQty . ' ' . $r['satuan_dasar'],
+                            'rightBottomClass' => 'text-success',
+                            'search' => $r['nama_komponen'] . ' ' . $r['kode_komponen'],
+                            'filter' => 'all',
+                            'detail' => [
+                                'avatar' => getReportInitials($r['nama_komponen'], 'KM'),
+                                'avatarTone' => 'info',
+                                'title' => (string)$r['nama_komponen'],
+                                'statusLabel' => (int)$r['jml_transaksi'] . ' Transaksi',
+                                'statusClass' => 'status-info',
+                                'subtitle' => 'Kode: ' . $r['kode_komponen'],
+                                'highlights' => [
+                                    ['label' => 'Total Keluar', 'value' => $outQty . ' ' . $r['satuan_dasar'], 'bgClass' => 'bg-danger-soft', 'valClass' => 'text-danger'],
+                                    ['label' => 'Diretur', 'value' => $retQty . ' ' . $r['satuan_dasar'], 'bgClass' => 'bg-stock', 'valClass' => 'text-success']
+                                ]
+                            ]
+                        ];
+                    }
+                    renderMobileReportList([
+                        'id' => 'bundleKomponen',
+                        'searchPlaceholder' => 'Cari komponen atau kode...',
+                        'items' => $mobBndComp,
+                        'emptyTitle' => 'Belum ada pemakaian komponen',
+                        'emptyText' => 'Tidak ada pemakaian komponen bundling pada periode ini.'
+                    ]);
+                    ?>
+                    <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile"><div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead class="table-light"><tr><th>Produk Komponen</th><th>Kode</th><th class="text-center">Transaksi</th><th class="text-end">Total Keluar (Satuan Dasar)</th><th class="text-end">Diretur</th></tr></thead>
                             <tbody>
@@ -203,7 +280,64 @@ $stmtMut->close();
                 </div>
 
                 <div class="tab-pane fade" id="tabMutasi">
-                    <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
+                    <?php
+                    $mobBndMutasi = [];
+                    $bndMutIn = 0;
+                    $bndMutOut = 0;
+                    foreach ($mutasiRows as $m) {
+                        $isRet = ($m['jenis_transaksi'] === 'retur_bundling');
+                        $qIn = (float)($m['qty_masuk'] ?? 0);
+                        $qOut = (float)($m['qty_keluar'] ?? 0);
+                        if ($qIn > 0) $bndMutIn++;
+                        if ($qOut > 0) $bndMutOut++;
+                        $mobBndMutasi[] = [
+                            'avatar' => $qIn > 0 ? '+' : '-',
+                            'avatarTone' => $isRet ? 'success' : 'warning',
+                            'title' => (string)$m['nama_produk'],
+                            'badge' => date('d/m H:i', strtotime($m['tanggal'])) . ' • ' . $m['nomor_referensi'],
+                            'rightTop' => $qIn > 0 ? ('+' . $qIn) : ('-' . $qOut),
+                            'rightTopClass' => $qIn > 0 ? 'text-success' : 'text-danger',
+                            'rightBottom' => 'Saldo: ' . (float)$m['saldo_akhir'],
+                            'search' => $m['nama_produk'] . ' ' . $m['nomor_referensi'] . ' ' . $m['jenis_transaksi'] . ' ' . $m['keterangan'],
+                            'filter' => $isRet ? 'retur' : 'keluar',
+                            'detail' => [
+                                'avatar' => $qIn > 0 ? '+' : '-',
+                                'avatarTone' => $isRet ? 'success' : 'warning',
+                                'title' => (string)$m['nama_produk'],
+                                'statusLabel' => (string)$m['jenis_transaksi'],
+                                'statusClass' => $isRet ? 'status-success' : 'status-warning',
+                                'subtitle' => 'Ref: ' . $m['nomor_referensi'],
+                                'highlights' => [
+                                    ['label' => $qIn > 0 ? 'Masuk' : 'Keluar', 'value' => $qIn > 0 ? ('+' . $qIn) : ('-' . $qOut), 'bgClass' => $qIn > 0 ? 'bg-stock' : 'bg-danger-soft', 'valClass' => $qIn > 0 ? 'text-success' : 'text-danger'],
+                                    ['label' => 'Saldo Akhir', 'value' => (string)(float)$m['saldo_akhir'], 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                                ],
+                                'sections' => [[
+                                    'title' => 'Detail Mutasi Bundling',
+                                    'icon' => 'fas fa-boxes-stacked text-warning',
+                                    'fields' => [
+                                        ['label' => 'Tanggal', 'value' => date('d/m/Y H:i', strtotime($m['tanggal']))],
+                                        ['label' => 'Referensi', 'value' => $m['nomor_referensi']],
+                                        ['label' => 'Keterangan', 'value' => $m['keterangan'] ?: '-', 'fullWidth' => true]
+                                    ]
+                                ]]
+                            ]
+                        ];
+                    }
+                    $bndPills = [
+                        ['value' => 'all', 'label' => 'Semua', 'count' => count($mobBndMutasi)],
+                        ['value' => 'keluar', 'label' => 'Bundling', 'count' => $bndMutOut],
+                        ['value' => 'retur', 'label' => 'Retur', 'count' => $bndMutIn]
+                    ];
+                    renderMobileReportList([
+                        'id' => 'bundleMutasi',
+                        'searchPlaceholder' => 'Cari produk, ref, atau keterangan...',
+                        'pills' => $bndPills,
+                        'items' => $mobBndMutasi,
+                        'emptyTitle' => 'Belum ada mutasi bundling',
+                        'emptyText' => 'Tidak ada mutasi stok akibat bundling pada periode ini.'
+                    ]);
+                    ?>
+                    <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile"><div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead class="table-light"><tr><th>Tanggal</th><th>Ref</th><th>Produk Komponen</th><th>Jenis</th><th class="text-end">Masuk</th><th class="text-end">Keluar</th><th class="text-end">Saldo Akhir</th><th>Keterangan</th></tr></thead>
                             <tbody>
@@ -228,7 +362,9 @@ $stmtMut->close();
             </div>
         </div>
     </div>
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

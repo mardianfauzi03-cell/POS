@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/report_mobile_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 enforceMenuAccess($conn, 'tax_report');
@@ -164,6 +165,7 @@ $stmtCat->close();
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .tax-kpi-card { background: #fff; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; box-shadow: 0 2px 6px rgba(15,23,42,0.04); height: 100%; }
         .tax-kpi-label { font-size: 0.78rem; text-transform: uppercase; font-weight: 700; color: #64748b; margin-bottom: 4px; }
@@ -257,7 +259,45 @@ $stmtCat->close();
 
             <div class="tab-content">
                 <div class="tab-pane fade show active" id="tabHarian">
-                    <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
+                    <?php
+                    $mobTaxDaily = [];
+                    foreach ($dailyRows as $r) {
+                        $tglTxt = date('d/m/Y', strtotime($r['tgl']));
+                        $mobTaxDaily[] = [
+                            'avatar' => date('d', strtotime($r['tgl'])),
+                            'avatarTone' => 'success',
+                            'title' => $tglTxt,
+                            'badge' => (int)$r['jml_trx'] . ' trx • DPP Rp ' . number_format((float)$r['dpp'], 0, ',', '.'),
+                            'rightTop' => 'Pajak: Rp ' . number_format((float)$r['pajak'], 0, ',', '.'),
+                            'rightTopClass' => 'text-success',
+                            'rightBottom' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'),
+                            'search' => $tglTxt . ' ' . date('d M Y', strtotime($r['tgl'])),
+                            'filter' => 'all',
+                            'detail' => [
+                                'avatar' => date('d', strtotime($r['tgl'])),
+                                'avatarTone' => 'success',
+                                'title' => 'Pajak Harian ' . $tglTxt,
+                                'statusLabel' => (int)$r['jml_trx'] . ' Transaksi',
+                                'statusClass' => 'status-success',
+                                'highlights' => [
+                                    ['label' => 'Pajak Terkumpul', 'value' => 'Rp ' . number_format((float)$r['pajak'], 0, ',', '.'), 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                                    ['label' => 'Total Incl. Pajak', 'value' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                                ],
+                                'summary' => [
+                                    ['label' => 'DPP Penjualan', 'value' => 'Rp ' . number_format((float)$r['dpp'], 0, ',', '.')]
+                                ]
+                            ]
+                        ];
+                    }
+                    renderMobileReportList([
+                        'id' => 'taxHarian',
+                        'searchPlaceholder' => 'Cari tanggal...',
+                        'items' => $mobTaxDaily,
+                        'emptyTitle' => 'Belum ada data pajak harian',
+                        'emptyText' => 'Tidak ada transaksi pada periode ini.'
+                    ]);
+                    ?>
+                    <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile"><div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead class="table-light"><tr><th>Tanggal</th><th class="text-center">Transaksi</th><th class="text-end">DPP</th><th class="text-end">Pajak Terkumpul</th><th class="text-end">Total Incl. Pajak</th></tr></thead>
                             <tbody>
@@ -278,7 +318,44 @@ $stmtCat->close();
                 </div>
 
                 <div class="tab-pane fade" id="tabBulanan">
-                    <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
+                    <?php
+                    $mobTaxMonthly = [];
+                    foreach ($monthlyRows as $r) {
+                        $mobTaxMonthly[] = [
+                            'avatar' => 'BL',
+                            'avatarTone' => 'info',
+                            'title' => (string)$r['bulan'],
+                            'badge' => (int)$r['jml_trx'] . ' trx • DPP Rp ' . number_format((float)$r['dpp'], 0, ',', '.'),
+                            'rightTop' => 'Pajak: Rp ' . number_format((float)$r['pajak'], 0, ',', '.'),
+                            'rightTopClass' => 'text-success',
+                            'rightBottom' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'),
+                            'search' => (string)$r['bulan'],
+                            'filter' => 'all',
+                            'detail' => [
+                                'avatar' => 'BL',
+                                'avatarTone' => 'info',
+                                'title' => 'Pajak Bulanan ' . $r['bulan'],
+                                'statusLabel' => (int)$r['jml_trx'] . ' Transaksi',
+                                'statusClass' => 'status-info',
+                                'highlights' => [
+                                    ['label' => 'Pajak Terkumpul', 'value' => 'Rp ' . number_format((float)$r['pajak'], 0, ',', '.'), 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                                    ['label' => 'Total Incl. Pajak', 'value' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                                ],
+                                'summary' => [
+                                    ['label' => 'DPP Penjualan', 'value' => 'Rp ' . number_format((float)$r['dpp'], 0, ',', '.')]
+                                ]
+                            ]
+                        ];
+                    }
+                    renderMobileReportList([
+                        'id' => 'taxBulanan',
+                        'searchPlaceholder' => 'Cari bulan (YYYY-MM)...',
+                        'items' => $mobTaxMonthly,
+                        'emptyTitle' => 'Belum ada data pajak bulanan',
+                        'emptyText' => 'Tidak ada transaksi pada periode ini.'
+                    ]);
+                    ?>
+                    <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile"><div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead class="table-light"><tr><th>Bulan</th><th class="text-center">Transaksi</th><th class="text-end">DPP</th><th class="text-end">Pajak Terkumpul</th><th class="text-end">Total Incl. Pajak</th></tr></thead>
                             <tbody>
@@ -299,7 +376,44 @@ $stmtCat->close();
                 </div>
 
                 <div class="tab-pane fade" id="tabProduk">
-                    <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
+                    <?php
+                    $mobTaxProd = [];
+                    foreach ($prodRows as $r) {
+                        $mobTaxProd[] = [
+                            'avatar' => getReportInitials($r['nama_produk'], 'PR'),
+                            'title' => (string)$r['nama_produk'],
+                            'badge' => $r['kategori_nama'] . ' • Qty ' . number_format((float)$r['total_qty'], 0, ',', '.'),
+                            'rightTop' => 'Pajak: Rp ' . number_format((float)$r['pajak'], 0, ',', '.'),
+                            'rightTopClass' => 'text-success',
+                            'rightBottom' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'),
+                            'search' => $r['nama_produk'] . ' ' . $r['kode_produk'] . ' ' . $r['kategori_nama'],
+                            'filter' => 'all',
+                            'detail' => [
+                                'avatar' => getReportInitials($r['nama_produk'], 'PR'),
+                                'title' => (string)$r['nama_produk'],
+                                'statusLabel' => (string)$r['kategori_nama'],
+                                'statusClass' => 'status-primary',
+                                'subtitle' => 'Kode: ' . $r['kode_produk'],
+                                'highlights' => [
+                                    ['label' => 'Pajak', 'value' => 'Rp ' . number_format((float)$r['pajak'], 0, ',', '.'), 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                                    ['label' => 'Total Incl. Pajak', 'value' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                                ],
+                                'summary' => [
+                                    ['label' => 'Qty Terjual', 'value' => number_format((float)$r['total_qty'], 0, ',', '.')],
+                                    ['label' => 'DPP', 'value' => 'Rp ' . number_format((float)$r['dpp'], 0, ',', '.')]
+                                ]
+                            ]
+                        ];
+                    }
+                    renderMobileReportList([
+                        'id' => 'taxProduk',
+                        'searchPlaceholder' => 'Cari nama atau kode produk...',
+                        'items' => $mobTaxProd,
+                        'emptyTitle' => 'Belum ada data pajak produk',
+                        'emptyText' => 'Tidak ada transaksi pada periode ini.'
+                    ]);
+                    ?>
+                    <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile"><div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead class="table-light"><tr><th>Produk</th><th>Kategori</th><th class="text-center">Qty</th><th class="text-end">DPP</th><th class="text-end">Pajak</th><th class="text-end">Total</th></tr></thead>
                             <tbody>
@@ -321,7 +435,44 @@ $stmtCat->close();
                 </div>
 
                 <div class="tab-pane fade" id="tabKategori">
-                    <div class="card border-0 shadow-sm"><div class="card-body p-0"><div class="table-responsive">
+                    <?php
+                    $mobTaxCat = [];
+                    foreach ($catRows as $r) {
+                        $mobTaxCat[] = [
+                            'avatar' => getReportInitials($r['kategori_nama'], 'KT'),
+                            'avatarTone' => 'warning',
+                            'title' => (string)$r['kategori_nama'],
+                            'badge' => (int)$r['jml_trx'] . ' trx • DPP Rp ' . number_format((float)$r['dpp'], 0, ',', '.'),
+                            'rightTop' => 'Pajak: Rp ' . number_format((float)$r['pajak'], 0, ',', '.'),
+                            'rightTopClass' => 'text-success',
+                            'rightBottom' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'),
+                            'search' => (string)$r['kategori_nama'],
+                            'filter' => 'all',
+                            'detail' => [
+                                'avatar' => getReportInitials($r['kategori_nama'], 'KT'),
+                                'avatarTone' => 'warning',
+                                'title' => (string)$r['kategori_nama'],
+                                'statusLabel' => (int)$r['jml_trx'] . ' Transaksi',
+                                'statusClass' => 'status-warning',
+                                'highlights' => [
+                                    ['label' => 'Pajak', 'value' => 'Rp ' . number_format((float)$r['pajak'], 0, ',', '.'), 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                                    ['label' => 'Total Incl. Pajak', 'value' => 'Rp ' . number_format((float)$r['total'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                                ],
+                                'summary' => [
+                                    ['label' => 'DPP', 'value' => 'Rp ' . number_format((float)$r['dpp'], 0, ',', '.')]
+                                ]
+                            ]
+                        ];
+                    }
+                    renderMobileReportList([
+                        'id' => 'taxKategori',
+                        'searchPlaceholder' => 'Cari nama kategori...',
+                        'items' => $mobTaxCat,
+                        'emptyTitle' => 'Belum ada data pajak kategori',
+                        'emptyText' => 'Tidak ada transaksi pada periode ini.'
+                    ]);
+                    ?>
+                    <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile"><div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead class="table-light"><tr><th>Kategori</th><th class="text-center">Transaksi</th><th class="text-end">DPP</th><th class="text-end">Pajak</th><th class="text-end">Total</th></tr></thead>
                             <tbody>
@@ -344,7 +495,9 @@ $stmtCat->close();
         </div>
     </div>
 
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

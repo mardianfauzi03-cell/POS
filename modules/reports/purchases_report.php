@@ -1,4 +1,4 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'purchases_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; 
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'purchases_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php'; 
 
 // Ambil setting printer laporan PEMBELIAN dari helper terpusat.
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
@@ -29,6 +29,7 @@ function format_rupiah_id($value) {
     <link href="../../assets/css/modules/reports/purchases-report.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -82,6 +83,95 @@ function format_rupiah_id($value) {
         <div class="no-print mb-3 d-flex flex-wrap gap-2 align-items-center">
             <button id="btn-print-purchases-report" class="btn btn-primary" type="button"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
         </div>
+        <?php
+        $start_date_escaped = $conn->real_escape_string($start_date);
+        $end_date_escaped = $conn->real_escape_string($end_date);
+        $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, pembelian.biaya, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id JOIN produk ON pembelian.produk_id = produk.id WHERE DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date_escaped' AND '$end_date_escaped' ORDER BY pembelian.tanggal_pembelian DESC";
+        $result = $conn->query($sql);
+        $purchase_rows = [];
+        $mobile_purchase_items = [];
+        $supplier_counts = [];
+        $total_biaya = 0;
+
+        if ($result && $result->num_rows > 0) {
+            while ($row = $result->fetch_assoc()) {
+                $tanggal_formatted = !empty($row["tanggal_pembelian"]) ? date('d-m-Y H:i:s', strtotime($row["tanggal_pembelian"])) : '-';
+                $tgl_short = !empty($row["tanggal_pembelian"]) ? date('d/m H:i', strtotime($row["tanggal_pembelian"])) : '-';
+                $product_name = (string)($row["product"] ?? '-');
+                $supplier_name = (string)($row["supplier"] ?? '-');
+                $jumlah_display = is_numeric($row["jumlah"]) ? (fmod((float)$row["jumlah"], 1.0) == 0.0 ? number_format((float)$row["jumlah"], 0, ',', '.') : number_format((float)$row["jumlah"], 2, ',', '.')) : (string)($row["jumlah"] ?? '0');
+                $total_cost = (float)($row["total_cost"] ?? 0);
+
+                $row['_tanggal_formatted'] = $tanggal_formatted;
+                $row['_product_name'] = $product_name;
+                $row['_supplier_name'] = $supplier_name;
+                $row['_jumlah_display'] = $jumlah_display;
+                $row['_total_cost'] = $total_cost;
+                $purchase_rows[] = $row;
+                $total_biaya += $total_cost;
+
+                $sup_label = $supplier_name !== '' && $supplier_name !== '-' ? $supplier_name : 'Tanpa Supplier';
+                $sup_slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($sup_label));
+                $supplier_counts[$sup_slug] = [
+                    'label' => $sup_label,
+                    'count' => ($supplier_counts[$sup_slug]['count'] ?? 0) + 1
+                ];
+
+                $mobile_purchase_items[] = [
+                    'avatar' => getReportInitials($product_name, 'PB'),
+                    'avatarTone' => 'info',
+                    'title' => $product_name,
+                    'badge' => $tgl_short . ' • ' . $sup_label,
+                    'rightTop' => $jumlah_display . ' unit',
+                    'rightBottom' => format_rupiah_id($total_cost),
+                    'search' => $product_name . ' ' . $sup_label . ' ' . $tanggal_formatted,
+                    'filter' => $sup_slug,
+                    'detail' => [
+                        'avatar' => getReportInitials($product_name, 'PB'),
+                        'avatarTone' => 'info',
+                        'title' => $product_name,
+                        'statusLabel' => $sup_label,
+                        'statusClass' => 'status-info',
+                        'subtitle' => 'Pembelian Stok',
+                        'highlights' => [
+                            ['label' => 'Jumlah Beli', 'value' => $jumlah_display, 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                            ['label' => 'Biaya Total', 'value' => format_rupiah_id($total_cost), 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                        ],
+                        'sections' => [[
+                            'title' => 'Detail Pembelian',
+                            'icon' => 'fas fa-truck-loading text-primary',
+                            'fields' => [
+                                ['label' => 'Supplier', 'value' => $sup_label],
+                                ['label' => 'Harga Satuan', 'value' => format_rupiah_id($row['biaya'] ?? 0)],
+                                ['label' => 'Tanggal Pembelian', 'value' => $tanggal_formatted, 'fullWidth' => true]
+                            ]
+                        ]]
+                    ]
+                ];
+            }
+        }
+
+        $purchase_pills = [['value' => 'all', 'label' => 'Semua', 'count' => count($mobile_purchase_items)]];
+        if (count($supplier_counts) > 1) {
+            foreach ($supplier_counts as $slug => $meta) {
+                $purchase_pills[] = ['value' => $slug, 'label' => $meta['label'], 'count' => $meta['count']];
+            }
+        }
+
+        renderMobileReportList([
+            'id' => 'purchasesReport',
+            'searchPlaceholder' => 'Cari nama produk atau supplier...',
+            'pills' => $purchase_pills,
+            'items' => $mobile_purchase_items,
+            'emptyTitle' => 'Tidak ada data pembelian',
+            'emptyText' => 'Tidak ada pembelian pada periode tanggal yang dipilih.',
+            'footerSummary' => [
+                ['label' => 'Total Biaya Pembelian', 'value' => format_rupiah_id($total_biaya), 'highlight' => true]
+            ]
+        ]);
+        ?>
+
+        <div class="desktop-report-table hide-in-mobile">
         <div class="print-container">
             <?php if (!empty($settings['logo_toko'])): ?>
                 <?php echo renderStoreLogoReportHtml($settings['logo_toko']); ?>
@@ -107,27 +197,15 @@ function format_rupiah_id($value) {
                 </thead>
                 <tbody>
                     <?php
-                    $start_date_escaped = $conn->real_escape_string($start_date);
-                    $end_date_escaped = $conn->real_escape_string($end_date);
-                    $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id JOIN produk ON pembelian.produk_id = produk.id WHERE DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date_escaped' AND '$end_date_escaped' ORDER BY pembelian.tanggal_pembelian DESC";
-                    $result = $conn->query($sql);
-                    $total_biaya = 0;
-                    if ($result && $result->num_rows > 0) {
-                        while($row = $result->fetch_assoc()) {
-                            $tanggal_formatted = !empty($row["tanggal_pembelian"]) ? date('d-m-Y H:i:s', strtotime($row["tanggal_pembelian"])) : '-';
-                            $product_name = (string)($row["product"] ?? '-');
-                            $supplier_name = (string)($row["supplier"] ?? '-');
-                            $jumlah_display = is_numeric($row["jumlah"]) ? (fmod((float)$row["jumlah"], 1.0) == 0.0 ? number_format((float)$row["jumlah"], 0, ',', '.') : number_format((float)$row["jumlah"], 2, ',', '.')) : (string)($row["jumlah"] ?? '0');
-                            $total_cost = (float)($row["total_cost"] ?? 0);
-
+                    if (!empty($purchase_rows)) {
+                        foreach ($purchase_rows as $row) {
                             echo "<tr>
-                                <td data-label='Produk'><strong>" . htmlspecialchars($product_name) . "</strong></td>
-                                <td data-label='Supplier'>" . htmlspecialchars($supplier_name) . "</td>
-                                <td data-label='Jumlah' style='text-align: center;'>" . htmlspecialchars($jumlah_display) . "</td>
-                                <td data-label='Biaya Total' style='text-align: right; font-weight: 700; color: #4f46e5;'>" . format_rupiah_id($total_cost) . "</td>
-                                <td data-label='Tanggal'>" . htmlspecialchars($tanggal_formatted) . "</td>
+                                <td data-label='Produk'><strong>" . htmlspecialchars($row['_product_name']) . "</strong></td>
+                                <td data-label='Supplier'>" . htmlspecialchars($row['_supplier_name']) . "</td>
+                                <td data-label='Jumlah' style='text-align: center;'>" . htmlspecialchars($row['_jumlah_display']) . "</td>
+                                <td data-label='Biaya Total' style='text-align: right; font-weight: 700; color: #4f46e5;'>" . format_rupiah_id($row['_total_cost']) . "</td>
+                                <td data-label='Tanggal'>" . htmlspecialchars($row['_tanggal_formatted']) . "</td>
                             </tr>";
-                            $total_biaya += $total_cost;
                         }
                     } else {
                         echo "<tr><td colspan='5' class='text-center'>Tidak ada data pembelian</td></tr>";
@@ -140,12 +218,16 @@ function format_rupiah_id($value) {
                 <div class="total-line">Total Biaya Pembelian: <?php echo format_rupiah_id($total_biaya); ?></div>
             </div>
         </div>
+        </div>
         <?php else: ?>
         <div class="alert alert-info mt-4">
             <i class="fas fa-info-circle"></i> Silakan pilih tanggal mulai dan tanggal akhir, lalu klik <strong>Filter</strong> untuk menampilkan laporan.
         </div>
         <?php endif; ?>
+    </div>
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
     
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/report-kiosk-print.js"></script>

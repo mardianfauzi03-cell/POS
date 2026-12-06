@@ -6,6 +6,7 @@ if (!isset($_SESSION['loggedin'])) {
 } 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/report_mobile_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'transaction_detail_report'
 enforceMenuAccess($conn, 'transaction_detail_report'); 
@@ -26,6 +27,7 @@ $settings = $settings_result->fetch_assoc() ?? [];
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=2.0" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -45,7 +47,72 @@ $settings = $settings_result->fetch_assoc() ?? [];
         </nav>
         
         <div class="container-fluid mt-4">
-            <div class="card">
+            <?php
+            $sql = "SELECT pj.id, pj.nomor_struk, p.nama, pj.jumlah, pj.total, pg.nama_lengkap, pj.tanggal_penjualan 
+                    FROM penjualan pj 
+                    LEFT JOIN produk p ON pj.produk_id = p.id 
+                    LEFT JOIN pengguna pg ON pj.kasir_id = pg.id 
+                    ORDER BY pj.tanggal_penjualan DESC";
+            $result = $conn->query($sql);
+            $trx_rows = [];
+            $mobile_trx_items = [];
+
+            if ($result && $result->num_rows > 0) {
+                while ($row = $result->fetch_assoc()) {
+                    $trx_rows[] = $row;
+                    $prod_name = $row['nama'] ?? '-';
+                    $kasir_name = $row['nama_lengkap'] ?? '-';
+                    $tgl_short = date('d/m H:i', strtotime($row['tanggal_penjualan']));
+                    $qty_fmt = formatReportQty($row['jumlah']);
+                    $mobile_trx_items[] = [
+                        'avatar' => getReportInitials($prod_name, 'TX'),
+                        'title' => $prod_name,
+                        'badge' => $tgl_short . ' • #' . $row['nomor_struk'] . ' • ' . $kasir_name,
+                        'rightTop' => $qty_fmt . ' item',
+                        'rightBottom' => 'Rp ' . number_format($row['total'], 0, ',', '.'),
+                        'search' => $prod_name . ' ' . $row['nomor_struk'] . ' ' . $kasir_name,
+                        'filter' => 'all',
+                        'detail' => [
+                            'avatar' => getReportInitials($prod_name, 'TX'),
+                            'title' => $prod_name,
+                            'statusLabel' => '#' . $row['nomor_struk'],
+                            'statusClass' => 'status-info',
+                            'subtitle' => 'Kasir: ' . $kasir_name,
+                            'highlights' => [
+                                ['label' => 'Jumlah', 'value' => $qty_fmt . ' item', 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                                ['label' => 'Total', 'value' => 'Rp ' . number_format($row['total'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                            ],
+                            'sections' => [[
+                                'title' => 'Detail Transaksi',
+                                'icon' => 'fas fa-receipt text-primary',
+                                'fields' => [
+                                    ['label' => 'Nomor Struk', 'value' => $row['nomor_struk']],
+                                    ['label' => 'Tanggal', 'value' => date('d/m/Y H:i', strtotime($row['tanggal_penjualan']))],
+                                    ['label' => 'Kasir', 'value' => $kasir_name, 'fullWidth' => true]
+                                ]
+                            ]],
+                            'action' => [
+                                'label' => 'Lihat / Cetak Struk',
+                                'icon' => 'fa-receipt',
+                                'type' => 'link',
+                                'href' => '../../modules/sales/print_transaction.php?id=' . intval($row['id']),
+                                'target' => '_blank'
+                            ]
+                        ]
+                    ];
+                }
+            }
+
+            renderMobileReportList([
+                'id' => 'transactionsHistory',
+                'searchPlaceholder' => 'Cari no. struk, produk, atau kasir...',
+                'items' => $mobile_trx_items,
+                'emptyTitle' => 'Tidak ada transaksi',
+                'emptyText' => 'Belum ada riwayat transaksi penjualan.'
+            ]);
+            ?>
+
+            <div class="card desktop-report-table hide-in-mobile">
                 <div class="card-header">
                     <h5>Daftar Semua Transaksi</h5>
                 </div>
@@ -65,14 +132,8 @@ $settings = $settings_result->fetch_assoc() ?? [];
                         </thead>
                         <tbody>
                             <?php
-                            $sql = "SELECT pj.id, pj.nomor_struk, p.nama, pj.jumlah, pj.total, pg.nama_lengkap, pj.tanggal_penjualan 
-                                    FROM penjualan pj 
-                                    LEFT JOIN produk p ON pj.produk_id = p.id 
-                                    LEFT JOIN pengguna pg ON pj.kasir_id = pg.id 
-                                    ORDER BY pj.tanggal_penjualan DESC";
-                            $result = $conn->query($sql);
-                            if ($result && $result->num_rows > 0) {
-                                while($row = $result->fetch_assoc()) {
+                            if (!empty($trx_rows)) {
+                                foreach ($trx_rows as $row) {
                                     echo "<tr>";
                                     echo "<td data-label='Nomor Struk'><strong>" . htmlspecialchars($row['nomor_struk']) . "</strong></td>";
                                     echo "<td data-label='Produk'>" . htmlspecialchars($row['nama'] ?? '-') . "</td>";
@@ -99,7 +160,9 @@ $settings = $settings_result->fetch_assoc() ?? [];
         </div>
     </div>
 
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

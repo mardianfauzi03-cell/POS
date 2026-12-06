@@ -14,6 +14,7 @@ require_once dirname(__DIR__, 2) . '/config/printers/sales.php';
 require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/app/root-php/migrate_add_printer_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/layout_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 
 function column_exists($conn, $table_name, $column_name) {
     $table = $conn->real_escape_string($table_name);
@@ -69,6 +70,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/transaction-detail-report.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     
     <!-- PRINTER LAYOUT SETTINGS - Dynamic CSS -->
     <!-- FUNGSI: CSS yang di-generate otomatis dari setting margin, ukuran kertas, & font
@@ -180,8 +182,132 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                 </div>
             </div>
 
-            <!-- Detail Table -->
-            <div class="table-card">
+            <?php
+            $detail_query = "SELECT 
+                            td.nomor_struk,
+                            td.tanggal_transaksi,
+                            td.nama_produk,
+                            td.satuan_digunakan,
+                            td.harga_jual,
+                            td.harga_beli,
+                            {$diskon_detail_expr} as diskon,
+                            td.jumlah,
+                            (td.jumlah * CASE 
+                                WHEN td.berat_kg_satuan IS NULL OR td.berat_kg_satuan <= 0 THEN 1 
+                                ELSE td.berat_kg_satuan 
+                            END) as jumlah_konversi,
+                            td.subtotal,
+                            td.keuntungan,
+                            td.nama_kasir AS kasir_name
+                            FROM transaksi_detail td
+                            WHERE DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+
+            if (!empty($nomor_struk)) {
+                $nomor_struk_esc = $conn->real_escape_string($nomor_struk);
+                $detail_query .= " AND td.nomor_struk LIKE '%$nomor_struk_esc%'";
+            }
+
+            $detail_query .= " ORDER BY td.tanggal_transaksi DESC, td.nomor_struk DESC";
+            $detail_result = $conn->query($detail_query);
+            $detail_rows = [];
+            $mobile_td_items = [];
+            $kasir_counts = [];
+
+            if ($detail_result && $detail_result->num_rows > 0) {
+                while ($row = $detail_result->fetch_assoc()) {
+                    $qty_asli = (float)($row['jumlah'] ?? 0);
+                    $qty_konversi = (float)($row['jumlah_konversi'] ?? $row['jumlah'] ?? 0);
+                    $qty_display = (fmod($qty_asli, 1.0) == 0.0)
+                        ? number_format($qty_asli, 0, ',', '.')
+                        : number_format($qty_asli, 3, ',', '.');
+                    $qty_konversi_display = (fmod($qty_konversi, 1.0) == 0.0)
+                        ? number_format($qty_konversi, 0, ',', '.')
+                        : number_format($qty_konversi, 3, ',', '.');
+                    $show_konversi_info = abs($qty_konversi - $qty_asli) > 0.0001;
+
+                    $row['_qty_display'] = $qty_display;
+                    $row['_qty_konversi_display'] = $qty_konversi_display;
+                    $row['_show_konversi_info'] = $show_konversi_info;
+                    $detail_rows[] = $row;
+
+                    $kasir_raw = !empty($row['kasir_name']) ? (string)$row['kasir_name'] : 'Kasir';
+                    $kasir_slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($kasir_raw));
+                    $kasir_counts[$kasir_slug] = [
+                        'label' => $kasir_raw,
+                        'count' => ($kasir_counts[$kasir_slug]['count'] ?? 0) + 1
+                    ];
+
+                    $produk_full = $row['nama_produk'] . (!empty($row['satuan_digunakan']) ? ' (' . $row['satuan_digunakan'] . ')' : '');
+                    $unit_short = !empty($row['satuan_digunakan']) ? $row['satuan_digunakan'] : 'item';
+                    $tgl_short = date('d/m H:i', strtotime($row['tanggal_transaksi']));
+                    $profit_val = (float)($row['keuntungan'] ?? 0);
+
+                    $mobile_td_items[] = [
+                        'avatar' => getReportInitials($row['nama_produk'], 'TR'),
+                        'avatarTone' => $profit_val >= 0 ? '' : 'danger',
+                        'title' => $produk_full,
+                        'badge' => $tgl_short . ' • #' . $row['nomor_struk'] . ' • ' . $kasir_raw,
+                        'rightTop' => $qty_display . ' ' . $unit_short,
+                        'rightBottom' => 'Rp ' . number_format($row['subtotal'], 0, ',', '.'),
+                        'search' => $produk_full . ' ' . $row['nomor_struk'] . ' ' . $kasir_raw,
+                        'filter' => $kasir_slug,
+                        'detail' => [
+                            'avatar' => getReportInitials($row['nama_produk'], 'TR'),
+                            'avatarTone' => $profit_val >= 0 ? '' : 'danger',
+                            'title' => $produk_full,
+                            'statusLabel' => '#' . $row['nomor_struk'],
+                            'statusClass' => 'status-info',
+                            'subtitle' => 'Kasir: ' . $kasir_raw,
+                            'highlights' => [
+                                ['label' => 'Total', 'value' => 'Rp ' . number_format($row['subtotal'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary'],
+                                ['label' => 'Keuntungan', 'value' => 'Rp ' . number_format($profit_val, 0, ',', '.'), 'bgClass' => $profit_val >= 0 ? 'bg-stock' : 'bg-danger-soft', 'valClass' => $profit_val >= 0 ? 'text-success' : 'text-danger'],
+                                ['label' => 'Harga Jual', 'value' => 'Rp ' . number_format($row['harga_jual'], 0, ',', '.'), 'bgClass' => 'bg-cost', 'valClass' => 'text-dark'],
+                                ['label' => 'Harga Modal', 'value' => 'Rp ' . number_format($row['harga_beli'], 0, ',', '.'), 'bgClass' => 'bg-cost', 'valClass' => 'text-secondary']
+                            ],
+                            'sections' => [[
+                                'title' => 'Informasi Transaksi',
+                                'icon' => 'fas fa-receipt text-primary',
+                                'fields' => [
+                                    ['label' => 'Tanggal & Jam', 'value' => date('d/m/Y H:i', strtotime($row['tanggal_transaksi']))],
+                                    ['label' => 'Qty', 'value' => $qty_display . ' ' . $unit_short . ($show_konversi_info ? ' (= ' . $qty_konversi_display . ' item)' : '')],
+                                    ['label' => 'Diskon', 'value' => 'Rp ' . number_format($row['diskon'] ?? 0, 0, ',', '.')],
+                                    ['label' => 'Kasir', 'value' => $kasir_raw]
+                                ]
+                            ]],
+                            'action' => [
+                                'label' => 'Cetak Ulang Struk',
+                                'icon' => 'fa-print',
+                                'type' => 'reprint',
+                                'value' => (string)$row['nomor_struk']
+                            ]
+                        ]
+                    ];
+                }
+            }
+
+            $td_pills = [['value' => 'all', 'label' => 'Semua', 'count' => count($mobile_td_items)]];
+            if (count($kasir_counts) > 1) {
+                foreach ($kasir_counts as $slug => $meta) {
+                    $td_pills[] = ['value' => $slug, 'label' => $meta['label'], 'count' => $meta['count']];
+                }
+            }
+
+            renderMobileReportList([
+                'id' => 'transactionDetail',
+                'searchPlaceholder' => 'Cari produk, no. struk, atau kasir...',
+                'pills' => $td_pills,
+                'items' => $mobile_td_items,
+                'emptyTitle' => 'Tidak ada detail transaksi',
+                'emptyText' => 'Coba ubah tanggal atau filter nomor struk.',
+                'footerSummary' => [
+                    ['label' => 'Total Penjualan', 'value' => 'Rp ' . number_format($total_row['total_penjualan'] ?? 0, 0, ',', '.')],
+                    ['label' => 'Total Keuntungan', 'value' => 'Rp ' . number_format($total_row['total_keuntungan'] ?? 0, 0, ',', '.'), 'highlight' => true]
+                ]
+            ]);
+            ?>
+
+            <!-- Detail Table (Desktop & Print) -->
+            <div class="table-card desktop-report-table hide-in-mobile">
                 <div class="table-responsive">
                     <div class="table-scroll-container">
                         <table class="table table-hover">
@@ -202,36 +328,8 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                         </thead>
                         <tbody>
                             <?php
-                            $detail_query = "SELECT 
-                                            td.nomor_struk,
-                                            td.tanggal_transaksi,
-                                            td.nama_produk,
-                                            td.satuan_digunakan,
-                                            td.harga_jual,
-                                            td.harga_beli,
-                                            {$diskon_detail_expr} as diskon,
-                                            td.jumlah,
-                                            (td.jumlah * CASE 
-                                                WHEN td.berat_kg_satuan IS NULL OR td.berat_kg_satuan <= 0 THEN 1 
-                                                ELSE td.berat_kg_satuan 
-                                            END) as jumlah_konversi,
-                                            td.subtotal,
-                                            td.keuntungan,
-                                            td.nama_kasir AS kasir_name
-                                            FROM transaksi_detail td
-                                            WHERE DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
-                            
-                            if (!empty($nomor_struk)) {
-                                $nomor_struk_esc = $conn->real_escape_string($nomor_struk);
-                                $detail_query .= " AND td.nomor_struk LIKE '%$nomor_struk_esc%'";
-                            }
-                            
-                            $detail_query .= " ORDER BY td.tanggal_transaksi DESC, td.nomor_struk DESC";
-                            
-                            $detail_result = $conn->query($detail_query);
-                            
-                            if ($detail_result && $detail_result->num_rows > 0) {
-                                while ($row = $detail_result->fetch_assoc()) {
+                            if (!empty($detail_rows)) {
+                                foreach ($detail_rows as $row) {
                                     ?>
                                     <tr>
                                         <td data-label="Nomor Struk">
@@ -248,20 +346,9 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                                             ?>
                                         </td>
                                         <td data-label="Qty" class="text-center">
-                                            <?php
-                                            $qty_asli = (float)($row['jumlah'] ?? 0);
-                                            $qty_konversi = (float)($row['jumlah_konversi'] ?? $row['jumlah'] ?? 0);
-                                            $qty_display = (fmod($qty_asli, 1.0) == 0.0)
-                                                ? number_format($qty_asli, 0, ',', '.')
-                                                : number_format($qty_asli, 3, ',', '.');
-                                            $qty_konversi_display = (fmod($qty_konversi, 1.0) == 0.0)
-                                                ? number_format($qty_konversi, 0, ',', '.')
-                                                : number_format($qty_konversi, 3, ',', '.');
-                                            $show_konversi_info = abs($qty_konversi - $qty_asli) > 0.0001;
-                                            ?>
-                                            <span class="badge bg-secondary"><?php echo $qty_display; ?></span>
-                                            <?php if ($show_konversi_info): ?>
-                                                <br><small class="text-muted">= <?php echo $qty_konversi_display; ?> item</small>
+                                            <span class="badge bg-secondary"><?php echo $row['_qty_display']; ?></span>
+                                            <?php if ($row['_show_konversi_info']): ?>
+                                                <br><small class="text-muted">= <?php echo $row['_qty_konversi_display']; ?> item</small>
                                             <?php endif; ?>
                                         </td>
                                         <td data-label="Harga Jual" class="text-end">Rp <?php echo number_format($row['harga_jual'], 0, ',', '.'); ?></td>
@@ -303,8 +390,10 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
         </div>
     </div>
 
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/report-kiosk-print.js"></script>
     <script src="../../assets/js/modules/reports/transaction-detail-report.js"></script>

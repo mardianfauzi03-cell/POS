@@ -4,6 +4,7 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/price_calculator.php';
 require_once dirname(__DIR__, 2) . '/config/printers/reports.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'profit_report'
 enforceMenuAccess($conn, 'profit_report');
@@ -33,6 +34,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/profit-report.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
@@ -155,6 +157,216 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     </div>
                 </div>
             </div>
+            <?php
+            $where_profit = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+            if ($selected_level_id !== null) {
+                $where_profit .= " AND level_pelanggan_id = $selected_level_id";
+            }
+
+            $sql = "SELECT produk_id, nama_produk, 
+                SUM(jumlah * CASE 
+                    WHEN berat_kg_satuan IS NULL OR berat_kg_satuan <= 0 THEN 1 
+                    ELSE berat_kg_satuan 
+                END) as total_qty, 
+                SUM(subtotal) as omset, 
+                SUM(subtotal - keuntungan) as modal, 
+                SUM(keuntungan) as total_keuntungan 
+                FROM transaksi_detail 
+                WHERE $where_profit
+                GROUP BY produk_id, nama_produk 
+                ORDER BY total_keuntungan DESC";
+            $result = $conn->query($sql);
+            $profit_rows = [];
+            $mobile_profit_items = [];
+            $count_profit_pos = 0;
+            $count_profit_neg = 0;
+            $grand_total_keuntungan = 0;
+            $grand_total_qty = 0;
+            $grand_total_omset = 0;
+            $grand_total_modal = 0;
+
+            if ($result && $result->num_rows > 0) {
+                while ($row = $result->fetch_assoc()) {
+                    $keuntungan = (float)($row["total_keuntungan"] ?? 0);
+                    $omset = (float)($row["omset"] ?? 0);
+                    $modal = (float)($row["modal"] ?? 0);
+                    $qty = (float)($row["total_qty"] ?? 0);
+                    $total_qty = (fmod($qty, 1.0) == 0.0)
+                        ? number_format($qty, 0, ',', '.')
+                        : number_format($qty, 3, ',', '.');
+                    $price_per_kg = format_price_per_kg($modal, $row["nama_produk"]);
+
+                    $row['_keuntungan'] = $keuntungan;
+                    $row['_omset'] = $omset;
+                    $row['_modal'] = $modal;
+                    $row['_total_qty'] = $total_qty;
+                    $row['_price_per_kg'] = $price_per_kg;
+                    $profit_rows[] = $row;
+
+                    $grand_total_keuntungan += $keuntungan;
+                    $grand_total_qty += $qty;
+                    $grand_total_omset += $omset;
+                    $grand_total_modal += $modal;
+
+                    $is_pos = ($keuntungan >= 0);
+                    if ($is_pos) $count_profit_pos++;
+                    else $count_profit_neg++;
+
+                    $margin_pct = $omset > 0 ? round(($keuntungan / $omset) * 100, 1) : 0;
+                    $mobile_profit_items[] = [
+                        'avatar' => getReportInitials($row['nama_produk'], 'LB'),
+                        'avatarTone' => $is_pos ? 'success' : 'danger',
+                        'title' => (string)$row['nama_produk'],
+                        'badge' => 'Omset Rp ' . number_format($omset, 0, ',', '.') . ' • Modal Rp ' . number_format($modal, 0, ',', '.'),
+                        'rightTop' => $total_qty . ' terjual',
+                        'rightBottom' => 'Rp ' . number_format($keuntungan, 0, ',', '.'),
+                        'rightBottomClass' => $is_pos ? 'text-success' : 'text-danger',
+                        'search' => $row['nama_produk'] . ' ' . ($price_per_kg ?? ''),
+                        'filter' => $is_pos ? 'untung' : 'rugi',
+                        'detail' => [
+                            'avatar' => getReportInitials($row['nama_produk'], 'LB'),
+                            'avatarTone' => $is_pos ? 'success' : 'danger',
+                            'title' => (string)$row['nama_produk'],
+                            'statusLabel' => $is_pos ? 'Untung' : 'Rugi',
+                            'statusClass' => $is_pos ? 'status-success' : 'status-danger',
+                            'subtitle' => !empty($price_per_kg) ? $price_per_kg : 'Margin ' . $margin_pct . '%',
+                            'highlights' => [
+                                ['label' => 'Keuntungan', 'value' => 'Rp ' . number_format($keuntungan, 0, ',', '.'), 'bgClass' => $is_pos ? 'bg-stock' : 'bg-danger-soft', 'valClass' => $is_pos ? 'text-success' : 'text-danger'],
+                                ['label' => 'Qty Terjual', 'value' => $total_qty, 'bgClass' => 'bg-price', 'valClass' => 'text-primary'],
+                                ['label' => 'Omset', 'value' => 'Rp ' . number_format($omset, 0, ',', '.'), 'bgClass' => 'bg-margin', 'valClass' => 'text-indigo'],
+                                ['label' => 'Modal', 'value' => 'Rp ' . number_format($modal, 0, ',', '.'), 'bgClass' => 'bg-cost', 'valClass' => 'text-secondary']
+                            ]
+                        ]
+                    ];
+                }
+            }
+
+            $potongan_retur_approved = 0;
+            $sql_retur_approved = "SELECT COALESCE(SUM(
+                    CASE
+                        WHEN td.total_qty > 0 THEN r.jumlah_retur * (td.total_keuntungan / td.total_qty)
+                        ELSE 0
+                    END
+                ), 0) AS total_potongan_profit
+                FROM retur_penjualan r
+                LEFT JOIN (
+                    SELECT nomor_struk, produk_id,
+                           SUM(COALESCE(jumlah, 0)) AS total_qty,
+                           SUM(COALESCE(keuntungan, 0)) AS total_keuntungan
+                    FROM transaksi_detail
+                    GROUP BY nomor_struk, produk_id
+                ) td ON td.nomor_struk = r.nomor_struk AND td.produk_id = r.produk_id
+                WHERE DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
+                  AND r.status = 'approved'";
+            $result_retur_approved = $conn->query($sql_retur_approved);
+            if ($result_retur_approved && $result_retur_approved->num_rows > 0) {
+                $row_retur_approved = $result_retur_approved->fetch_assoc();
+                $potongan_retur_approved = (float)($row_retur_approved['total_potongan_profit'] ?? 0);
+            }
+
+            $retur_profit_details = [];
+            $sql_retur_detail = "SELECT
+                    r.produk_id,
+                    COALESCE(MAX(r.nama_produk), CONCAT('Produk #', r.produk_id)) AS nama_produk,
+                    SUM(COALESCE(r.jumlah_retur, 0)) AS qty_retur,
+                    SUM(
+                        CASE
+                            WHEN td.total_qty > 0 THEN r.jumlah_retur * (td.total_keuntungan / td.total_qty)
+                            ELSE 0
+                        END
+                    ) AS total_potongan_profit
+                FROM retur_penjualan r
+                LEFT JOIN (
+                    SELECT nomor_struk, produk_id,
+                           SUM(COALESCE(jumlah, 0)) AS total_qty,
+                           SUM(COALESCE(keuntungan, 0)) AS total_keuntungan
+                    FROM transaksi_detail
+                    GROUP BY nomor_struk, produk_id
+                ) td ON td.nomor_struk = r.nomor_struk AND td.produk_id = r.produk_id
+                WHERE DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
+                  AND r.status = 'approved'
+                GROUP BY r.produk_id
+                ORDER BY total_potongan_profit DESC, nama_produk ASC";
+            $result_retur_detail = $conn->query($sql_retur_detail);
+            if ($result_retur_detail && $result_retur_detail->num_rows > 0) {
+                while ($row_retur_detail = $result_retur_detail->fetch_assoc()) {
+                    $retur_profit_details[] = $row_retur_detail;
+                }
+            }
+
+            $gross_profit = $grand_total_keuntungan;
+            $net_profit_final = $gross_profit - $potongan_retur_approved;
+
+            $profit_pills = [['value' => 'all', 'label' => 'Semua', 'count' => count($mobile_profit_items)]];
+            if ($count_profit_neg > 0) {
+                $profit_pills[] = ['value' => 'untung', 'label' => 'Untung', 'count' => $count_profit_pos];
+                $profit_pills[] = ['value' => 'rugi', 'label' => 'Rugi', 'count' => $count_profit_neg];
+            }
+
+            echo '<div class="no-print">';
+            renderMobileReportList([
+                'id' => 'profitReport',
+                'searchPlaceholder' => 'Cari nama produk...',
+                'pills' => $profit_pills,
+                'items' => $mobile_profit_items,
+                'emptyTitle' => 'Tidak ada data keuntungan',
+                'emptyText' => 'Tidak ada transaksi pada periode atau level yang dipilih.',
+                'footerSummary' => [
+                    ['label' => 'Total Omset', 'value' => 'Rp ' . number_format($grand_total_omset, 0, ',', '.')],
+                    ['label' => 'Total Modal', 'value' => 'Rp ' . number_format($grand_total_modal, 0, ',', '.')],
+                    ['label' => 'Potongan Retur (Disetujui)', 'value' => '-Rp ' . number_format($potongan_retur_approved, 0, ',', '.')],
+                    ['label' => 'Keuntungan Bersih (Final)', 'value' => 'Rp ' . number_format($net_profit_final, 0, ',', '.'), 'highlight' => true]
+                ]
+            ]);
+
+            if (!empty($retur_profit_details)) {
+                $mobile_retur_items = [];
+                foreach ($retur_profit_details as $detail) {
+                    $qty_r = (float)($detail['qty_retur'] ?? 0);
+                    $tot_pot = (float)($detail['total_potongan_profit'] ?? 0);
+                    $pot_unit = $qty_r > 0 ? ($tot_pot / $qty_r) : 0;
+                    $qty_r_disp = (fmod($qty_r, 1.0) == 0.0) ? number_format($qty_r, 0, ',', '.') : number_format($qty_r, 3, ',', '.');
+                    $mobile_retur_items[] = [
+                        'avatar' => getReportInitials($detail['nama_produk'] ?? 'RT', 'RT'),
+                        'avatarTone' => 'danger',
+                        'title' => (string)($detail['nama_produk'] ?? '-'),
+                        'badge' => 'Potongan/Unit: Rp ' . number_format($pot_unit, 0, ',', '.'),
+                        'rightTop' => $qty_r_disp . ' retur',
+                        'rightBottom' => '-Rp ' . number_format($tot_pot, 0, ',', '.'),
+                        'rightBottomClass' => 'text-danger',
+                        'search' => (string)($detail['nama_produk'] ?? ''),
+                        'filter' => 'all',
+                        'detail' => [
+                            'avatar' => getReportInitials($detail['nama_produk'] ?? 'RT', 'RT'),
+                            'avatarTone' => 'danger',
+                            'title' => (string)($detail['nama_produk'] ?? '-'),
+                            'statusLabel' => 'Retur Disetujui',
+                            'statusClass' => 'status-danger',
+                            'highlights' => [
+                                ['label' => 'Qty Retur', 'value' => $qty_r_disp, 'bgClass' => 'bg-cost', 'valClass' => 'text-dark'],
+                                ['label' => 'Total Potongan', 'value' => 'Rp ' . number_format($tot_pot, 0, ',', '.'), 'bgClass' => 'bg-danger-soft', 'valClass' => 'text-danger']
+                            ],
+                            'sections' => [[
+                                'title' => 'Rincian Potongan Profit',
+                                'icon' => 'fas fa-undo text-danger',
+                                'fields' => [
+                                    ['label' => 'Potongan Profit / Unit', 'value' => 'Rp ' . number_format($pot_unit, 0, ',', '.'), 'fullWidth' => true]
+                                ]
+                            ]]
+                        ]
+                    ];
+                }
+                echo '<h6 class="fw-bold mb-2 hide-in-desktop">Potongan Profit Retur (Disetujui)</h6>';
+                renderMobileReportList([
+                    'id' => 'profitReturReport',
+                    'searchPlaceholder' => 'Cari produk retur...',
+                    'items' => $mobile_retur_items
+                ]);
+            }
+            echo '</div>';
+            ?>
+
+            <div class="desktop-report-table hide-in-mobile">
             <div class="table-scroll-container">
                 <table class="table table-hover mb-0" style="border-collapse: collapse; border: 2px solid #333;">
                 <thead style="background: #f0f0f0; border: 2px solid #333;">
@@ -168,122 +380,23 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 </thead>
                 <tbody>
                 <?php
-                // Laporan keuntungan menggunakan data transaksi_detail.
-                // Kolom jumlah disimpan dalam satuan transaksi (mis. dus),
-                // sedangkan konversinya disimpan di berat_kg_satuan.
-                // Jadi Qty Terjual (satuan dasar/item) = jumlah * konversi.
-                $where_profit = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
-                if ($selected_level_id !== null) {
-                    $where_profit .= " AND level_pelanggan_id = $selected_level_id";
-                }
-
-                $sql = "SELECT produk_id, nama_produk, 
-                    SUM(jumlah * CASE 
-                        WHEN berat_kg_satuan IS NULL OR berat_kg_satuan <= 0 THEN 1 
-                        ELSE berat_kg_satuan 
-                    END) as total_qty, 
-                    SUM(subtotal) as omset, 
-                    SUM(subtotal - keuntungan) as modal, 
-                    SUM(keuntungan) as total_keuntungan 
-                    FROM transaksi_detail 
-                    WHERE $where_profit
-                    GROUP BY produk_id, nama_produk 
-                    ORDER BY total_keuntungan DESC";
-                $result = $conn->query($sql);
-                $grand_total_keuntungan = 0;
-                   $grand_total_qty = 0;
-                   $grand_total_omset = 0;
-                   $grand_total_modal = 0;
-                         $total_piutang_belum_lunas = 0;
-                         $total_pembayaran_piutang = 0;
-                   if ($result && $result->num_rows > 0) {
-                    while($row = $result->fetch_assoc()) {
-                        $keuntungan = $row["total_keuntungan"] ?? 0;
-                           $omset = $row["omset"] ?? 0;
-                           $modal = $row["modal"] ?? 0;
-                                    $qty = (float)($row["total_qty"] ?? 0);
-                                $total_qty = (fmod($qty, 1.0) == 0.0)
-                                     ? number_format($qty, 0, ',', '.')
-                                     : number_format($qty, 3, ',', '.');
-                        $price_per_kg = format_price_per_kg($modal, $row["nama_produk"]);
-                        
-                           echo "<tr style='border: 2px solid #333;'>";
-                           echo "<td data-label='Produk' style='border: 2px solid #333; padding: 7px;'><strong>" . htmlspecialchars($row["nama_produk"]) . "</strong>";
-                        if (!empty($price_per_kg)) {
-                            echo "<br><small style='font-style: italic; color: #666;'>(" . $price_per_kg . ")</small>";
+                if (!empty($profit_rows)) {
+                    foreach ($profit_rows as $row) {
+                        echo "<tr style='border: 2px solid #333;'>";
+                        echo "<td data-label='Produk' style='border: 2px solid #333; padding: 7px;'><strong>" . htmlspecialchars($row["nama_produk"]) . "</strong>";
+                        if (!empty($row['_price_per_kg'])) {
+                            echo "<br><small style='font-style: italic; color: #666;'>(" . $row['_price_per_kg'] . ")</small>";
                         }
                         echo "</td>";
-                        echo "<td data-label='Qty Terjual' style='border: 2px solid #333; padding: 7px; text-align: center;'>" . $total_qty . "</td>";
-                        echo "<td data-label='Omset' style='border: 2px solid #333; padding: 7px; text-align: right;'>Rp " . number_format($omset, 0, ',', '.') . "</td>";
-                        echo "<td data-label='Modal' style='border: 2px solid #333; padding: 7px; text-align: right;'>Rp " . number_format($modal, 0, ',', '.') . "</td>";
-                        echo "<td data-label='Keuntungan' style='border: 2px solid #333; padding: 7px; text-align: right; font-weight: 700; color: #16a34a;'>Rp " . number_format($keuntungan, 0, ',', '.') . "</td>";
+                        echo "<td data-label='Qty Terjual' style='border: 2px solid #333; padding: 7px; text-align: center;'>" . $row['_total_qty'] . "</td>";
+                        echo "<td data-label='Omset' style='border: 2px solid #333; padding: 7px; text-align: right;'>Rp " . number_format($row['_omset'], 0, ',', '.') . "</td>";
+                        echo "<td data-label='Modal' style='border: 2px solid #333; padding: 7px; text-align: right;'>Rp " . number_format($row['_modal'], 0, ',', '.') . "</td>";
+                        echo "<td data-label='Keuntungan' style='border: 2px solid #333; padding: 7px; text-align: right; font-weight: 700; color: #16a34a;'>Rp " . number_format($row['_keuntungan'], 0, ',', '.') . "</td>";
                         echo "</tr>";
-                        $grand_total_keuntungan += $keuntungan;
-                           $grand_total_qty += $qty;
-                           $grand_total_omset += $omset;
-                           $grand_total_modal += $modal;
                     }
                 } else {
                     echo "<tr><td colspan='5'>Tidak ada data</td></tr>";
                 }
-
-                $potongan_retur_approved = 0;
-                // Potongan untuk net profit dihitung dari estimasi keuntungan item yang diretur,
-                // bukan dari total nilai retur (omzet), agar hasil profit tidak bias.
-                $sql_retur_approved = "SELECT COALESCE(SUM(
-                        CASE
-                            WHEN td.total_qty > 0 THEN r.jumlah_retur * (td.total_keuntungan / td.total_qty)
-                            ELSE 0
-                        END
-                    ), 0) AS total_potongan_profit
-                    FROM retur_penjualan r
-                    LEFT JOIN (
-                        SELECT nomor_struk, produk_id,
-                               SUM(COALESCE(jumlah, 0)) AS total_qty,
-                               SUM(COALESCE(keuntungan, 0)) AS total_keuntungan
-                        FROM transaksi_detail
-                        GROUP BY nomor_struk, produk_id
-                    ) td ON td.nomor_struk = r.nomor_struk AND td.produk_id = r.produk_id
-                    WHERE DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
-                      AND r.status = 'approved'";
-                $result_retur_approved = $conn->query($sql_retur_approved);
-                if ($result_retur_approved && $result_retur_approved->num_rows > 0) {
-                    $row_retur_approved = $result_retur_approved->fetch_assoc();
-                    $potongan_retur_approved = (float)($row_retur_approved['total_potongan_profit'] ?? 0);
-                }
-
-                $retur_profit_details = [];
-                $sql_retur_detail = "SELECT
-                        r.produk_id,
-                        COALESCE(MAX(r.nama_produk), CONCAT('Produk #', r.produk_id)) AS nama_produk,
-                        SUM(COALESCE(r.jumlah_retur, 0)) AS qty_retur,
-                        SUM(
-                            CASE
-                                WHEN td.total_qty > 0 THEN r.jumlah_retur * (td.total_keuntungan / td.total_qty)
-                                ELSE 0
-                            END
-                        ) AS total_potongan_profit
-                    FROM retur_penjualan r
-                    LEFT JOIN (
-                        SELECT nomor_struk, produk_id,
-                               SUM(COALESCE(jumlah, 0)) AS total_qty,
-                               SUM(COALESCE(keuntungan, 0)) AS total_keuntungan
-                        FROM transaksi_detail
-                        GROUP BY nomor_struk, produk_id
-                    ) td ON td.nomor_struk = r.nomor_struk AND td.produk_id = r.produk_id
-                    WHERE DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
-                      AND r.status = 'approved'
-                    GROUP BY r.produk_id
-                    ORDER BY total_potongan_profit DESC, nama_produk ASC";
-                $result_retur_detail = $conn->query($sql_retur_detail);
-                if ($result_retur_detail && $result_retur_detail->num_rows > 0) {
-                    while ($row_retur_detail = $result_retur_detail->fetch_assoc()) {
-                        $retur_profit_details[] = $row_retur_detail;
-                    }
-                }
-
-                $gross_profit = $grand_total_keuntungan;
-                    $net_profit_final = $gross_profit - $potongan_retur_approved;
                 ?>
                 </tbody>
                 <tfoot>
@@ -345,6 +458,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 </table>
                 </div>
             </div>
+            </div>
         </div>
         <?php else: ?>
         <div class="alert alert-info mt-4">
@@ -352,7 +466,9 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
         </div>
         <?php endif; ?>
     </div>
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
     
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/report-kiosk-print.js"></script>

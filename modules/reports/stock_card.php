@@ -10,6 +10,7 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/schema_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 
 ensureMasterPosSchema($conn);
 enforceMenuAccess($conn, 'stock_card');
@@ -136,6 +137,7 @@ function getBadgeJenis($jenis) {
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .kpi-card {
             background: #fff;
@@ -295,8 +297,132 @@ function getBadgeJenis($jenis) {
                     </div>
                 </div>
 
-                <!-- Mutation Detail Table -->
-                <div class="card border-0 shadow-sm">
+                <!-- Mobile Simple List (Stock Report Style) -->
+                <?php
+                $jenis_label_map = [
+                    'pembelian' => 'Pembelian',
+                    'penjualan' => 'Penjualan',
+                    'retur_pembelian' => 'Retur Beli',
+                    'retur_penjualan' => 'Retur Jual',
+                    'stok_opname' => 'Stok Opname',
+                    'penyesuaian_stok' => 'Penyesuaian',
+                    'bundling' => 'Bundling',
+                    'retur_bundling' => 'Retur Bundling'
+                ];
+                $satuan_prd = (string)$selected_product['satuan'];
+                $saldo_awal_fmt = (fmod($saldo_awal_periode, 1.0) == 0.0) ? number_format($saldo_awal_periode, 0, ',', '.') : number_format($saldo_awal_periode, 2, ',', '.');
+                $mobile_sc_items = [];
+                $count_masuk = 0;
+                $count_keluar = 0;
+
+                // Saldo Awal row
+                $mobile_sc_items[] = [
+                    'avatar' => 'SA',
+                    'avatarTone' => 'info',
+                    'title' => 'Saldo Awal Periode',
+                    'badge' => date('d/m/Y 00:00', strtotime($start_date)) . ' • Sistem',
+                    'rightTop' => 'Awal',
+                    'rightBottom' => 'Saldo: ' . $saldo_awal_fmt . ' ' . $satuan_prd,
+                    'search' => 'saldo awal ' . date('d/m/Y', strtotime($start_date)),
+                    'filter' => 'all',
+                    'detail' => [
+                        'avatar' => 'SA',
+                        'avatarTone' => 'info',
+                        'title' => 'Saldo Awal Periode',
+                        'statusLabel' => 'Saldo Awal',
+                        'statusClass' => 'status-info',
+                        'subtitle' => 'Produk: ' . $selected_product['nama'],
+                        'highlights' => [
+                            ['label' => 'Saldo Awal', 'value' => $saldo_awal_fmt . ' ' . $satuan_prd, 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                        ],
+                        'sections' => [[
+                            'title' => 'Informasi Saldo',
+                            'icon' => 'fas fa-history text-primary',
+                            'fields' => [
+                                ['label' => 'Tanggal', 'value' => date('d/m/Y 00:00', strtotime($start_date))],
+                                ['label' => 'User', 'value' => 'Sistem'],
+                                ['label' => 'Keterangan', 'value' => 'Saldo persediaan sebelum ' . date('d/m/Y', strtotime($start_date)), 'fullWidth' => true]
+                            ]
+                        ]]
+                    ]
+                ];
+
+                foreach ($mutasi_rows as $row) {
+                    $jenis_key = (string)($row['jenis_transaksi'] ?? '');
+                    $jenis_txt = $jenis_label_map[$jenis_key] ?? ucfirst(str_replace('_', ' ', $jenis_key));
+                    $q_in = (float)($row['qty_masuk'] ?? 0);
+                    $q_out = (float)($row['qty_keluar'] ?? 0);
+                    $bal = (float)($row['running_balance'] ?? 0);
+                    $in_fmt = $q_in > 0 ? '+' . number_format($q_in, (fmod($q_in, 1.0) == 0.0 ? 0 : 2), ',', '.') : '-';
+                    $out_fmt = $q_out > 0 ? '-' . number_format($q_out, (fmod($q_out, 1.0) == 0.0 ? 0 : 2), ',', '.') : '-';
+                    $bal_fmt = number_format($bal, (fmod($bal, 1.0) == 0.0 ? 0 : 2), ',', '.');
+                    $is_in = ($q_in > 0);
+                    if ($is_in) $count_masuk++;
+                    if ($q_out > 0) $count_keluar++;
+                    $filter_key = $is_in ? 'masuk' : ($q_out > 0 ? 'keluar' : 'all');
+                    $ref = $row['nomor_referensi'] ?: '-';
+                    $tgl_short = date('d/m H:i', strtotime($row['tanggal']));
+                    $user_txt = $row['nama_user'] ?? 'Petugas';
+
+                    $mobile_sc_items[] = [
+                        'avatar' => $is_in ? '+' : ($q_out > 0 ? '-' : 'MT'),
+                        'avatarTone' => $is_in ? 'success' : ($q_out > 0 ? 'danger' : 'info'),
+                        'title' => $jenis_txt,
+                        'badge' => $tgl_short . ($ref !== '-' ? ' • ' . $ref : '') . ' • ' . $user_txt,
+                        'rightTop' => $is_in ? ($in_fmt . ' ' . $row['satuan']) : ($out_fmt . ' ' . $row['satuan']),
+                        'rightTopClass' => $is_in ? 'text-success' : ($q_out > 0 ? 'text-danger' : ''),
+                        'rightBottom' => 'Saldo: ' . $bal_fmt,
+                        'search' => $jenis_txt . ' ' . $ref . ' ' . $user_txt . ' ' . ($row['keterangan'] ?? ''),
+                        'filter' => $filter_key,
+                        'detail' => [
+                            'avatar' => $is_in ? '+' : ($q_out > 0 ? '-' : 'MT'),
+                            'avatarTone' => $is_in ? 'success' : ($q_out > 0 ? 'danger' : 'info'),
+                            'title' => $jenis_txt,
+                            'statusLabel' => $is_in ? 'Barang Masuk' : ($q_out > 0 ? 'Barang Keluar' : 'Mutasi'),
+                            'statusClass' => $is_in ? 'status-success' : ($q_out > 0 ? 'status-danger' : 'status-info'),
+                            'subtitle' => $selected_product['nama'],
+                            'highlights' => [
+                                ['label' => $is_in ? 'Masuk (+)' : 'Keluar (-)', 'value' => ($is_in ? $in_fmt : $out_fmt) . ' ' . $row['satuan'], 'bgClass' => $is_in ? 'bg-stock' : 'bg-danger-soft', 'valClass' => $is_in ? 'text-success' : 'text-danger'],
+                                ['label' => 'Saldo Berjalan', 'value' => $bal_fmt . ' ' . $row['satuan'], 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                            ],
+                            'sections' => [[
+                                'title' => 'Detail Mutasi Stok',
+                                'icon' => 'fas fa-stream text-primary',
+                                'fields' => [
+                                    ['label' => 'No. Referensi', 'value' => $ref],
+                                    ['label' => 'Tanggal & Jam', 'value' => date('d/m/Y H:i', strtotime($row['tanggal']))],
+                                    ['label' => 'User / Petugas', 'value' => $user_txt],
+                                    ['label' => 'Satuan', 'value' => $row['satuan']],
+                                    ['label' => 'Keterangan', 'value' => $row['keterangan'] ?: '-', 'fullWidth' => true]
+                                ]
+                            ]]
+                        ]
+                    ];
+                }
+
+                $sc_pills = [
+                    ['value' => 'all', 'label' => 'Semua', 'count' => count($mobile_sc_items)],
+                    ['value' => 'masuk', 'label' => 'Masuk (+)', 'count' => $count_masuk],
+                    ['value' => 'keluar', 'label' => 'Keluar (-)', 'count' => $count_keluar]
+                ];
+
+                renderMobileReportList([
+                    'id' => 'stockCardReport',
+                    'searchPlaceholder' => 'Cari jenis, no. referensi, atau keterangan...',
+                    'pills' => $sc_pills,
+                    'items' => $mobile_sc_items,
+                    'emptyTitle' => 'Tidak ada mutasi stok',
+                    'emptyText' => 'Tidak ada aktivitas mutasi pada rentang periode ini.',
+                    'footerSummary' => [
+                        ['label' => 'Total Masuk', 'value' => '+' . number_format($total_masuk_periode, 0, ',', '.') . ' ' . $satuan_prd, 'valueClass' => 'text-success'],
+                        ['label' => 'Total Keluar', 'value' => '-' . number_format($total_keluar_periode, 0, ',', '.') . ' ' . $satuan_prd, 'valueClass' => 'text-danger'],
+                        ['label' => 'Saldo Akhir Periode', 'value' => number_format($saldo_akhir_periode, 0, ',', '.') . ' ' . $satuan_prd, 'highlight' => true]
+                    ]
+                ]);
+                ?>
+
+                <!-- Mutation Detail Table (Desktop & Print) -->
+                <div class="card border-0 shadow-sm desktop-report-table hide-in-mobile">
                     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                         <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-stream me-2"></i>Riwayat Pergerakan Stok (Kartu Stok)</h6>
                         <span class="badge bg-light text-dark border"><?php echo count($mutasi_rows); ?> Aktivitas</span>
@@ -381,8 +507,10 @@ function getBadgeJenis($jenis) {
         </div>
     </div>
 
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const allStockProducts = <?php echo json_encode(array_map(function($p) {

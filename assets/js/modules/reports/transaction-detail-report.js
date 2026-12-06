@@ -230,6 +230,8 @@
         setupReprintListeners();
     });
 
+    window.reprintTransactionByNomorStruk = handleReprint;
+
     function setupReprintListeners() {
         document.querySelectorAll('.btn-reprint').forEach(btn => {
             btn.addEventListener('click', function(e) {

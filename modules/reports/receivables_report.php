@@ -1,4 +1,4 @@
-<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'receivables_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+<?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'receivables_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
 $settings_result = $conn->query($settings_query);
 $settings = $settings_result->fetch_assoc() ?? [];
@@ -22,6 +22,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -88,6 +89,112 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
         <div class="no-print mb-3 d-flex flex-wrap gap-2 align-items-center">
             <button id="btn-print-receivables-report" class="btn btn-primary" type="button"><i class="fas fa-print me-2"></i>Cetak Laporan</button>
         </div>
+        <?php
+        if ($has_date_filter) {
+            $sql = "SELECT p.id, p.nomor_faktur, pel.nama as nama_pelanggan, 
+                    p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
+                    p.tanggal_jatuh_tempo, p.dibuat_pada 
+                    FROM piutang p
+                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                    WHERE p.status != 'paid' AND DATE(p.tanggal_jatuh_tempo) BETWEEN '$start_date' AND '$end_date'
+                    ORDER BY p.tanggal_jatuh_tempo DESC";
+        } else {
+            $sql = "SELECT p.id, p.nomor_faktur, pel.nama as nama_pelanggan, 
+                    p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
+                    p.tanggal_jatuh_tempo, p.dibuat_pada 
+                    FROM piutang p
+                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                    WHERE p.status != 'paid'
+                    ORDER BY p.tanggal_jatuh_tempo DESC";
+        }
+        $result = $conn->query($sql);
+        $receivable_rows = [];
+        $mobile_rec_items = [];
+        $total_piutang = 0;
+        $status_class = [
+            'unpaid' => 'danger',
+            'partial' => 'warning',
+            'overdue' => 'dark'
+        ];
+        $status_label = [
+            'unpaid' => 'Belum Dibayar',
+            'partial' => 'Sebagian',
+            'overdue' => 'Lewat Tempo'
+        ];
+        $rec_counts = ['unpaid' => 0, 'partial' => 0, 'overdue' => 0];
+
+        if ($result && $result->num_rows > 0) {
+            while ($row = $result->fetch_assoc()) {
+                $receivable_rows[] = $row;
+                $total_piutang += (float)$row["sisa_jumlah"];
+
+                $st = (string)($row["status"] ?? 'unpaid');
+                if (isset($rec_counts[$st])) {
+                    $rec_counts[$st]++;
+                }
+                $st_label = $status_label[$st] ?? 'Belum Dibayar';
+                $pel_name = $row["nama_pelanggan"] ?: 'Pelanggan Umum';
+                $jt_str = !empty($row["tanggal_jatuh_tempo"]) ? date('d/m/Y', strtotime($row["tanggal_jatuh_tempo"])) : '-';
+                $avatarTone = ($st === 'partial') ? 'warning' : 'danger';
+                $badgeToneClass = ($st === 'partial') ? 'status-warning' : 'status-danger';
+
+                $mobile_rec_items[] = [
+                    'avatar' => getReportInitials($pel_name, 'PT'),
+                    'avatarTone' => $avatarTone,
+                    'title' => $pel_name,
+                    'badge' => '#' . $row["nomor_faktur"] . ' • JT ' . $jt_str . ' • ' . $st_label,
+                    'rightTop' => $st_label,
+                    'rightTopClass' => $st === 'partial' ? 'text-warning' : 'text-danger',
+                    'rightBottom' => 'Rp ' . number_format($row["sisa_jumlah"], 0, ',', '.'),
+                    'rightBottomClass' => 'text-danger',
+                    'search' => $pel_name . ' ' . $row["nomor_faktur"] . ' ' . $st_label,
+                    'filter' => $st,
+                    'detail' => [
+                        'avatar' => getReportInitials($pel_name, 'PT'),
+                        'avatarTone' => $avatarTone,
+                        'title' => $pel_name,
+                        'statusLabel' => $st_label,
+                        'statusClass' => $badgeToneClass,
+                        'subtitle' => 'Faktur: ' . $row["nomor_faktur"],
+                        'highlights' => [
+                            ['label' => 'Sisa Piutang', 'value' => 'Rp ' . number_format($row["sisa_jumlah"], 0, ',', '.'), 'bgClass' => 'bg-danger-soft', 'valClass' => 'text-danger'],
+                            ['label' => 'Total Faktur', 'value' => 'Rp ' . number_format($row["total_jumlah"], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary'],
+                            ['label' => 'Terbayar', 'value' => 'Rp ' . number_format($row["jumlah_dibayar"], 0, ',', '.'), 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                            ['label' => 'Jatuh Tempo', 'value' => $jt_str, 'bgClass' => 'bg-cost', 'valClass' => 'text-dark']
+                        ],
+                        'sections' => [[
+                            'title' => 'Informasi Faktur Piutang',
+                            'icon' => 'fas fa-file-invoice-dollar text-danger',
+                            'fields' => [
+                                ['label' => 'No. Faktur', 'value' => $row["nomor_faktur"]],
+                                ['label' => 'Pelanggan', 'value' => $pel_name]
+                            ]
+                        ]]
+                    ]
+                ];
+            }
+        }
+
+        echo '<div class="no-print">';
+        renderMobileReportList([
+            'id' => 'receivablesReport',
+            'searchPlaceholder' => 'Cari pelanggan atau no. faktur...',
+            'pills' => [
+                ['value' => 'all', 'label' => 'Semua', 'count' => count($mobile_rec_items)],
+                ['value' => 'unpaid', 'label' => 'Belum Dibayar', 'count' => $rec_counts['unpaid']],
+                ['value' => 'partial', 'label' => 'Sebagian', 'count' => $rec_counts['partial']],
+                ['value' => 'overdue', 'label' => 'Lewat Tempo', 'count' => $rec_counts['overdue']]
+            ],
+            'items' => $mobile_rec_items,
+            'emptyTitle' => 'Tidak ada piutang',
+            'emptyText' => 'Semua piutang sudah lunas atau tidak ada pada filter tanggal.',
+            'footerSummary' => [
+                ['label' => 'Total Sisa Piutang', 'value' => 'Rp ' . number_format($total_piutang, 0, ',', '.'), 'highlight' => true, 'valueClass' => 'text-warning']
+            ]
+        ]);
+        echo '</div>';
+        ?>
+        <div class="desktop-report-table hide-in-mobile">
         <div class="table-scroll-container">
             <table class="table table-striped">
             <thead>
@@ -104,43 +211,8 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
             </thead>
             <tbody>
                 <?php
-                // Query piutang. when the user specifies a date range we use the *due date*
-                // (`tanggal_jatuh_tempo`) because that's the field most people expect to
-                // filter on; previously the code used the creation timestamp which could
-                // lead to empty results when invoices existed but were created outside the
-                // selected window.
-                if ($has_date_filter) {
-                    $sql = "SELECT p.id, p.nomor_faktur, pel.nama as nama_pelanggan, 
-                            p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
-                            p.tanggal_jatuh_tempo, p.dibuat_pada 
-                            FROM piutang p
-                            LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
-                            WHERE p.status != 'paid' AND DATE(p.tanggal_jatuh_tempo) BETWEEN '$start_date' AND '$end_date'
-                            ORDER BY p.tanggal_jatuh_tempo DESC";
-                } else {
-                    $sql = "SELECT p.id, p.nomor_faktur, pel.nama as nama_pelanggan, 
-                            p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
-                            p.tanggal_jatuh_tempo, p.dibuat_pada 
-                            FROM piutang p
-                            LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
-                            WHERE p.status != 'paid'
-                            ORDER BY p.tanggal_jatuh_tempo DESC";
-                }
-                $result = $conn->query($sql);
-                $total_piutang = 0;
-                if ($result && $result->num_rows > 0) {
-                    while($row = $result->fetch_assoc()) {
-                        $status_class = [
-                            'unpaid' => 'danger',
-                            'partial' => 'warning',
-                            'overdue' => 'dark'
-                        ];
-                        $status_label = [
-                            'unpaid' => 'Belum Dibayar',
-                            'partial' => 'Sebagian',
-                            'overdue' => 'Lewat Tempo'
-                        ];
-                        
+                if (!empty($receivable_rows)) {
+                    foreach ($receivable_rows as $row) {
                         echo "<tr>
                             <td data-label='No. Faktur'><strong>" . htmlspecialchars($row["nomor_faktur"]). "</strong></td>
                             <td data-label='Pelanggan'>" . htmlspecialchars($row["nama_pelanggan"] ?: '-'). "</td>
@@ -151,7 +223,6 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                             <td data-label='Status'><span class='badge bg-" . $status_class[$row["status"]] . "'>" . $status_label[$row["status"]] . "</span></td>
                             <td data-label='Jatuh Tempo'>" . date('d/m/Y', strtotime($row["tanggal_jatuh_tempo"])). "</td>
                         </tr>";
-                        $total_piutang += $row["sisa_jumlah"];
                     }
                 } else {
                     echo "<tr><td colspan='8' class='text-center'>Tidak ada piutang</td></tr>";
@@ -161,13 +232,16 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
         </table>
         </div>
         <h4 class="mt-3">Total Piutang: <span class='text-danger'>Rp <?php echo number_format($total_piutang, 0, ',', '.'); ?></span></h4>
+        </div>
         <?php else: ?>
         <div class="alert alert-info mt-4">
             <i class="fas fa-info-circle"></i> Silakan pilih tanggal mulai dan tanggal akhir, lalu klik <strong>Filter</strong> untuk menampilkan laporan.
         </div>
         <?php endif; ?>
     </div>
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/report-kiosk-print.js"></script>
     <script src="../../assets/js/qz-print-helper.js"></script>
