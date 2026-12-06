@@ -42,14 +42,14 @@ body.sales-print-auto .receipt-container {
 .receipt-container table {
     width: 100%;
     border-collapse: collapse;
-    table-layout: fixed;
+    table-layout: auto;
 }
 
 .receipt-container td,
 .receipt-container th,
 .receipt-container div,
 .receipt-container span {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     word-break: break-word;
 }
 

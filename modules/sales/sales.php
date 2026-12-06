@@ -403,7 +403,7 @@ if (isset($_GET['get_receipt'])) {
     
     ob_start();
     ?>
-    <div class="receipt-paper-box" style="width: 100%; max-width: 360px; box-sizing: border-box; font-family: <?php echo $infoFF; ?>; font-size: <?php echo $infoFS; ?>px; line-height: 1.25; margin: 0 auto; padding: 0 4px 0 4px; background: #ffffff; color: #000000;">
+    <div class="receipt-paper-box" style="width: <?php echo $container_width; ?>; max-width: <?php echo $container_width; ?>; box-sizing: border-box; font-family: <?php echo $infoFF; ?>; font-size: <?php echo $infoFS; ?>px; font-weight: <?php echo $infoFW; ?>; line-height: 1.25; margin: 0 auto; padding: <?php echo $padding_box; ?>; background: #ffffff; color: #000000;">
         <!-- Header Toko -->
         <div class="receipt-header" style="text-align: center; margin-top: 0; margin-bottom: 1mm; font-family: <?php echo $headFF; ?>;">
             <?php if (!empty($settings['logo_toko'])): ?>
@@ -431,13 +431,14 @@ if (isset($_GET['get_receipt'])) {
         
         <div style="border-top: 1.5px dashed #444; margin: 1.2mm 0;"></div>
         
+        <div class="receipt-info" style="font-family: <?php echo $infoFF; ?>; font-size: <?php echo $infoFS; ?>px; font-weight: <?php echo $infoFW; ?>;">
         <table style="width: 100%; font-family: <?php echo $infoFF; ?>; font-size: <?php echo $infoFS; ?>px; font-weight: <?php echo $infoFW; ?>; line-height: 1.3;" cellpadding="0" cellspacing="0">
             <tr>
-                <td style="vertical-align: top; text-align: left; width: 50%;">
+                <td style="vertical-align: top; text-align: left; width: 46%;">
                     <div><?php echo date('Y-m-d', $tgl_transaksi); ?></div>
                     <div><?php echo date('H:i:s', $tgl_transaksi); ?></div>
                 </td>
-                <td style="vertical-align: top; text-align: right; width: 50%;">
+                <td style="vertical-align: top; text-align: right; width: 54%;">
                     <div>Kasir : <?php echo htmlspecialchars($kasir_name); ?></div>
                     <div>Pelanggan : <?php echo htmlspecialchars($customer_name); ?></div>
                 </td>
@@ -449,6 +450,7 @@ if (isset($_GET['get_receipt'])) {
             No: <?php echo htmlspecialchars($receipt_number); ?>
         </div>
         <?php endif; ?>
+        </div>
         
         <div style="border-top: 1.5px dashed #444; margin: 1.2mm 0;"></div>
         
@@ -528,73 +530,73 @@ if (isset($_GET['get_receipt'])) {
         <table class="receipt-table receipt-total-row" style="width: 100%; font-family: <?php echo $qtyFF; ?>; font-weight: <?php echo $qtyFW; ?>; font-size: <?php echo $qtyFS; ?>px; line-height: 1.35; margin-bottom: 1mm;" cellpadding="0" cellspacing="0">
             <tr>
                 <td>Sub Total</td>
-                <td style="text-align: right;">Rp <?php echo number_format($gross_subtotal, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">Rp <?php echo number_format($gross_subtotal, 0, ',', '.'); ?></td>
             </tr>
             <?php if (($total_diskon ?? 0) > 0): ?>
             <tr>
                 <td>Diskon Produk</td>
-                <td style="text-align: right;">- Rp <?php echo number_format($total_diskon, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">- Rp <?php echo number_format($total_diskon, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
             <?php if ($diskon_transaksi > 0): ?>
             <tr>
                 <td>Diskon Transaksi</td>
-                <td style="text-align: right;">- Rp <?php echo number_format($diskon_transaksi, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">- Rp <?php echo number_format($diskon_transaksi, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
             <?php if ($total_pajak_rcp > 0): ?>
             <?php if ($total_dpp_rcp > 0): ?>
             <tr>
                 <td>DPP</td>
-                <td style="text-align: right;">Rp <?php echo number_format($total_dpp_rcp, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">Rp <?php echo number_format($total_dpp_rcp, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
             <tr>
                 <td>Pajak<?php echo $pajak_rate_str !== '' ? ' (' . htmlspecialchars($pajak_rate_str) . ($pajak_mode_str === 'inclusive' ? ' Incl' : '') . ')' : ''; ?></td>
-                <td style="text-align: right;">Rp <?php echo number_format($total_pajak_rcp, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">Rp <?php echo number_format($total_pajak_rcp, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
             <?php if ($biaya_ongkir > 0): ?>
             <tr>
                 <td>Ongkir</td>
-                <td style="text-align: right;">+ Rp <?php echo number_format($biaya_ongkir, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">+ Rp <?php echo number_format($biaya_ongkir, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
             <?php if ($rounding_amount > 0): ?>
             <tr>
                 <td>Pembulatan</td>
-                <td style="text-align: right;">+ Rp <?php echo number_format($rounding_amount, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">+ Rp <?php echo number_format($rounding_amount, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
             <tr style="font-weight: bold; font-size: 1.05em;">
                 <td style="padding-top: 0.8mm;">Total</td>
-                <td style="text-align: right; padding-top: 0.8mm;">Rp <?php echo number_format($total_final, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px; padding-top: 0.8mm;">Rp <?php echo number_format($total_final, 0, ',', '.'); ?></td>
             </tr>
             <?php $payment_method = strtolower($sale['payment_method'] ?? 'cash'); ?>
             <?php if ($payment_method === 'cash'): ?>
             <tr>
                 <td style="padding-top: 0.8mm;">Bayar (Cash)</td>
-                <td style="text-align: right; padding-top: 0.8mm;">Rp <?php echo number_format($sale['payment'] ?? $total_final, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px; padding-top: 0.8mm;">Rp <?php echo number_format($sale['payment'] ?? $total_final, 0, ',', '.'); ?></td>
             </tr>
             <?php if (($sale['change'] ?? 0) > 0): ?>
             <tr>
                 <td>Kembali</td>
-                <td style="text-align: right;">Rp <?php echo number_format($sale['change'] ?? 0, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">Rp <?php echo number_format($sale['change'] ?? 0, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
             <?php elseif ($payment_method === 'split'): ?>
             <tr>
                 <td style="padding-top: 0.8mm;">Tunai (Cash)</td>
-                <td style="text-align: right; padding-top: 0.8mm;">Rp <?php echo number_format($sale['split_cash'] ?? 0, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px; padding-top: 0.8mm;">Rp <?php echo number_format($sale['split_cash'] ?? 0, 0, ',', '.'); ?></td>
             </tr>
             <tr>
                 <td><?php echo strtoupper($sale['split_method'] ?? 'Non-Tunai'); ?></td>
-                <td style="text-align: right;">Rp <?php echo number_format($sale['split_non_tunai'] ?? 0, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px;">Rp <?php echo number_format($sale['split_non_tunai'] ?? 0, 0, ',', '.'); ?></td>
             </tr>
             <?php else: ?>
             <tr>
                 <td style="padding-top: 0.8mm;">Bayar (<?php echo strtoupper($payment_method); ?>)</td>
-                <td style="text-align: right; padding-top: 0.8mm;">Rp <?php echo number_format($total_final, 0, ',', '.'); ?></td>
+                <td style="text-align: right; white-space: nowrap; padding-left: 6px; padding-top: 0.8mm;">Rp <?php echo number_format($total_final, 0, ',', '.'); ?></td>
             </tr>
             <?php endif; ?>
         </table>
@@ -890,26 +892,36 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             font-size: 14px;
         }
 
-        /* Thermal Receipt Styles - Compact, Realistic & Crisp (No gaps/boxes) */
+        /* Thermal Receipt Styles - Keep width only on table, preserve Pengaturan font & paper layout */
         #previewReceiptContent table,
+        #receipt table,
+        #autoPrintReceiptContainer table,
+        #waReceiptPaperView table,
+        .receipt-container table,
+        table.receipt-table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            border-spacing: 0 !important;
+            background: transparent !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+        }
+
         #previewReceiptContent table tr,
         #previewReceiptContent table td,
-        #receipt table,
         #receipt table tr,
         #receipt table td,
-        #autoPrintReceiptContainer table,
         #autoPrintReceiptContainer table tr,
         #autoPrintReceiptContainer table td,
-        #waReceiptPaperView table,
         #waReceiptPaperView table tr,
         #waReceiptPaperView table td,
-        .receipt-container table,
         .receipt-container table tr,
         .receipt-container table td,
-        table.receipt-table,
         table.receipt-table tr,
         table.receipt-table td {
-            width: 100% !important;
             border-collapse: collapse !important;
             border-spacing: 0 !important;
             background: transparent !important;
@@ -918,11 +930,17 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             margin: 0 !important;
             padding: 1px 0 !important;
             border: none !important;
-            font-family: 'Courier New', Courier, monospace !important;
             line-height: 1.25 !important;
             color: #000 !important;
             letter-spacing: 0 !important;
             text-transform: none !important;
+        }
+
+        #previewReceiptContent td[style*="text-align: right"],
+        #receipt td[style*="text-align: right"],
+        .receipt-paper-box td[style*="text-align: right"] {
+            white-space: nowrap !important;
+            padding-left: 6px !important;
         }
 
         #previewReceiptContent table tr:hover,
@@ -939,17 +957,14 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             box-shadow: 0 4px 15px rgba(0,0,0,0.15) !important;
             border: 1px solid #e2e8f0 !important;
             border-radius: 4px !important;
-            padding: 14px 12px !important;
             margin: 0 auto !important;
             color: #000 !important;
             line-height: 1.25 !important;
-            max-width: 360px !important;
-            width: 100% !important;
             box-sizing: border-box !important;
         }
 
         #previewReceiptContent {
-            max-width: 360px;
+            max-width: 100%;
             width: 100%;
             margin: 0 auto;
         }
@@ -5803,7 +5818,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 fetch('sales.php?get_receipt=1&_t=' + Date.now() + (targetReceipt ? '&nomor_struk=' + encodeURIComponent(targetReceipt) : ''))
                     .then(function(r) { return r.text(); })
                     .then(function(html) {
-                        window.PrintServiceClient.printViaBrowser(html);
+                        openPrintPreview(html, 'Cetak Struk');
                         updateSalesPrintBadge('manual', 'Dialog cetak manual dibuka.');
                     })
                     .finally(function() {
