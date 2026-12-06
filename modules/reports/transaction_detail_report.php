@@ -418,7 +418,11 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 
         window.SALES_PRINTER_CONFIG = {
             printerName: <?php echo json_encode($sales_printer['printer_name'] ?? ''); ?>,
-            paperSize: <?php echo json_encode($sales_printer['paper_size'] ?? '58'); ?>
+            paperSize: <?php echo json_encode((string)($printer_layout['kertas_width'] ?? $sales_printer['paper_size'] ?? '58')); ?>,
+            paperWidth: <?php echo json_encode(($printer_layout['kertas_width'] ?? '58') . 'mm'); ?>,
+            salesPrintCssUrl: <?php echo json_encode($base_url . '/assets/css/print/sales-print.css'); ?>,
+            dynamicPrinterCss: <?php echo json_encode($dynamic_printer_css); ?>,
+            dynamicFontCss: <?php echo json_encode($dynamic_font_css); ?>
         };
     </script>
     <!-- Print Service Client for server-side printer support -->

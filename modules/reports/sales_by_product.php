@@ -21,6 +21,9 @@ $settings_result = $conn->query($settings_query);
 $settings = $settings_result ? $settings_result->fetch_assoc() : [];
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
+$report_printer = getReportPrinterSettings($settings, 'sales');
+$base_url = getAppBaseUrl();
+$report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 
 function format_rupiah_id($value) {
     return 'Rp ' . number_format((float)$value, 0, ',', '.');
@@ -203,17 +206,17 @@ if ($res) {
         .table td { font-size: 0.85rem; vertical-align: middle; }
         @media print {
             @page { size: A4 landscape; margin: 10mm; }
-            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card, .mobile-report-container, .hide-in-print, #modalReportDetail { display: none !important; }
+            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card, .mobile-report-container, .hide-in-print, #modalReportDetail, .sbp-screen-only { display: none !important; }
             .main-content { margin-left: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
-            .desktop-report-table, .hide-in-mobile { display: block !important; }
-            .table-responsive { overflow: visible !important; }
             body { font-size: 9pt; background: #fff !important; }
-            .print-header { text-align: center; margin-bottom: 16px; display: block !important; }
-            .kpi-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; padding: 8px 10px !important; }
-            .table { width: 100% !important; border: 1px solid #333 !important; font-size: 8.5pt !important; }
-            .table th, .table td { border: 1px solid #333 !important; padding: 4px 6px !important; }
+            #salesByProductPrintSection { display: block !important; }
+            #salesByProductPrintSection h2 { text-align: center; font-size: 16pt; font-weight: 700; margin: 0 0 4px 0; color: #1e293b; }
+            #salesByProductPrintSection table { width: 100% !important; border-collapse: collapse !important; border: 1.5px solid #111 !important; font-size: 8.5pt !important; }
+            #salesByProductPrintSection th, #salesByProductPrintSection td { border: 1px solid #111 !important; padding: 4px 6px !important; color: #111 !important; }
+            #salesByProductPrintSection thead th { background-color: #ececec !important; text-align: center !important; font-weight: 700 !important; }
+            #salesByProductPrintSection .print-summary { margin-top: 10px; border-top: 1.5px solid #111; padding-top: 8px; }
         }
-        .print-header { display: none; }
+        #salesByProductPrintSection { display: none; }
     </style>
 </head>
 <body>
@@ -298,7 +301,7 @@ if ($res) {
                                     </a>
                                 </div>
                                 <div>
-                                    <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-dark">
+                                    <button type="button" id="btn-print-sales-by-product" onclick="printSalesByProductReport()" class="btn btn-sm btn-outline-dark">
                                         <i class="fas fa-print me-1"></i> Cetak Laporan
                                     </button>
                                 </div>
@@ -308,14 +311,7 @@ if ($res) {
                 </div>
             </div>
 
-            <!-- Print Header -->
-            <div class="print-header">
-                <h3><?php echo htmlspecialchars($nama_toko_report); ?></h3>
-                <p class="mb-1 text-muted small"><?php echo htmlspecialchars($alamat_toko_report); ?></p>
-                <h4>LAPORAN PENJUALAN PER PRODUK</h4>
-                <p class="small">Periode: <?php echo date('d/m/Y', strtotime($start_date)); ?> s.d. <?php echo date('d/m/Y', strtotime($end_date)); ?></p>
-            </div>
-
+            <div class="sbp-screen-only">
             <!-- Summary KPI Cards -->
             <div class="row g-3 mb-4">
                 <div class="col-md-3 col-sm-6">
@@ -478,13 +474,170 @@ if ($res) {
                     </div>
                 </div>
             </div>
+            </div>
+
+            <!-- Format Cetak Standar Laporan (Sesuai Laporan POS Lainnya) -->
+            <div id="salesByProductPrintSection" class="print-container">
+                <style>
+                    .sbp-print-table {
+                        width: 100%;
+                        border-collapse: collapse;
+                        table-layout: auto;
+                    }
+                    .sbp-print-table th,
+                    .sbp-print-table td {
+                        word-break: normal !important;
+                        overflow-wrap: break-word;
+                        padding: 4px 5px !important;
+                        font-size: 8.5px !important;
+                    }
+                    .sbp-print-table th,
+                    .sbp-print-table td.nowrap-cell,
+                    .sbp-print-table tfoot th {
+                        white-space: nowrap !important;
+                    }
+                </style>
+                <?php if (!empty($settings['logo_toko'])): ?>
+                    <?php echo renderStoreLogoReportHtml($settings['logo_toko']); ?>
+                <?php endif; ?>
+                <h2>Laporan Penjualan per Produk</h2>
+                <div style="text-align: center; margin-bottom: 10px;">
+                    <div style="font-weight: 700;"><?php echo htmlspecialchars($nama_toko_report); ?></div>
+                    <?php if ($alamat_toko_report !== ''): ?>
+                        <div style="font-size: 0.9rem; color: #555;"><?php echo nl2br(htmlspecialchars($alamat_toko_report)); ?></div>
+                    <?php endif; ?>
+                </div>
+                <p style="text-align: right; margin-bottom: 12px; color: #555;">Periode: <?php echo date('d/m/Y', strtotime($start_date)); ?> - <?php echo date('d/m/Y', strtotime($end_date)); ?></p>
+                <table class="sbp-print-table">
+                    <thead>
+                        <tr>
+                            <th>Nama Produk</th>
+                            <th>Kategori</th>
+                            <th style="text-align: center;">Terjual</th>
+                            <th style="text-align: center;">Satuan</th>
+                            <th style="text-align: right;">Omzet</th>
+                            <th style="text-align: right;">Diskon</th>
+                            <th style="text-align: right;">Retur</th>
+                            <th style="text-align: right;">Penjualan Bersih</th>
+                            <th style="text-align: right;">Modal (HPP)</th>
+                            <th style="text-align: right;">Est. Laba</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($items)): ?>
+                            <tr><td colspan="10" style="text-align: center;">Tidak ada transaksi penjualan produk pada periode yang dipilih.</td></tr>
+                        <?php else: ?>
+                            <?php foreach ($items as $item): ?>
+                                <tr>
+                                    <td><?php echo htmlspecialchars($item['nama_produk']); ?></td>
+                                    <td><?php echo htmlspecialchars($item['kategori_nama']); ?></td>
+                                    <td class="nowrap-cell" style="text-align: center;"><?php echo (fmod((float)$item['total_qty'], 1.0) == 0.0) ? number_format($item['total_qty'], 0, ',', '.') : number_format($item['total_qty'], 2, ',', '.'); ?></td>
+                                    <td class="nowrap-cell" style="text-align: center;"><?php echo htmlspecialchars($item['satuan_dasar']); ?></td>
+                                    <td class="nowrap-cell" style="text-align: right;"><?php echo format_rupiah_id($item['total_omzet']); ?></td>
+                                    <td class="nowrap-cell" style="text-align: right;"><?php echo $item['total_diskon'] > 0 ? '-' . format_rupiah_id($item['total_diskon']) : '-'; ?></td>
+                                    <td class="nowrap-cell" style="text-align: right;"><?php echo $item['total_retur'] > 0 ? '-' . format_rupiah_id($item['total_retur']) : '-'; ?></td>
+                                    <td class="nowrap-cell" style="text-align: right;"><strong><?php echo format_rupiah_id($item['penjualan_bersih']); ?></strong></td>
+                                    <td class="nowrap-cell" style="text-align: right;"><?php echo format_rupiah_id($item['total_modal']); ?></td>
+                                    <td class="nowrap-cell" style="text-align: right;"><strong><?php echo format_rupiah_id($item['laba_bersih']); ?></strong></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="2" style="text-align: right;">TOTAL</th>
+                            <th style="text-align: center;"><?php echo number_format($total_kuantitas, 0, ',', '.'); ?></th>
+                            <th></th>
+                            <th style="text-align: right;"><?php echo format_rupiah_id($grand_omzet); ?></th>
+                            <th style="text-align: right;"><?php echo $grand_diskon > 0 ? '-' . format_rupiah_id($grand_diskon) : '-'; ?></th>
+                            <th style="text-align: right;"><?php echo $grand_retur > 0 ? '-' . format_rupiah_id($grand_retur) : '-'; ?></th>
+                            <th style="text-align: right;"><?php echo format_rupiah_id($grand_penjualan_bersih); ?></th>
+                            <th style="text-align: right;"><?php echo format_rupiah_id($grand_modal); ?></th>
+                            <th style="text-align: right;"><?php echo format_rupiah_id($grand_laba); ?></th>
+                        </tr>
+                    </tfoot>
+                </table>
+                <div class="print-summary">
+                    <div class="total-line">Total Jenis Produk Terjual: <?php echo number_format($total_jenis_produk, 0, ',', '.'); ?> Item</div>
+                    <div class="total-line">Total Penjualan Bersih: <?php echo format_rupiah_id($grand_penjualan_bersih); ?></div>
+                    <div class="total-line">Total Modal (HPP): <?php echo format_rupiah_id($grand_modal); ?></div>
+                    <div class="total-line" style="font-weight: 700;">Total Estimasi Laba: <?php echo format_rupiah_id($grand_laba); ?></div>
+                </div>
+            </div>
         </div>
     </div>
 
     <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/report-kiosk-print.js"></script>
+    <script src="../../assets/js/qz-print-helper.js"></script>
+    <script src="../../assets/js/print-service-client.js"></script>
     <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
+    <script>
+        (function() {
+            const printConfig = <?php echo json_encode([
+                'settingKey' => (string)($report_printer['setting_key'] ?? ''),
+                'printerName' => (string)($report_printer['printer_name'] ?? ''),
+                'printerType' => (string)($report_printer['printer_type'] ?? ''),
+                'cssUrl' => (string)$report_print_css_url,
+                'paperWidth' => (string)($report_printer['paper_width'] ?? '210mm'),
+                'pageMargin' => (string)($report_printer['page_margin'] ?? '10mm'),
+                'bodyFontSize' => (string)($report_printer['body_font_size'] ?? '11px'),
+                'tableFontSize' => '9px'
+            ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+            window.PRINTER_CONFIG = {
+                printerName: printConfig.printerName || '',
+                printerType: printConfig.printerType || ''
+            };
+
+            window.printSalesByProductReport = function() {
+                const printContent = document.getElementById('salesByProductPrintSection');
+                if (!printContent) {
+                    window.print();
+                    return;
+                }
+
+                if (typeof window.buildReportPrintHtmlSimple !== 'function') {
+                    window.print();
+                    return;
+                }
+
+                const htmlContent = window.buildReportPrintHtmlSimple(
+                    'Laporan Penjualan per Produk',
+                    printConfig.cssUrl || '',
+                    printConfig.paperWidth || '210mm',
+                    printConfig.pageMargin || '10mm',
+                    printConfig.bodyFontSize || '12px',
+                    printConfig.tableFontSize || '10px',
+                    'report-print-window',
+                    printContent.innerHTML
+                );
+
+                if (typeof window.printHtmlWithKiosk === 'function') {
+                    window.printHtmlWithKiosk(htmlContent, 'Laporan Penjualan per Produk').then(function(success) {
+                        if (!success) {
+                            const w = window.open('', 'PrintSalesByProduct', 'width=1000,height=800');
+                            if (w) {
+                                w.document.open();
+                                w.document.write(htmlContent);
+                                w.document.close();
+                                w.onload = function() {
+                                    setTimeout(function() { w.print(); }, 300);
+                                };
+                                w.onafterprint = function() { w.close(); };
+                            } else {
+                                window.print();
+                            }
+                        }
+                    });
+                } else {
+                    window.print();
+                }
+            };
+        })();
+    </script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const productOptions = <?php echo json_encode(array_map(function($p) {

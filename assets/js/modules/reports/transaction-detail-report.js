@@ -246,20 +246,77 @@
 
     function handleReprint(nomorStruk) {
         console.log('Reprint transaksi:', nomorStruk);
-        
-        fetch(`../../utils/get_receipt_by_nomor_struk.php?nomor_struk=${encodeURIComponent(nomorStruk)}`)
-            .then(r => r.json())
-            .then(data => {
-                if (data.error) {
-                    alert('Error: ' + data.error);
+
+        fetch(`../../modules/sales/sales.php?get_receipt=1&nomor_struk=${encodeURIComponent(nomorStruk)}`)
+            .then(r => {
+                if (!r.ok) {
+                    throw new Error('HTTP ' + r.status);
+                }
+                return r.text();
+            })
+            .then(receiptHTML => {
+                if (!receiptHTML || receiptHTML.indexOf('Struk tidak ditemukan!') !== -1 || receiptHTML.indexOf('receipt-paper-box') === -1) {
+                    alert('Struk tidak ditemukan!');
                     return;
                 }
-                printReceipt(data);
+                printSalesReceiptHtml(receiptHTML, nomorStruk);
             })
             .catch(err => {
                 console.error('Error:', err);
                 alert('Gagal memuat data struk');
             });
+    }
+
+    function printSalesReceiptHtml(receiptHTML, nomorStruk) {
+        const cfg = window.SALES_PRINTER_CONFIG || {};
+        const cssHref = cfg.salesPrintCssUrl || '../../assets/css/print/sales-print.css';
+        const paperWidth = cfg.paperWidth || ((cfg.paperSize || '58') + 'mm');
+        const dynamicPrinterCss = cfg.dynamicPrinterCss || '';
+        const dynamicFontCss = cfg.dynamicFontCss || '';
+
+        const fullHTML = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="UTF-8">
+                <title>Reprint Struk - ${String(nomorStruk || '')}</title>
+                <link rel="stylesheet" href="${cssHref}">
+                <style>
+                    :root { --paper-width: ${paperWidth}; }
+                    ${dynamicPrinterCss}
+                    ${dynamicFontCss}
+                </style>
+            </head>
+            <body class="sales-print-preview">
+                <button class="close-btn" onclick="window.close()">✕ Tutup</button>
+                <button class="print-btn" onclick="window.print();">🖨 Cetak</button>
+                <div class="receipt-container">
+                    ${receiptHTML}
+                </div>
+                <script>
+                    window.addEventListener('load', function() {
+                        setTimeout(function() {
+                            window.focus();
+                            window.print();
+                        }, 350);
+                    });
+                    window.onafterprint = function() {
+                        try { window.close(); } catch (e) {}
+                    };
+                <\/script>
+            </body>
+            </html>
+        `;
+
+        const printWindow = window.open('', 'PrintReceipt', 'width=450,height=650');
+        if (printWindow) {
+            printWindow.document.open();
+            printWindow.document.write(fullHTML);
+            printWindow.document.close();
+            printWindow.focus();
+        } else {
+            alert('Popup window blocked. Please allow popups in browser settings.');
+        }
     }
 
     function buildReceiptHTML(receiptData) {

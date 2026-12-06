@@ -969,7 +969,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Mobile Card-Table View (ONLY when table has data-label attributes or .mobile-card-table) */
-@media (max-width: 768px) {
+@media screen and (max-width: 768px) {
     .main-content,
     .main-content.full-width {
         padding: 10px 10px calc(84px + env(safe-area-inset-bottom, 0px)) 10px !important;

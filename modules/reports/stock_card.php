@@ -11,6 +11,7 @@ require_once dirname(__DIR__, 2) . '/helpers/schema_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
+require_once dirname(__DIR__, 2) . '/config/printers/reports.php';
 
 ensureMasterPosSchema($conn);
 enforceMenuAccess($conn, 'stock_card');
@@ -21,6 +22,9 @@ $settings_result = $conn->query($settings_query);
 $settings = $settings_result ? $settings_result->fetch_assoc() : [];
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
+$report_printer = getReportPrinterSettings($settings, 'stock');
+$base_url = getAppBaseUrl();
+$report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 
 // Filter parameter
 $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : date('Y-m-01');
@@ -150,16 +154,17 @@ function getBadgeJenis($jenis) {
         .table td { font-size: 0.85rem; vertical-align: middle; }
         @media print {
             @page { size: A4 landscape; margin: 10mm; }
-            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card, .mobile-report-container, .hide-in-print, #modalReportDetail { display: none !important; }
+            .no-print, .top-navbar, .sidebar, #menuToggle, .filter-card, .mobile-report-container, .hide-in-print, #modalReportDetail, .sc-screen-only { display: none !important; }
             .main-content { margin-left: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
-            .desktop-report-table, .hide-in-mobile { display: block !important; }
-            .table-responsive { overflow: visible !important; }
             body { font-size: 9pt; background: #fff !important; }
-            .print-header { text-align: center; margin-bottom: 16px; display: block !important; }
-            .table { width: 100% !important; border: 1px solid #333 !important; font-size: 8.5pt !important; }
-            .table th, .table td { border: 1px solid #333 !important; padding: 4px 6px !important; }
+            #stockCardPrintSection { display: block !important; }
+            #stockCardPrintSection h2 { text-align: center; font-size: 16pt; font-weight: 700; margin: 0 0 4px 0; color: #1e293b; }
+            #stockCardPrintSection table { width: 100% !important; border-collapse: collapse !important; border: 1.5px solid #111 !important; font-size: 8.5pt !important; }
+            #stockCardPrintSection th, #stockCardPrintSection td { border: 1px solid #111 !important; padding: 4px 6px !important; color: #111 !important; }
+            #stockCardPrintSection thead th { background-color: #ececec !important; text-align: center !important; font-weight: 700 !important; }
+            #stockCardPrintSection .print-summary { margin-top: 10px; border-top: 1.5px solid #111; padding-top: 8px; }
         }
-        .print-header { display: none; }
+        #stockCardPrintSection { display: none; }
     </style>
 </head>
 <body>
@@ -221,7 +226,7 @@ function getBadgeJenis($jenis) {
                                 <button type="submit" class="btn btn-sm btn-primary w-100">
                                     <i class="fas fa-search me-1"></i> Tampilkan
                                 </button>
-                                <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-dark" title="Cetak Kartu Stok">
+                                <button type="button" id="btn-print-stock-card" onclick="printStockCardReport()" class="btn btn-sm btn-outline-dark" title="Cetak Kartu Stok">
                                     <i class="fas fa-print"></i>
                                 </button>
                             </div>
@@ -230,18 +235,8 @@ function getBadgeJenis($jenis) {
                 </div>
             </div>
 
-            <!-- Print Header -->
-            <div class="print-header">
-                <h3><?php echo htmlspecialchars($nama_toko_report); ?></h3>
-                <p class="mb-1 text-muted small"><?php echo htmlspecialchars($alamat_toko_report); ?></p>
-                <h4>KARTU STOK / MUTASI STOK</h4>
-                <?php if ($selected_product): ?>
-                    <p class="fw-bold mb-1">Produk: [<?php echo htmlspecialchars($selected_product['kode'] ?? '-'); ?>] <?php echo htmlspecialchars($selected_product['nama']); ?></p>
-                <?php endif; ?>
-                <p class="small text-muted">Periode: <?php echo date('d/m/Y', strtotime($start_date)); ?> s.d. <?php echo date('d/m/Y', strtotime($end_date)); ?></p>
-            </div>
-
             <?php if ($selected_product): ?>
+                <div class="sc-screen-only">
                 <!-- Product Information Banner -->
                 <div class="alert alert-light border shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                     <div>
@@ -497,6 +492,109 @@ function getBadgeJenis($jenis) {
                         </div>
                     </div>
                 </div>
+                </div>
+
+                <!-- Format Cetak Standar Laporan (Tanpa KPI Cards / Card Chrome) -->
+                <div id="stockCardPrintSection" class="print-container">
+                    <style>
+                        .sc-print-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            table-layout: auto;
+                        }
+                        .sc-print-table th,
+                        .sc-print-table td {
+                            word-break: normal !important;
+                            overflow-wrap: break-word;
+                            padding: 4px 5px !important;
+                            font-size: 8.5px !important;
+                        }
+                        .sc-print-table th,
+                        .sc-print-table td.nowrap-cell,
+                        .sc-print-table tfoot th {
+                            white-space: nowrap !important;
+                        }
+                    </style>
+                    <?php if (!empty($settings['logo_toko'])): ?>
+                        <?php echo renderStoreLogoReportHtml($settings['logo_toko']); ?>
+                    <?php endif; ?>
+                    <h2>Laporan Kartu Stok</h2>
+                    <div style="text-align: center; margin-bottom: 8px;">
+                        <div style="font-weight: 700;"><?php echo htmlspecialchars($nama_toko_report); ?></div>
+                        <?php if ($alamat_toko_report !== ''): ?>
+                            <div style="font-size: 0.9rem; color: #555;"><?php echo nl2br(htmlspecialchars($alamat_toko_report)); ?></div>
+                        <?php endif; ?>
+                        <div style="margin-top: 6px; font-weight: 700; font-size: 0.95rem;">
+                            Produk: [<?php echo htmlspecialchars($selected_product['kode'] ?? '-'); ?>] <?php echo htmlspecialchars($selected_product['nama']); ?>
+                            (Satuan: <?php echo htmlspecialchars($selected_product['satuan']); ?> | Stok Saat Ini: <?php echo (fmod((float)$selected_product['stok'], 1.0) == 0.0) ? number_format($selected_product['stok'], 0, ',', '.') : number_format($selected_product['stok'], 2, ',', '.'); ?> <?php echo htmlspecialchars($selected_product['satuan']); ?>)
+                        </div>
+                    </div>
+                    <p style="text-align: right; margin-bottom: 10px; color: #555;">Periode: <?php echo date('d/m/Y', strtotime($start_date)); ?> - <?php echo date('d/m/Y', strtotime($end_date)); ?></p>
+                    <table class="sc-print-table">
+                        <thead>
+                            <tr>
+                                <th>Tanggal &amp; Jam</th>
+                                <th>No. Referensi</th>
+                                <th>Jenis</th>
+                                <th style="text-align: right;">Masuk (+)</th>
+                                <th style="text-align: right;">Keluar (-)</th>
+                                <th style="text-align: right;">Saldo</th>
+                                <th style="text-align: center;">Satuan</th>
+                                <th>User</th>
+                                <th>Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="nowrap-cell"><?php echo date('d/m/Y 00:00', strtotime($start_date)); ?></td>
+                                <td class="nowrap-cell">-</td>
+                                <td class="nowrap-cell"><strong>Saldo Awal</strong></td>
+                                <td class="nowrap-cell" style="text-align: right;">-</td>
+                                <td class="nowrap-cell" style="text-align: right;">-</td>
+                                <td class="nowrap-cell" style="text-align: right;"><strong><?php echo (fmod($saldo_awal_periode, 1.0) == 0.0) ? number_format($saldo_awal_periode, 0, ',', '.') : number_format($saldo_awal_periode, 2, ',', '.'); ?></strong></td>
+                                <td class="nowrap-cell" style="text-align: center;"><?php echo htmlspecialchars($selected_product['satuan']); ?></td>
+                                <td class="nowrap-cell">Sistem</td>
+                                <td>Saldo sebelum <?php echo date('d/m/Y', strtotime($start_date)); ?></td>
+                            </tr>
+                            <?php if (empty($mutasi_rows)): ?>
+                                <tr><td colspan="9" style="text-align: center;">Tidak ada mutasi persediaan pada rentang periode ini.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($mutasi_rows as $row):
+                                    $jk = (string)($row['jenis_transaksi'] ?? '');
+                                    $jenis_plain = $jenis_label_map[$jk] ?? ucfirst(str_replace('_', ' ', $jk));
+                                ?>
+                                    <tr>
+                                        <td class="nowrap-cell"><?php echo date('d/m/Y H:i', strtotime($row['tanggal'])); ?></td>
+                                        <td class="nowrap-cell"><?php echo htmlspecialchars($row['nomor_referensi'] ?: '-'); ?></td>
+                                        <td class="nowrap-cell"><?php echo htmlspecialchars($jenis_plain); ?></td>
+                                        <td class="nowrap-cell" style="text-align: right;"><?php echo $row['qty_masuk'] > 0 ? '+' . number_format($row['qty_masuk'], (fmod((float)$row['qty_masuk'], 1.0) == 0.0 ? 0 : 2), ',', '.') : '-'; ?></td>
+                                        <td class="nowrap-cell" style="text-align: right;"><?php echo $row['qty_keluar'] > 0 ? '-' . number_format($row['qty_keluar'], (fmod((float)$row['qty_keluar'], 1.0) == 0.0 ? 0 : 2), ',', '.') : '-'; ?></td>
+                                        <td class="nowrap-cell" style="text-align: right;"><strong><?php echo number_format($row['running_balance'], (fmod((float)$row['running_balance'], 1.0) == 0.0 ? 0 : 2), ',', '.'); ?></strong></td>
+                                        <td class="nowrap-cell" style="text-align: center;"><?php echo htmlspecialchars($row['satuan']); ?></td>
+                                        <td class="nowrap-cell"><?php echo htmlspecialchars($row['nama_user'] ?? 'Petugas'); ?></td>
+                                        <td><?php echo htmlspecialchars($row['keterangan'] ?: '-'); ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th colspan="3" style="text-align: right;">TOTAL MUTASI PERIODE</th>
+                                <th style="text-align: right;">+<?php echo number_format($total_masuk_periode, 0, ',', '.'); ?></th>
+                                <th style="text-align: right;">-<?php echo number_format($total_keluar_periode, 0, ',', '.'); ?></th>
+                                <th style="text-align: right;"><?php echo number_format($saldo_akhir_periode, 0, ',', '.'); ?></th>
+                                <th style="text-align: center;"><?php echo htmlspecialchars($selected_product['satuan']); ?></th>
+                                <th colspan="2" style="text-align: left;">Saldo Akhir Periode</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <div class="print-summary">
+                        <div class="total-line">Saldo Awal Periode: <?php echo (fmod($saldo_awal_periode, 1.0) == 0.0) ? number_format($saldo_awal_periode, 0, ',', '.') : number_format($saldo_awal_periode, 2, ',', '.'); ?> <?php echo htmlspecialchars($selected_product['satuan']); ?></div>
+                        <div class="total-line">Total Barang Masuk: +<?php echo (fmod($total_masuk_periode, 1.0) == 0.0) ? number_format($total_masuk_periode, 0, ',', '.') : number_format($total_masuk_periode, 2, ',', '.'); ?> <?php echo htmlspecialchars($selected_product['satuan']); ?></div>
+                        <div class="total-line">Total Barang Keluar: -<?php echo (fmod($total_keluar_periode, 1.0) == 0.0) ? number_format($total_keluar_periode, 0, ',', '.') : number_format($total_keluar_periode, 2, ',', '.'); ?> <?php echo htmlspecialchars($selected_product['satuan']); ?></div>
+                        <div class="total-line" style="font-weight: 700;">Saldo Akhir Periode: <?php echo (fmod($saldo_akhir_periode, 1.0) == 0.0) ? number_format($saldo_akhir_periode, 0, ',', '.') : number_format($saldo_akhir_periode, 2, ',', '.'); ?> <?php echo htmlspecialchars($selected_product['satuan']); ?></div>
+                    </div>
+                </div>
             <?php else: ?>
                 <?php if (empty($products_list)): ?>
                     <div class="alert alert-warning">
@@ -514,7 +612,74 @@ function getBadgeJenis($jenis) {
     <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/report-kiosk-print.js"></script>
+    <script src="../../assets/js/qz-print-helper.js"></script>
+    <script src="../../assets/js/print-service-client.js"></script>
     <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
+    <script>
+        (function() {
+            const printConfig = <?php echo json_encode([
+                'settingKey' => (string)($report_printer['setting_key'] ?? ''),
+                'printerName' => (string)($report_printer['printer_name'] ?? ''),
+                'printerType' => (string)($report_printer['printer_type'] ?? ''),
+                'cssUrl' => (string)$report_print_css_url,
+                'paperWidth' => (string)($report_printer['paper_width'] ?? '210mm'),
+                'pageMargin' => (string)($report_printer['page_margin'] ?? '10mm'),
+                'bodyFontSize' => (string)($report_printer['body_font_size'] ?? '11px'),
+                'tableFontSize' => '9px'
+            ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+            window.PRINTER_CONFIG = {
+                printerName: printConfig.printerName || '',
+                printerType: printConfig.printerType || ''
+            };
+
+            window.printStockCardReport = function() {
+                const printContent = document.getElementById('stockCardPrintSection');
+                if (!printContent) {
+                    alert('Silakan pilih produk terlebih dahulu sebelum mencetak Kartu Stok.');
+                    return;
+                }
+
+                if (typeof window.buildReportPrintHtmlSimple !== 'function') {
+                    window.print();
+                    return;
+                }
+
+                const htmlContent = window.buildReportPrintHtmlSimple(
+                    'Laporan Kartu Stok',
+                    printConfig.cssUrl || '',
+                    printConfig.paperWidth || '210mm',
+                    printConfig.pageMargin || '10mm',
+                    printConfig.bodyFontSize || '11px',
+                    printConfig.tableFontSize || '9px',
+                    'report-print-window',
+                    printContent.innerHTML
+                );
+
+                if (typeof window.printHtmlWithKiosk === 'function') {
+                    window.printHtmlWithKiosk(htmlContent, 'Laporan Kartu Stok').then(function(success) {
+                        if (!success) {
+                            const w = window.open('', 'PrintStockCard', 'width=1000,height=800');
+                            if (w) {
+                                w.document.open();
+                                w.document.write(htmlContent);
+                                w.document.close();
+                                w.onload = function() {
+                                    setTimeout(function() { w.print(); }, 300);
+                                };
+                                w.onafterprint = function() { w.close(); };
+                            } else {
+                                window.print();
+                            }
+                        }
+                    });
+                } else {
+                    window.print();
+                }
+            };
+        })();
+    </script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const allStockProducts = <?php echo json_encode(array_map(function($p) {

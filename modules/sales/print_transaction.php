@@ -450,33 +450,36 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
         });
 
         document.getElementById('modalPrintBtn').addEventListener('click', function() {
-            // Give browser time to fully render the printArea content
+            const dynamicPrinterCss = <?php echo json_encode($dynamic_printer_css); ?>;
+            const dynamicFontCss = <?php echo json_encode($dynamic_font_css); ?>;
+            const paperWidth = <?php echo json_encode($printer_layout['kertas_width'] . 'mm'); ?>;
+            const printAreaHtml = document.getElementById('printArea').innerHTML;
+
             setTimeout(function() {
-                // For Chrome: ensure print dialog appears
-                const printWindow = window.open('', '', 'width=1200,height=900');
+                const printWindow = window.open('', 'PrintReceipt', 'width=450,height=650');
                 if (printWindow) {
-                    // Print via popup window for better Chrome compatibility
+                    printWindow.document.open();
                     printWindow.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8">');
                     printWindow.document.write('<title>Cetak Struk</title>');
-                    printWindow.document.write('<link href="../../assets/css/print-transaction.css" rel="stylesheet">');
-                    printWindow.document.write('<link href="../../assets/css/print/print-transaction.css" rel="stylesheet">');
-                    printWindow.document.write('</head><body>');
-                    printWindow.document.write(document.getElementById('printArea').innerHTML);
+                    printWindow.document.write('<link href="../../assets/css/print/sales-print.css" rel="stylesheet">');
+                    printWindow.document.write('<style>:root { --paper-width: ' + paperWidth + '; } ' + dynamicPrinterCss + ' ' + dynamicFontCss + '</style>');
+                    printWindow.document.write('</head><body class="sales-print-preview">');
+                    printWindow.document.write('<button class="close-btn" onclick="window.close()">✕ Tutup</button>');
+                    printWindow.document.write('<button class="print-btn" onclick="window.print();">🖨 Cetak</button>');
+                    printWindow.document.write('<div class="receipt-container">' + printAreaHtml + '</div>');
                     printWindow.document.write('</body></html>');
                     printWindow.document.close();
-                    
-                    // Wait for content to load before printing
+                    printWindow.focus();
+
                     printWindow.onload = function() {
                         setTimeout(function() {
                             printWindow.print();
-                            // Auto-close popup after print
                             setTimeout(function() {
-                                printWindow.close();
+                                try { printWindow.close(); } catch (e) {}
                             }, 1000);
-                        }, 500);
+                        }, 350);
                     };
                 } else {
-                    // Fallback to direct window.print() if popup blocked
                     window.print();
                 }
             }, 100);
@@ -572,19 +575,45 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             `;
         }
 
-        function generateReceiptsPreview(ids) {
+        async function generateReceiptsPreview(ids) {
             const preview = document.getElementById('receiptPreview');
             const printArea = document.getElementById('printArea');
-            preview.innerHTML = '';
+            preview.innerHTML = '<div class="text-center py-3 text-muted small">Memuat preview struk...</div>';
             printArea.innerHTML = '';
 
-            ids.forEach(id => {
+            const seenStruk = new Set();
+            const blocks = [];
+
+            for (const id of ids) {
                 const t = allTransactions.find(item => item.id == id);
-                if (!t) return;
-                const html = buildReceiptHtml(t);
-                preview.innerHTML += html;
-                printArea.innerHTML += html;
-            });
+                if (!t) continue;
+                const nomorStruk = (t.receipt_number || '').trim();
+                if (nomorStruk && seenStruk.has(nomorStruk)) continue;
+                if (nomorStruk) seenStruk.add(nomorStruk);
+
+                let html = '';
+                if (nomorStruk) {
+                    try {
+                        const res = await fetch(`sales.php?get_receipt=1&nomor_struk=${encodeURIComponent(nomorStruk)}`);
+                        if (res.ok) {
+                            const text = await res.text();
+                            if (text && text.indexOf('receipt-paper-box') !== -1) {
+                                html = text;
+                            }
+                        }
+                    } catch (err) {
+                        console.warn('Fallback ke buildReceiptHtml:', err);
+                    }
+                }
+                if (!html) {
+                    html = buildReceiptHtml(t);
+                }
+                blocks.push(html);
+            }
+
+            const combined = blocks.join('');
+            preview.innerHTML = combined;
+            printArea.innerHTML = combined;
         }
     </script>
 </body>
