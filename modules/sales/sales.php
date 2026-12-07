@@ -2182,7 +2182,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 <button type="button" class="btn btn-sm btn-light text-primary fw-bold" onclick="downloadPreviewReceipt()" title="Download Gambar Struk" style="border-radius: 8px; font-size: 12px; padding: 5px 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                                     <i class="fas fa-download me-1"></i> Download
                                 </button>
-                                <button type="button" class="btn btn-sm btn-light text-success fw-bold" onclick="openPilihJenisStrukModal()" title="Bagikan Struk" style="border-radius: 8px; font-size: 12px; padding: 5px 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                                <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnShareReceiptPhoto" onclick="executeShareStruk()" title="Bagikan Foto Struk" style="border-radius: 8px; font-size: 12px; padding: 5px 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                                     <i class="fas fa-share-alt me-1"></i> Bagikan
                                 </button>
                                 <button type="button" class="btn-close btn-close-white ms-1" onclick="closePreviewModal()"></button>
@@ -2208,55 +2208,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 </div>
             </div>
 
-            <!-- Modal Pilih Jenis Struk (Screenshot 2) -->
-            <div class="modal fade" id="pilihJenisStrukModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" style="z-index: 1070;">
-                <div class="modal-dialog modal-dialog-centered" style="max-width: 360px; margin: 1.5rem auto;">
-                    <div class="modal-content" style="border: none; border-radius: 20px; box-shadow: 0 20px 45px rgba(0,0,0,0.28); overflow: hidden;">
-                        <div class="modal-body p-4">
-                            <h5 class="text-center mb-4" style="font-size: 16px; font-weight: 800; color: #1e293b; letter-spacing: 0.5px;">
-                                PILIH JENIS STRUK
-                            </h5>
-                            
-                            <div class="d-flex flex-column gap-3 mb-4">
-                                <!-- Option 1: Gambar -->
-                                <label class="jenis-struk-card d-flex align-items-start" for="jenisStrukGambar">
-                                    <div class="me-3 mt-1">
-                                        <input class="form-check-input custom-radio-teal" type="radio" name="jenis_struk_option" id="jenisStrukGambar" value="gambar" checked>
-                                    </div>
-                                    <div class="flex-grow-1">
-                                        <div style="font-size: 15px; font-weight: 700; color: #1e293b;">Gambar</div>
-                                        <div class="text-muted" style="font-size: 12px; line-height: 1.35; margin-top: 2px;">
-                                            Cocok untuk transaksi dengan sedikit data barang
-                                        </div>
-                                    </div>
-                                </label>
-
-                                <!-- Option 2: Link -->
-                                <label class="jenis-struk-card d-flex align-items-start" for="jenisStrukLink">
-                                    <div class="me-3 mt-1">
-                                        <input class="form-check-input custom-radio-teal" type="radio" name="jenis_struk_option" id="jenisStrukLink" value="link">
-                                    </div>
-                                    <div class="flex-grow-1">
-                                        <div style="font-size: 15px; font-weight: 700; color: #1e293b;">Link</div>
-                                        <div class="text-muted" style="font-size: 12px; line-height: 1.35; margin-top: 2px;">
-                                            Tautan struk online yang dapat dibuka di perangkat pelanggan
-                                        </div>
-                                    </div>
-                                </label>
-                            </div>
-
-                            <div class="d-flex gap-2">
-                                <button type="button" class="btn flex-fill" data-bs-dismiss="modal" style="background-color: #f1f5f9; color: #1e293b; font-weight: 700; font-size: 13.5px; border-radius: 25px; padding: 10px 0; border: none;">
-                                    BATAL
-                                </button>
-                                <button type="button" class="btn flex-fill" id="btnLanjutkanShare" onclick="executeShareStruk()" style="background-color: #00875a; color: #ffffff; font-weight: 700; font-size: 13.5px; border-radius: 25px; padding: 10px 0; border: none;">
-                                    LANJUTKAN
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <!-- Modal Bagikan Struk (Foto Struk Saja) -->
 
             <!-- WhatsApp Receipt Modal -->
             <div class="modal fade" id="waReceiptModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" style="z-index: 1065;">
@@ -6227,22 +6179,16 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         }
 
         function openPilihJenisStrukModal() {
-            const modalEl = document.getElementById('pilihJenisStrukModal');
-            if (!modalEl) return;
-            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-            modal.show();
+            executeShareStruk();
         }
 
         async function executeShareStruk() {
-            const selectedOpt = document.querySelector('input[name="jenis_struk_option"]:checked');
-            const mode = selectedOpt ? selectedOpt.value : 'gambar';
             const receiptNo = window.__lastReceiptNumber || '';
-            const storeName = window.__storeName || 'POS';
 
-            const btn = document.getElementById('btnLanjutkanShare');
+            const btn = document.getElementById('btnShareReceiptPhoto');
             const origBtnText = btn ? btn.innerHTML : '';
             if (btn) {
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Proses...';
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
                 btn.disabled = true;
             }
 
@@ -6253,20 +6199,38 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 }
             }
 
-            if (mode === 'link') {
-                const appBase = (window.POS_BASE_URL || window.location.origin).replace(/\/$/, '');
-                const publicUrl = appBase + '/modules/sales/view_receipt.php?nomor_struk=' + encodeURIComponent(receiptNo);
-                const shareText = 'Berikut tautan struk belanja Anda dari ' + storeName + ':\n' + publicUrl;
-
-                hideModalSafely('pilihJenisStrukModal');
+            // Hanya bagikan foto struk (tanpa link / URL)
+            const captureEl = document.querySelector('#previewReceiptContent .receipt-paper-box') || 
+                              document.getElementById('previewReceiptContent');
+            if (!captureEl) {
+                alert('Konten struk tidak ditemukan!');
                 resetBtn();
+                return;
+            }
 
-                if (navigator.share) {
+            try {
+                const canvas = await renderElementToCanvas(captureEl, {
+                    width: 360,
+                    scale: 2.5,
+                    backgroundColor: '#ffffff'
+                });
+
+                const blob = await canvasToBlobPromise(canvas);
+                resetBtn();
+                if (!blob) {
+                    alert('Gagal membuat gambar struk!');
+                    return;
+                }
+
+                const fileName = 'Struk-' + (receiptNo || Date.now()) + '.png';
+                const file = new File([blob], fileName, { type: 'image/png' });
+
+                // Mobile Device (Android / iOS): share file gambar saja tanpa URL/link
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
                     try {
                         await navigator.share({
-                            title: 'Struk ' + receiptNo,
-                            text: shareText,
-                            url: publicUrl
+                            title: 'Struk ' + (receiptNo || ''),
+                            files: [file]
                         });
                         return;
                     } catch (shareErr) {
@@ -6274,103 +6238,46 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     }
                 }
 
-                // Fallback copy to clipboard
-                if (navigator.clipboard) {
-                    navigator.clipboard.writeText(shareText).then(function() {
-                        alert('Link struk berhasil disalin ke clipboard!\n\n' + publicUrl);
-                    }).catch(function() {
-                        prompt('Salin link struk berikut:', publicUrl);
-                    });
-                } else {
-                    prompt('Salin link struk berikut:', publicUrl);
-                }
-            } else {
-                // Mode: Gambar
-                const captureEl = document.querySelector('#previewReceiptContent .receipt-paper-box') || 
-                                  document.getElementById('previewReceiptContent');
-                if (!captureEl) {
-                    alert('Konten struk tidak ditemukan!');
-                    resetBtn();
-                    return;
-                }
-
-                try {
-                    const canvas = await renderElementToCanvas(captureEl, {
-                        width: 360,
-                        scale: 2.5,
-                        backgroundColor: '#ffffff'
-                    });
-
-                    const blob = await canvasToBlobPromise(canvas);
-                    resetBtn();
-                    if (!blob) {
-                        alert('Gagal membuat gambar struk!');
-                        return;
+                // Fallback desktop: salin gambar & unduh file lalu buka WA tanpa link
+                let copied = false;
+                if (navigator.clipboard && window.ClipboardItem) {
+                    try {
+                        await navigator.clipboard.write([
+                            new ClipboardItem({ 'image/png': blob })
+                        ]);
+                        copied = true;
+                    } catch (e) {
+                        console.log('Clipboard copy failed:', e);
                     }
-
-                    hideModalSafely('pilihJenisStrukModal');
-
-                    const fileName = 'Struk-' + (receiptNo || Date.now()) + '.png';
-                    const file = new File([blob], fileName, { type: 'image/png' });
-
-                        // Check if Web Share API supports file sharing (Mobile Android / iOS)
-                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                            try {
-                                await navigator.share({
-                                    title: 'Struk ' + (receiptNo || ''),
-                                    text: 'Struk Transaksi ' + storeName,
-                                    files: [file]
-                                });
-                                return;
-                            } catch (shareErr) {
-                                if (shareErr.name === 'AbortError') return;
-                            }
-                        }
-
-                        // Fallback on desktop or non-sharing browsers:
-                        // 1. Copy image to clipboard
-                        let copied = false;
-                        if (navigator.clipboard && window.ClipboardItem) {
-                            try {
-                                await navigator.clipboard.write([
-                                    new ClipboardItem({ 'image/png': blob })
-                                ]);
-                                copied = true;
-                            } catch (e) {
-                                console.log('Clipboard copy failed:', e);
-                            }
-                        }
-
-                        // 2. Download the image so user has file ready
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = fileName;
-                        document.body.appendChild(a);
-                        a.click();
-                        setTimeout(function() {
-                            document.body.removeChild(a);
-                            URL.revokeObjectURL(url);
-                        }, 200);
-
-                        // 3. Prompt user / open WhatsApp modal
-                        const phoneInput = document.getElementById('modalCustomerPhone');
-                        const phone = (phoneInput ? phoneInput.value.trim() : '') || (window.__customerPhone || '');
-                        if (copied) {
-                            alert('Gambar struk telah disalin ke clipboard & diunduh! Anda dapat langsung Paste (Ctrl+V) di WhatsApp.');
-                        }
-                        if (phone) {
-                            let cleanPhone = phone.replace(/[^0-9]/g, '');
-                            if (cleanPhone.startsWith('0')) cleanPhone = '62' + cleanPhone.substring(1);
-                            window.open('https://api.whatsapp.com/send?phone=' + cleanPhone, '_blank');
-                        } else {
-                            openWhatsAppModal(receiptNo);
-                        }
-                } catch (canvasErr) {
-                    resetBtn();
-                    console.error('Canvas error:', canvasErr);
-                    alert('Gagal merender gambar struk: ' + (canvasErr.message || 'Error'));
                 }
+
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function() {
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }, 200);
+
+                const phoneInput = document.getElementById('modalCustomerPhone');
+                const phone = (phoneInput ? phoneInput.value.trim() : '') || (window.__customerPhone || '');
+                if (copied) {
+                    alert('Gambar struk telah disalin ke clipboard & diunduh! Anda dapat langsung Paste (Ctrl+V) di WhatsApp.');
+                }
+                if (phone) {
+                    let cleanPhone = phone.replace(/[^0-9]/g, '');
+                    if (cleanPhone.startsWith('0')) cleanPhone = '62' + cleanPhone.substring(1);
+                    window.open('https://api.whatsapp.com/send?phone=' + cleanPhone, '_blank');
+                } else {
+                    openWhatsAppModal(receiptNo);
+                }
+            } catch (canvasErr) {
+                resetBtn();
+                console.error('Canvas error:', canvasErr);
+                alert('Gagal merender gambar struk: ' + (canvasErr.message || 'Error'));
             }
         }
 

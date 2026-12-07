@@ -574,7 +574,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
         </div>
     </div>
 
-    <!-- Modal Bagikan via WhatsApp (Foto / Teks / Link) -->
+    <!-- Modal Bagikan via WhatsApp (Foto / Teks, Tanpa Link) -->
     <div class="modal fade" id="tdWaReceiptModal" tabindex="-1" aria-hidden="true" style="z-index: 1068;">
         <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
             <div class="modal-content" style="border-radius: 16px; border: none; box-shadow: 0 15px 35px rgba(0,0,0,0.22); overflow: hidden;">
@@ -619,8 +619,8 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     <div id="tdWaAlert" class="alert alert-success py-1 px-2 mt-2 mb-0 small text-center" style="display:none;"></div>
                 </div>
                 <div class="modal-footer p-2 border-top d-flex gap-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="tdBtnCopyReceiptLink">
-                        <i class="fas fa-link me-1"></i> Salin Link
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="tdBtnWaDownload">
+                        <i class="fas fa-download me-1"></i> Download Foto
                     </button>
                     <button type="button" class="btn btn-success btn-sm flex-fill fw-bold" id="tdBtnSendWa">
                         <i class="fab fa-whatsapp me-1"></i> Kirim WhatsApp
@@ -630,17 +630,32 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
         </div>
     </div>
 
+    <!-- Toast Notifikasi Cetak Ulang -->
+    <div class="position-fixed bottom-0 start-50 translate-middle-x p-3" style="z-index: 1090; pointer-events: none;">
+        <div id="tdReprintStatusBox" class="alert shadow-sm mb-0 py-2 px-3 small fw-semibold" style="display:none; pointer-events: auto; border-radius: 10px;"></div>
+    </div>
+
     <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="../../assets/vendor/html2canvas/html2canvas.min.js"></script>
     <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/report-kiosk-print.js"></script>
+    <!-- Print Service Client for silent printer support -->
+    <script src="../../assets/js/print-service-client.js?v=<?php echo time(); ?>"></script>
     <script>
         window.TD_MOBILE_GROUPS = <?php echo json_encode($td_mobile_payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
         window.TD_STORE_NAME = <?php echo json_encode((string)($settings['nama_toko'] ?? 'POS')); ?>;
         window.TD_BASE_URL = <?php echo json_encode($base_url); ?>;
+        window.POS_BASE_URL = <?php echo json_encode($base_url); ?>;
+        window.TD_PRINT_CONFIG = <?php echo json_encode([
+            'print_mode' => (string)($settings['print_mode'] ?? 'auto'),
+            'android_print_strategy' => (string)($settings['android_print_strategy'] ?? 'server_bridge'),
+            'paper_width' => (int)($printer_layout['kertas_width'] ?? 58),
+            'printer_name' => (string)($sales_printer['printer_name'] ?? '')
+        ]); ?>;
     </script>
     <script src="../../assets/js/modules/reports/transaction-detail-report.js?v=<?php echo time(); ?>"></script>
     <script>
@@ -671,7 +686,5 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             dynamicFontCss: <?php echo json_encode($dynamic_font_css); ?>
         };
     </script>
-    <!-- Print Service Client for server-side printer support -->
-    <script src="../../assets/js/print-service-client.js"></script>
 </body>
 </html>

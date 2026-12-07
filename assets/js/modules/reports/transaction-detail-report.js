@@ -241,15 +241,62 @@
                 e.preventDefault();
                 const nomorStruk = this.getAttribute('data-nomor-struk');
                 if (nomorStruk) {
-                    handleReprint(nomorStruk);
+                    handleReprint(nomorStruk, this);
                 }
             });
         });
     }
 
-    function handleReprint(nomorStruk) {
-        console.log('Reprint transaksi:', nomorStruk);
+    function showReprintToast(message, tone) {
+        const box = document.getElementById('tdReprintStatusBox');
+        if (!box) {
+            alert(message);
+            return;
+        }
+        box.className = 'alert alert-' + (tone || 'info') + ' shadow-sm mb-0 py-2 px-3 small fw-semibold';
+        box.textContent = message;
+        box.style.display = 'block';
+        clearTimeout(window.__tdReprintToastTimer);
+        window.__tdReprintToastTimer = setTimeout(() => {
+            box.style.display = 'none';
+        }, 4500);
+    }
 
+    function handleReprint(nomorStruk, triggerBtn) {
+        console.log('Reprint transaksi:', nomorStruk);
+        const printCfg = window.TD_PRINT_CONFIG || { print_mode: 'auto', android_print_strategy: 'server_bridge' };
+
+        // Cetak langsung tanpa dialog print lewat PrintServiceClient (sama seperti Transaksi Penjualan)
+        if (typeof window.PrintServiceClient !== 'undefined' &&
+            !(printCfg.print_mode === 'manual' && printCfg.android_print_strategy === 'browser_fallback')) {
+            const origHtml = triggerBtn ? triggerBtn.innerHTML : '';
+            if (triggerBtn) {
+                triggerBtn.disabled = true;
+                triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Mencetak...';
+            }
+            showReprintToast('Mengirim struk ' + nomorStruk + ' ke printer...', 'info');
+
+            window.PrintServiceClient.printReceiptJob(nomorStruk, {
+                jobType: 'reprint'
+            }).then(res => {
+                if (res && res.success) {
+                    showReprintToast(res.message || ('Struk ' + nomorStruk + ' berhasil dicetak.'), 'success');
+                } else {
+                    const errTxt = (res && res.error) ? res.error : 'Printer sedang offline atau tidak ditemukan.';
+                    showReprintToast('Gagal cetak: ' + errTxt, 'danger');
+                }
+            }).catch(err => {
+                showReprintToast('Gagal cetak: ' + (err && err.message ? err.message : 'Koneksi printer bermasalah'), 'danger');
+            }).finally(() => {
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.innerHTML = origHtml;
+                }
+            });
+            return;
+        }
+
+        // Fallback dialog browser hanya bila mode manual + browser_fallback eksplisit dipilih di Pengaturan
         fetch(`../../modules/sales/sales.php?get_receipt=1&nomor_struk=${encodeURIComponent(nomorStruk)}`)
             .then(r => {
                 if (!r.ok) {
@@ -733,37 +780,94 @@
 
     function renderReceiptCanvas(htmlStr) {
         return new Promise((resolve, reject) => {
-            if (typeof window.html2canvas !== 'function') {
-                return reject(new Error('html2canvas belum dimuat'));
-            }
+            const h2c = window.__h2c_orig || window.html2canvas;
+            const targetWidth = 360;
             const wrapper = document.createElement('div');
-            wrapper.style.cssText = 'position:fixed;left:0;top:0;width:360px;max-width:360px;background:#ffffff;padding:12px;box-sizing:border-box;z-index:-99999;pointer-events:none;';
+            wrapper.style.cssText = 'position:fixed;left:0;top:0;width:' + targetWidth + 'px;max-width:' + targetWidth + 'px;min-width:' + targetWidth + 'px;background:#ffffff;padding:12px;box-sizing:border-box;z-index:-99999;opacity:1;visibility:visible;pointer-events:none;color:#000000;';
             wrapper.innerHTML = htmlStr;
+            wrapper.querySelectorAll('*').forEach(el => {
+                el.style.visibility = 'visible';
+            });
             wrapper.querySelectorAll('.receipt-paper-box, .receipt-container').forEach(el => {
-                el.style.width = '100%';
-                el.style.maxWidth = '100%';
-                el.style.margin = '0 auto';
-                el.style.border = 'none';
-                el.style.boxShadow = 'none';
+                el.style.cssText = 'width:100% !important;max-width:100% !important;box-sizing:border-box !important;padding:0 !important;margin:0 auto !important;background:#ffffff !important;border:none !important;box-shadow:none !important;color:#000000 !important;visibility:visible !important;display:block !important;';
             });
             wrapper.querySelectorAll('.receipt-cutter-feed').forEach(el => {
-                el.style.display = 'none';
+                el.style.cssText = 'display:none !important;height:0 !important;min-height:0 !important;line-height:0 !important;margin:0 !important;padding:0 !important;';
+            });
+            wrapper.querySelectorAll('table').forEach(tbl => {
+                tbl.style.cssText = 'width:100% !important;max-width:100% !important;border-collapse:collapse !important;box-sizing:border-box !important;background:transparent !important;margin:0 !important;color:#000000 !important;visibility:visible !important;display:table !important;';
             });
             document.body.appendChild(wrapper);
 
+            function cleanup() {
+                try { wrapper.remove(); } catch (e) {}
+            }
+
             setTimeout(() => {
-                window.html2canvas(wrapper, {
-                    scale: 2.5,
-                    backgroundColor: '#ffffff',
-                    useCORS: true,
-                    logging: false
-                }).then(canvas => {
-                    wrapper.remove();
-                    resolve(canvas);
-                }).catch(err => {
-                    wrapper.remove();
-                    reject(err);
-                });
+                const actualHeight = Math.max(wrapper.scrollHeight || 0, wrapper.offsetHeight || 0, 300);
+
+                if (typeof h2c === 'function') {
+                    h2c(wrapper, {
+                        scale: 2.5,
+                        width: targetWidth,
+                        height: actualHeight,
+                        windowWidth: targetWidth,
+                        windowHeight: actualHeight,
+                        x: 0,
+                        y: 0,
+                        scrollX: 0,
+                        scrollY: 0,
+                        backgroundColor: '#ffffff',
+                        useCORS: true,
+                        logging: false
+                    }).then(canvas => {
+                        cleanup();
+                        if (!canvas || canvas.width === 0 || canvas.height === 0) {
+                            reject(new Error('Canvas struk kosong.'));
+                        } else {
+                            resolve(canvas);
+                        }
+                    }).catch(err => {
+                        cleanup();
+                        reject(err);
+                    });
+                    return;
+                }
+
+                if (typeof window.html2pdf === 'function') {
+                    try {
+                        const worker = window.html2pdf().set({
+                            margin: 0,
+                            jsPDF: { unit: 'pt', format: [targetWidth, actualHeight], orientation: 'portrait' },
+                            html2canvas: {
+                                scale: 2.5,
+                                width: targetWidth,
+                                height: actualHeight,
+                                backgroundColor: '#ffffff',
+                                useCORS: true,
+                                logging: false
+                            }
+                        }).from(wrapper).toCanvas();
+
+                        if (worker && typeof worker.get === 'function') {
+                            worker.get('canvas').then(canvas => {
+                                cleanup();
+                                resolve(canvas);
+                            }).catch(err => {
+                                cleanup();
+                                reject(err);
+                            });
+                            return;
+                        }
+                    } catch (err) {
+                        cleanup();
+                        reject(err);
+                        return;
+                    }
+                }
+
+                cleanup();
+                reject(new Error('Pustaka gambar struk belum dimuat.'));
             }, 80);
         });
     }
@@ -787,80 +891,103 @@
         const btnDownload = document.getElementById('tdBtnDownloadReceipt');
         const btnShare = document.getElementById('tdBtnShareLinkOrImage');
         const btnOpenWa = document.getElementById('tdBtnOpenWaModal');
-        const btnCopyLink = document.getElementById('tdBtnCopyReceiptLink');
+        const btnWaDownload = document.getElementById('tdBtnWaDownload');
         const btnSendWa = document.getElementById('tdBtnSendWa');
 
         if (btnReprint) {
             btnReprint.addEventListener('click', function() {
-                if (activeReceiptNumber) handleReprint(activeReceiptNumber);
+                if (activeReceiptNumber) handleReprint(activeReceiptNumber, this);
             });
         }
 
-        if (btnDownload) {
-            btnDownload.addEventListener('click', async function() {
-                if (!activeReceiptHtml) return alert('Struk masih dimuat.');
-                const orig = btnDownload.innerHTML;
-                btnDownload.disabled = true;
-                btnDownload.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-                try {
-                    const canvas = await renderReceiptCanvas(activeReceiptHtml);
-                    const blob = await canvasToPngBlob(canvas);
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'Struk-' + (activeReceiptNumber || Date.now()) + '.png';
-                    document.body.appendChild(a);
-                    a.click();
-                    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 300);
-                } catch (e) {
-                    alert('Gagal mengunduh gambar struk: ' + (e.message || 'Error'));
-                } finally {
-                    btnDownload.disabled = false;
-                    btnDownload.innerHTML = orig;
+        async function triggerDownloadPng(triggerBtn) {
+            if (!activeReceiptHtml) return alert('Struk masih dimuat.');
+            const orig = triggerBtn ? triggerBtn.innerHTML : '';
+            if (triggerBtn) {
+                triggerBtn.disabled = true;
+                triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            }
+            try {
+                const blob = activeWaBlob || await canvasToPngBlob(await renderReceiptCanvas(activeReceiptHtml));
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'Struk-' + (activeReceiptNumber || Date.now()) + '.png';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 300);
+            } catch (e) {
+                alert('Gagal mengunduh gambar struk: ' + (e.message || 'Error'));
+            } finally {
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.innerHTML = orig;
                 }
+            }
+        }
+
+        if (btnDownload) {
+            btnDownload.addEventListener('click', function() {
+                triggerDownloadPng(btnDownload);
+            });
+        }
+
+        if (btnWaDownload) {
+            btnWaDownload.addEventListener('click', function() {
+                triggerDownloadPng(btnWaDownload);
             });
         }
 
         if (btnShare) {
             btnShare.addEventListener('click', async function() {
-                if (!activeReceiptNumber) return;
-                const base = (window.TD_BASE_URL || window.location.origin).replace(/\/$/, '');
-                const publicUrl = base + '/modules/sales/view_receipt.php?nomor_struk=' + encodeURIComponent(activeReceiptNumber);
-                if (activeReceiptHtml && navigator.canShare) {
-                    try {
-                        const canvas = await renderReceiptCanvas(activeReceiptHtml);
-                        const blob = await canvasToPngBlob(canvas);
-                        const file = new File([blob], 'Struk-' + activeReceiptNumber + '.png', { type: 'image/png' });
-                        if (navigator.canShare({ files: [file] })) {
+                if (!activeReceiptNumber || !activeReceiptHtml) {
+                    return alert('Konten struk masih dimuat.');
+                }
+                const orig = btnShare.innerHTML;
+                btnShare.disabled = true;
+                btnShare.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                try {
+                    const canvas = await renderReceiptCanvas(activeReceiptHtml);
+                    const blob = await canvasToPngBlob(canvas);
+                    const fileName = 'Struk-' + activeReceiptNumber + '.png';
+                    const file = new File([blob], fileName, { type: 'image/png' });
+
+                    // Bagikan foto struk saja tanpa menyertakan link / URL
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        try {
                             await navigator.share({
                                 title: 'Struk ' + activeReceiptNumber,
-                                text: 'Struk Transaksi ' + (window.TD_STORE_NAME || ''),
                                 files: [file]
                             });
                             return;
+                        } catch (shareErr) {
+                            if (shareErr && shareErr.name === 'AbortError') return;
                         }
-                    } catch (err) {
-                        if (err && err.name === 'AbortError') return;
                     }
-                }
-                if (navigator.share) {
-                    try {
-                        await navigator.share({
-                            title: 'Struk ' + activeReceiptNumber,
-                            text: 'Berikut tautan struk belanja Anda dari ' + (window.TD_STORE_NAME || 'POS') + ':',
-                            url: publicUrl
-                        });
-                        return;
-                    } catch (err) {
-                        if (err && err.name === 'AbortError') return;
+
+                    // Fallback desktop: salin gambar & unduh tanpa link
+                    let copied = false;
+                    if (navigator.clipboard && window.ClipboardItem) {
+                        try {
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            copied = true;
+                        } catch (e) {}
                     }
-                }
-                if (navigator.clipboard) {
-                    navigator.clipboard.writeText(publicUrl).then(() => {
-                        alert('Link struk disalin: ' + publicUrl);
-                    }).catch(() => prompt('Salin link struk:', publicUrl));
-                } else {
-                    prompt('Salin link struk:', publicUrl);
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = fileName;
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 300);
+                    alert(copied
+                        ? 'Foto struk disalin ke clipboard & diunduh! Silakan Paste (Ctrl+V) di WhatsApp.'
+                        : 'Foto struk berhasil diunduh: ' + fileName);
+                } catch (err) {
+                    alert('Gagal membagikan foto struk: ' + (err && err.message ? err.message : 'Error'));
+                } finally {
+                    btnShare.disabled = false;
+                    btnShare.innerHTML = orig;
                 }
             });
         }
@@ -869,19 +996,6 @@
             btnOpenWa.addEventListener('click', function() {
                 if (!activeReceiptNumber) return;
                 openWaModalForReceipt(activeReceiptNumber);
-            });
-        }
-
-        if (btnCopyLink) {
-            btnCopyLink.addEventListener('click', function() {
-                if (!activeReceiptNumber) return;
-                const base = (window.TD_BASE_URL || window.location.origin).replace(/\/$/, '');
-                const publicUrl = base + '/modules/sales/view_receipt.php?nomor_struk=' + encodeURIComponent(activeReceiptNumber);
-                if (navigator.clipboard) {
-                    navigator.clipboard.writeText(publicUrl).then(() => showTdWaAlert('Link struk disalin ke clipboard!')).catch(() => prompt('Salin link:', publicUrl));
-                } else {
-                    prompt('Salin link:', publicUrl);
-                }
             });
         }
 
@@ -951,13 +1065,16 @@
 
         if (isPhoto && activeWaBlob) {
             const file = new File([activeWaBlob], 'Struk-' + (activeReceiptNumber || 'POS') + '.png', { type: 'image/png' });
+            // Kirim foto struk saja tanpa link / teks URL
             if (navigator.canShare && navigator.canShare({ files: [file] })) {
                 navigator.share({
                     files: [file],
-                    title: 'Struk ' + activeReceiptNumber,
-                    text: 'Struk Transaksi ' + (window.TD_STORE_NAME || '')
+                    title: 'Struk ' + activeReceiptNumber
                 }).catch(() => {});
                 return;
+            }
+            if (navigator.clipboard && window.ClipboardItem) {
+                navigator.clipboard.write([new ClipboardItem({ 'image/png': activeWaBlob })]).catch(() => {});
             }
             const url = URL.createObjectURL(activeWaBlob);
             const a = document.createElement('a');
@@ -968,7 +1085,7 @@
             setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 300);
 
             const waUrl = phone ? ('https://web.whatsapp.com/send?phone=' + phone) : 'https://web.whatsapp.com/';
-            showTdWaAlert('Gambar struk diunduh — silakan lampirkan / paste di chat WhatsApp.');
+            showTdWaAlert('Gambar struk diunduh & disalin — silakan lampirkan / paste di chat WhatsApp.');
             window.open(waUrl, '_blank');
             return;
         }
