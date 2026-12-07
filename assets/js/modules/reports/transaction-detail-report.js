@@ -228,6 +228,9 @@
 
         // Setup reprint button listeners
         setupReprintListeners();
+
+        // Setup 3-level mobile drilldown (Tanggal -> No Struk -> Preview Struk & Share WA)
+        setupMobileDrilldown();
     });
 
     window.reprintTransactionByNomorStruk = handleReprint;
@@ -543,5 +546,439 @@
             alert('Popup window blocked');
         }
     };
+
+    // =========================================================================
+    // MOBILE 3-LEVEL DRILLDOWN: TANGGAL -> NO STRUK -> PREVIEW STRUK + WA SHARE
+    // =========================================================================
+    let activeReceiptNumber = '';
+    let activeReceiptHtml = '';
+    let activeWaBlob = null;
+
+    function escStr(val) {
+        return String(val == null ? '' : val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function fmtRp(val) {
+        return 'Rp ' + Math.round(Number(val || 0)).toLocaleString('id-ID');
+    }
+
+    function setupMobileDrilldown() {
+        const container = document.getElementById('tdMobileDrilldown');
+        if (!container) return;
+
+        const viewDates = document.getElementById('tdViewDates');
+        const viewReceipts = document.getElementById('tdViewReceipts');
+        const searchDates = document.getElementById('tdSearchDates');
+        const clearDates = document.getElementById('tdClearDates');
+        const datesEmpty = document.getElementById('tdDatesEmpty');
+        const dateRows = Array.from(container.querySelectorAll('.td-date-row'));
+
+        const btnBack = document.getElementById('tdBtnBackToDates');
+        const selectedDateLabel = document.getElementById('tdSelectedDateLabel');
+        const receiptsList = document.getElementById('tdReceiptsList');
+        const receiptsEmpty = document.getElementById('tdReceiptsEmpty');
+        const searchReceipts = document.getElementById('tdSearchReceipts');
+        const clearReceipts = document.getElementById('tdClearReceipts');
+
+        function filterDates() {
+            const q = (searchDates ? searchDates.value : '').toLowerCase().trim();
+            if (clearDates) clearDates.style.display = q ? 'block' : 'none';
+            let visible = 0;
+            dateRows.forEach(row => {
+                const hay = (row.getAttribute('data-search') || '').toLowerCase();
+                const ok = !q || hay.indexOf(q) !== -1;
+                row.style.setProperty('display', ok ? 'flex' : 'none', 'important');
+                if (ok) visible++;
+            });
+            if (datesEmpty) datesEmpty.style.setProperty('display', visible === 0 ? 'block' : 'none', 'important');
+        }
+
+        if (searchDates) searchDates.addEventListener('input', filterDates);
+        if (clearDates && searchDates) {
+            clearDates.addEventListener('click', function() {
+                searchDates.value = '';
+                searchDates.focus();
+                filterDates();
+            });
+        }
+
+        function filterReceipts() {
+            if (!receiptsList) return;
+            const q = (searchReceipts ? searchReceipts.value : '').toLowerCase().trim();
+            if (clearReceipts) clearReceipts.style.display = q ? 'block' : 'none';
+            const rows = Array.from(receiptsList.querySelectorAll('.td-receipt-row'));
+            let visible = 0;
+            rows.forEach(row => {
+                const hay = (row.getAttribute('data-search') || '').toLowerCase();
+                const ok = !q || hay.indexOf(q) !== -1;
+                row.style.setProperty('display', ok ? 'flex' : 'none', 'important');
+                if (ok) visible++;
+            });
+            if (receiptsEmpty) receiptsEmpty.style.setProperty('display', visible === 0 ? 'block' : 'none', 'important');
+        }
+
+        if (searchReceipts) searchReceipts.addEventListener('input', filterReceipts);
+        if (clearReceipts && searchReceipts) {
+            clearReceipts.addEventListener('click', function() {
+                searchReceipts.value = '';
+                searchReceipts.focus();
+                filterReceipts();
+            });
+        }
+
+        function openDateReceipts(dateKey) {
+            const groups = window.TD_MOBILE_GROUPS || {};
+            const group = groups[dateKey];
+            if (!group || !receiptsList) return;
+
+            if (selectedDateLabel) {
+                selectedDateLabel.textContent = group.dateLabel + ' (' + group.trxCount + ' struk)';
+            }
+
+            let html = '';
+            (group.receipts || []).forEach(rec => {
+                const profTone = Number(rec.profit || 0) >= 0 ? '#059669' : '#dc2626';
+                html += `
+                    <div class="mobile-report-item td-receipt-row"
+                         data-nomor-struk="${escStr(rec.nomor_struk)}"
+                         data-search="${escStr(rec.search)}">
+                        <div class="report-avatar" style="font-size:12px;">${escStr(rec.timeLabel)}</div>
+                        <div class="report-info">
+                            <div class="report-title">${escStr(rec.nomor_struk)}</div>
+                            <div class="report-sub-badge">${escStr(rec.kasir)} &bull; ${Number(rec.itemCount || 0)} item</div>
+                        </div>
+                        <div class="report-meta-right">
+                            <div class="report-metric-top" style="color:#4f46e5;">${fmtRp(rec.total)}</div>
+                            <div class="report-metric-bottom" style="font-size:11.5px; color:${profTone};">Laba ${fmtRp(rec.profit)} <i class="fas fa-chevron-right ms-1"></i></div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            receiptsList.innerHTML = html;
+            if (searchReceipts) searchReceipts.value = '';
+            filterReceipts();
+
+            if (viewDates) viewDates.style.display = 'none';
+            if (viewReceipts) viewReceipts.style.display = 'block';
+        }
+
+        dateRows.forEach(row => {
+            row.addEventListener('click', function() {
+                openDateReceipts(this.getAttribute('data-date-key') || '');
+            });
+        });
+
+        if (btnBack) {
+            btnBack.addEventListener('click', function() {
+                if (viewReceipts) viewReceipts.style.display = 'none';
+                if (viewDates) viewDates.style.display = 'block';
+            });
+        }
+
+        if (receiptsList) {
+            receiptsList.addEventListener('click', function(e) {
+                const item = e.target.closest('.td-receipt-row');
+                if (!item) return;
+                const noStruk = item.getAttribute('data-nomor-struk');
+                if (noStruk) openPreviewModal(noStruk);
+            });
+        }
+
+        setupPreviewModalButtons();
+    }
+
+    function openPreviewModal(nomorStruk) {
+        activeReceiptNumber = nomorStruk;
+        activeReceiptHtml = '';
+        activeWaBlob = null;
+
+        const contentEl = document.getElementById('tdPreviewReceiptContent');
+        if (contentEl) {
+            contentEl.innerHTML = '<div class="text-center py-4 text-muted small"><i class="fas fa-spinner fa-spin me-1"></i> Memuat struk ' + escStr(nomorStruk) + '...</div>';
+        }
+
+        const modalEl = document.getElementById('tdPreviewReceiptModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        fetch(`../../modules/sales/sales.php?get_receipt=1&nomor_struk=${encodeURIComponent(nomorStruk)}`)
+            .then(r => r.text())
+            .then(html => {
+                if (!html || html.indexOf('receipt-paper-box') === -1) {
+                    if (contentEl) {
+                        contentEl.innerHTML = '<div class="alert alert-warning mb-0 small">Data struk tidak ditemukan.</div>';
+                    }
+                    return;
+                }
+                activeReceiptHtml = html;
+                if (contentEl) {
+                    contentEl.innerHTML = html;
+                    const cutter = contentEl.querySelector('.receipt-cutter-feed');
+                    if (cutter) cutter.style.display = 'none';
+                }
+            })
+            .catch(() => {
+                if (contentEl) {
+                    contentEl.innerHTML = '<div class="alert alert-danger mb-0 small">Gagal memuat preview struk.</div>';
+                }
+            });
+    }
+
+    function renderReceiptCanvas(htmlStr) {
+        return new Promise((resolve, reject) => {
+            if (typeof window.html2canvas !== 'function') {
+                return reject(new Error('html2canvas belum dimuat'));
+            }
+            const wrapper = document.createElement('div');
+            wrapper.style.cssText = 'position:fixed;left:0;top:0;width:360px;max-width:360px;background:#ffffff;padding:12px;box-sizing:border-box;z-index:-99999;pointer-events:none;';
+            wrapper.innerHTML = htmlStr;
+            wrapper.querySelectorAll('.receipt-paper-box, .receipt-container').forEach(el => {
+                el.style.width = '100%';
+                el.style.maxWidth = '100%';
+                el.style.margin = '0 auto';
+                el.style.border = 'none';
+                el.style.boxShadow = 'none';
+            });
+            wrapper.querySelectorAll('.receipt-cutter-feed').forEach(el => {
+                el.style.display = 'none';
+            });
+            document.body.appendChild(wrapper);
+
+            setTimeout(() => {
+                window.html2canvas(wrapper, {
+                    scale: 2.5,
+                    backgroundColor: '#ffffff',
+                    useCORS: true,
+                    logging: false
+                }).then(canvas => {
+                    wrapper.remove();
+                    resolve(canvas);
+                }).catch(err => {
+                    wrapper.remove();
+                    reject(err);
+                });
+            }, 80);
+        });
+    }
+
+    function canvasToPngBlob(canvas) {
+        return new Promise(resolve => {
+            if (typeof canvas.toBlob === 'function') {
+                canvas.toBlob(blob => resolve(blob), 'image/png');
+            } else {
+                const parts = canvas.toDataURL('image/png').split(',');
+                const bin = atob(parts[1]);
+                const arr = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                resolve(new Blob([arr], { type: 'image/png' }));
+            }
+        });
+    }
+
+    function setupPreviewModalButtons() {
+        const btnReprint = document.getElementById('tdBtnModalReprint');
+        const btnDownload = document.getElementById('tdBtnDownloadReceipt');
+        const btnShare = document.getElementById('tdBtnShareLinkOrImage');
+        const btnOpenWa = document.getElementById('tdBtnOpenWaModal');
+        const btnCopyLink = document.getElementById('tdBtnCopyReceiptLink');
+        const btnSendWa = document.getElementById('tdBtnSendWa');
+
+        if (btnReprint) {
+            btnReprint.addEventListener('click', function() {
+                if (activeReceiptNumber) handleReprint(activeReceiptNumber);
+            });
+        }
+
+        if (btnDownload) {
+            btnDownload.addEventListener('click', async function() {
+                if (!activeReceiptHtml) return alert('Struk masih dimuat.');
+                const orig = btnDownload.innerHTML;
+                btnDownload.disabled = true;
+                btnDownload.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                try {
+                    const canvas = await renderReceiptCanvas(activeReceiptHtml);
+                    const blob = await canvasToPngBlob(canvas);
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'Struk-' + (activeReceiptNumber || Date.now()) + '.png';
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 300);
+                } catch (e) {
+                    alert('Gagal mengunduh gambar struk: ' + (e.message || 'Error'));
+                } finally {
+                    btnDownload.disabled = false;
+                    btnDownload.innerHTML = orig;
+                }
+            });
+        }
+
+        if (btnShare) {
+            btnShare.addEventListener('click', async function() {
+                if (!activeReceiptNumber) return;
+                const base = (window.TD_BASE_URL || window.location.origin).replace(/\/$/, '');
+                const publicUrl = base + '/modules/sales/view_receipt.php?nomor_struk=' + encodeURIComponent(activeReceiptNumber);
+                if (activeReceiptHtml && navigator.canShare) {
+                    try {
+                        const canvas = await renderReceiptCanvas(activeReceiptHtml);
+                        const blob = await canvasToPngBlob(canvas);
+                        const file = new File([blob], 'Struk-' + activeReceiptNumber + '.png', { type: 'image/png' });
+                        if (navigator.canShare({ files: [file] })) {
+                            await navigator.share({
+                                title: 'Struk ' + activeReceiptNumber,
+                                text: 'Struk Transaksi ' + (window.TD_STORE_NAME || ''),
+                                files: [file]
+                            });
+                            return;
+                        }
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                    }
+                }
+                if (navigator.share) {
+                    try {
+                        await navigator.share({
+                            title: 'Struk ' + activeReceiptNumber,
+                            text: 'Berikut tautan struk belanja Anda dari ' + (window.TD_STORE_NAME || 'POS') + ':',
+                            url: publicUrl
+                        });
+                        return;
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                    }
+                }
+                if (navigator.clipboard) {
+                    navigator.clipboard.writeText(publicUrl).then(() => {
+                        alert('Link struk disalin: ' + publicUrl);
+                    }).catch(() => prompt('Salin link struk:', publicUrl));
+                } else {
+                    prompt('Salin link struk:', publicUrl);
+                }
+            });
+        }
+
+        if (btnOpenWa) {
+            btnOpenWa.addEventListener('click', function() {
+                if (!activeReceiptNumber) return;
+                openWaModalForReceipt(activeReceiptNumber);
+            });
+        }
+
+        if (btnCopyLink) {
+            btnCopyLink.addEventListener('click', function() {
+                if (!activeReceiptNumber) return;
+                const base = (window.TD_BASE_URL || window.location.origin).replace(/\/$/, '');
+                const publicUrl = base + '/modules/sales/view_receipt.php?nomor_struk=' + encodeURIComponent(activeReceiptNumber);
+                if (navigator.clipboard) {
+                    navigator.clipboard.writeText(publicUrl).then(() => showTdWaAlert('Link struk disalin ke clipboard!')).catch(() => prompt('Salin link:', publicUrl));
+                } else {
+                    prompt('Salin link:', publicUrl);
+                }
+            });
+        }
+
+        if (btnSendWa) {
+            btnSendWa.addEventListener('click', function() {
+                sendTdWhatsApp();
+            });
+        }
+    }
+
+    function showTdWaAlert(msg) {
+        const el = document.getElementById('tdWaAlert');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.display = 'block';
+        setTimeout(() => { el.style.display = 'none'; }, 5000);
+    }
+
+    function openWaModalForReceipt(nomorStruk) {
+        const waModalEl = document.getElementById('tdWaReceiptModal');
+        const textPreview = document.getElementById('tdWaTextPreview');
+        const imgLoading = document.getElementById('tdWaImageLoading');
+        const imgWrap = document.getElementById('tdWaImageWrap');
+        const imgPreview = document.getElementById('tdWaImagePreview');
+        const phoneInput = document.getElementById('tdWaPhoneInput');
+
+        activeWaBlob = null;
+        if (textPreview) textPreview.value = 'Memuat format teks struk...';
+        if (imgLoading) imgLoading.style.display = 'block';
+        if (imgWrap) imgWrap.style.display = 'none';
+        if (phoneInput) phoneInput.value = '';
+
+        if (waModalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(waModalEl).show();
+        }
+
+        fetch(`../../modules/sales/sales.php?get_receipt_wa=1&nomor_struk=${encodeURIComponent(nomorStruk)}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.success) {
+                    if (textPreview) textPreview.value = data.message || '';
+                    if (phoneInput && data.phone) phoneInput.value = data.phone;
+                }
+            })
+            .catch(() => {});
+
+        if (activeReceiptHtml) {
+            renderReceiptCanvas(activeReceiptHtml).then(async canvas => {
+                const blob = await canvasToPngBlob(canvas);
+                activeWaBlob = blob;
+                if (imgPreview) imgPreview.src = canvas.toDataURL('image/png');
+                if (imgLoading) imgLoading.style.display = 'none';
+                if (imgWrap) imgWrap.style.display = 'block';
+            }).catch(() => {
+                if (imgLoading) imgLoading.innerHTML = '<div class="text-danger small">Gagal membuat gambar struk. Gunakan tab Teks Struk.</div>';
+            });
+        }
+    }
+
+    function sendTdWhatsApp() {
+        const photoTab = document.getElementById('td-wa-photo-tab');
+        const isPhoto = photoTab && photoTab.classList.contains('active');
+        const phoneRaw = (document.getElementById('tdWaPhoneInput')?.value || '').trim();
+        let phone = phoneRaw.replace(/[^0-9]/g, '');
+        if (phone.startsWith('0')) phone = '62' + phone.substring(1);
+        else if (phone.startsWith('8')) phone = '62' + phone;
+
+        if (isPhoto && activeWaBlob) {
+            const file = new File([activeWaBlob], 'Struk-' + (activeReceiptNumber || 'POS') + '.png', { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                navigator.share({
+                    files: [file],
+                    title: 'Struk ' + activeReceiptNumber,
+                    text: 'Struk Transaksi ' + (window.TD_STORE_NAME || '')
+                }).catch(() => {});
+                return;
+            }
+            const url = URL.createObjectURL(activeWaBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Struk-' + (activeReceiptNumber || Date.now()) + '.png';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 300);
+
+            const waUrl = phone ? ('https://web.whatsapp.com/send?phone=' + phone) : 'https://web.whatsapp.com/';
+            showTdWaAlert('Gambar struk diunduh — silakan lampirkan / paste di chat WhatsApp.');
+            window.open(waUrl, '_blank');
+            return;
+        }
+
+        const msg = document.getElementById('tdWaTextPreview')?.value || '';
+        const encoded = encodeURIComponent(msg);
+        const waTextUrl = phone
+            ? ('https://wa.me/' + phone + '?text=' + encoded)
+            : ('https://api.whatsapp.com/send?text=' + encoded);
+        window.open(waTextUrl, '_blank');
+    }
 
 })();

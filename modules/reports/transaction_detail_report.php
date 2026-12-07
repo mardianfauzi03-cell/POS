@@ -79,6 +79,76 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
         <?php echo $dynamic_printer_css; ?>
         <?php echo $dynamic_font_css; ?>
     </style>
+    <style>
+        /* Preview Struk & Drilldown Mobile (Sesuai Preview Penjualan) */
+        #tdPreviewReceiptContent {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        #tdPreviewReceiptContent .receipt-paper-box {
+            background: #ffffff !important;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15) !important;
+            border: 1px solid #e2e8f0 !important;
+            border-radius: 4px !important;
+            margin: 0 auto !important;
+            color: #000 !important;
+            line-height: 1.25 !important;
+            box-sizing: border-box !important;
+        }
+        #tdPreviewReceiptContent table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            border-spacing: 0 !important;
+            background: transparent !important;
+            margin: 0 !important;
+            border: none !important;
+        }
+        #tdPreviewReceiptContent table td {
+            background: transparent !important;
+            border: none !important;
+            padding: 1px 0 !important;
+            line-height: 1.25 !important;
+            color: #000 !important;
+        }
+        #tdPreviewReceiptContent td[style*="text-align: right"] {
+            white-space: nowrap !important;
+            padding-left: 6px !important;
+        }
+        .td-drill-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .td-back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 6px 11px;
+            border-radius: 20px;
+            cursor: pointer;
+        }
+        .td-back-btn:active {
+            background: #e2e8f0;
+        }
+        .td-drill-date-pill {
+            font-size: 13px;
+            font-weight: 700;
+            color: #4338ca;
+            background: #eef2ff;
+            padding: 5px 11px;
+            border-radius: 20px;
+        }
+    </style>
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -210,8 +280,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             $detail_query .= " ORDER BY td.tanggal_transaksi DESC, td.nomor_struk DESC";
             $detail_result = $conn->query($detail_query);
             $detail_rows = [];
-            $mobile_td_items = [];
-            $kasir_counts = [];
+            $td_date_groups = [];
 
             if ($detail_result && $detail_result->num_rows > 0) {
                 while ($row = $detail_result->fetch_assoc()) {
@@ -230,81 +299,158 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     $row['_show_konversi_info'] = $show_konversi_info;
                     $detail_rows[] = $row;
 
-                    $kasir_raw = !empty($row['kasir_name']) ? (string)$row['kasir_name'] : 'Kasir';
-                    $kasir_slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($kasir_raw));
-                    $kasir_counts[$kasir_slug] = [
-                        'label' => $kasir_raw,
-                        'count' => ($kasir_counts[$kasir_slug]['count'] ?? 0) + 1
-                    ];
+                    $ts = strtotime($row['tanggal_transaksi']);
+                    $dateKey = date('Y-m-d', $ts);
+                    $dateLabel = date('d/m/Y', $ts);
+                    $timeLabel = date('H:i', $ts);
+                    $noStruk = (string)$row['nomor_struk'];
+                    $kasirRaw = !empty($row['kasir_name']) ? (string)$row['kasir_name'] : 'Kasir';
+                    $subVal = (float)($row['subtotal'] ?? 0);
+                    $profVal = (float)($row['keuntungan'] ?? 0);
 
-                    $produk_full = $row['nama_produk'] . (!empty($row['satuan_digunakan']) ? ' (' . $row['satuan_digunakan'] . ')' : '');
-                    $unit_short = !empty($row['satuan_digunakan']) ? $row['satuan_digunakan'] : 'item';
-                    $tgl_short = date('d/m H:i', strtotime($row['tanggal_transaksi']));
-                    $profit_val = (float)($row['keuntungan'] ?? 0);
+                    if (!isset($td_date_groups[$dateKey])) {
+                        $td_date_groups[$dateKey] = [
+                            'dateKey' => $dateKey,
+                            'dateLabel' => $dateLabel,
+                            'dayNum' => date('d', $ts),
+                            'itemCount' => 0,
+                            'totalSales' => 0.0,
+                            'totalProfit' => 0.0,
+                            'searchTerms' => [$dateLabel],
+                            'receipts' => []
+                        ];
+                    }
 
-                    $mobile_td_items[] = [
-                        'avatar' => getReportInitials($row['nama_produk'], 'TR'),
-                        'avatarTone' => $profit_val >= 0 ? '' : 'danger',
-                        'title' => $produk_full,
-                        'badge' => $tgl_short . ' • #' . $row['nomor_struk'] . ' • ' . $kasir_raw,
-                        'rightTop' => $qty_display . ' ' . $unit_short,
-                        'rightBottom' => 'Rp ' . number_format($row['subtotal'], 0, ',', '.'),
-                        'search' => $produk_full . ' ' . $row['nomor_struk'] . ' ' . $kasir_raw,
-                        'filter' => $kasir_slug,
-                        'detail' => [
-                            'avatar' => getReportInitials($row['nama_produk'], 'TR'),
-                            'avatarTone' => $profit_val >= 0 ? '' : 'danger',
-                            'title' => $produk_full,
-                            'statusLabel' => '#' . $row['nomor_struk'],
-                            'statusClass' => 'status-info',
-                            'subtitle' => 'Kasir: ' . $kasir_raw,
-                            'highlights' => [
-                                ['label' => 'Total', 'value' => 'Rp ' . number_format($row['subtotal'], 0, ',', '.'), 'bgClass' => 'bg-price', 'valClass' => 'text-primary'],
-                                ['label' => 'Keuntungan', 'value' => 'Rp ' . number_format($profit_val, 0, ',', '.'), 'bgClass' => $profit_val >= 0 ? 'bg-stock' : 'bg-danger-soft', 'valClass' => $profit_val >= 0 ? 'text-success' : 'text-danger'],
-                                ['label' => 'Harga Jual', 'value' => 'Rp ' . number_format($row['harga_jual'], 0, ',', '.'), 'bgClass' => 'bg-cost', 'valClass' => 'text-dark'],
-                                ['label' => 'Harga Modal', 'value' => 'Rp ' . number_format($row['harga_beli'], 0, ',', '.'), 'bgClass' => 'bg-cost', 'valClass' => 'text-secondary']
-                            ],
-                            'sections' => [[
-                                'title' => 'Informasi Transaksi',
-                                'icon' => 'fas fa-receipt text-primary',
-                                'fields' => [
-                                    ['label' => 'Tanggal & Jam', 'value' => date('d/m/Y H:i', strtotime($row['tanggal_transaksi']))],
-                                    ['label' => 'Qty', 'value' => $qty_display . ' ' . $unit_short . ($show_konversi_info ? ' (= ' . $qty_konversi_display . ' item)' : '')],
-                                    ['label' => 'Diskon', 'value' => 'Rp ' . number_format($row['diskon'] ?? 0, 0, ',', '.')],
-                                    ['label' => 'Kasir', 'value' => $kasir_raw]
-                                ]
-                            ]],
-                            'action' => [
-                                'label' => 'Cetak Ulang Struk',
-                                'icon' => 'fa-print',
-                                'type' => 'reprint',
-                                'value' => (string)$row['nomor_struk']
-                            ]
-                        ]
-                    ];
+                    $td_date_groups[$dateKey]['itemCount']++;
+                    $td_date_groups[$dateKey]['totalSales'] += $subVal;
+                    $td_date_groups[$dateKey]['totalProfit'] += $profVal;
+                    $td_date_groups[$dateKey]['searchTerms'][] = $noStruk;
+                    $td_date_groups[$dateKey]['searchTerms'][] = $kasirRaw;
+                    $td_date_groups[$dateKey]['searchTerms'][] = (string)$row['nama_produk'];
+
+                    if (!isset($td_date_groups[$dateKey]['receipts'][$noStruk])) {
+                        $td_date_groups[$dateKey]['receipts'][$noStruk] = [
+                            'nomor_struk' => $noStruk,
+                            'timeLabel' => $timeLabel,
+                            'kasir' => $kasirRaw,
+                            'itemCount' => 0,
+                            'total' => 0.0,
+                            'profit' => 0.0,
+                            'searchTerms' => [$noStruk, $kasirRaw]
+                        ];
+                    }
+                    $td_date_groups[$dateKey]['receipts'][$noStruk]['itemCount']++;
+                    $td_date_groups[$dateKey]['receipts'][$noStruk]['total'] += $subVal;
+                    $td_date_groups[$dateKey]['receipts'][$noStruk]['profit'] += $profVal;
+                    $td_date_groups[$dateKey]['receipts'][$noStruk]['searchTerms'][] = (string)$row['nama_produk'];
                 }
             }
 
-            $td_pills = [['value' => 'all', 'label' => 'Semua', 'count' => count($mobile_td_items)]];
-            if (count($kasir_counts) > 1) {
-                foreach ($kasir_counts as $slug => $meta) {
-                    $td_pills[] = ['value' => $slug, 'label' => $meta['label'], 'count' => $meta['count']];
+            $td_mobile_payload = [];
+            foreach ($td_date_groups as $dKey => $dInfo) {
+                $receiptsList = [];
+                foreach ($dInfo['receipts'] as $recInfo) {
+                    $receiptsList[] = [
+                        'nomor_struk' => $recInfo['nomor_struk'],
+                        'timeLabel' => $recInfo['timeLabel'],
+                        'kasir' => $recInfo['kasir'],
+                        'itemCount' => $recInfo['itemCount'],
+                        'total' => $recInfo['total'],
+                        'profit' => $recInfo['profit'],
+                        'search' => strtolower(implode(' ', array_unique($recInfo['searchTerms'])))
+                    ];
                 }
+                $td_mobile_payload[$dKey] = [
+                    'dateKey' => $dKey,
+                    'dateLabel' => $dInfo['dateLabel'],
+                    'trxCount' => count($receiptsList),
+                    'itemCount' => $dInfo['itemCount'],
+                    'totalSales' => $dInfo['totalSales'],
+                    'totalProfit' => $dInfo['totalProfit'],
+                    'receipts' => $receiptsList
+                ];
             }
-
-            renderMobileReportList([
-                'id' => 'transactionDetail',
-                'searchPlaceholder' => 'Cari produk, no. struk, atau kasir...',
-                'pills' => $td_pills,
-                'items' => $mobile_td_items,
-                'emptyTitle' => 'Tidak ada detail transaksi',
-                'emptyText' => 'Coba ubah tanggal atau filter nomor struk.',
-                'footerSummary' => [
-                    ['label' => 'Total Penjualan', 'value' => 'Rp ' . number_format($total_row['total_penjualan'] ?? 0, 0, ',', '.')],
-                    ['label' => 'Total Keuntungan', 'value' => 'Rp ' . number_format($total_row['total_keuntungan'] ?? 0, 0, ',', '.'), 'highlight' => true]
-                ]
-            ]);
             ?>
+
+            <!-- Tampilan Mobile Simpel 3-Tahap: Tanggal -> No Struk -> Preview Struk (Cetak / WhatsApp) -->
+            <div class="mobile-report-container hide-in-desktop hide-in-print mb-4" id="tdMobileDrilldown">
+                <!-- Tahap 1: Daftar Tanggal (tgl/bln/thn) -->
+                <div id="tdViewDates">
+                    <?php if (!empty($td_date_groups)): ?>
+                    <div class="mobile-report-toolbar">
+                        <div class="mobile-report-search-wrap">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" id="tdSearchDates" class="form-control" placeholder="Cari tgl/bln/thn atau no. struk..." autocomplete="off">
+                            <button type="button" id="tdClearDates" class="btn-clear-search" style="display:none;" title="Hapus"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="mobile-report-list" id="tdDatesList">
+                        <?php if (!empty($td_date_groups)): ?>
+                            <?php foreach ($td_date_groups as $dKey => $dInfo):
+                                $trxCount = count($dInfo['receipts']);
+                                $searchStr = strtolower(implode(' ', array_unique($dInfo['searchTerms'])));
+                            ?>
+                            <div class="mobile-report-item td-date-row"
+                                 data-date-key="<?php echo htmlspecialchars($dKey); ?>"
+                                 data-search="<?php echo htmlspecialchars($searchStr); ?>">
+                                <div class="report-avatar"><?php echo htmlspecialchars($dInfo['dayNum']); ?></div>
+                                <div class="report-info">
+                                    <div class="report-title"><?php echo htmlspecialchars($dInfo['dateLabel']); ?></div>
+                                    <div class="report-sub-badge"><?php echo $trxCount; ?> struk &bull; <?php echo (int)$dInfo['itemCount']; ?> item</div>
+                                </div>
+                                <div class="report-meta-right">
+                                    <div class="report-metric-top" style="color:#4f46e5;">Rp <?php echo number_format($dInfo['totalSales'], 0, ',', '.'); ?></div>
+                                    <div class="report-metric-bottom" style="font-size:11.5px; color:#059669;">Laba Rp <?php echo number_format($dInfo['totalProfit'], 0, ',', '.'); ?> <i class="fas fa-chevron-right ms-1"></i></div>
+                                </div>
+                            </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                        <div class="mobile-empty-state" id="tdDatesEmpty" style="<?php echo empty($td_date_groups) ? 'display:block;' : 'display:none;'; ?>">
+                            <i class="fas fa-calendar-times"></i>
+                            <h6>Tidak ada transaksi</h6>
+                            <p class="small text-muted mb-0">Tidak ada data transaksi pada periode ini.</p>
+                        </div>
+                    </div>
+
+                    <?php if (!empty($td_date_groups)): ?>
+                    <div class="mobile-report-footer-summary">
+                        <div class="mobile-report-footer-row">
+                            <span class="footer-label">Total Penjualan</span>
+                            <span class="footer-value">Rp <?php echo number_format($total_row['total_penjualan'] ?? 0, 0, ',', '.'); ?></span>
+                        </div>
+                        <div class="mobile-report-footer-row highlight">
+                            <span class="footer-label">Total Keuntungan</span>
+                            <span class="footer-value">Rp <?php echo number_format($total_row['total_keuntungan'] ?? 0, 0, ',', '.'); ?></span>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Tahap 2: Daftar No. Struk pada Tanggal Terpilih -->
+                <div id="tdViewReceipts" style="display:none;">
+                    <div class="td-drill-header">
+                        <button type="button" class="td-back-btn" id="tdBtnBackToDates">
+                            <i class="fas fa-arrow-left"></i> Tanggal
+                        </button>
+                        <span class="td-drill-date-pill" id="tdSelectedDateLabel">-</span>
+                    </div>
+                    <div class="mobile-report-toolbar">
+                        <div class="mobile-report-search-wrap">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" id="tdSearchReceipts" class="form-control" placeholder="Cari no. struk atau kasir..." autocomplete="off">
+                            <button type="button" id="tdClearReceipts" class="btn-clear-search" style="display:none;" title="Hapus"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+                    <div class="mobile-report-list" id="tdReceiptsList"></div>
+                    <div class="mobile-empty-state" id="tdReceiptsEmpty" style="display:none;">
+                        <i class="fas fa-receipt"></i>
+                        <h6>No. struk tidak ditemukan</h6>
+                        <p class="small text-muted mb-0">Coba ubah kata kunci pencarian.</p>
+                    </div>
+                </div>
+            </div>
 
             <!-- Detail Table (Desktop & Print) -->
             <div class="table-card desktop-report-table hide-in-mobile">
@@ -390,13 +536,113 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
         </div>
     </div>
 
+    <!-- Tahap 3: Modal Preview Struk & Bagikan via WhatsApp (Persis Gaya Transaksi Penjualan) -->
+    <div class="modal fade" id="tdPreviewReceiptModal" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+            <div class="modal-content" style="border-radius: 15px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.2); overflow: hidden;">
+                <div class="modal-header d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 15px 15px 0 0; padding: 12px 16px;">
+                    <h5 class="modal-title text-white mb-0" style="font-size: 15.5px; font-weight: 700;">
+                        <i class="fas fa-receipt me-2"></i> Preview Struk
+                    </h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="tdBtnDownloadReceipt" style="border-radius: 8px; font-size: 12px; padding: 5px 10px;">
+                            <i class="fas fa-download me-1"></i> Download
+                        </button>
+                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="tdBtnShareLinkOrImage" style="border-radius: 8px; font-size: 12px; padding: 5px 10px;">
+                            <i class="fas fa-share-alt me-1"></i> Bagikan
+                        </button>
+                        <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                </div>
+                <div class="modal-body p-3" style="max-height: 70vh; overflow-y: auto; background: #e2e8f0; display: flex; justify-content: center;">
+                    <div id="tdPreviewReceiptContent">
+                        <div class="text-center py-4 text-muted small"><i class="fas fa-spinner fa-spin me-1"></i> Memuat struk...</div>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-center gap-2" style="border-top: 1px solid #e9ecef; padding: 10px 12px; background: #ffffff;">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2" data-bs-dismiss="modal" style="border-radius: 8px;">
+                        <i class="fas fa-times me-1"></i> Tutup
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm px-3 py-2 fw-bold" id="tdBtnOpenWaModal" style="background-color: #25D366; border-color: #25D366; border-radius: 8px;">
+                        <i class="fab fa-whatsapp me-1"></i> Kirim WA
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-bold" id="tdBtnModalReprint" style="border-radius: 8px;">
+                        <i class="fas fa-print me-1"></i> Cetak Ulang
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Bagikan via WhatsApp (Foto / Teks / Link) -->
+    <div class="modal fade" id="tdWaReceiptModal" tabindex="-1" aria-hidden="true" style="z-index: 1068;">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+            <div class="modal-content" style="border-radius: 16px; border: none; box-shadow: 0 15px 35px rgba(0,0,0,0.22); overflow: hidden;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #25D366 0%, #128C7E 100%); padding: 12px 16px;">
+                    <h6 class="modal-title mb-0 fw-bold"><i class="fab fa-whatsapp me-2"></i> Kirim / Bagikan Struk</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted mb-1">Nomor WhatsApp Pelanggan (Opsional)</label>
+                        <input type="tel" class="form-control form-control-sm" id="tdWaPhoneInput" placeholder="Contoh: 081234567890">
+                    </div>
+
+                    <ul class="nav nav-pills nav-fill mb-3 small" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active py-1" id="td-wa-photo-tab" data-bs-toggle="pill" data-bs-target="#tdWaPhotoPane" type="button" role="tab">
+                                <i class="fas fa-image me-1"></i> Foto Struk
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-1" id="td-wa-text-tab" data-bs-toggle="pill" data-bs-target="#tdWaTextPane" type="button" role="tab">
+                                <i class="fas fa-align-left me-1"></i> Teks Struk
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content">
+                        <div class="tab-pane fade show active text-center" id="tdWaPhotoPane" role="tabpanel">
+                            <div id="tdWaImageLoading" class="py-4 text-muted small">
+                                <i class="fas fa-spinner fa-spin fa-2x mb-2 text-success"></i>
+                                <div>Membuat gambar foto struk...</div>
+                            </div>
+                            <div id="tdWaImageWrap" style="display:none;">
+                                <img id="tdWaImagePreview" src="" alt="Preview Foto Struk" style="max-width: 100%; max-height: 260px; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+                            </div>
+                        </div>
+                        <div class="tab-pane fade" id="tdWaTextPane" role="tabpanel">
+                            <textarea id="tdWaTextPreview" class="form-control form-control-sm font-monospace" rows="8" style="font-size: 11.5px;"></textarea>
+                        </div>
+                    </div>
+
+                    <div id="tdWaAlert" class="alert alert-success py-1 px-2 mt-2 mb-0 small text-center" style="display:none;"></div>
+                </div>
+                <div class="modal-footer p-2 border-top d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="tdBtnCopyReceiptLink">
+                        <i class="fas fa-link me-1"></i> Salin Link
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm flex-fill fw-bold" id="tdBtnSendWa">
+                        <i class="fab fa-whatsapp me-1"></i> Kirim WhatsApp
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <?php include dirname(__DIR__, 2) . '/templates/mobile_report_detail_modal.php'; ?>
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/vendor/html2canvas/html2canvas.min.js"></script>
     <script src="../../assets/js/modules/reports/mobile-report-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/report-kiosk-print.js"></script>
-    <script src="../../assets/js/modules/reports/transaction-detail-report.js"></script>
+    <script>
+        window.TD_MOBILE_GROUPS = <?php echo json_encode($td_mobile_payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
+        window.TD_STORE_NAME = <?php echo json_encode((string)($settings['nama_toko'] ?? 'POS')); ?>;
+        window.TD_BASE_URL = <?php echo json_encode($base_url); ?>;
+    </script>
+    <script src="../../assets/js/modules/reports/transaction-detail-report.js?v=<?php echo time(); ?>"></script>
     <script>
         // Konfigurasi printer detail transaksi.
         // Sumber key pengaturannya: <?php echo htmlspecialchars($report_printer['setting_key']); ?>

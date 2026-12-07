@@ -357,7 +357,7 @@ if ($res) {
                     'avatar' => getReportInitials($item['nama_produk'], 'PR'),
                     'avatarTone' => $is_profit ? '' : 'danger',
                     'title' => (string)$item['nama_produk'],
-                    'badge' => $kat_raw . ' • Laba ' . format_rupiah_id($item['laba_bersih']),
+                    'badge' => 'Laba ' . format_rupiah_id($item['laba_bersih']),
                     'rightTop' => $qty_str . ' ' . $item['satuan_dasar'],
                     'rightBottom' => format_rupiah_id($item['penjualan_bersih']),
                     'search' => $item['nama_produk'] . ' ' . $item['kode_produk'] . ' ' . $kat_raw . ' ' . $item['satuan_dasar'],
