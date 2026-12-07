@@ -69,6 +69,9 @@ const PrintServiceClient = {
         const baseUrl = this.getBaseUrl();
         const jobType = options.jobType || 'receipt';
         const clientDevice = this.detectClientDevice();
+        const btHelper = window.AndroidBluetoothClient || null;
+        const deviceUid = options.deviceUid || (btHelper ? btHelper.getSelectedDeviceUid() : '');
+        const terminalKey = options.terminalKey || (btHelper ? btHelper.getTerminalKey() : '');
 
         try {
             const resp = await fetch(baseUrl + '/api/print-jobs.php', {
@@ -79,6 +82,9 @@ const PrintServiceClient = {
                     nomor_struk: nomorStruk || '',
                     job_type: jobType,
                     client_device: clientDevice,
+                    target_mode: options.targetMode || undefined,
+                    device_uid: deviceUid || undefined,
+                    terminal_key: terminalKey || undefined,
                     printer_name: options.printerName || undefined,
                     paper_width: options.paperWidth || undefined,
                     copies: options.copies || undefined
@@ -86,6 +92,14 @@ const PrintServiceClient = {
             });
 
             const data = await resp.json();
+
+            // Skenario Android Universal Bluetooth Printer (HTTPS queue -> companion app -> Bluetooth ESC/POS)
+            if (data && data.queued_for_device && data.job_uid) {
+                if (btHelper && typeof btHelper.waitForJobCompletion === 'function' && options.waitForCompletion !== false) {
+                    return await btHelper.waitForJobCompletion(data.job_uid, { timeoutMs: options.timeoutMs || 18000 });
+                }
+                return data;
+            }
 
             // Skenario A: Android Print Bridge lokal di perangkat Android
             if (data && data.dispatch_to_client_bridge && data.escpos_base64) {
@@ -138,15 +152,46 @@ const PrintServiceClient = {
         }
     },
 
-    retryJob: async function(jobUid) {
+    retryJob: async function(jobUid, options = {}) {
         const baseUrl = this.getBaseUrl();
+        const btHelper = window.AndroidBluetoothClient || null;
         try {
             const resp = await fetch(baseUrl + '/api/print-jobs.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'retry_job', job_uid: jobUid })
+                body: JSON.stringify({
+                    action: 'retry_job',
+                    job_uid: jobUid,
+                    confirm_reprint_uncertain: !!options.confirmReprintUncertain,
+                    device_uid: options.deviceUid || (btHelper ? btHelper.getSelectedDeviceUid() : undefined),
+                    terminal_key: btHelper ? btHelper.getTerminalKey() : undefined
+                })
             });
-            return await resp.json();
+            const data = await resp.json();
+            if (data && data.queued_for_device && data.job_uid && btHelper && typeof btHelper.waitForJobCompletion === 'function') {
+                return await btHelper.waitForJobCompletion(data.job_uid);
+            }
+            if (data && data.dispatch_to_client_bridge && data.escpos_base64) {
+                const bridgeUrl = data.bridge_url || 'http://127.0.0.1:9191/print';
+                const bResp = await fetch(bridgeUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        job_uid: data.job_uid,
+                        escpos_base64: data.escpos_base64,
+                        paper_width: data.paper_width,
+                        copies: data.copies
+                    })
+                });
+                const ok = bResp.ok;
+                await fetch(baseUrl + '/api/print-jobs.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'mark_client_result', job_uid: data.job_uid, success: ok, error: ok ? '' : ('HTTP ' + bResp.status) })
+                }).catch(() => {});
+                return ok ? { success: true, status: 'success', message: 'Retry via Android Bridge berhasil!' } : { success: false, error: 'Android Bridge HTTP ' + bResp.status };
+            }
+            return data;
         } catch (err) {
             return { success: false, error: this.buildFriendlyErrorMessage(err.message) };
         }
@@ -155,7 +200,13 @@ const PrintServiceClient = {
     testConnection: async function(callback) {
         try {
             const baseUrl = this.getBaseUrl();
-            const response = await fetch(baseUrl + '/api/print-jobs.php?action=status');
+            const btHelper = window.AndroidBluetoothClient || null;
+            let url = baseUrl + '/api/print-jobs.php?action=status&_t=' + Date.now();
+            if (btHelper) {
+                url += '&device_uid=' + encodeURIComponent(btHelper.getSelectedDeviceUid() || '') +
+                       '&terminal_key=' + encodeURIComponent(btHelper.getTerminalKey() || '');
+            }
+            const response = await fetch(url, { cache: 'no-store' });
             if (!response.ok) {
                 if (callback) callback(false, null);
                 return false;

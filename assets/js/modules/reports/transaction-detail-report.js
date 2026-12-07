@@ -281,6 +281,8 @@
             }).then(res => {
                 if (res && res.success) {
                     showReprintToast(res.message || ('Struk ' + nomorStruk + ' berhasil dicetak.'), 'success');
+                } else if (res && (res.uncertain || res.status === 'uncertain')) {
+                    showReprintToast('⚠️ Status cetak belum pasti: ' + (res.error || 'Periksa struk fisik sebelum mengulang cetak.'), 'warning');
                 } else {
                     const errTxt = (res && res.error) ? res.error : 'Printer sedang offline atau tidak ditemukan.';
                     showReprintToast('Gagal cetak: ' + errTxt, 'danger');

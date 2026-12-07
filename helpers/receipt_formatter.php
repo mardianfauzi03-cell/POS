@@ -181,10 +181,35 @@ if (!function_exists('getStructuredReceiptData')) {
     }
 }
 
+if (!function_exists('escposNormalizeIndonesianText')) {
+    function escposNormalizeIndonesianText($text) {
+        $text = (string)$text;
+        if ($text === '') {
+            return '';
+        }
+        $replacements = [
+            "\xC2\xA0" => ' ',
+            "\xE2\x80\x98" => "'", "\xE2\x80\x99" => "'",
+            "\xE2\x80\x9C" => '"', "\xE2\x80\x9D" => '"',
+            "\xE2\x80\x93" => '-', "\xE2\x80\x94" => '-',
+            "\xE2\x80\xA2" => '*', "\xC3\x97" => 'x',
+        ];
+        $text = strtr($text, $replacements);
+        if (function_exists('iconv')) {
+            $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text);
+            if ($converted !== false && $converted !== '') {
+                $text = $converted;
+            }
+        }
+        // Strip remaining non-printable/high-bit bytes except newline and tab
+        return preg_replace('/[^\x20-\x7E\n\t]/', '', $text);
+    }
+}
+
 if (!function_exists('escposLinePair')) {
     function escposLinePair($left, $right, $width = 32) {
-        $left = (string)$left;
-        $right = (string)$right;
+        $left = escposNormalizeIndonesianText($left);
+        $right = escposNormalizeIndonesianText($right);
         $rLen = strlen($right);
         $maxLeft = max(1, $width - $rLen - 1);
         if (strlen($left) > $maxLeft) {
@@ -211,24 +236,24 @@ if (!function_exists('buildEscPosReceiptBinary')) {
         $cut = $GS . "V\x00";
 
         $single = $init;
-        $single .= $alignCenter . $boldOn . strtoupper($receiptData['store']['nama']) . "\n" . $boldOff;
+        $single .= $alignCenter . $boldOn . strtoupper(escposNormalizeIndonesianText($receiptData['store']['nama'])) . "\n" . $boldOff;
         if (!empty($receiptData['store']['alamat'])) {
-            $single .= wordwrap($receiptData['store']['alamat'], $cols, "\n", true) . "\n";
+            $single .= wordwrap(escposNormalizeIndonesianText($receiptData['store']['alamat']), $cols, "\n", true) . "\n";
         }
         if (!empty($receiptData['store']['telepon'])) {
-            $single .= "Telp: " . $receiptData['store']['telepon'] . "\n";
+            $single .= "Telp: " . escposNormalizeIndonesianText($receiptData['store']['telepon']) . "\n";
         }
         $single .= $sep . $alignLeft;
-        $single .= "No   : " . $receiptData['nomor_struk'] . "\n";
+        $single .= "No   : " . escposNormalizeIndonesianText($receiptData['nomor_struk']) . "\n";
         $single .= "Tgl  : " . date('d/m/Y H:i', strtotime($receiptData['tanggal'])) . "\n";
-        $single .= "Kasir: " . $receiptData['kasir'] . "\n";
-        $single .= "Plg  : " . $receiptData['pelanggan'] . "\n";
+        $single .= "Kasir: " . escposNormalizeIndonesianText($receiptData['kasir']) . "\n";
+        $single .= "Plg  : " . escposNormalizeIndonesianText($receiptData['pelanggan']) . "\n";
         $single .= $sep;
 
         foreach ($receiptData['items'] as $it) {
             $title = $it['is_bundle'] ? ('[PAKET] ' . $it['nama_produk']) : $it['nama_produk'];
-            $single .= $boldOn . wordwrap($title, $cols, "\n", true) . "\n" . $boldOff;
-            $left = $it['qty'] . ' ' . $it['satuan'] . ' x ' . number_format($it['harga_jual'], 0, ',', '.');
+            $single .= $boldOn . wordwrap(escposNormalizeIndonesianText($title), $cols, "\n", true) . "\n" . $boldOff;
+            $left = $it['qty'] . ' ' . escposNormalizeIndonesianText($it['satuan']) . ' x ' . number_format($it['harga_jual'], 0, ',', '.');
             $right = 'Rp ' . number_format($it['subtotal'], 0, ',', '.');
             $single .= escposLinePair($left, $right, $cols);
             if ($it['diskon'] > 0) {
@@ -236,7 +261,7 @@ if (!function_exists('buildEscPosReceiptBinary')) {
             }
             if (!empty($it['bundle_components'])) {
                 foreach ($it['bundle_components'] as $bc) {
-                    $cLine = '  - ' . $bc['component_nama'] . ' x' . rtrim(rtrim(number_format((float)$bc['quantity_per_bundle'] * $it['qty'], 2, '.', ''), '0'), '.') . ' ' . $bc['satuan_digunakan'];
+                    $cLine = '  - ' . escposNormalizeIndonesianText($bc['component_nama']) . ' x' . rtrim(rtrim(number_format((float)$bc['quantity_per_bundle'] * $it['qty'], 2, '.', ''), '0'), '.') . ' ' . escposNormalizeIndonesianText($bc['satuan_digunakan']);
                     $single .= substr($cLine, 0, $cols) . "\n";
                 }
             }
@@ -258,14 +283,23 @@ if (!function_exists('buildEscPosReceiptBinary')) {
         if ($receiptData['ongkir'] > 0) {
             $single .= escposLinePair('Ongkir', 'Rp ' . number_format($receiptData['ongkir'], 0, ',', '.'), $cols);
         }
+        if (!empty($receiptData['rounding_amount']) && abs((float)$receiptData['rounding_amount']) > 0.01) {
+            $rnd = (float)$receiptData['rounding_amount'];
+            $single .= escposLinePair('Pembulatan', ($rnd >= 0 ? '+' : '-') . 'Rp ' . number_format(abs($rnd), 0, ',', '.'), $cols);
+        }
         $single .= $boldOn . escposLinePair('TOTAL', 'Rp ' . number_format($receiptData['grand_total'], 0, ',', '.'), $cols) . $boldOff;
-        $single .= escposLinePair('Metode', strtoupper($receiptData['metode_pembayaran']), $cols);
+        $single .= escposLinePair('Metode', strtoupper(escposNormalizeIndonesianText($receiptData['metode_pembayaran'])), $cols);
+        if (!empty($receiptData['split_cash']) && !empty($receiptData['split_non_tunai'])) {
+            $single .= escposLinePair('Bayar Tunai', 'Rp ' . number_format($receiptData['split_cash'], 0, ',', '.'), $cols);
+            $nmLbl = !empty($receiptData['split_method']) ? strtoupper(escposNormalizeIndonesianText($receiptData['split_method'])) : 'Non-Tunai';
+            $single .= escposLinePair('Bayar ' . $nmLbl, 'Rp ' . number_format($receiptData['split_non_tunai'], 0, ',', '.'), $cols);
+        }
         if ($receiptData['payment'] > 0) {
             $single .= escposLinePair('Bayar', 'Rp ' . number_format($receiptData['payment'], 0, ',', '.'), $cols);
             $single .= escposLinePair('Kembali', 'Rp ' . number_format($receiptData['change'], 0, ',', '.'), $cols);
         }
         $single .= $sep . $alignCenter;
-        $single .= wordwrap($receiptData['store']['footer'], $cols, "\n", true) . "\n";
+        $single .= wordwrap(escposNormalizeIndonesianText($receiptData['store']['footer']), $cols, "\n", true) . "\n";
         $single .= "\n\n\n";
         if ($autoCut) {
             $single .= $cut;
@@ -282,10 +316,10 @@ if (!function_exists('buildEscPosTestBinary')) {
         $ESC = "\x1B";
         $GS = "\x1D";
         $out = $ESC . "@" . $ESC . "a\x01" . $ESC . "E\x01";
-        $out .= strtoupper($storeNama) . "\n" . $ESC . "E\x00";
+        $out .= strtoupper(escposNormalizeIndonesianText($storeNama)) . "\n" . $ESC . "E\x00";
         $out .= "TES CETAK PRINTER THERMAL\n";
         $out .= $sep . $ESC . "a\x00";
-        $out .= "Printer : " . $printerName . "\n";
+        $out .= "Printer : " . escposNormalizeIndonesianText($printerName) . "\n";
         $out .= "Kertas  : " . $paperWidthMm . " mm\n";
         $out .= "Waktu   : " . date('d/m/Y H:i:s') . "\n";
         $out .= $sep . $ESC . "a\x01";

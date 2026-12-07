@@ -2645,6 +2645,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
     <script src="../../assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
     <!-- Common JS -->
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=<?php echo filemtime(__DIR__ . '/../../assets/js/android-bluetooth-client.js'); ?>"></script>
     <script src="../../assets/js/print-service-client.js?v=<?php echo filemtime(__DIR__ . '/../../assets/js/print-service-client.js'); ?>"></script>
     <script src="../../assets/js/keyboard-shortcuts.js"></script>
     <script>
@@ -5786,6 +5787,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 }).then(function(res) {
                     if (res && res.success) {
                         updateSalesPrintBadge('success', res.message || 'Struk tercetak otomatis tanpa dialog.');
+                    } else if (res && (res.uncertain || res.status === 'uncertain')) {
+                        const uncTxt = res.error || 'Koneksi Bluetooth terputus saat kirim data. Periksa kertas struk fisik sebelum Cetak Ulang Manual.';
+                        updateSalesPrintBadge('error', '⚠️ Status cetak belum pasti: ' + uncTxt);
                     } else {
                         const errTxt = (res && res.error) ? res.error : 'Printer sedang offline atau tidak ditemukan.';
                         updateSalesPrintBadge('error', errTxt + ' Klik Cetak Ulang untuk mencoba lagi.');

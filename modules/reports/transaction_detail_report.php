@@ -644,6 +644,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/report-kiosk-print.js"></script>
     <!-- Print Service Client for silent printer support -->
+    <script src="../../assets/js/android-bluetooth-client.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/print-service-client.js?v=<?php echo time(); ?>"></script>
     <script>
         window.TD_MOBILE_GROUPS = <?php echo json_encode($td_mobile_payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;

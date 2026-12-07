@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">POS Universal Bluetooth Printer</string>
+    <string name="title_printer_settings">Pengaturan Printer &amp; Koneksi POS</string>
+    <string name="channel_print_service">Layanan Cetak POS</string>
+    <string name="channel_print_service_desc">Menampilkan status layanan cetak otomatis POS Bluetooth</string>
+</resources>

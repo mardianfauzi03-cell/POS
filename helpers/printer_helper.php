@@ -189,12 +189,15 @@ if (!function_exists('setWindowsDefaultPrinterName')) {
         if ($printerName === '' || !isWindowsOs() || !canExecuteShellCommand('exec')) {
             return false;
         }
+        if (!preg_match('/^[a-zA-Z0-9\s\-_\.:()\/\\\\]+$/', $printerName)) {
+            return false;
+        }
         $curr = getWindowsDefaultPrinterName();
         if (strcasecmp($curr, $printerName) === 0) {
             return true;
         }
-        $pEsc = addslashes($printerName);
-        @exec("powershell.exe -NoProfile -Command \"(New-Object -ComObject WScript.Network).SetDefaultPrinter('$pEsc')\" 2>nul");
+        $pEsc = str_replace("'", "''", $printerName);
+        @exec("powershell.exe -NoProfile -NonInteractive -Command \"(New-Object -ComObject WScript.Network).SetDefaultPrinter('{$pEsc}')\" 2>nul");
         return true;
     }
 }
