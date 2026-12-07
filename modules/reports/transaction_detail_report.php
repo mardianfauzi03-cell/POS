@@ -372,8 +372,8 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             }
             ?>
 
-            <!-- Tampilan Mobile Simpel 3-Tahap: Tanggal -> No Struk -> Preview Struk (Cetak / WhatsApp) -->
-            <div class="mobile-report-container hide-in-desktop hide-in-print mb-4" id="tdMobileDrilldown">
+            <!-- Tampilan Simpel 3-Tahap (Desktop & Mobile): Tanggal -> No Struk -> Preview Struk (Cetak / WhatsApp) -->
+            <div class="td-unified-drilldown hide-in-print mb-4" id="tdMobileDrilldown">
                 <!-- Tahap 1: Daftar Tanggal (tgl/bln/thn) -->
                 <div id="tdViewDates">
                     <?php if (!empty($td_date_groups)): ?>
@@ -452,11 +452,11 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                 </div>
             </div>
 
-            <!-- Detail Table (Desktop & Print) -->
-            <div class="table-card desktop-report-table hide-in-mobile">
+            <!-- Detail Table (Print Source) -->
+            <div class="table-card td-print-only-table">
                 <div class="table-responsive">
                     <div class="table-scroll-container">
-                        <table class="table table-hover">
+                        <table class="table table-hover" id="tdReportPrintTable">
                         <thead>
                             <tr>
                                 <th style="width: 120px;">Nomor Struk</th>
@@ -528,7 +528,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             </div>
 
             <!-- Print Button -->
-            <div class="mt-3">
+            <div class="mt-3 hide-in-print">
                 <button class="btn btn-secondary" onclick="printReportTable()">
                     <i class="fas fa-print"></i> Cetak Laporan
                 </button>
@@ -647,7 +647,10 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     <script src="../../assets/js/print-service-client.js?v=<?php echo time(); ?>"></script>
     <script>
         window.TD_MOBILE_GROUPS = <?php echo json_encode($td_mobile_payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
+        window.TD_INITIAL_FILTER_NOMOR_STRUK = <?php echo json_encode((string)($_GET['nomor_struk'] ?? '')); ?>;
         window.TD_STORE_NAME = <?php echo json_encode((string)($settings['nama_toko'] ?? 'POS')); ?>;
+        window.TD_STORE_ADDRESS = <?php echo json_encode((string)($settings['alamat_toko'] ?? '')); ?>;
+        window.TD_PERIODE_LABEL = <?php echo json_encode(date('d/m/Y', strtotime($start_date)) . ' - ' . date('d/m/Y', strtotime($end_date))); ?>;
         window.TD_BASE_URL = <?php echo json_encode($base_url); ?>;
         window.POS_BASE_URL = <?php echo json_encode($base_url); ?>;
         window.TD_PRINT_CONFIG = <?php echo json_encode([

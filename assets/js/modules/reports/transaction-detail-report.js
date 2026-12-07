@@ -552,23 +552,72 @@
     }
 
     window.printReportTable = function() {
-        console.log('Print report table called');
-        const reportContent = document.querySelector('table');
-        if (!reportContent) {
+        const origTable = document.getElementById('tdReportPrintTable') || document.querySelector('table');
+        if (!origTable) {
             alert('Laporan tidak ditemukan');
             return;
         }
+
+        const clonedTable = origTable.cloneNode(true);
+        // Hapus kolom terakhir ("Aksi" / tombol Cetak Ulang) dari hasil cetak laporan
+        const thList = clonedTable.querySelectorAll('thead tr th');
+        let actionColIdx = -1;
+        thList.forEach((th, idx) => {
+            if ((th.textContent || '').trim().toLowerCase() === 'aksi') {
+                actionColIdx = idx;
+            }
+        });
+        if (actionColIdx !== -1) {
+            clonedTable.querySelectorAll('tr').forEach(tr => {
+                const cells = tr.children;
+                if (cells && cells.length > actionColIdx) {
+                    const cell = cells[actionColIdx];
+                    if (cell.hasAttribute('colspan')) {
+                        const cs = parseInt(cell.getAttribute('colspan'), 10);
+                        if (cs > 1) cell.setAttribute('colspan', String(cs - 1));
+                    } else {
+                        cell.remove();
+                    }
+                } else if (cells && cells.length === 1 && cells[0].hasAttribute('colspan')) {
+                    const cs = parseInt(cells[0].getAttribute('colspan'), 10);
+                    if (cs > 1) cells[0].setAttribute('colspan', String(cs - 1));
+                }
+            });
+        }
+
+        const storeName = escStr(window.TD_STORE_NAME || 'POS');
+        const storeAddr = escStr(window.TD_STORE_ADDRESS || '');
+        const periode = escStr(window.TD_PERIODE_LABEL || '');
 
         const htmlContent = `
             <!DOCTYPE html>
             <html>
             <head>
                 <meta charset="UTF-8">
-                <title>Laporan Transaksi</title>
+                <title>Laporan Detail Transaksi</title>
                 <link rel="stylesheet" href="../../assets/css/print-reports.css">
+                <style>
+                    body { font-family: Arial, sans-serif; color: #111; margin: 16px; }
+                    .td-print-head { text-align: center; margin-bottom: 14px; }
+                    .td-print-head h2 { margin: 0 0 4px 0; font-size: 18px; }
+                    .td-print-head .store { font-weight: 700; font-size: 14px; }
+                    .td-print-head .addr { font-size: 11px; color: #555; }
+                    .td-print-period { text-align: right; font-size: 11px; color: #444; margin-bottom: 8px; }
+                    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+                    th, td { border: 1px solid #222; padding: 5px 6px; }
+                    th { background: #f1f5f9; }
+                </style>
             </head>
             <body>
-                ${reportContent.outerHTML}
+                <div class="print-container">
+                    <div class="td-print-head">
+                        <h2>Laporan Detail Transaksi</h2>
+                        <div class="store">${storeName}</div>
+                        ${storeAddr ? `<div class="addr">${storeAddr}</div>` : ''}
+                    </div>
+                    ${periode ? `<div class="td-print-period">Periode: ${periode}</div>` : ''}
+                    ${clonedTable.outerHTML}
+                </div>
                 <script>
                     window.addEventListener('load', function() {
                         setTimeout(function() {
@@ -582,10 +631,10 @@
 
         const printWindow = window.open('', 'PrintReport', 'width=1000,height=800');
         if (printWindow) {
+            printWindow.document.open();
             printWindow.document.write(htmlContent);
             printWindow.document.close();
-            
-            // Auto-close after print dialog completes
+
             printWindow.onafterprint = function() {
                 printWindow.close();
             };
@@ -595,7 +644,7 @@
     };
 
     // =========================================================================
-    // MOBILE 3-LEVEL DRILLDOWN: TANGGAL -> NO STRUK -> PREVIEW STRUK + WA SHARE
+    // 3-LEVEL DRILLDOWN (DESKTOP & MOBILE): TANGGAL -> NO STRUK -> PREVIEW STRUK + WA SHARE
     // =========================================================================
     let activeReceiptNumber = '';
     let activeReceiptHtml = '';
@@ -738,6 +787,13 @@
         }
 
         setupPreviewModalButtons();
+
+        // Jika filter Nomor Struk diisi dan hasilnya mengerucut ke 1 tanggal, langsung tampilkan daftar No. Struk
+        const initFilterStruk = String(window.TD_INITIAL_FILTER_NOMOR_STRUK || '').trim();
+        const groupKeys = Object.keys(window.TD_MOBILE_GROUPS || {});
+        if (initFilterStruk && groupKeys.length === 1) {
+            openDateReceipts(groupKeys[0]);
+        }
     }
 
     function openPreviewModal(nomorStruk) {
