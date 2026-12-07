@@ -1,0 +1,34 @@
+[
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/layout_activity_printer_settings.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/activity_printer_settings.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/xml_network_security_config.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/xml/network_security_config.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/mipmap-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/mipmap-anydpi-v26/ic_launcher_round.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/layout_activity_main.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/activity_main.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/layout_item_bluetooth_device.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/item_bluetooth_device.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/layout_item_print_history.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/item_print_history.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-debug-40:/drawable_ic_printer_notif.xml.flat",
+        "source": "com.pos.bluetoothprinter.app-main-42:/drawable/ic_printer_notif.xml"
+    }
+]

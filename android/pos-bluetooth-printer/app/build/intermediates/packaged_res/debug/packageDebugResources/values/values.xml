@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_light">#F8FAFC</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="primary">#4F46E5</color>
+    <color name="primary_dark">#3730A3</color>
+    <color name="secondary">#059669</color>
+    <color name="status_danger">#DC2626</color>
+    <color name="status_success">#16A34A</color>
+    <color name="status_warning">#D97706</color>
+    <color name="text_dark">#0F172A</color>
+    <color name="text_muted">#64748B</color>
+    <string name="app_name">POS Universal Bluetooth Printer</string>
+    <string name="channel_print_service">Layanan Cetak POS</string>
+    <string name="channel_print_service_desc">Menampilkan status layanan cetak otomatis POS Bluetooth</string>
+    <string name="title_printer_settings">Pengaturan Printer &amp; Koneksi POS</string>
+    <style name="Theme.POSBluetoothPrinter" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryDark">@color/primary_dark</item>
+        <item name="colorSecondary">@color/secondary</item>
+        <item name="android:statusBarColor">@color/primary_dark</item>
+        <item name="android:windowBackground">@color/bg_light</item>
+    </style>
+</resources>

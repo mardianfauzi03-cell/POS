@@ -1,0 +1,18 @@
+[
+    {
+        "merged": "com.pos.bluetoothprinter.app-mergeDebugResources-39:/layout/activity_printer_settings.xml",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/activity_printer_settings.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-mergeDebugResources-39:/layout/item_print_history.xml",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/item_print_history.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-mergeDebugResources-39:/layout/activity_main.xml",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/activity_main.xml"
+    },
+    {
+        "merged": "com.pos.bluetoothprinter.app-mergeDebugResources-39:/layout/item_bluetooth_device.xml",
+        "source": "com.pos.bluetoothprinter.app-main-42:/layout/item_bluetooth_device.xml"
+    }
+]
