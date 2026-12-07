@@ -17,6 +17,11 @@ require_once __DIR__ . '/../../app/root-php/migrate_add_printer_layout.php';
 require_once __DIR__ . '/../../helpers/printer_helper.php';
 require_once __DIR__ . '/../../helpers/point_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/layout_helper.php';
+require_once __DIR__ . '/../../helpers/feature_migration_helper.php';
+
+ensureTaxBundlePrintSchema($conn);
+$base_url = getAppBaseUrl();
 
 // Ensure point & feature settings schema exist and load values
 ensurePointSchema($conn);
@@ -640,11 +645,13 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                                                                         <input type="number" class="form-control" name="print_copies" min="1" max="5" value="<?php echo max(1, (int)($settings['print_copies'] ?? 1)); ?>">
                                                                     </div>
                                                                     <div class="col-md-6">
-                                                                        <label class="form-label small fw-bold">Strategi Cetak HP Android</label>
+                                                                        <label class="form-label small fw-bold">Strategi Cetak Struk (Desktop &amp; Android)</label>
                                                                         <select class="form-select" name="android_print_strategy" id="android_print_strategy">
-                                                                            <option value="server_bridge" <?php echo (($settings['android_print_strategy'] ?? 'server_bridge') === 'server_bridge') ? 'selected' : ''; ?>>Skenario B: Server Windows Print Service (Wi-Fi Lokal)</option>
-                                                                            <option value="android_bridge" <?php echo (($settings['android_print_strategy'] ?? '') === 'android_bridge') ? 'selected' : ''; ?>>Skenario A: Android Print Bridge App Lokal</option>
-                                                                            <option value="browser_fallback" <?php echo (($settings['android_print_strategy'] ?? '') === 'browser_fallback') ? 'selected' : ''; ?>>Manual / Browser Print Fallback</option>
+                                                                            <option value="server_bridge" <?php echo (($settings['android_print_strategy'] ?? 'server_bridge') === 'server_bridge') ? 'selected' : ''; ?>>1. Windows Print Agent / Print Service</option>
+                                                                            <option value="android_bluetooth" <?php echo (($settings['android_print_strategy'] ?? '') === 'android_bluetooth') ? 'selected' : ''; ?>>2. Android Bluetooth Printer (Universal ESC/POS)</option>
+                                                                            <option value="android_bridge" <?php echo (($settings['android_print_strategy'] ?? '') === 'android_bridge') ? 'selected' : ''; ?>>3. Android Print Bridge (Termux / Lokal HTTP)</option>
+                                                                            <option value="lan_tcp" <?php echo (($settings['android_print_strategy'] ?? '') === 'lan_tcp') ? 'selected' : ''; ?>>4. Printer LAN / Wi-Fi (TCP Port 9100)</option>
+                                                                            <option value="browser_fallback" <?php echo (($settings['android_print_strategy'] ?? '') === 'browser_fallback') ? 'selected' : ''; ?>>5. Cetak Manual Melalui Browser</option>
                                                                         </select>
                                                                     </div>
                                                                     <div class="col-md-6">
@@ -700,6 +707,40 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                                                                 <thead class="table-light"><tr><th>Struk / Tipe</th><th>Target</th><th>Status</th><th>Waktu</th><th>Aksi</th></tr></thead>
                                                                 <tbody id="recentPrintJobsBody"><tr><td colspan="5" class="text-center text-muted">Memuat log antrean cetak...</td></tr></tbody>
                                                             </table>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Panel Perangkat Android Bluetooth Printer -->
+                                                <div class="card mb-3 shadow-sm" id="androidBluetoothConfigCard">
+                                                    <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                        <div>
+                                                            <h6 class="mb-0"><i class="fab fa-bluetooth-b text-primary me-1"></i> Android Bluetooth Printer (Per-Perangkat Kasir)</h6>
+                                                            <small class="text-muted">Setiap HP / browser kasir dapat dihubungkan ke printer Bluetooth yang berbeda secara terpisah.</small>
+                                                        </div>
+                                                        <div class="d-flex gap-2 flex-wrap">
+                                                            <button type="button" class="btn btn-primary btn-sm" onclick="AndroidBluetoothClient.startPairingFlow()"><i class="fas fa-qrcode me-1"></i> Hubungkan Android</button>
+                                                            <button type="button" class="btn btn-outline-info btn-sm" id="btnAndroidBtTestConn" onclick="AndroidBluetoothClient.testConnection()"><i class="fas fa-signal me-1"></i> Tes Koneksi</button>
+                                                            <button type="button" class="btn btn-success btn-sm" id="btnAndroidBtTestPrint" onclick="AndroidBluetoothClient.testPrint()"><i class="fas fa-print me-1"></i> Cetak Struk Uji</button>
+                                                            <button type="button" class="btn btn-outline-danger btn-sm" id="btnAndroidBtDisconnect" onclick="AndroidBluetoothClient.disconnectActiveDevice()"><i class="fas fa-unlink me-1"></i> Putuskan Koneksi</button>
+                                                        </div>
+                                                    </div>
+                                                    <div class="card-body">
+                                                        <div class="row g-2 mb-3 align-items-end">
+                                                            <div class="col-md-8">
+                                                                <label class="form-label small fw-bold mb-1">Perangkat HP Android untuk Browser Ini</label>
+                                                                <select class="form-select form-select-sm" id="androidBtDeviceSelect">
+                                                                    <option value="">-- Memuat daftar perangkat Android --</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="AndroidBluetoothClient.refreshDevices()">
+                                                                    <i class="fas fa-sync-alt me-1"></i> Muat Ulang Status HP
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                        <div id="androidBtDeviceInfoPanel">
+                                                            <div class="small text-muted">Memuat informasi perangkat Android Bluetooth...</div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1206,6 +1247,38 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
         </div>
     </div>
     
+    <!-- Modal Pairing Android Bluetooth Printer (Kode Sekali Pakai + QR) -->
+    <div class="modal fade" id="androidBtPairingModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+            <div class="modal-content" style="border-radius: 16px; border: none; box-shadow: 0 15px 35px rgba(0,0,0,0.2);">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);">
+                    <h6 class="modal-title mb-0 fw-bold"><i class="fab fa-bluetooth-b me-2"></i> Hubungkan HP Android Printer</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-center p-4">
+                    <div id="androidBtPairingQrBox" class="d-flex justify-content-center mb-3"></div>
+                    <div class="small text-muted mb-1">Kode Pairing Sekali Pakai (Berlaku: <strong id="androidBtPairingCountdown">10:00</strong>)</div>
+                    <div class="p-2 rounded bg-light border mb-3">
+                        <span id="androidBtPairingCodeText" class="fs-3 fw-bold font-monospace text-primary" style="letter-spacing: 4px;">--------</span>
+                    </div>
+                    <div class="mb-3 text-start">
+                        <label class="form-label small fw-bold text-muted mb-1">Alamat Server POS</label>
+                        <input type="text" class="form-control form-control-sm font-monospace bg-light" id="androidBtPairingServerUrl" readonly value="">
+                    </div>
+                    <div id="androidBtPairingStatusText" class="alert alert-info py-2 px-3 small mb-0">
+                        Siapkan aplikasi <strong>POS Universal Bluetooth Printer</strong> di HP Android Anda.
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="AndroidBluetoothClient.startPairingFlow()">
+                        <i class="fas fa-redo me-1"></i> Buat Ulang Kode
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Bootstrap Bundle JS -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     
@@ -1222,8 +1295,14 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
     
     <!-- Printer Layout Preview JS - Live preview untuk setting ukran kertas & margin -->
     <script src="../../assets/js/printer-layout-preview.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/print-service-client.js?v=<?php echo time(); ?>"></script>
     <script>
+        function escapeSettingsHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
         async function checkLivePrinterStatus() {
             var panel = document.getElementById('livePrinterStatusPanel');
             var tbody = document.getElementById('recentPrintJobsBody');
@@ -1235,28 +1314,43 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                     return;
                 }
                 var prBadge = data.printer_installed
-                    ? '<span class="badge bg-success me-2"><i class="fas fa-check-circle me-1"></i>Printer Terhubung: ' + (data.printer_name || '-') + '</span>'
-                    : '<span class="badge bg-warning text-dark me-2"><i class="fas fa-triangle-exclamation me-1"></i>Printer Belum Terdeteksi: ' + (data.printer_name || 'Belum dipilih') + '</span>';
+                    ? '<span class="badge bg-success me-2"><i class="fas fa-check-circle me-1"></i>Printer Windows: ' + escapeSettingsHtml(data.printer_name || '-') + '</span>'
+                    : '<span class="badge bg-warning text-dark me-2"><i class="fas fa-triangle-exclamation me-1"></i>Printer Windows: ' + escapeSettingsHtml(data.printer_name || 'Belum dipilih') + '</span>';
                 var lanBadge = data.lan_printer_ip
                     ? (data.lan_reachable
-                        ? '<span class="badge bg-success me-2">LAN OK (' + data.lan_printer_ip + ')</span>'
-                        : '<span class="badge bg-danger me-2">LAN Offline (' + data.lan_printer_ip + ')</span>')
+                        ? '<span class="badge bg-success me-2">LAN OK (' + escapeSettingsHtml(data.lan_printer_ip) + ')</span>'
+                        : '<span class="badge bg-danger me-2">LAN Offline (' + escapeSettingsHtml(data.lan_printer_ip) + ')</span>')
                     : '';
-                panel.innerHTML = '<span class="badge bg-primary me-2">Print Service Aktif (' + data.os + ')</span>' + prBadge + lanBadge;
+                var btBadge = '';
+                if (data.android_bluetooth_device) {
+                    var btDev = data.android_bluetooth_device;
+                    btBadge = btDev.is_online && btDev.connection_status === 'connected'
+                        ? '<span class="badge bg-success me-2"><i class="fab fa-bluetooth-b me-1"></i>Android BT Aktif: ' + escapeSettingsHtml(btDev.printer_name || btDev.device_name) + '</span>'
+                        : '<span class="badge bg-info text-dark me-2"><i class="fab fa-bluetooth-b me-1"></i>Android BT: ' + escapeSettingsHtml((btDev.device_name || '-') + ' (' + btDev.connection_status + ')') + '</span>';
+                }
+                panel.innerHTML = '<span class="badge bg-primary me-2">Print Service Aktif (' + escapeSettingsHtml(data.os) + ')</span>' + prBadge + lanBadge + btBadge;
                 if (tbody && Array.isArray(data.recent_jobs)) {
                     if (!data.recent_jobs.length) {
                         tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Belum ada riwayat cetak.</td></tr>';
                     } else {
                         tbody.innerHTML = data.recent_jobs.map(function(j) {
-                            var bCls = j.status === 'success' ? 'bg-success' : (j.status === 'failed' ? 'bg-danger' : 'bg-info text-dark');
-                            var act = j.status === 'failed'
-                                ? '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="retryPrintJobFromSettings(\'' + j.job_uid + '\')">Retry</button>'
-                                : '-';
-                            return '<tr><td><code>' + (j.nomor_struk || j.job_type) + '</code></td><td>' + (j.printer_name || j.target_mode) + '</td><td><span class="badge ' + bCls + '">' + j.status + '</span></td><td>' + (j.created_at || '') + '</td><td>' + act + '</td></tr>';
+                            var bCls = j.status === 'success'
+                                ? 'bg-success'
+                                : (j.status === 'failed' ? 'bg-danger' : (j.status === 'uncertain' ? 'bg-warning text-dark' : 'bg-info text-dark'));
+                            var act = '-';
+                            if (j.status === 'failed') {
+                                act = '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="retryPrintJobFromSettings(\'' + escapeSettingsHtml(j.job_uid) + '\', false)">Retry</button>';
+                            } else if (j.status === 'uncertain') {
+                                act = '<button type="button" class="btn btn-outline-warning btn-sm py-0 px-2" onclick="retryPrintJobFromSettings(\'' + escapeSettingsHtml(j.job_uid) + '\', true)" title="' + escapeSettingsHtml(j.uncertain_reason || 'Status belum pasti') + '">Cetak Ulang Manual</button>';
+                            }
+                            return '<tr><td><code>' + escapeSettingsHtml(j.nomor_struk || j.job_type) + '</code></td><td>' + escapeSettingsHtml(j.printer_name || j.target_mode) + '</td><td><span class="badge ' + bCls + '">' + escapeSettingsHtml(j.status) + '</span></td><td>' + escapeSettingsHtml(j.created_at || '') + '</td><td>' + act + '</td></tr>';
                         }).join('');
                     }
                 }
             });
+            if (window.AndroidBluetoothClient) {
+                window.AndroidBluetoothClient.refreshDevices();
+            }
         }
 
         async function runSilentTestPrint() {
@@ -1265,7 +1359,7 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
             try {
                 var res = await PrintServiceClient.testPrint();
                 if (res && res.success) {
-                    alert('✅ Tes cetak silent berhasil dikirim ke printer!');
+                    alert(res.message || '✅ Tes cetak silent berhasil dikirim ke printer!');
                 } else {
                     alert('❌ Tes cetak gagal: ' + ((res && res.error) || 'Printer offline / tidak ditemukan'));
                 }
@@ -1275,10 +1369,15 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
             }
         }
 
-        async function retryPrintJobFromSettings(jobUid) {
-            var res = await PrintServiceClient.retryJob(jobUid);
+        async function retryPrintJobFromSettings(jobUid, isUncertain) {
+            if (isUncertain) {
+                if (!confirm('Hasil cetak job ini belum pasti (koneksi terputus saat kirim). Pastikan kertas tidak tercetak sebelum Cetak Ulang Manual agar tidak tercetak ganda. Lanjutkan?')) {
+                    return;
+                }
+            }
+            var res = await PrintServiceClient.retryJob(jobUid, { confirmReprintUncertain: !!isUncertain });
             if (res && res.success) {
-                alert('✅ Cetak ulang job berhasil!');
+                alert(res.message || '✅ Cetak ulang job berhasil!');
             } else {
                 alert('❌ Retry gagal: ' + ((res && res.error) || 'Error'));
             }
@@ -1286,6 +1385,9 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
         }
 
         document.addEventListener('DOMContentLoaded', function() {
+            if (window.AndroidBluetoothClient) {
+                window.AndroidBluetoothClient.initSettingsPanel();
+            }
             checkLivePrinterStatus();
         });
     </script>

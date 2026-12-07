@@ -32,7 +32,13 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
         $addColumnIfMissing('pengaturan', 'print_mode', "ENUM('auto','manual') NOT NULL DEFAULT 'auto'");
         $addColumnIfMissing('pengaturan', 'print_copies', 'TINYINT UNSIGNED NOT NULL DEFAULT 1');
         $addColumnIfMissing('pengaturan', 'print_after_sale', 'TINYINT(1) NOT NULL DEFAULT 1');
-        $addColumnIfMissing('pengaturan', 'android_print_strategy', "ENUM('server_bridge','android_bridge','browser_fallback') NOT NULL DEFAULT 'server_bridge'");
+        $addColumnIfMissing('pengaturan', 'android_print_strategy', "ENUM('server_bridge','android_bluetooth','android_bridge','lan_tcp','browser_fallback') NOT NULL DEFAULT 'server_bridge'");
+        $stratRes = @$conn->query("SHOW COLUMNS FROM `pengaturan` LIKE 'android_print_strategy'");
+        if ($stratRes && ($stratCol = $stratRes->fetch_assoc())) {
+            if (strpos((string)($stratCol['Type'] ?? ''), 'android_bluetooth') === false) {
+                @$conn->query("ALTER TABLE `pengaturan` MODIFY COLUMN `android_print_strategy` ENUM('server_bridge','android_bluetooth','android_bridge','lan_tcp','browser_fallback') NOT NULL DEFAULT 'server_bridge'");
+            }
+        }
         $addColumnIfMissing('pengaturan', 'android_bridge_url', "VARCHAR(255) NOT NULL DEFAULT ''");
         $addColumnIfMissing('pengaturan', 'lan_printer_ip', "VARCHAR(64) NOT NULL DEFAULT ''");
         $addColumnIfMissing('pengaturan', 'lan_printer_port', 'INT NOT NULL DEFAULT 9100');
@@ -143,24 +149,104 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
             `job_uid` VARCHAR(64) NOT NULL UNIQUE,
             `nomor_struk` VARCHAR(30) NULL DEFAULT NULL,
             `job_type` ENUM('receipt','test','reprint') NOT NULL DEFAULT 'receipt',
-            `status` ENUM('queued','processing','success','failed') NOT NULL DEFAULT 'queued',
+            `status` ENUM('queued','processing','success','failed','uncertain') NOT NULL DEFAULT 'queued',
             `target_mode` VARCHAR(30) NOT NULL DEFAULT 'server_spooler',
             `printer_name` VARCHAR(255) NULL DEFAULT NULL,
+            `printer_address` VARCHAR(64) NULL DEFAULT NULL,
+            `printer_protocol` VARCHAR(30) NULL DEFAULT NULL,
             `paper_width` VARCHAR(10) NOT NULL DEFAULT '58',
             `copies` TINYINT UNSIGNED NOT NULL DEFAULT 1,
             `payload_html` MEDIUMTEXT NULL,
             `payload_escpos` MEDIUMTEXT NULL,
             `retry_count` INT NOT NULL DEFAULT 0,
+            `attempt_count` INT NOT NULL DEFAULT 0,
             `is_reprint` TINYINT(1) NOT NULL DEFAULT 0,
             `requested_by` INT NULL DEFAULT NULL,
             `requested_username` VARCHAR(100) NULL DEFAULT NULL,
             `client_device` VARCHAR(50) NULL DEFAULT NULL,
+            `device_id` BIGINT NULL DEFAULT NULL,
+            `device_uid` VARCHAR(64) NULL DEFAULT NULL,
+            `lease_token` VARCHAR(64) NULL DEFAULT NULL,
+            `leased_until` DATETIME NULL DEFAULT NULL,
             `error_message` TEXT NULL,
+            `uncertain_reason` TEXT NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             `completed_at` DATETIME NULL DEFAULT NULL,
             KEY `idx_pj_struk_type` (`nomor_struk`, `job_type`),
-            KEY `idx_pj_status_created` (`status`, `created_at`)
+            KEY `idx_pj_status_created` (`status`, `created_at`),
+            KEY `idx_pj_device_status` (`device_id`, `status`, `leased_until`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        // Upgrade existing print_jobs safely if table pre-existed
+        $pjStatusRes = @$conn->query("SHOW COLUMNS FROM `print_jobs` LIKE 'status'");
+        if ($pjStatusRes && ($pjStatusCol = $pjStatusRes->fetch_assoc())) {
+            if (strpos((string)($pjStatusCol['Type'] ?? ''), 'uncertain') === false) {
+                @$conn->query("ALTER TABLE `print_jobs` MODIFY COLUMN `status` ENUM('queued','processing','success','failed','uncertain') NOT NULL DEFAULT 'queued'");
+            }
+        }
+        $addColumnIfMissing('print_jobs', 'device_id', 'BIGINT NULL DEFAULT NULL');
+        $addColumnIfMissing('print_jobs', 'device_uid', 'VARCHAR(64) NULL DEFAULT NULL');
+        $addColumnIfMissing('print_jobs', 'printer_address', 'VARCHAR(64) NULL DEFAULT NULL');
+        $addColumnIfMissing('print_jobs', 'printer_protocol', 'VARCHAR(30) NULL DEFAULT NULL');
+        $addColumnIfMissing('print_jobs', 'lease_token', 'VARCHAR(64) NULL DEFAULT NULL');
+        $addColumnIfMissing('print_jobs', 'leased_until', 'DATETIME NULL DEFAULT NULL');
+        $addColumnIfMissing('print_jobs', 'attempt_count', 'INT NOT NULL DEFAULT 0');
+        $addColumnIfMissing('print_jobs', 'uncertain_reason', 'TEXT NULL');
+
+        $idxRes = @$conn->query("SHOW INDEX FROM `print_jobs` WHERE Key_name = 'idx_pj_device_status'");
+        if ($idxRes && $idxRes->num_rows === 0) {
+            @$conn->query("ALTER TABLE `print_jobs` ADD INDEX `idx_pj_device_status` (`device_id`, `status`, `leased_until`)");
+        }
+
+        // 8. Android Bluetooth devices & print audit logs
+        @$conn->query("CREATE TABLE IF NOT EXISTS `android_printer_devices` (
+            `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+            `device_uid` VARCHAR(64) NOT NULL UNIQUE,
+            `device_name` VARCHAR(120) NOT NULL DEFAULT '',
+            `device_model` VARCHAR(120) NOT NULL DEFAULT '',
+            `user_id` INT NULL DEFAULT NULL,
+            `username` VARCHAR(100) NULL DEFAULT NULL,
+            `terminal_key` VARCHAR(64) NULL DEFAULT NULL,
+            `token_hash` CHAR(64) NULL DEFAULT NULL,
+            `token_prefix` VARCHAR(12) NULL DEFAULT NULL,
+            `pairing_code_hash` CHAR(64) NULL DEFAULT NULL,
+            `pairing_expires_at` DATETIME NULL DEFAULT NULL,
+            `pairing_status` ENUM('pending','paired','revoked') NOT NULL DEFAULT 'pending',
+            `printer_name` VARCHAR(150) NOT NULL DEFAULT '',
+            `printer_address` VARCHAR(64) NOT NULL DEFAULT '',
+            `printer_protocol` VARCHAR(30) NOT NULL DEFAULT 'classic_spp',
+            `printer_profile` VARCHAR(64) NOT NULL DEFAULT 'generic_classic_spp',
+            `paper_width` TINYINT UNSIGNED NOT NULL DEFAULT 58,
+            `auto_cut` TINYINT(1) NOT NULL DEFAULT 0,
+            `char_encoding` VARCHAR(32) NOT NULL DEFAULT 'cp858',
+            `connection_status` ENUM('disconnected','connecting','connected','error','unpaired') NOT NULL DEFAULT 'disconnected',
+            `app_version` VARCHAR(32) NOT NULL DEFAULT '',
+            `last_error` VARCHAR(255) NOT NULL DEFAULT '',
+            `last_seen_at` DATETIME NULL DEFAULT NULL,
+            `paired_at` DATETIME NULL DEFAULT NULL,
+            `revoked_at` DATETIME NULL DEFAULT NULL,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY `idx_apd_user` (`user_id`),
+            KEY `idx_apd_terminal` (`terminal_key`),
+            KEY `idx_apd_status` (`pairing_status`, `last_seen_at`),
+            KEY `idx_apd_token_hash` (`token_hash`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        @$conn->query("CREATE TABLE IF NOT EXISTS `printer_audit_logs` (
+            `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+            `event_type` VARCHAR(50) NOT NULL,
+            `device_id` BIGINT NULL DEFAULT NULL,
+            `device_uid` VARCHAR(64) NULL DEFAULT NULL,
+            `user_id` INT NULL DEFAULT NULL,
+            `job_uid` VARCHAR(64) NULL DEFAULT NULL,
+            `ip_address` VARCHAR(45) NOT NULL DEFAULT '',
+            `details` TEXT NULL,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY `idx_pal_event_time` (`event_type`, `created_at`),
+            KEY `idx_pal_ip_time` (`ip_address`, `created_at`),
+            KEY `idx_pal_device` (`device_uid`, `created_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 }

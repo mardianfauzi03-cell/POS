@@ -257,7 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        isset($_POST['printer_slip_keuangan_type']) || isset($_POST['printer_piutang_type']) ||
                        isset($_POST['printer_pengiriman_type']) ||
                        isset($_POST['nama_printer']) || isset($_POST['nama_printer_kecil']) || isset($_POST['nama_printer_besar']) ||
-                       isset($_POST['auto_cut_thermal']) || isset($_POST['print_mode']);
+                       isset($_POST['auto_cut_thermal']) || isset($_POST['print_mode']) || isset($_POST['android_print_strategy']);
     $is_toko_settings = isset($_POST['nama_toko']);
     
     if ($is_printer_only && !$is_toko_settings) {
@@ -348,7 +348,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $print_mode = (($_POST['print_mode'] ?? 'auto') === 'manual') ? 'manual' : 'auto';
             $print_copies = max(1, min(5, (int)($_POST['print_copies'] ?? 1)));
             $print_after_sale = isset($_POST['print_after_sale']) ? ((string)$_POST['print_after_sale'] === '1' ? 1 : 0) : 1;
-            $android_strategy = in_array($_POST['android_print_strategy'] ?? 'server_bridge', ['server_bridge', 'android_bridge', 'browser_fallback'], true)
+            $android_strategy = in_array($_POST['android_print_strategy'] ?? 'server_bridge', ['server_bridge', 'android_bluetooth', 'android_bridge', 'lan_tcp', 'browser_fallback'], true)
                 ? $_POST['android_print_strategy']
                 : 'server_bridge';
             $android_bridge_url = trim((string)($_POST['android_bridge_url'] ?? 'http://127.0.0.1:9191/print'));
