@@ -110,6 +110,16 @@
         gap: 2px;
     }
 
+    /* Sembunyikan tombol hamburger atas di mobile karena navigasi sudah ada di bottom nav */
+    body:not(.pos-sales-page) .menu-toggle,
+    body:not(.pos-sales-page) #menuToggle,
+    body:not(.pos-sales-page) .top-navbar .menu-toggle,
+    body:not(.pos-sales-page) .top-navbar #menuToggle,
+    body:not(.pos-sales-page) .navbar .menu-toggle,
+    body:not(.pos-sales-page) .navbar #menuToggle {
+        display: none !important;
+    }
+
     /* Sembunyikan bottom nav saat berada di halaman kasir agar fokus ke bottom sheet keranjang */
     body.pos-sales-page .pos-mobile-bottom-nav,
     body.modal-open .pos-mobile-bottom-nav,

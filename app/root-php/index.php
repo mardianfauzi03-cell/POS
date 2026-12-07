@@ -10,6 +10,7 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/schema_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/shift_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 
 ensureMasterPosSchema($conn);
 enforceMenuAccess($conn, 'dashboard');
@@ -115,6 +116,12 @@ $best_sellers_query = "SELECT p.id, p.nama, p.kode, SUM(td.jumlah) as total_terj
                        ORDER BY total_terjual DESC 
                        LIMIT 8";
 $best_sellers_result = $conn->query($best_sellers_query);
+$best_sellers_rows = [];
+if ($best_sellers_result) {
+    while ($bsRow = $best_sellers_result->fetch_assoc()) {
+        $best_sellers_rows[] = $bsRow;
+    }
+}
 
 // 10. Barang dengan stok paling sedikit (low stock)
 $low_stock_query = "SELECT id, nama, kode, stok, COALESCE(satuan_default, 'pcs') as satuan 
@@ -122,6 +129,12 @@ $low_stock_query = "SELECT id, nama, kode, stok, COALESCE(satuan_default, 'pcs')
                     ORDER BY stok ASC 
                     LIMIT 8";
 $low_stock_result = $conn->query($low_stock_query);
+$low_stock_rows = [];
+if ($low_stock_result) {
+    while ($lsRow = $low_stock_result->fetch_assoc()) {
+        $low_stock_rows[] = $lsRow;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -139,7 +152,7 @@ $low_stock_result = $conn->query($low_stock_query);
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css" rel="stylesheet">
-    <link href="assets/css/modules/dashboard/index.css" rel="stylesheet">
+    <link href="assets/css/modules/dashboard/index.css?v=20261207" rel="stylesheet">
     <style>
         .kpi-stat-box {
             background: #fff;
@@ -193,13 +206,13 @@ $low_stock_result = $conn->query($low_stock_query);
     <!-- Main Content -->
     <div class="main-content">
         <!-- Top Navbar -->
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-3 px-md-4 sticky-top d-flex align-items-center justify-content-between" style="position: relative; min-height: 60px;">
-            <div class="d-flex align-items-center" style="gap: 12px; flex-shrink: 0;">
+        <nav class="navbar navbar-light bg-white shadow-sm mb-3 mb-md-4 px-3 px-md-4 sticky-top d-flex align-items-center justify-content-between flex-nowrap" style="position: relative; min-height: 56px;">
+            <div class="d-flex align-items-center <?php echo empty($logo_url) ? 'd-none d-lg-flex' : ''; ?>" style="gap: 12px; flex-shrink: 0;">
                 <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar" style="position: static;">
                     <i class="fas fa-bars"></i>
                 </button>
                 <?php if (!empty($logo_url)): ?>
-                    <img src="<?php echo htmlspecialchars($logo_url); ?>" alt="Logo Toko" style="max-height: 38px; max-width: 120px; object-fit: contain;">
+                    <img src="<?php echo htmlspecialchars($logo_url); ?>" alt="Logo Toko" style="max-height: 36px; max-width: 110px; object-fit: contain;">
                 <?php endif; ?>
             </div>
             
@@ -451,7 +464,26 @@ $low_stock_result = $conn->query($low_stock_query);
                             <a href="modules/reports/sales_by_product.php" class="small text-primary text-decoration-none">Lihat Semua <i class="fas fa-chevron-right ms-1"></i></a>
                         </div>
                         <div class="card-body p-0">
-                            <div class="table-responsive">
+                            <!-- Tampilan Mobile Simpel (Ringkas) -->
+                            <div class="d-md-none dash-mobile-list">
+                                <?php if (!empty($best_sellers_rows)): ?>
+                                    <?php foreach ($best_sellers_rows as $idx => $row): ?>
+                                        <div class="dash-mobile-row">
+                                            <div class="dash-mobile-badge-avatar"><?php echo $idx + 1; ?></div>
+                                            <div class="dash-mobile-info">
+                                                <div class="dash-mobile-name"><?php echo htmlspecialchars($row['nama']); ?></div>
+                                                <div class="dash-mobile-code"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></div>
+                                            </div>
+                                            <span class="dash-mobile-pill pill-success"><?php echo formatReportQty($row['total_terjual']); ?> item</span>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <div class="text-center py-4 text-muted small">Belum ada data penjualan 30 hari terakhir</div>
+                                <?php endif; ?>
+                            </div>
+
+                            <!-- Tampilan Desktop Tabel -->
+                            <div class="table-responsive d-none d-md-block">
                                 <table class="table table-hover table-striped mb-0 align-middle">
                                     <thead class="table-light">
                                         <tr>
@@ -461,8 +493,8 @@ $low_stock_result = $conn->query($low_stock_query);
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <?php if ($best_sellers_result && $best_sellers_result->num_rows > 0): ?>
-                                            <?php while ($row = $best_sellers_result->fetch_assoc()): ?>
+                                        <?php if (!empty($best_sellers_rows)): ?>
+                                            <?php foreach ($best_sellers_rows as $row): ?>
                                                 <tr>
                                                     <td class="fw-semibold text-dark" data-label="Produk"><?php echo htmlspecialchars($row['nama']); ?></td>
                                                     <td data-label="Kode"><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
@@ -472,7 +504,7 @@ $low_stock_result = $conn->query($low_stock_query);
                                                         </span>
                                                     </td>
                                                 </tr>
-                                            <?php endwhile; ?>
+                                            <?php endforeach; ?>
                                         <?php else: ?>
                                             <tr><td colspan="3" class="text-center py-4 text-muted">Belum ada data penjualan 30 hari terakhir</td></tr>
                                         <?php endif; ?>
@@ -491,7 +523,30 @@ $low_stock_result = $conn->query($low_stock_query);
                             <a href="modules/reports/stock_card.php" class="small text-primary text-decoration-none">Kartu Stok <i class="fas fa-chevron-right ms-1"></i></a>
                         </div>
                         <div class="card-body p-0">
-                            <div class="table-responsive">
+                            <!-- Tampilan Mobile Simpel (Ringkas) -->
+                            <div class="d-md-none dash-mobile-list">
+                                <?php if (!empty($low_stock_rows)): ?>
+                                    <?php foreach ($low_stock_rows as $row):
+                                        $stk = (float)$row['stok'];
+                                        $tone = ($stk <= 0) ? 'danger' : (($stk <= 5) ? 'warning' : 'neutral');
+                                        $unit = $row['satuan'] ?: 'pcs';
+                                    ?>
+                                        <a href="modules/reports/stock_card.php?produk_id=<?php echo (int)$row['id']; ?>" class="dash-mobile-row">
+                                            <div class="dash-mobile-badge-avatar tone-<?php echo $tone; ?>"><?php echo htmlspecialchars(getReportInitials($row['nama'], 'PR')); ?></div>
+                                            <div class="dash-mobile-info">
+                                                <div class="dash-mobile-name"><?php echo htmlspecialchars($row['nama']); ?></div>
+                                                <div class="dash-mobile-code"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></div>
+                                            </div>
+                                            <span class="dash-mobile-pill pill-<?php echo $tone; ?>"><?php echo formatReportQty($stk) . ' ' . htmlspecialchars($unit); ?></span>
+                                        </a>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <div class="text-center py-4 text-muted small">Tidak ada data stok produk</div>
+                                <?php endif; ?>
+                            </div>
+
+                            <!-- Tampilan Desktop Tabel -->
+                            <div class="table-responsive d-none d-md-block">
                                 <table class="table table-hover table-striped mb-0 align-middle">
                                     <thead class="table-light">
                                         <tr>
@@ -501,8 +556,8 @@ $low_stock_result = $conn->query($low_stock_query);
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <?php if ($low_stock_result && $low_stock_result->num_rows > 0): ?>
-                                            <?php while ($row = $low_stock_result->fetch_assoc()): 
+                                        <?php if (!empty($low_stock_rows)): ?>
+                                            <?php foreach ($low_stock_rows as $row): 
                                                 $stk = (float)$row['stok'];
                                                 $badge_color = ($stk <= 0) ? 'danger' : (($stk <= 5) ? 'warning text-dark' : 'secondary');
                                             ?>
@@ -515,7 +570,7 @@ $low_stock_result = $conn->query($low_stock_query);
                                                         </span>
                                                     </td>
                                                 </tr>
-                                            <?php endwhile; ?>
+                                            <?php endforeach; ?>
                                         <?php else: ?>
                                             <tr><td colspan="3" class="text-center py-4 text-muted">Tidak ada data stok produk</td></tr>
                                         <?php endif; ?>
