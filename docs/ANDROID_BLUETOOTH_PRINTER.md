@@ -65,18 +65,21 @@ Lokasi: `android/pos-bluetooth-printer/app/src/main/java/com/pos/bluetoothprinte
 
 ## 3. Cara Build APK (Debug & Release)
 
-> **Catatan Lingkungan Pengembangan:** Saat implementasi dibuat, komputer Windows saat ini hanya memiliki Android SDK Platform (`android-36`) tanpa JDK 17, Gradle Wrapper JAR, maupun `build-tools`, sehingga file `.apk` belum dicompile di mesin ini. Gunakan langkah berikut di Android Studio atau terminal dengan JDK 17 & Android SDK Build-Tools terpasang:
+### A. Build APK Debug (Sudah Berhasil Dibangun)
+File APK debug siap pasang sudah berhasil di-compile menggunakan **Gradle 8.9** + **JBR JDK 21** + **Android SDK Platform 36 & Build-Tools 34**:
+- **Lokasi file APK:** `d:\laragon\www\pos\android\pos-bluetooth-printer\app\build\outputs\apk\debug\app-debug.apk`
 
-### A. Build APK Debug (Untuk Pengujian HP Pelanggan)
-Di Android Studio:
+Untuk membangun ulang APK Debug di Android Studio:
 1. Klik menu **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
 2. Lokasi output:
    `android/pos-bluetooth-printer/app/build/outputs/apk/debug/app-debug.apk`
 
-Atau lewat Terminal (jika Gradle & JDK 17 aktif):
-```bash
-cd android/pos-bluetooth-printer
-gradle assembleDebug
+Atau lewat PowerShell / Terminal (hemat memori untuk laptop RAM 4 GB):
+```powershell
+$env:JAVA_HOME = "C:\Users\MARDIAN\.jdks\jbr-21.0.11"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+cd d:\laragon\www\pos\android\pos-bluetooth-printer
+& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat" assembleDebug --no-daemon
 ```
 
 ### B. Build APK Release (Siap Distribusi ke Pelanggan)
@@ -147,10 +150,10 @@ Jika printer gagal dihubungkan atau hasil cetak rusak:
 
 | Protokol / Komponen | Dukungan Implementasi | Status Verifikasi |
 |---|---|---|
-| **Bluetooth Classic SPP (`00001101-...`, Secure & Insecure RFCOMM)** | Terimplementasi di `BluetoothConnectionManager.kt` | Verifikasi desain/kode & API; **belum diuji di perangkat fisik** |
-| **Bluetooth Low Energy (BLE GATT dynamic writable characteristic + MTU)** | Terimplementasi di `BluetoothConnectionManager.kt` | Verifikasi desain/kode; **belum diuji di perangkat fisik** |
+| **Bluetooth Classic SPP (`00001101-...`, Secure & Insecure RFCOMM)** | Terimplementasi di `BluetoothConnectionManager.kt` | **Ter-compile ke `app-debug.apk`**; belum diuji di printer fisik |
+| **Bluetooth Low Energy (BLE GATT dynamic writable characteristic + MTU)** | Terimplementasi di `BluetoothConnectionManager.kt` | **Ter-compile ke `app-debug.apk`**; belum diuji di printer fisik |
 | **Backend Pairing, Token SHA-256, Lease Lock, ESC/POS 58/80mm** | Terimplementasi di `api/android-printer.php`, `api/print-jobs.php` | **Lulus tes PHP CLI & MySQL lokal** (`php -l`, schema, ESC/POS, resolve device) |
-| **Browser Chrome/Firefox Android JS Client & QR SVG Offline** | Terimplementasi di `android-bluetooth-client.js`, `print-service-client.js` | **Lulus `node -c` & Node VM test**; UI browser & print end-to-end menunggu APK |
+| **Browser Chrome/Firefox Android JS Client & QR SVG Offline** | Terimplementasi di `android-bluetooth-client.js`, `print-service-client.js` | **Lulus `node -c` & Node VM test**; UI browser & print end-to-end siap diuji dengan `app-debug.apk` |
 | **Cetak Windows USB, LAN/Wi-Fi, Manual Browser, Retur, Laporan** | Dipertahankan utuh | Kode tidak diubah/dirusak (`php -l` lulus); regresi fisik perlu dicek bersama |
 
 > **Penting:** Aplikasi tidak mengklaim kompatibilitas pada merek printer tertentu sebelum diuji langsung dengan perangkat keras fisik pelanggan.
