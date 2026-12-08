@@ -25,3 +25,10 @@ Thumbs.db
 .idea/
 .venv/
 /database
+
+# Android Studio / Gradle build artifacts (keep source code only)
+android/**/.gradle/
+android/**/build/
+android/**/local.properties
+*.apk
+*.aab

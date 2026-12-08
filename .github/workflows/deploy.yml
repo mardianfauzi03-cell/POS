@@ -50,3 +50,8 @@ jobs:
             cleanup/**
             docs/**
             logs/**
+            android/**
+            audit/**
+            tools/**
+            *.apk
+            *.aab
