@@ -336,9 +336,9 @@ if ($po_result) {
                                             </button>
                                         </div>
                                     </div>
-                                    <div class="pos-txn-catalog-wrap">
+                                    <div class="pos-txn-catalog-wrap" id="mobilePoCatalogWrap" style="display: none;">
                                         <div class="pos-txn-catalog-header">
-                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-primary me-1"></i>Pilih Produk (<span id="mobilePoCatalogCount">0</span>)</span>
+                                            <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePoCatalogCount">0</span>)</span>
                                             <a href="#mobilePoCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePoChipCount">0</span></a>
                                         </div>
                                         <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
@@ -370,7 +370,7 @@ if ($po_result) {
                                     </div>
                                     <div class="card-body">
                                         <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPoBanner">
-                                            <span id="mobileSelectedPoText"><i class="fas fa-hand-pointer me-1"></i>Ketuk produk di katalog atas</span>
+                                            <span id="mobileSelectedPoText"><i class="fas fa-search me-1"></i>Cari produk di kolom atas</span>
                                         </div>
                                         <div class="row g-2">
                                             <div class="col-md-4 d-none d-md-block">

@@ -1193,6 +1193,7 @@ function focusMobilePurchaseEl(elId) {
 }
 
 function renderMobilePurchaseCatalog() {
+    const wrap = document.getElementById('mobilePurchaseCatalogWrap');
     const grid = document.getElementById('mobilePurchaseCatalogGrid');
     const selectEl = document.getElementById('productSelect');
     const countBadge = document.getElementById('mobilePurchaseCatalogCount');
@@ -1202,9 +1203,17 @@ function renderMobilePurchaseCatalog() {
     const query = (searchEl?.value || '').toLowerCase().trim();
     const selectedId = String(selectEl.value || '');
 
+    if (!query) {
+        if (wrap) wrap.style.display = 'none';
+        if (countBadge) countBadge.textContent = '0';
+        grid.innerHTML = '';
+        return;
+    }
+
+    if (wrap) wrap.style.display = 'block';
+
     const options = Array.from(selectEl.options).filter(opt => opt.value !== '');
     const filtered = options.filter(opt => {
-        if (!query) return true;
         const name = (opt.getAttribute('data-name') || opt.textContent || '').toLowerCase();
         const kode = (opt.getAttribute('data-kode') || '').toLowerCase();
         const barcode = (opt.getAttribute('data-barcode') || '').toLowerCase();
@@ -1215,9 +1224,9 @@ function renderMobilePurchaseCatalog() {
         countBadge.textContent = String(filtered.length);
     }
 
-    const visible = filtered.slice(0, 40);
+    const visible = filtered.slice(0, 30);
     if (visible.length === 0) {
-        grid.innerHTML = '<div class="text-center text-muted small py-3" style="grid-column: 1 / -1;">Produk tidak ditemukan</div>';
+        grid.innerHTML = '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
         return;
     }
 
@@ -1260,7 +1269,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (selectEl.value && opt) {
                 bannerText.innerHTML = `<i class="fas fa-check-circle me-1"></i>${escapeHtml(opt.getAttribute('data-name') || opt.textContent || '')}`;
             } else {
-                bannerText.innerHTML = `<i class="fas fa-hand-pointer me-1"></i>Ketuk produk di katalog atas`;
+                bannerText.innerHTML = `<i class="fas fa-search me-1"></i>Cari produk di kolom atas`;
             }
         };
         selectEl.addEventListener('change', function () {
@@ -1294,6 +1303,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const qtyInput = document.getElementById('productQty');
             if (qtyInput && (!qtyInput.value || parseInt(qtyInput.value, 10) <= 0)) {
                 qtyInput.value = 1;
+            }
+            if (searchEl) {
+                searchEl.value = '';
             }
             renderMobilePurchaseCatalog();
 

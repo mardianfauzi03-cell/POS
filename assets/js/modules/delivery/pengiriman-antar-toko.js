@@ -845,6 +845,7 @@ $(function() {
         if (curQty <= 0) {
             $('#entryDeliveryQty').val('1');
         }
+        $('#mobileDeliveryCatalogSearch').val('');
         renderMobileDeliveryCatalog();
         focusMobileDeliveryEl('entryDeliveryQty');
     });
@@ -868,6 +869,7 @@ function focusMobileDeliveryEl(id) {
 }
 
 function renderMobileDeliveryCatalog() {
+    const wrap = document.getElementById('mobileDeliveryCatalogWrap');
     const grid = document.getElementById('mobileDeliveryCatalogGrid');
     const countEl = document.getElementById('mobileDeliveryCatalogCount');
     if (!grid || !Array.isArray(globalDeliveryProdukList)) return;
@@ -875,16 +877,24 @@ function renderMobileDeliveryCatalog() {
     const q = ($('#mobileDeliveryCatalogSearch').val() || '').toLowerCase().trim();
     const selectedId = String($('#entryDeliveryProductSelect').val() || $('#entryDeliverySearchInput').data('selected-id') || '');
 
+    if (!q) {
+        if (wrap) wrap.style.display = 'none';
+        if (countEl) countEl.textContent = '0';
+        grid.innerHTML = '';
+        return;
+    }
+
+    if (wrap) wrap.style.display = 'block';
+
     const filtered = globalDeliveryProdukList.filter(p => {
-        if (!q) return true;
         return (p.nama || '').toLowerCase().includes(q) || (p.kode || '').toLowerCase().includes(q);
     });
 
     if (countEl) countEl.textContent = String(filtered.length);
 
-    const visible = filtered.slice(0, 40);
+    const visible = filtered.slice(0, 30);
     if (visible.length === 0) {
-        grid.innerHTML = '<div class="text-center text-muted small py-3" style="grid-column: 1 / -1;">Produk tidak ditemukan</div>';
+        grid.innerHTML = '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
         return;
     }
 

@@ -340,9 +340,9 @@ function get_app_setting($key, $default = '') {
                                             </button>
                                         </div>
                                     </div>
-                                    <div class="pos-txn-catalog-wrap">
+                                    <div class="pos-txn-catalog-wrap" id="mobileDeliveryCatalogWrap" style="display: none;">
                                         <div class="pos-txn-catalog-header">
-                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-success me-1"></i>Pilih Produk (<span id="mobileDeliveryCatalogCount">0</span>)</span>
+                                            <span class="small fw-bold text-dark"><i class="fas fa-list text-success me-1"></i>Hasil Pencarian (<span id="mobileDeliveryCatalogCount">0</span>)</span>
                                             <a href="#mobileDeliveryCartSection" class="badge bg-success text-decoration-none">Keranjang: <span id="mobileDeliveryChipCount">0</span></a>
                                         </div>
                                         <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
@@ -373,7 +373,7 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                     <div class="card-body">
                                         <div class="pos-txn-selected-pill theme-green d-md-none" id="mobileSelectedDeliveryBanner">
-                                            <span id="mobileSelectedDeliveryText"><i class="fas fa-hand-pointer me-1"></i>Ketuk produk di katalog atas</span>
+                                            <span id="mobileSelectedDeliveryText"><i class="fas fa-search me-1"></i>Cari produk di kolom atas</span>
                                         </div>
                                         <div class="row g-2">
                                             <div class="col-md-4 d-none d-md-block">
