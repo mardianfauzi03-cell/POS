@@ -825,31 +825,66 @@ $(function() {
         const p = globalDeliveryProdukList.find(x => String(x.id) === String(prodId));
         if (!p) return;
 
-        $('#entryDeliverySearchInput')
-            .val(p.nama)
-            .data('selected-id', p.id)
-            .data('selected-name', p.nama);
-        $('#mobileSelectedDeliveryText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
-        const $select = $('#entryDeliveryProductSelect');
-        if ($select.find(`option[value="${p.id}"]`).length === 0) {
-            $select.append(new Option(p.nama, p.id, true, true));
-        }
-        $select.val(p.id);
-        $('#entryDeliverySuggestions').hide();
+        selectDeliveryProductObj(p);
+    });
 
-        if (typeof loadUnitsForDeliveryProduct === 'function') {
-            loadUnitsForDeliveryProduct(p.id);
+    // Camera Barcode Scanner handler for Pengiriman Antar Toko (mobile & desktop)
+    $(document).on('click', '#btnScanDeliveryProduct, #btnMobileScanDeliveryProduct', function(e) {
+        e.preventDefault();
+        if (typeof window.openCameraBarcodeScanner !== 'function') {
+            alert('Fitur kamera scanner belum tersedia di halaman ini.');
+            return;
         }
+        window.openCameraBarcodeScanner({
+            closeOnScan: true,
+            onScan: function(barcode) {
+                const cleanCode = (barcode || '').trim().toLowerCase();
+                if (!cleanCode) return;
+                fetchDeliveryProdukList().then(function(products) {
+                    const matched = (products || []).find(function(p) {
+                        const bCode = (p.kode_bar || '').toLowerCase();
+                        const kCode = (p.kode || '').toLowerCase();
+                        const pName = (p.nama || '').toLowerCase();
+                        return bCode === cleanCode || kCode === cleanCode || pName.indexOf(cleanCode) !== -1;
+                    });
 
-        const curQty = parseNumber($('#entryDeliveryQty').val(), 0);
-        if (curQty <= 0) {
-            $('#entryDeliveryQty').val('1');
-        }
-        $('#mobileDeliveryCatalogSearch').val('');
-        renderMobileDeliveryCatalog();
-        focusMobileDeliveryEl('entryDeliveryQty');
+                    if (matched) {
+                        selectDeliveryProductObj(matched);
+                    } else {
+                        alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                    }
+                });
+            }
+        });
     });
 });
+
+function selectDeliveryProductObj(p) {
+    if (!p) return;
+    $('#entryDeliverySearchInput')
+        .val(p.nama)
+        .data('selected-id', p.id)
+        .data('selected-name', p.nama);
+    $('#mobileSelectedDeliveryText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
+    const $select = $('#entryDeliveryProductSelect');
+    if ($select.find(`option[value="${p.id}"]`).length === 0) {
+        $select.append(new Option(p.nama, p.id, true, true));
+    }
+    $select.val(p.id);
+    $('#entryDeliverySuggestions').hide();
+
+    if (typeof loadUnitsForDeliveryProduct === 'function') {
+        loadUnitsForDeliveryProduct(p.id);
+    }
+
+    const curQty = parseNumber($('#entryDeliveryQty').val(), 0);
+    if (curQty <= 0) {
+        $('#entryDeliveryQty').val('1');
+    }
+    $('#mobileDeliveryCatalogSearch').val('');
+    renderMobileDeliveryCatalog();
+    focusMobileDeliveryEl('entryDeliveryQty');
+}
 
 function stepDeliveryEntryQty(delta) {
     const el = document.getElementById('entryDeliveryQty');
@@ -887,7 +922,9 @@ function renderMobileDeliveryCatalog() {
     if (wrap) wrap.style.display = 'block';
 
     const filtered = globalDeliveryProdukList.filter(p => {
-        return (p.nama || '').toLowerCase().includes(q) || (p.kode || '').toLowerCase().includes(q);
+        return (p.nama || '').toLowerCase().includes(q)
+            || (p.kode || '').toLowerCase().includes(q)
+            || (p.kode_bar || '').toLowerCase().includes(q);
     });
 
     if (countEl) countEl.textContent = String(filtered.length);

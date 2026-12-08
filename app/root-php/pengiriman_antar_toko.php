@@ -176,6 +176,7 @@ function get_app_setting($key, $default = '') {
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/vendor/jquery-ui/jquery-ui.css" rel="stylesheet">
     <link href="assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="assets/css/sticky-header-scroll-body.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="assets/css/modules/mobile-pos-txn.css?v=<?php echo time(); ?>" rel="stylesheet">
@@ -333,8 +334,11 @@ function get_app_setting($key, $default = '') {
                                         <div class="pos-txn-search-row">
                                             <div class="pos-txn-search-box">
                                                 <i class="fas fa-search text-muted"></i>
-                                                <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari produk / kode untuk dikirim..." autocomplete="off">
+                                                <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
                                             </div>
+                                            <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanDeliveryProduct" title="Scan Barcode Kamera">
+                                                <i class="fas fa-barcode"></i>
+                                            </button>
                                             <button type="button" class="pos-txn-tool-btn" onclick="focusMobileDeliveryEl('mobileDeliveryCartSection')" title="Lihat Keranjang">
                                                 <i class="fas fa-pallet text-success"></i>
                                             </button>
@@ -377,7 +381,12 @@ function get_app_setting($key, $default = '') {
                                         </div>
                                         <div class="row g-2">
                                             <div class="col-md-4 d-none d-md-block">
-                                                <label class="form-label mb-1"><strong>Produk</strong></label>
+                                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                                    <label class="form-label mb-0"><strong>Produk</strong></label>
+                                                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-barcode-scan" id="btnScanDeliveryProduct" title="Scan Barcode Kamera">
+                                                        <i class="fas fa-camera"></i> <span style="font-size: 11px;">Scan</span>
+                                                    </button>
+                                                </div>
                                                 <div class="position-relative">
                                                     <input type="text" class="form-control" id="entryDeliverySearchInput" placeholder="Ketik nama / kode produk..." autocomplete="off">
                                                     <div id="entryDeliverySuggestions" class="list-group position-absolute w-100 shadow-sm" style="display: none; z-index: 1050; max-height: 250px; overflow-y: auto; top: 100%; left: 0;"></div>
@@ -1177,5 +1186,7 @@ function get_app_setting($key, $default = '') {
             }, 220);
         });
     </script>
+    <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
+    <script src="assets/js/barcode-scanner.js?v=3.0"></script>
 </body>
 </html>

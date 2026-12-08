@@ -39,13 +39,13 @@ function fetchProdukList() {
         url: 'api/get_produk_list.php',
         type: 'GET',
         dataType: 'json'
-    }).then(function(data) {
+    }).then(function (data) {
         globalProdukList = Array.isArray(data) ? data : [];
         return globalProdukList;
     });
 }
 
-$(document).ready(function() {
+$(document).ready(function () {
     console.log('PO Barang JS initialized');
 
     // Auto open list tab if url parameter tab=list
@@ -59,18 +59,18 @@ $(document).ready(function() {
     }
 
     // Populate hidden entry select
-    fetchProdukList().then(function(products) {
+    fetchProdukList().then(function (products) {
         const $select = $('#entryPoProductSelect');
         $select.find('option:not(:first)').remove();
-        products.forEach(function(p) {
+        products.forEach(function (p) {
             $select.append(
                 $('<option>', {
                     value: p.id,
                     text: p.nama + (p.kode ? ' (' + p.kode + ')' : '')
                 })
-                .attr('data-name', p.nama)
-                .attr('data-kode', p.kode || '')
-                .attr('data-modal', parseNumber(p.harga_modal, 0))
+                    .attr('data-name', p.nama)
+                    .attr('data-kode', p.kode || '')
+                    .attr('data-modal', parseNumber(p.harga_modal, 0))
             );
         });
         renderMobilePoCatalog();
@@ -80,13 +80,13 @@ $(document).ready(function() {
     setupProductTypeahead();
 
     // Event Add to Cart
-    $('#entryPoAddBtn').on('click', function(e) {
+    $('#entryPoAddBtn').on('click', function (e) {
         e.preventDefault();
         addEntryToCart();
     });
 
     // Enter key in entry inputs
-    $('#entryPoSearchInput, #entryPoQty, #entryPoPrice').on('keypress', function(e) {
+    $('#entryPoSearchInput, #entryPoQty, #entryPoPrice').on('keypress', function (e) {
         if (e.which === 13) {
             e.preventDefault();
             if (this.id === 'entryPoSearchInput') {
@@ -100,7 +100,7 @@ $(document).ready(function() {
     });
 
     // Reset Form
-    $('#reset-po-btn').on('click', function() {
+    $('#reset-po-btn').on('click', function () {
         poCart = [];
         renderPoCart();
         $('#po-form')[0].reset();
@@ -112,7 +112,7 @@ $(document).ready(function() {
     });
 
     // Delete button in list
-    $(document).on('click', '.delete-po-btn', function(e) {
+    $(document).on('click', '.delete-po-btn', function (e) {
         e.preventDefault();
         const poId = $(this).data('id');
         const ask = (message, options) => {
@@ -133,9 +133,9 @@ $(document).ready(function() {
     });
 
     // Client-side quick filter on PO table
-    $('#searchPoTable').on('input', function() {
+    $('#searchPoTable').on('input', function () {
         const q = $(this).val().toLowerCase().trim();
-        $('#poMainTable tbody tr').each(function() {
+        $('#poMainTable tbody tr').each(function () {
             const text = $(this).text().toLowerCase();
             if (!q || text.indexOf(q) !== -1) {
                 $(this).show();
@@ -145,12 +145,12 @@ $(document).ready(function() {
         });
     });
 
-    $('#btnClearSearchPo').on('click', function() {
+    $('#btnClearSearchPo').on('click', function () {
         $('#searchPoTable').val('').trigger('input');
     });
 
     // Recalculate summary on additional costs change
-    $('#biaya_sopir, #biaya_kuli, #dp').on('input change', function() {
+    $('#biaya_sopir, #biaya_kuli, #dp').on('input change', function () {
         calculatePoTotal();
     });
 });
@@ -162,8 +162,8 @@ function setupProductTypeahead() {
 
     function renderSuggestions(query) {
         const q = (query || '').toLowerCase().trim();
-        fetchProdukList().then(function(products) {
-            let matches = products.filter(function(p) {
+        fetchProdukList().then(function (products) {
+            let matches = products.filter(function (p) {
                 const name = (p.nama || '').toLowerCase();
                 const kode = (p.kode || '').toLowerCase();
                 return !q || name.includes(q) || kode.includes(q);
@@ -175,7 +175,7 @@ function setupProductTypeahead() {
             }
 
             let html = '';
-            matches.slice(0, 30).forEach(function(p) {
+            matches.slice(0, 30).forEach(function (p) {
                 const kode = p.kode ? `[${p.kode}] ` : '';
                 const modal = p.harga_modal ? ` - Modal: Rp ${formatCurrency(p.harga_modal)}` : '';
                 html += `<a href="#" class="list-group-item list-group-item-action py-2 px-3 small po-entry-sug-item" data-id="${p.id}" data-name="${p.nama}">
@@ -187,18 +187,18 @@ function setupProductTypeahead() {
         });
     }
 
-    $searchInput.on('input', function() {
+    $searchInput.on('input', function () {
         renderSuggestions($(this).val());
     });
 
-    $searchInput.on('focus click', function() {
+    $searchInput.on('focus click', function () {
         this.select();
         renderSuggestions($(this).val());
     });
 
-    $searchInput.on('keydown', function(e) {
+    $searchInput.on('keydown', function (e) {
         if (e.key === 'Backspace' || e.key === 'Delete') {
-            setTimeout(function() {
+            setTimeout(function () {
                 if (!$searchInput.val().trim()) {
                     $searchInput.removeData('selected-id').removeData('selected-name');
                     $select.val('');
@@ -244,7 +244,7 @@ function setupProductTypeahead() {
         }
     });
 
-    $suggestions.on('click', '.po-entry-sug-item', function(e) {
+    $suggestions.on('click', '.po-entry-sug-item', function (e) {
         e.preventDefault();
         const pId = parseInt($(this).data('id'), 10);
         const pName = $(this).data('name');
@@ -260,14 +260,14 @@ function setupProductTypeahead() {
         $('#entryPoQty').focus();
     });
 
-    $(document).on('click', function(e) {
+    $(document).on('click', function (e) {
         if (!$searchInput.is(e.target) && !$suggestions.is(e.target) && $suggestions.has(e.target).length === 0) {
             $suggestions.hide();
         }
     });
 
     // Satuan change
-    $('#entryPoUnit').on('change', function() {
+    $('#entryPoUnit').on('change', function () {
         const $opt = $(this).find('option:selected');
         const konversi = parseNumber($opt.data('konversi'), 1);
         const modalDasar = parseNumber($('#entryPoUnit').data('modal-dasar'), 0);
@@ -286,7 +286,7 @@ function loadUnitsForProduct(produkId) {
         type: 'GET',
         data: { id: produkId },
         dataType: 'json',
-        success: function(data) {
+        success: function (data) {
             const $unitSelect = $('#entryPoUnit');
             $unitSelect.empty();
             $unitSelect.data('produk-id', produkId);
@@ -301,16 +301,16 @@ function loadUnitsForProduct(produkId) {
                     is_default: true
                 }];
 
-            unitList.forEach(function(unit) {
+            unitList.forEach(function (unit) {
                 const konversi = parseNumber(unit.konversi, 1);
                 const option = $('<option>', {
                     value: unit.nama_satuan,
                     text: unit.nama_satuan,
                     selected: !!unit.is_default
                 })
-                .attr('data-satuan-id', unit.satuan_id ?? '')
-                .attr('data-produk-satuan-id', unit.produk_satuan_id ?? '')
-                .attr('data-konversi', konversi);
+                    .attr('data-satuan-id', unit.satuan_id ?? '')
+                    .attr('data-produk-satuan-id', unit.produk_satuan_id ?? '')
+                    .attr('data-konversi', konversi);
 
                 $unitSelect.append(option);
             });
@@ -334,7 +334,7 @@ function loadUnitsForProduct(produkId) {
                 $('#entryPoPriceInfo').text('');
             }
         },
-        error: function() {
+        error: function () {
             console.error('Gagal mengambil detail produk');
         }
     });
@@ -483,9 +483,9 @@ function renderPoCart() {
 
     $('#poCartCount').text(poCart.length + ' item');
 
-    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c]));
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
 
-    poCart.forEach(function(item, index) {
+    poCart.forEach(function (item, index) {
         const modalKgText = item.modal_per_kg ? `Rp ${formatCurrency(item.modal_per_kg)} / kg` : '-';
         const tr = `
             <tr data-index="${index}">
@@ -551,7 +551,7 @@ function renderPoCart() {
     });
 
     // Attach row events
-    $('.cart-qty-input').off('change').on('change', function() {
+    $('.cart-qty-input').off('change').on('change', function () {
         const idx = parseInt($(this).data('index'), 10);
         const newQty = parseNumber($(this).val(), 0);
         if (newQty > 0 && poCart[idx]) {
@@ -562,7 +562,7 @@ function renderPoCart() {
         }
     });
 
-    $('.cart-price-input').off('change').on('change', function() {
+    $('.cart-price-input').off('change').on('change', function () {
         const idx = parseInt($(this).data('index'), 10);
         const newPrice = parseNumber($(this).val(), 0);
         if (newPrice >= 0 && poCart[idx]) {
@@ -572,7 +572,7 @@ function renderPoCart() {
         }
     });
 
-    $('.remove-cart-item-btn').off('click').on('click', function() {
+    $('.remove-cart-item-btn').off('click').on('click', function () {
         const idx = parseInt($(this).data('index'), 10);
         poCart.splice(idx, 1);
         renderPoCart();
@@ -598,7 +598,7 @@ function stepPoCartQty(idx, delta) {
 
 function calculatePoTotal() {
     let subtotal = 0;
-    poCart.forEach(function(item) {
+    poCart.forEach(function (item) {
         subtotal += item.subtotal;
     });
 
@@ -624,7 +624,7 @@ function buildPoItemsFromForm() {
         }
     }
 
-    return poCart.map(function(item) {
+    return poCart.map(function (item) {
         return {
             produk_id: item.produk_id,
             nama_produk: item.nama_produk,
@@ -641,8 +641,8 @@ function buildPoItemsFromForm() {
 }
 
 // Form submission handler untuk PO Barang
-$(function() {
-    $('#po-form').off('submit.poSubmit').on('submit.poSubmit', function(e) {
+$(function () {
+    $('#po-form').off('submit.poSubmit').on('submit.poSubmit', function (e) {
         e.preventDefault();
 
         if (isPoSubmitting) {
@@ -680,7 +680,7 @@ $(function() {
             headers: {
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            success: function(response) {
+            success: function (response) {
                 if (response.success) {
                     if (typeof showPrintModal === 'function' && response.po && response.items) {
                         showPrintModal(response.po, response.items);
@@ -701,15 +701,15 @@ $(function() {
                     alert('❌ Error: ' + response.message);
                 }
             },
-            error: function(xhr) {
+            error: function (xhr) {
                 let errorMsg = 'Terjadi kesalahan saat menyimpan PO';
                 try {
                     const response = JSON.parse(xhr.responseText);
                     errorMsg = response.message || errorMsg;
-                } catch(e) {}
+                } catch (e) { }
                 alert('❌ ' + errorMsg);
             },
-            complete: function() {
+            complete: function () {
                 isPoSubmitting = false;
                 $submitBtn.prop('disabled', false);
             }
@@ -717,42 +717,77 @@ $(function() {
     });
 
     // Mobile catalog bindings for PO Barang
-    $('#mobilePoCatalogSearch').on('input', function() {
+    $('#mobilePoCatalogSearch').on('input', function () {
         $('#entryPoSearchInput').val($(this).val());
         renderMobilePoCatalog();
     });
 
-    $('#mobilePoCatalogGrid').on('click', '.pos-txn-prod-card', function() {
+    $('#mobilePoCatalogGrid').on('click', '.pos-txn-prod-card', function () {
         const prodId = $(this).data('id');
         if (!prodId || !Array.isArray(globalProdukList)) return;
         const p = globalProdukList.find(x => String(x.id) === String(prodId));
         if (!p) return;
 
-        $('#entryPoSearchInput')
-            .val(p.nama)
-            .data('selected-id', p.id)
-            .data('selected-name', p.nama);
-        $('#mobileSelectedPoText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
-        const $select = $('#entryPoProductSelect');
-        if ($select.find(`option[value="${p.id}"]`).length === 0) {
-            $select.append(new Option(p.nama, p.id, true, true));
-        }
-        $select.val(p.id);
-        $('#entryPoSuggestions').hide();
+        selectPoProductObj(p);
+    });
 
-        if (typeof loadUnitsForProduct === 'function') {
-            loadUnitsForProduct(p.id);
+    // Camera Barcode Scanner handler for PO Barang (mobile & desktop)
+    $(document).on('click', '#btnScanPoProduct, #btnMobileScanPoProduct', function(e) {
+        e.preventDefault();
+        if (typeof window.openCameraBarcodeScanner !== 'function') {
+            alert('Fitur kamera scanner belum tersedia di halaman ini.');
+            return;
         }
+        window.openCameraBarcodeScanner({
+            closeOnScan: true,
+            onScan: function(barcode) {
+                const cleanCode = (barcode || '').trim().toLowerCase();
+                if (!cleanCode) return;
+                fetchProdukList().then(function(products) {
+                    const matched = (products || []).find(function(p) {
+                        const bCode = (p.kode_bar || '').toLowerCase();
+                        const kCode = (p.kode || '').toLowerCase();
+                        const pName = (p.nama || '').toLowerCase();
+                        return bCode === cleanCode || kCode === cleanCode || pName.indexOf(cleanCode) !== -1;
+                    });
 
-        const curQty = parseNumber($('#entryPoQty').val(), 0);
-        if (curQty <= 0) {
-            $('#entryPoQty').val('1');
-        }
-        $('#mobilePoCatalogSearch').val('');
-        renderMobilePoCatalog();
-        focusMobilePoEl('entryPoQty');
+                    if (matched) {
+                        selectPoProductObj(matched);
+                    } else {
+                        alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                    }
+                });
+            }
+        });
     });
 });
+
+function selectPoProductObj(p) {
+    if (!p) return;
+    $('#entryPoSearchInput')
+        .val(p.nama)
+        .data('selected-id', p.id)
+        .data('selected-name', p.nama);
+    $('#mobileSelectedPoText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
+    const $select = $('#entryPoProductSelect');
+    if ($select.find(`option[value="${p.id}"]`).length === 0) {
+        $select.append(new Option(p.nama, p.id, true, true));
+    }
+    $select.val(p.id);
+    $('#entryPoSuggestions').hide();
+
+    if (typeof loadUnitsForProduct === 'function') {
+        loadUnitsForProduct(p.id);
+    }
+
+    const curQty = parseNumber($('#entryPoQty').val(), 0);
+    if (curQty <= 0) {
+        $('#entryPoQty').val('1');
+    }
+    $('#mobilePoCatalogSearch').val('');
+    renderMobilePoCatalog();
+    focusMobilePoEl('entryPoQty');
+}
 
 function stepPoEntryQty(delta) {
     const el = document.getElementById('entryPoQty');
@@ -790,7 +825,9 @@ function renderMobilePoCatalog() {
     if (wrap) wrap.style.display = 'block';
 
     const filtered = globalProdukList.filter(p => {
-        return (p.nama || '').toLowerCase().includes(q) || (p.kode || '').toLowerCase().includes(q);
+        return (p.nama || '').toLowerCase().includes(q)
+            || (p.kode || '').toLowerCase().includes(q)
+            || (p.kode_bar || '').toLowerCase().includes(q);
     });
 
     if (countEl) countEl.textContent = String(filtered.length);
@@ -801,7 +838,7 @@ function renderMobilePoCatalog() {
         return;
     }
 
-    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c]));
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
     grid.innerHTML = visible.map(p => {
         const isSel = String(p.id) === selectedId;
         const modal = parseNumber(p.harga_modal, 0);
