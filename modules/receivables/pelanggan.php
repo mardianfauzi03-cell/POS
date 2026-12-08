@@ -155,16 +155,18 @@ if ($resLevels) {
                 }
                 ?>
 
-                <!-- Mobile Card List View -->
+                <!-- Mobile Card List View (Simple, Gaya Level Pelanggan) -->
                 <div class="mobile-only-view">
                     <div class="mobile-crud-list" id="mobilePelangganList">
                         <?php foreach ($pelangganRows as $row):
                             $total_pembelian = floatval($row['total_pembelian_real'] ?? 0);
                             $poin_val = intval($row['poin'] ?? 0);
                             $isAktif = !empty($row['aktif']);
-                            $payloadJson = htmlspecialchars(json_encode($row) ?: '{}', ENT_QUOTES, 'UTF-8');
+                            $namaPlg = trim((string)($row['nama'] ?? '')) ?: '-';
+                            $initial = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $namaPlg), 0, 2) ?: 'PL');
+                            $payloadJson = htmlspecialchars(json_encode($row, JSON_UNESCAPED_UNICODE) ?: '{}', ENT_QUOTES, 'UTF-8');
                         ?>
-                        <article class="mobile-crud-item"
+                        <div class="mobile-crud-item"
                             data-nama="<?php echo htmlspecialchars(strtolower($row['nama'] ?? '')); ?>"
                             data-telepon="<?php echo htmlspecialchars($row['telepon'] ?? ''); ?>"
                             data-email="<?php echo htmlspecialchars(strtolower($row['surel'] ?? '')); ?>"
@@ -174,50 +176,23 @@ if ($resLevels) {
                             data-level="<?php echo (int)($row['level_id'] ?? 0); ?>"
                             data-poin="<?php echo $poin_val; ?>"
                             data-belanja="<?php echo $total_pembelian; ?>"
-                            data-id="<?php echo (int)$row['id']; ?>">
-                            <div class="mobile-crud-card-top">
-                                <div class="mobile-crud-card-main">
-                                    <div class="mobile-crud-card-title"><?php echo htmlspecialchars($row['nama'] ?? ''); ?></div>
-                                    <div class="mobile-crud-card-subtitle">
-                                        <span><?php echo htmlspecialchars($row['kode'] ?? '-'); ?></span>
-                                        <span>•</span>
-                                        <span class="text-primary fw-semibold"><?php echo htmlspecialchars($row['nama_level']); ?></span>
-                                    </div>
-                                </div>
-                                <span class="badge bg-<?php echo $isAktif ? 'success' : 'secondary'; ?>">
-                                    <?php echo $isAktif ? 'Aktif' : 'Nonaktif'; ?>
-                                </span>
-                            </div>
-
-                            <div class="mobile-crud-card-meta">
-                                <span><i class="fas fa-phone-alt me-1 text-muted"></i><?php echo htmlspecialchars($row['telepon'] ?: '-'); ?></span>
-                                <?php if (!empty($row['kota'])): ?>
-                                    <span><i class="fas fa-map-marker-alt me-1 text-muted"></i><?php echo htmlspecialchars($row['kota']); ?></span>
-                                <?php endif; ?>
-                            </div>
-
-                            <div class="mobile-crud-metric-row">
-                                <div>
-                                    <div class="mobile-crud-metric-label">Total Belanja</div>
-                                    <div class="mobile-crud-metric-value text-primary">Rp <?php echo number_format($total_pembelian, 0, ',', '.'); ?></div>
-                                </div>
-                                <div class="text-end">
-                                    <div class="mobile-crud-metric-label">Poin Reward</div>
-                                    <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                            data-id="<?php echo (int)$row['id']; ?>"
+                            data-plg='<?php echo $payloadJson; ?>'
+                            onclick="openPelangganMobileSheet(this)">
+                            <div class="crud-avatar <?php echo $isAktif ? 'tone-primary' : 'tone-dark'; ?>"><?php echo htmlspecialchars($initial); ?></div>
+                            <div class="crud-info">
+                                <div class="crud-title"><?php echo htmlspecialchars($namaPlg); ?></div>
+                                <div class="crud-badges">
+                                    <span class="crud-pill-tag status-warning">
                                         <i class="fas fa-coins me-1"></i><?php echo number_format($poin_val, 0, ',', '.'); ?> Poin
                                     </span>
                                 </div>
                             </div>
-
-                            <div class="mobile-crud-actions">
-                                <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" onclick="openPelangganMobileSheet(<?php echo $payloadJson; ?>)">
-                                    <i class="fas fa-eye me-1"></i>Detail
-                                </button>
-                                <button type="button" class="btn btn-primary btn-sm flex-fill" onclick="editPelanggan(<?php echo $payloadJson; ?>)">
-                                    <i class="fas fa-edit me-1"></i>Edit
-                                </button>
+                            <div class="crud-meta-right">
+                                <div class="crud-metric-top text-primary">Rp <?php echo number_format($total_pembelian, 0, ',', '.'); ?></div>
+                                <div class="crud-metric-bottom"><i class="fas fa-chevron-right"></i></div>
                             </div>
-                        </article>
+                        </div>
                         <?php endforeach; ?>
                     </div>
                     <div id="mobilePelangganEmpty" class="mobile-crud-empty" style="display: <?php echo empty($pelangganRows) ? 'block' : 'none'; ?>;">

@@ -221,20 +221,47 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                     'paid' => 'Lunas',
                     'overdue' => 'Lewat Tempo'
                 ];
+                $pill_tone = [
+                    'unpaid' => 'status-danger',
+                    'partial' => 'status-warning',
+                    'paid' => 'status-success',
+                    'overdue' => 'status-muted'
+                ];
+                $avatar_tone = [
+                    'unpaid' => 'tone-danger',
+                    'partial' => 'tone-warning',
+                    'paid' => 'tone-success',
+                    'overdue' => 'tone-dark'
+                ];
                 $todayStrLocal = date('Y-m-d');
                 ?>
 
-                <!-- Mobile Card List -->
+                <!-- Mobile Card List (Compact Style Like Level Pelanggan) -->
                 <div class="mobile-only-view">
                     <div class="mobile-crud-list" id="mobilePiutangList">
                         <?php foreach ($piutangRows as $row):
                             $st = $row['status'] ?? 'unpaid';
-                            $stClass = $status_class[$st] ?? 'secondary';
                             $stLabel = $status_label[$st] ?? $st;
-                            $isOverdueNow = ($st !== 'paid' && !empty($row['tanggal_jatuh_tempo']) && $row['tanggal_jatuh_tempo'] < $todayStrLocal);
-                            $fakturJs = htmlspecialchars(json_encode((string)$row['nomor_faktur']), ENT_QUOTES, 'UTF-8');
+                            $pTone = $pill_tone[$st] ?? 'status-muted';
+                            $aTone = $avatar_tone[$st] ?? 'tone-danger';
+                            $namaPelanggan = trim((string)($row['nama_pelanggan'] ?? '')) ?: 'Pelanggan Umum';
+                            $initial = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $namaPelanggan), 0, 2) ?: 'PT');
+                            $piutangPayload = [
+                                'id' => (int)$row['id'],
+                                'nomor_faktur' => (string)$row['nomor_faktur'],
+                                'nomor_struk' => (string)($row['nomor_struk'] ?? ''),
+                                'nama_pelanggan' => $namaPelanggan,
+                                'total_jumlah' => (float)$row['total_jumlah'],
+                                'jumlah_dibayar' => (float)$row['jumlah_dibayar'],
+                                'sisa_jumlah' => (float)$row['sisa_jumlah'],
+                                'tanggal_jatuh_tempo' => !empty($row['tanggal_jatuh_tempo']) ? date('d/m/Y', strtotime($row['tanggal_jatuh_tempo'])) : '-',
+                                'status' => $st,
+                                'status_label' => $stLabel,
+                                'catatan' => (string)($row['catatan'] ?? '')
+                            ];
+                            $piutangJson = htmlspecialchars(json_encode($piutangPayload, JSON_UNESCAPED_UNICODE) ?: '{}', ENT_QUOTES, 'UTF-8');
                         ?>
-                        <article class="mobile-crud-item"
+                        <div class="mobile-crud-item"
                             data-faktur="<?php echo htmlspecialchars(strtolower($row['nomor_faktur'])); ?>"
                             data-pelanggan="<?php echo htmlspecialchars(strtolower($row['nama_pelanggan'] ?? '')); ?>"
                             data-struk="<?php echo htmlspecialchars(strtolower($row['nomor_struk'] ?? '')); ?>"
@@ -244,49 +271,23 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                             data-sisa="<?php echo floatval($row['sisa_jumlah']); ?>"
                             data-tempo="<?php echo htmlspecialchars($row['tanggal_jatuh_tempo'] ?? ''); ?>"
                             data-status="<?php echo htmlspecialchars($st); ?>"
-                            data-id="<?php echo (int)$row['id']; ?>">
-                            <div class="mobile-crud-card-top">
-                                <div class="mobile-crud-card-main">
-                                    <div class="mobile-crud-card-title"><?php echo htmlspecialchars($row['nama_pelanggan'] ?: 'Pelanggan Umum'); ?></div>
-                                    <div class="mobile-crud-card-subtitle">
-                                        <span><?php echo htmlspecialchars($row['nomor_faktur']); ?></span>
-                                        <?php if (!empty($row['tanggal_jatuh_tempo'])): ?>
-                                            <span>•</span>
-                                            <span class="<?php echo $isOverdueNow ? 'text-danger fw-bold' : ''; ?>">
-                                                Tempo: <?php echo date('d/m/y', strtotime($row['tanggal_jatuh_tempo'])); ?>
-                                            </span>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                                <span class="badge bg-<?php echo $stClass; ?>"><?php echo $stLabel; ?></span>
-                            </div>
-
-                            <div class="mobile-crud-metric-row">
-                                <div>
-                                    <div class="mobile-crud-metric-label">Sisa Piutang</div>
-                                    <div class="mobile-receivables-sisa <?php echo $st === 'paid' ? 'is-paid' : ''; ?>">
-                                        Rp <?php echo number_format($row['sisa_jumlah'], 0, ',', '.'); ?>
-                                    </div>
-                                </div>
-                                <div class="text-end">
-                                    <div class="mobile-crud-metric-label">Total / Dibayar</div>
-                                    <div class="small text-dark fw-semibold">
-                                        Rp <?php echo number_format($row['total_jumlah'], 0, ',', '.'); ?> / <?php echo number_format($row['jumlah_dibayar'], 0, ',', '.'); ?>
-                                    </div>
+                            data-id="<?php echo (int)$row['id']; ?>"
+                            data-piutang='<?php echo $piutangJson; ?>'
+                            onclick="openPiutangMobileSheet(this)">
+                            <div class="crud-avatar <?php echo $aTone; ?>"><?php echo htmlspecialchars($initial); ?></div>
+                            <div class="crud-info">
+                                <div class="crud-title"><?php echo htmlspecialchars($namaPelanggan); ?></div>
+                                <div class="crud-badges">
+                                    <span class="crud-pill-tag <?php echo $pTone; ?>"><?php echo htmlspecialchars($stLabel); ?></span>
                                 </div>
                             </div>
-
-                            <div class="mobile-crud-actions">
-                                <?php if ($st != 'paid'): ?>
-                                <button type="button" class="btn btn-success btn-sm flex-fill" onclick="bayarPiutang(<?php echo (int)$row['id']; ?>, <?php echo $fakturJs; ?>, <?php echo floatval($row['sisa_jumlah']); ?>)">
-                                    <i class="fas fa-money-bill me-1"></i>Bayar
-                                </button>
-                                <?php endif; ?>
-                                <button type="button" class="btn btn-outline-info btn-sm flex-fill" onclick="lihatDetail(<?php echo (int)$row['id']; ?>)">
-                                    <i class="fas fa-eye me-1"></i>Detail
-                                </button>
+                            <div class="crud-meta-right">
+                                <div class="crud-metric-top <?php echo $st === 'paid' ? 'text-success' : 'text-danger'; ?>">
+                                    Rp <?php echo number_format($row['sisa_jumlah'], 0, ',', '.'); ?>
+                                </div>
+                                <div class="crud-metric-bottom"><i class="fas fa-chevron-right"></i></div>
                             </div>
-                        </article>
+                        </div>
                         <?php endforeach; ?>
                     </div>
                     <div id="mobilePiutangEmpty" class="mobile-crud-empty" style="display: <?php echo empty($piutangRows) ? 'block' : 'none'; ?>;">
@@ -591,11 +592,13 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
         </div>
     </div>
 
+    <?php include '../../templates/mobile_crud_detail_modal.php'; ?>
     <!-- SheetJS Excel Library -->
     <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/receivables/pelanggan.js"></script>
-    <script src="../../assets/js/modules/receivables/piutang.js"></script>
+    <script src="../../assets/js/modules/receivables/piutang.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

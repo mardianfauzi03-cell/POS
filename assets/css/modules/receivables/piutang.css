@@ -12,7 +12,35 @@
 }
 
 .summary-cards .card-body {
-    padding: 25px;
+    padding: 20px;
+    background: transparent !important;
+}
+
+.summary-cards .card.bg-warning,
+.summary-cards .card.bg-warning .card-title,
+.summary-cards .card.bg-warning h3,
+.summary-cards .card.bg-warning h4,
+.summary-cards .card.bg-warning h5,
+.summary-cards .card.bg-warning h6 {
+    color: #1e293b !important;
+}
+
+.summary-cards .card.bg-info,
+.summary-cards .card.bg-info .card-title,
+.summary-cards .card.bg-info h3,
+.summary-cards .card.bg-info h4,
+.summary-cards .card.bg-info h5,
+.summary-cards .card.bg-info h6 {
+    color: #082f49 !important;
+}
+
+.summary-cards .card.bg-danger,
+.summary-cards .card.bg-danger .card-title,
+.summary-cards .card.bg-danger h3,
+.summary-cards .card.bg-danger h4,
+.summary-cards .card.bg-danger h5,
+.summary-cards .card.bg-danger h6 {
+    color: #ffffff !important;
 }
 
 .summary-cards .card-title {

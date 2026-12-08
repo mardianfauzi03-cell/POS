@@ -24,6 +24,67 @@ function formatLocalYmd(dateObj) {
     return `${y}-${m}-${d}`;
 }
 
+function openPiutangMobileSheet(el) {
+    let data = null;
+    try {
+        data = JSON.parse(el.getAttribute('data-piutang') || '{}');
+    } catch (e) {
+        data = {};
+    }
+    if (!data || !data.id) return;
+
+    if (!window.MobileCrudList || typeof window.MobileCrudList.openDetailSheet !== 'function') {
+        lihatDetail(data.id);
+        return;
+    }
+
+    const isPaid = data.status === 'paid';
+    const actions = [
+        {
+            label: 'Lihat Detail Lengkap',
+            icon: 'fas fa-eye',
+            btnClass: 'btn-outline-info',
+            closeBefore: true,
+            onClick: function() {
+                lihatDetail(data.id);
+            }
+        }
+    ];
+    if (!isPaid) {
+        actions.unshift({
+            label: 'Bayar Piutang',
+            icon: 'fas fa-money-bill',
+            btnClass: 'btn-success',
+            closeBefore: true,
+            onClick: function() {
+                bayarPiutang(data.id, data.nomor_faktur, data.sisa_jumlah);
+            }
+        });
+    }
+
+    const namaPlg = data.nama_pelanggan || 'Pelanggan Umum';
+    const initial = namaPlg.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'PT';
+    const avatarTone = isPaid ? 'tone-success' : (data.status === 'partial' ? 'tone-warning' : 'tone-danger');
+
+    window.MobileCrudList.openDetailSheet({
+        title: namaPlg,
+        subtitle: data.nomor_faktur + (data.nomor_struk ? ' • Struk: ' + data.nomor_struk : ''),
+        avatar: initial,
+        avatarTone: avatarTone,
+        badgeText: data.status_label || data.status,
+        badgeClass: isPaid ? 'status-success' : (data.status === 'partial' ? 'status-warning' : 'status-danger'),
+        fields: [
+            { label: 'No. Faktur', value: data.nomor_faktur || '-' },
+            { label: 'Jatuh Tempo', value: data.tanggal_jatuh_tempo || '-' },
+            { label: 'Total Piutang', value: 'Rp ' + Number(data.total_jumlah || 0).toLocaleString('id-ID') },
+            { label: 'Sudah Dibayar', value: 'Rp ' + Number(data.jumlah_dibayar || 0).toLocaleString('id-ID') },
+            { label: 'Sisa Piutang', value: 'Rp ' + Number(data.sisa_jumlah || 0).toLocaleString('id-ID'), valueClass: isPaid ? 'text-success fw-bold' : 'text-danger fw-bold', fullWidth: true },
+            { label: 'Catatan', value: data.catatan || '-', fullWidth: true }
+        ],
+        actions: actions
+    });
+}
+
 function bayarPiutang(id, nomor, sisa) {
     document.getElementById('bayar_piutang_id').value = id;
     document.getElementById('bayar_nomor_faktur').value = nomor;

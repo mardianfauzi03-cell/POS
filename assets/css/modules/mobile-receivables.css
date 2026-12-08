@@ -1,6 +1,28 @@
 /* Mobile Responsive Styles for Piutang & Detail Piutang (Scoped <= 767.98px) */
 
 @media (max-width: 767.98px) {
+    .summary-cards .mobile-receivables-summary-banner {
+        border: none;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+
+    .summary-cards .mobile-receivables-summary-banner .card-body {
+        background: transparent !important;
+        padding: 12px 14px !important;
+    }
+
+    .summary-cards .mobile-receivables-summary-banner .card-title {
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 4px !important;
+        opacity: 0.92;
+    }
+
+    .summary-cards .mobile-receivables-summary-banner h4 {
+        font-size: 18px;
+        line-height: 1.2;
+    }
+
     .mobile-receivables-sisa {
         font-size: 18px;
         font-weight: 800;

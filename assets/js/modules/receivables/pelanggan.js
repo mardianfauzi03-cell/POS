@@ -14,7 +14,17 @@ function validateEmail(email) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned);
 }
 
-function openPelangganMobileSheet(data) {
+function openPelangganMobileSheet(elOrData) {
+    let data = elOrData;
+    if (elOrData && typeof elOrData.getAttribute === 'function') {
+        try {
+            data = JSON.parse(elOrData.getAttribute('data-plg') || '{}');
+        } catch (e) {
+            data = {};
+        }
+    }
+    if (!data || !data.id) return;
+
     if (!window.MobileCrudList || typeof window.MobileCrudList.openDetailSheet !== 'function') {
         editPelanggan(data);
         return;
@@ -24,20 +34,25 @@ function openPelangganMobileSheet(data) {
     const poinVal = parseInt(data.poin || 0, 10) || 0;
     const isAktif = parseInt(data.aktif || 0, 10) === 1;
 
+    const namaPlg = data.nama || 'Pelanggan';
+    const initial = namaPlg.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'PL';
+
     window.MobileCrudList.openDetailSheet({
-        title: data.nama || 'Detail Pelanggan',
+        title: namaPlg,
         subtitle: (data.kode || '-') + ' • ' + (data.nama_level || 'Eceran'),
-        avatar: String(data.nama || 'P').trim().charAt(0).toUpperCase() || 'P',
-        avatarTone: isAktif ? 'tone-primary' : 'tone-neutral',
+        avatar: initial,
+        avatarTone: isAktif ? 'tone-primary' : 'tone-dark',
         badgeText: isAktif ? 'Aktif' : 'Nonaktif',
-        badgeClass: isAktif ? 'bg-success' : 'bg-secondary',
+        badgeClass: isAktif ? 'status-success' : 'status-muted',
         fields: [
+            { label: 'Kode Pelanggan', value: data.kode || '-' },
+            { label: 'Level', value: data.nama_level || 'Eceran' },
             { label: 'Telepon', value: data.telepon || '-' },
             { label: 'Kota', value: data.kota || '-' },
             { label: 'Email', value: data.surel || '-', fullWidth: true },
             { label: 'Alamat', value: data.alamat || '-', fullWidth: true },
-            { label: 'Total Pembelian', value: 'Rp ' + totalBelanja.toLocaleString('id-ID'), valueClass: 'text-primary fw-bold' },
-            { label: 'Poin Reward', value: poinVal.toLocaleString('id-ID') + ' Poin', valueClass: 'text-warning-emphasis fw-bold' }
+            { label: 'Total Belanja', value: 'Rp ' + totalBelanja.toLocaleString('id-ID'), valueClass: 'text-primary fw-bold' },
+            { label: 'Total Poin', value: poinVal.toLocaleString('id-ID') + ' Poin', valueClass: 'text-warning-emphasis fw-bold' }
         ],
         actions: [
             {
