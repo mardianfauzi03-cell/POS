@@ -350,7 +350,7 @@ if ($po_result) {
                                 </div>
                                 <!-- Header Info -->
                                 <div class="row g-2 mb-3">
-                                    <div class="col-7 col-md-6">
+                                    <div class="col-6 col-md-6">
                                         <label for="supplier_id" class="form-label mb-1"><strong>Supplier</strong> <span class="text-danger">*</span></label>
                                         <select class="form-select form-select-sm" id="supplier_id" name="supplier_id" required>
                                             <option value="">-- Pilih Supplier --</option>
@@ -361,7 +361,7 @@ if ($po_result) {
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
-                                    <div class="col-5 col-md-6">
+                                    <div class="col-6 col-md-6">
                                         <label for="tanggal_po" class="form-label mb-1"><strong>Tanggal PO</strong> <span class="text-danger">*</span></label>
                                         <input type="date" class="form-control form-control-sm" id="tanggal_po" name="tanggal_po" value="<?php echo date('Y-m-d'); ?>" required>
                                     </div>

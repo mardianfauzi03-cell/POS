@@ -28,6 +28,13 @@ function formatQty(value) {
     return formatted.replace(/\.?0+$/, '');
 }
 
+function formatNumber(value) {
+    return new Intl.NumberFormat('id-ID', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2
+    }).format(value);
+}
+
 function extractKgFromName(productName) {
     const match = String(productName || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
     return match ? parseFloat(match[1]) : null;
@@ -861,7 +868,7 @@ function renderMobilePoCatalog() {
                 <div class="pos-txn-prod-name">${esc(p.nama)}</div>
                 <div class="pos-txn-prod-meta">
                     <span class="pos-txn-prod-price">${modal > 0 ? 'Rp ' + formatCurrency(modal) : 'Modal -'}</span>
-                    <span class="pos-txn-prod-stock ${lowClass}">Stok ${formatNumber(stok)}</span>
+                    <span class="pos-txn-prod-stock ${lowClass}">Stok ${formatQty(stok)}</span>
                 </div>
             </button>
         `;
