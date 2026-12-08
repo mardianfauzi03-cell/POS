@@ -327,7 +327,7 @@ function get_app_setting($key, $default = '') {
                         <div class="card-body">
                             <form id="pengiriman-form" method="POST" action="process_pengiriman_antar_toko.php">
                                 <input type="hidden" name="items_json" id="pengiriman_items_json" value="[]">
-                                <!-- Mobile Kasir-Style Search & Katalog Produk -->
+                                <!-- Mobile Kasir-Style Single Search & Katalog Produk -->
                                 <div class="pos-txn-mobile-only">
                                     <div class="pos-txn-sticky-bar">
                                         <div class="pos-txn-search-row">
@@ -335,59 +335,48 @@ function get_app_setting($key, $default = '') {
                                                 <i class="fas fa-search text-muted"></i>
                                                 <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari produk / kode untuk dikirim..." autocomplete="off">
                                             </div>
-                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobileDeliveryEl('deliveryCartTable')" title="Lihat Keranjang">
+                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobileDeliveryEl('mobileDeliveryCartSection')" title="Lihat Keranjang">
                                                 <i class="fas fa-pallet text-success"></i>
-                                            </button>
-                                        </div>
-                                        <div class="pos-txn-quick-chips">
-                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobileDeliveryEl('toko_asal')">
-                                                <i class="fas fa-store text-success"></i> Asal
-                                            </button>
-                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobileDeliveryEl('toko_tujuan')">
-                                                <i class="fas fa-map-marker-alt text-danger"></i> Tujuan
-                                            </button>
-                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobileDeliveryEl('tanggal_pengiriman')">
-                                                <i class="far fa-calendar-alt text-secondary"></i> Tanggal
-                                            </button>
-                                            <button type="button" class="pos-txn-quick-chip is-primary" onclick="focusMobileDeliveryEl('deliveryCartTable')">
-                                                <i class="fas fa-boxes"></i> Keranjang (<span id="mobileDeliveryChipCount">0</span>)
                                             </button>
                                         </div>
                                     </div>
                                     <div class="pos-txn-catalog-wrap">
                                         <div class="pos-txn-catalog-header">
-                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-success me-1"></i>Katalog Produk (Ketuk untuk pilih)</span>
-                                            <span class="badge bg-light text-dark border" id="mobileDeliveryCatalogCount">0</span>
+                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-success me-1"></i>Pilih Produk (<span id="mobileDeliveryCatalogCount">0</span>)</span>
+                                            <a href="#mobileDeliveryCartSection" class="badge bg-success text-decoration-none">Keranjang: <span id="mobileDeliveryChipCount">0</span></a>
                                         </div>
                                         <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
                                     </div>
                                 </div>
                                 <!-- Header Info Toko Asal, Tujuan, Tanggal -->
-                                <div class="row mb-3">
-                                    <div class="col-md-4">
-                                        <label for="toko_asal" class="form-label"><strong>Toko Asal</strong> <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control toko-autocomplete" id="toko_asal" name="toko_asal" placeholder="Ketik toko asal..." required>
-                                        <small class="text-muted d-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-6 col-md-4">
+                                        <label for="toko_asal" class="form-label mb-1"><strong>Toko Asal</strong> <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_asal" name="toko_asal" placeholder="Toko asal..." required>
+                                        <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label for="toko_tujuan" class="form-label"><strong>Toko Tujuan</strong> <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control toko-autocomplete" id="toko_tujuan" name="toko_tujuan" placeholder="Ketik toko tujuan..." required>
-                                        <small class="text-muted d-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                    <div class="col-6 col-md-4">
+                                        <label for="toko_tujuan" class="form-label mb-1"><strong>Toko Tujuan</strong> <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_tujuan" name="toko_tujuan" placeholder="Toko tujuan..." required>
+                                        <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label for="tanggal_pengiriman" class="form-label"><strong>Tanggal Pengiriman</strong> <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" id="tanggal_pengiriman" name="tanggal_pengiriman" value="<?php echo date('Y-m-d'); ?>" required>
+                                    <div class="col-12 col-md-4">
+                                        <label for="tanggal_pengiriman" class="form-label mb-1"><strong>Tanggal Pengiriman</strong> <span class="text-danger">*</span></label>
+                                        <input type="date" class="form-control form-control-sm" id="tanggal_pengiriman" name="tanggal_pengiriman" value="<?php echo date('Y-m-d'); ?>" required>
                                     </div>
                                 </div>
 
-                                <!-- Card Entry Produk (Persis Form Pembelian Baru) -->
-                                <div class="card mb-3 border">
+                                <!-- Card Entry Produk -->
+                                <div class="card mb-3 border pos-txn-flat-card">
                                     <div class="card-header bg-light">
-                                        <strong><i class="fas fa-box-open me-1"></i> Tambah Produk ke Pengiriman</strong>
+                                        <strong><i class="fas fa-box-open me-1"></i> Detail Item Pengiriman</strong>
                                     </div>
                                     <div class="card-body">
+                                        <div class="pos-txn-selected-pill theme-green d-md-none" id="mobileSelectedDeliveryBanner">
+                                            <span id="mobileSelectedDeliveryText"><i class="fas fa-hand-pointer me-1"></i>Ketuk produk di katalog atas</span>
+                                        </div>
                                         <div class="row g-2">
-                                            <div class="col-md-4">
+                                            <div class="col-md-4 d-none d-md-block">
                                                 <label class="form-label mb-1"><strong>Produk</strong></label>
                                                 <div class="position-relative">
                                                     <input type="text" class="form-control" id="entryDeliverySearchInput" placeholder="Ketik nama / kode produk..." autocomplete="off">
@@ -397,7 +386,7 @@ function get_app_setting($key, $default = '') {
                                                     <option value="">-- Pilih Produk --</option>
                                                 </select>
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Jumlah Kirim</strong></label>
                                                 <div class="pos-txn-qty-stepper">
                                                     <button type="button" class="btn-step d-md-none" onclick="stepDeliveryEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
@@ -405,18 +394,18 @@ function get_app_setting($key, $default = '') {
                                                     <button type="button" class="btn-step d-md-none" onclick="stepDeliveryEntryQty(1)" aria-label="Tambah jumlah">+</button>
                                                 </div>
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Satuan</strong></label>
                                                 <select class="form-select" id="entryDeliveryUnit">
                                                     <option value="">-- Satuan --</option>
                                                 </select>
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Harga / Unit</strong></label>
                                                 <input type="number" class="form-control" id="entryDeliveryPrice" placeholder="0" min="0" step="100">
                                             </div>
-                                            <div class="col-md-2 d-flex align-items-end">
-                                                <button type="button" class="btn btn-success w-100" id="entryDeliveryAddBtn">
+                                            <div class="col-6 col-md-2 d-flex align-items-end">
+                                                <button type="button" class="btn btn-success w-100" id="entryDeliveryAddBtn" style="min-height: 42px;">
                                                     <i class="fas fa-plus"></i> Tambah
                                                 </button>
                                             </div>
@@ -432,15 +421,21 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                 </div>
 
-                                <!-- Cart Table Section (Persis Pembelian Baru) -->
-                                <div class="card mb-3 border">
+                                <!-- Cart Table Section -->
+                                <div class="card mb-3 border pos-txn-flat-card" id="mobileDeliveryCartSection">
                                     <div class="card-header bg-light d-flex justify-content-between align-items-center">
-                                        <strong><i class="fas fa-pallet me-1"></i> Keranjang Barang Pengiriman (Stok Berkurang)</strong>
+                                        <strong><i class="fas fa-pallet me-1"></i> Keranjang Pengiriman</strong>
                                         <span class="badge bg-success" id="deliveryCartCount">0 item</span>
                                     </div>
-                                    <div class="card-body p-0">
-                                        <div class="cart-scroll-wrapper pos-txn-cart-wrapper">
-                                            <table class="table table-bordered table-hover align-middle mb-0 pos-txn-cart-table" id="deliveryCartTable">
+                                    <div class="card-body p-2 p-md-0">
+                                        <div class="mobile-only-view">
+                                            <div class="pos-txn-cart-list" id="mobileDeliveryCartList">
+                                                <div class="text-center text-muted small py-3">Belum ada barang yang dimasukkan</div>
+                                            </div>
+                                        </div>
+                                        <div class="desktop-table-hide-mobile">
+                                        <div class="cart-scroll-wrapper">
+                                            <table class="table table-bordered table-hover align-middle mb-0" id="deliveryCartTable">
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th style="width: 28%;">Produk</th>
@@ -468,19 +463,28 @@ function get_app_setting($key, $default = '') {
                                                 </tfoot>
                                             </table>
                                         </div>
+                                        </div>
                                     </div>
                                 </div>
 
-                                <div class="row mb-3">
-                                    <div class="col-md-6">
-                                        <label for="keterangan" class="form-label">Keterangan</label>
-                                        <textarea class="form-control" id="keterangan" name="keterangan" rows="3" placeholder="Catatan pengiriman..."></textarea>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Total Jumlah Barang</label>
-                                        <div class="input-group">
-                                            <input type="text" class="form-control fw-bold" id="total_jumlah" readonly value="0">
-                                            <span class="input-group-text">unit</span>
+                                <div class="d-md-none mb-2">
+                                    <button type="button" class="pos-txn-collapse-btn" data-bs-toggle="collapse" data-bs-target="#mobileDeliveryNotesCollapse" aria-expanded="false">
+                                        <span><i class="fas fa-sticky-note me-1 text-success"></i>Tambah Keterangan (Opsional)</span>
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                </div>
+                                <div class="collapse d-md-block" id="mobileDeliveryNotesCollapse">
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <label for="keterangan" class="form-label">Keterangan</label>
+                                            <textarea class="form-control" id="keterangan" name="keterangan" rows="2" placeholder="Catatan pengiriman..."></textarea>
+                                        </div>
+                                        <div class="col-md-6 d-none d-md-block">
+                                            <label class="form-label">Total Jumlah Barang</label>
+                                            <div class="input-group">
+                                                <input type="text" class="form-control fw-bold" id="total_jumlah" readonly value="0">
+                                                <span class="input-group-text">unit</span>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

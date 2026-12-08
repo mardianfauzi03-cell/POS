@@ -687,14 +687,19 @@ function resetForm() {
  */
 function updateCartDisplay() {
     const cartBody = document.getElementById('cartBody');
+    const mobileList = document.getElementById('mobilePurchaseCartList');
     if (!cartBody) return;
 
     // Clear previous content
     cartBody.innerHTML = '';
+    if (mobileList) mobileList.innerHTML = '';
 
     // If cart is empty
     if (cart.length === 0) {
         cartBody.innerHTML = '<tr id="emptyCartRow"><td colspan="6" class="text-center text-muted">Keranjang masih kosong</td></tr>';
+        if (mobileList) {
+            mobileList.innerHTML = '<div class="text-center text-muted small py-3">Keranjang masih kosong</div>';
+        }
         updateCartSummary(0, 0);
         return;
     }
@@ -702,6 +707,7 @@ function updateCartDisplay() {
     let totalQty = 0;
     let totalPrice = 0;
     let totalTax = 0;
+    let mobileHtml = '';
 
     // Render each cart item
     cart.forEach((item, index) => {
@@ -752,7 +758,50 @@ function updateCartDisplay() {
             </tr>
         `;
         cartBody.innerHTML += row;
+
+        if (mobileList) {
+            const subParts = [];
+            if (item.satuan) subParts.push(escapeHtml(item.satuan));
+            if (Number(item.tax_rate || 0) > 0) subParts.push(`Pajak ${item.tax_rate}%`);
+            mobileHtml += `
+                <div class="pos-txn-cart-card">
+                    <div class="cart-card-top">
+                        <div class="cart-card-info">
+                            <div class="cart-card-title">${escapeHtml(item.name)}</div>
+                            ${subParts.length ? `<div class="cart-card-sub">${subParts.join(' • ')}</div>` : ''}
+                        </div>
+                        <div class="cart-card-right">
+                            <span class="cart-card-subtotal">Rp ${formatNumber(subtotal)}</span>
+                            <button type="button" class="cart-card-del" onclick="removeFromCart(${index})" aria-label="Hapus item">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="cart-card-controls">
+                        <div class="cart-mini-stepper">
+                            <button type="button" onclick="updateQty(${index}, -1)" aria-label="Kurangi">-</button>
+                            <input type="number" min="1" step="1" inputmode="numeric" value="${item.qty}" onchange="updateQtyDirect(${index}, this.value)">
+                            <button type="button" onclick="updateQty(${index}, 1)" aria-label="Tambah">+</button>
+                        </div>
+                        <div class="cart-price-inputs">
+                            <label class="cart-price-field">
+                                <span>Beli</span>
+                                <input type="number" min="1" step="0.01" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
+                            </label>
+                            <label class="cart-price-field">
+                                <span>Jual</span>
+                                <input type="number" min="1" step="0.01" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
     });
+
+    if (mobileList) {
+        mobileList.innerHTML = mobileHtml;
+    }
 
     updateCartSummary(totalQty, totalPrice, totalTax);
     console.log('Cart display updated. Items:', cart.length, 'Total Qty:', totalQty, 'Total Price:', totalPrice);
@@ -781,11 +830,19 @@ function updateCartSummary(totalQty, totalPrice, totalTax = 0) {
     const mobileCartBadge = document.getElementById('mobilePurchaseCartBadge');
     const mobileTotalCost = document.getElementById('mobilePurchaseTotalCost');
     const mobileChipCount = document.getElementById('mobilePurchaseChipCount');
+    const mobileInlineTotal = document.getElementById('mobilePurchaseInlineTotal');
+    const mobileTaxTotal = document.getElementById('mobilePurchaseTaxTotal');
     if (mobileCartBadge) {
         mobileCartBadge.textContent = `${cart.length} item`;
     }
     if (mobileTotalCost) {
         mobileTotalCost.textContent = `Rp ${formatNumber(totalPrice)}`;
+    }
+    if (mobileInlineTotal) {
+        mobileInlineTotal.textContent = `Rp ${formatNumber(totalPrice)}`;
+    }
+    if (mobileTaxTotal) {
+        mobileTaxTotal.textContent = `Rp ${formatNumber(totalTax || 0)}`;
     }
     if (mobileChipCount) {
         mobileChipCount.textContent = String(cart.length);
@@ -1189,10 +1246,27 @@ document.addEventListener('DOMContentLoaded', function () {
     const modalEl = document.getElementById('addPurchaseModal');
 
     if (searchEl) {
-        searchEl.addEventListener('input', renderMobilePurchaseCatalog);
+        searchEl.addEventListener('input', function () {
+            const pSearch = document.getElementById('productSearchInput');
+            if (pSearch) pSearch.value = searchEl.value;
+            renderMobilePurchaseCatalog();
+        });
     }
     if (selectEl) {
-        selectEl.addEventListener('change', renderMobilePurchaseCatalog);
+        const updateSelectedBanner = () => {
+            const bannerText = document.getElementById('mobileSelectedPurchaseText');
+            if (!bannerText) return;
+            const opt = selectEl.options[selectEl.selectedIndex];
+            if (selectEl.value && opt) {
+                bannerText.innerHTML = `<i class="fas fa-check-circle me-1"></i>${escapeHtml(opt.getAttribute('data-name') || opt.textContent || '')}`;
+            } else {
+                bannerText.innerHTML = `<i class="fas fa-hand-pointer me-1"></i>Ketuk produk di katalog atas`;
+            }
+        };
+        selectEl.addEventListener('change', function () {
+            updateSelectedBanner();
+            renderMobilePurchaseCatalog();
+        });
         // Observe new products added dynamically via #modalTambahProdukPurchase
         if (typeof MutationObserver !== 'undefined') {
             const obs = new MutationObserver(() => renderMobilePurchaseCatalog());

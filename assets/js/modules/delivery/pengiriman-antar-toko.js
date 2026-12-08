@@ -537,35 +537,45 @@ function syncPengirimanItemsJson() {
 
 function renderDeliveryCart() {
     const $tbody = $('#deliveryCartBody');
+    const $mobileList = $('#mobileDeliveryCartList');
     $tbody.empty();
+    if ($mobileList.length) $mobileList.empty();
 
     if (deliveryCart.length === 0) {
         $tbody.html('<tr id="emptyDeliveryCartRow"><td colspan="8" class="text-center text-muted py-3">Belum ada barang yang dimasukkan ke pengiriman</td></tr>');
+        if ($mobileList.length) {
+            $mobileList.html('<div class="text-center text-muted small py-3">Belum ada barang yang dimasukkan</div>');
+        }
         $('#deliveryCartCount').text('0 item');
         $('#total_jumlah').val('0');
         $('#totalQtySummary').text('0');
         $('#totalCostSummary').text('Rp 0');
+        $('#mobileDeliveryBottomCount').text('0');
+        $('#mobileDeliveryChipCount').text('0');
+        $('#mobileDeliveryBottomTotal').text('Rp 0');
         syncPengirimanItemsJson();
         return;
     }
 
     $('#deliveryCartCount').text(deliveryCart.length + ' item');
 
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c]));
+
     deliveryCart.forEach(function(item, index) {
         const modalKgText = item.modal_per_kg ? `Rp ${formatCurrency(item.modal_per_kg)} / kg` : '-';
         const tr = `
             <tr data-index="${index}">
                 <td class="txn-cell-title">
-                    <div class="fw-bold text-dark">${item.nama_produk}</div>
+                    <div class="fw-bold text-dark">${esc(item.nama_produk)}</div>
                 </td>
                 <td data-label="Stok Tersedia" class="text-center">
-                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">${formatNumber(item.stok_satuan)} ${item.satuan}</span>
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">${formatNumber(item.stok_satuan)} ${esc(item.satuan)}</span>
                 </td>
                 <td data-label="Jumlah Kirim" class="text-center">
                     <input type="number" class="form-control form-control-sm text-center delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01" style="width: 85px; margin: 0 auto;">
                 </td>
                 <td data-label="Satuan" class="text-center">
-                    <span class="badge bg-light text-dark border">${item.satuan}</span>
+                    <span class="badge bg-light text-dark border">${esc(item.satuan)}</span>
                 </td>
                 <td data-label="Harga Modal/kg" class="text-center text-muted small">
                     ${modalKgText}
@@ -584,10 +594,43 @@ function renderDeliveryCart() {
             </tr>
         `;
         $tbody.append(tr);
+
+        if ($mobileList.length) {
+            const card = `
+                <div class="pos-txn-cart-card">
+                    <div class="cart-card-top">
+                        <div class="cart-card-info">
+                            <div class="cart-card-title">${esc(item.nama_produk)}</div>
+                            <div class="cart-card-sub">${esc(item.satuan)} • Stok: ${formatNumber(item.stok_satuan)}</div>
+                        </div>
+                        <div class="cart-card-right">
+                            <span class="cart-card-subtotal theme-green">Rp ${formatCurrency(item.subtotal)}</span>
+                            <button type="button" class="cart-card-del remove-delivery-cart-btn" data-index="${index}" aria-label="Hapus item">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="cart-card-controls">
+                        <div class="cart-mini-stepper">
+                            <button type="button" onclick="stepDeliveryCartQty(${index}, -1)" aria-label="Kurangi">-</button>
+                            <input type="number" class="delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01">
+                            <button type="button" onclick="stepDeliveryCartQty(${index}, 1)" aria-label="Tambah">+</button>
+                        </div>
+                        <div class="cart-price-inputs">
+                            <label class="cart-price-field" style="width: 115px;">
+                                <span>Harga / Unit</span>
+                                <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="100">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            `;
+            $mobileList.append(card);
+        }
     });
 
     // Attach row events
-    $('.delivery-cart-qty-input').on('change keyup', function() {
+    $('.delivery-cart-qty-input').off('change').on('change', function() {
         const idx = parseInt($(this).data('index'), 10);
         const newQty = parseNumber($(this).val(), 0);
         if (newQty > 0 && deliveryCart[idx]) {
@@ -603,7 +646,7 @@ function renderDeliveryCart() {
         }
     });
 
-    $('.delivery-cart-price-input').on('change keyup', function() {
+    $('.delivery-cart-price-input').off('change').on('change', function() {
         const idx = parseInt($(this).data('index'), 10);
         const newPrice = parseNumber($(this).val(), 0);
         if (newPrice >= 0 && deliveryCart[idx]) {
@@ -613,7 +656,7 @@ function renderDeliveryCart() {
         }
     });
 
-    $('.remove-delivery-cart-btn').on('click', function() {
+    $('.remove-delivery-cart-btn').off('click').on('click', function() {
         const idx = parseInt($(this).data('index'), 10);
         deliveryCart.splice(idx, 1);
         renderDeliveryCart();
@@ -621,6 +664,24 @@ function renderDeliveryCart() {
 
     calculateDeliveryTotal();
     syncPengirimanItemsJson();
+}
+
+function stepDeliveryCartQty(idx, delta) {
+    if (!deliveryCart[idx]) return;
+    const next = Math.max(0, (parseNumber(deliveryCart[idx].jumlah, 0)) + delta);
+    if (next <= 0) {
+        deliveryCart.splice(idx, 1);
+        renderDeliveryCart();
+        return;
+    }
+    if ((next * (deliveryCart[idx].konversi_satuan || 1)) > deliveryCart[idx].raw_stok) {
+        alert(`❌ Jumlah kirim melebihi stok tersedia (${formatNumber(deliveryCart[idx].stok_satuan)} ${deliveryCart[idx].satuan})!`);
+        return;
+    }
+    deliveryCart[idx].jumlah = next;
+    deliveryCart[idx].jumlah_konversi = next * (deliveryCart[idx].konversi_satuan || 1);
+    deliveryCart[idx].subtotal = next * deliveryCart[idx].harga_per_unit;
+    renderDeliveryCart();
 }
 
 function calculateDeliveryTotal() {
@@ -754,6 +815,7 @@ $(function() {
 
     // Mobile catalog bindings for Pengiriman Antar Toko
     $('#mobileDeliveryCatalogSearch').on('input', function() {
+        $('#entryDeliverySearchInput').val($(this).val());
         renderMobileDeliveryCatalog();
     });
 
@@ -767,6 +829,7 @@ $(function() {
             .val(p.nama)
             .data('selected-id', p.id)
             .data('selected-name', p.nama);
+        $('#mobileSelectedDeliveryText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
         const $select = $('#entryDeliveryProductSelect');
         if ($select.find(`option[value="${p.id}"]`).length === 0) {
             $select.append(new Option(p.nama, p.id, true, true));

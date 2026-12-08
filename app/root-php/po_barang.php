@@ -323,7 +323,7 @@ if ($po_result) {
                         <div class="card-body">
                             <form id="po-form" method="POST" action="process_po_barang.php">
                                 <input type="hidden" name="items_json" id="po_items_json" value="[]">
-                                <!-- Mobile Kasir-Style Search & Katalog Produk -->
+                                <!-- Mobile Kasir-Style Single Search & Katalog Produk -->
                                 <div class="pos-txn-mobile-only">
                                     <div class="pos-txn-sticky-bar">
                                         <div class="pos-txn-search-row">
@@ -331,38 +331,24 @@ if ($po_result) {
                                                 <i class="fas fa-search text-muted"></i>
                                                 <input type="text" id="mobilePoCatalogSearch" placeholder="Cari produk / kode untuk PO..." autocomplete="off">
                                             </div>
-                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobilePoEl('poCartTable')" title="Lihat Keranjang PO">
+                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobilePoEl('mobilePoCartSection')" title="Lihat Keranjang PO">
                                                 <i class="fas fa-shopping-basket text-primary"></i>
-                                            </button>
-                                        </div>
-                                        <div class="pos-txn-quick-chips">
-                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePoEl('supplier_id')">
-                                                <i class="fas fa-truck text-primary"></i> Supplier
-                                            </button>
-                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePoEl('tanggal_po')">
-                                                <i class="far fa-calendar-alt text-secondary"></i> Tanggal
-                                            </button>
-                                            <button type="button" class="pos-txn-quick-chip is-primary" onclick="focusMobilePoEl('poCartTable')">
-                                                <i class="fas fa-boxes"></i> Keranjang (<span id="mobilePoChipCount">0</span>)
-                                            </button>
-                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePoEl('biaya_sopir')">
-                                                <i class="fas fa-coins text-warning"></i> Biaya / DP
                                             </button>
                                         </div>
                                     </div>
                                     <div class="pos-txn-catalog-wrap">
                                         <div class="pos-txn-catalog-header">
-                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-primary me-1"></i>Katalog Produk (Ketuk untuk pilih)</span>
-                                            <span class="badge bg-light text-dark border" id="mobilePoCatalogCount">0</span>
+                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-primary me-1"></i>Pilih Produk (<span id="mobilePoCatalogCount">0</span>)</span>
+                                            <a href="#mobilePoCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePoChipCount">0</span></a>
                                         </div>
                                         <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
                                     </div>
                                 </div>
                                 <!-- Header Info -->
-                                <div class="row mb-3">
-                                    <div class="col-md-6">
-                                        <label for="supplier_id" class="form-label"><strong>Supplier</strong> <span class="text-danger">*</span></label>
-                                        <select class="form-select" id="supplier_id" name="supplier_id" required>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-7 col-md-6">
+                                        <label for="supplier_id" class="form-label mb-1"><strong>Supplier</strong> <span class="text-danger">*</span></label>
+                                        <select class="form-select form-select-sm" id="supplier_id" name="supplier_id" required>
                                             <option value="">-- Pilih Supplier --</option>
                                             <?php foreach ($suppliers as $supplier): ?>
                                                 <option value="<?php echo $supplier['id']; ?>">
@@ -371,20 +357,23 @@ if ($po_result) {
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
-                                    <div class="col-md-6">
-                                        <label for="tanggal_po" class="form-label"><strong>Tanggal PO</strong> <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" id="tanggal_po" name="tanggal_po" value="<?php echo date('Y-m-d'); ?>" required>
+                                    <div class="col-5 col-md-6">
+                                        <label for="tanggal_po" class="form-label mb-1"><strong>Tanggal PO</strong> <span class="text-danger">*</span></label>
+                                        <input type="date" class="form-control form-control-sm" id="tanggal_po" name="tanggal_po" value="<?php echo date('Y-m-d'); ?>" required>
                                     </div>
                                 </div>
 
-                                <!-- Card Tambah Produk ke PO (Persis Form Pembelian Baru) -->
-                                <div class="card mb-3 border">
+                                <!-- Card Tambah Produk ke PO -->
+                                <div class="card mb-3 border pos-txn-flat-card">
                                     <div class="card-header bg-light">
-                                        <strong><i class="fas fa-box-open me-1"></i> Tambah Produk ke PO</strong>
+                                        <strong><i class="fas fa-box-open me-1"></i> Detail Item PO</strong>
                                     </div>
                                     <div class="card-body">
+                                        <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPoBanner">
+                                            <span id="mobileSelectedPoText"><i class="fas fa-hand-pointer me-1"></i>Ketuk produk di katalog atas</span>
+                                        </div>
                                         <div class="row g-2">
-                                            <div class="col-md-4">
+                                            <div class="col-md-4 d-none d-md-block">
                                                 <label class="form-label mb-1"><strong>Produk</strong></label>
                                                 <div class="position-relative">
                                                     <input type="text" class="form-control" id="entryPoSearchInput" placeholder="Ketik nama / kode produk..." autocomplete="off">
@@ -394,7 +383,7 @@ if ($po_result) {
                                                     <option value="">-- Pilih Produk --</option>
                                                 </select>
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Jumlah</strong></label>
                                                 <div class="pos-txn-qty-stepper">
                                                     <button type="button" class="btn-step d-md-none" onclick="stepPoEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
@@ -402,18 +391,18 @@ if ($po_result) {
                                                     <button type="button" class="btn-step d-md-none" onclick="stepPoEntryQty(1)" aria-label="Tambah jumlah">+</button>
                                                 </div>
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Satuan</strong></label>
                                                 <select class="form-select" id="entryPoUnit">
                                                     <option value="">-- Satuan --</option>
                                                 </select>
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Harga Satuan</strong></label>
                                                 <input type="number" class="form-control" id="entryPoPrice" placeholder="0" min="0" step="100">
                                             </div>
-                                            <div class="col-md-2 d-flex align-items-end">
-                                                <button type="button" class="btn btn-success w-100" id="entryPoAddBtn">
+                                            <div class="col-6 col-md-2 d-flex align-items-end">
+                                                <button type="button" class="btn btn-success w-100" id="entryPoAddBtn" style="min-height: 42px;">
                                                     <i class="fas fa-plus"></i> Tambah
                                                 </button>
                                             </div>
@@ -426,15 +415,21 @@ if ($po_result) {
                                     </div>
                                 </div>
 
-                                <!-- Cart Table Section (Persis Pembelian Baru) -->
-                                <div class="card mb-3 border">
+                                <!-- Cart Table Section -->
+                                <div class="card mb-3 border pos-txn-flat-card" id="mobilePoCartSection">
                                     <div class="card-header bg-light d-flex justify-content-between align-items-center">
-                                        <strong><i class="fas fa-shopping-basket me-1"></i> Daftar Barang PO</strong>
+                                        <strong><i class="fas fa-shopping-basket me-1"></i> Keranjang PO</strong>
                                         <span class="badge bg-primary" id="poCartCount">0 item</span>
                                     </div>
-                                    <div class="card-body p-0">
-                                        <div class="cart-scroll-wrapper pos-txn-cart-wrapper">
-                                            <table class="table table-bordered table-hover align-middle mb-0 pos-txn-cart-table" id="poCartTable">
+                                    <div class="card-body p-2 p-md-0">
+                                        <div class="mobile-only-view">
+                                            <div class="pos-txn-cart-list" id="mobilePoCartList">
+                                                <div class="text-center text-muted small py-3">Belum ada produk yang ditambahkan ke PO</div>
+                                            </div>
+                                        </div>
+                                        <div class="desktop-table-hide-mobile">
+                                        <div class="cart-scroll-wrapper">
+                                            <table class="table table-bordered table-hover align-middle mb-0" id="poCartTable">
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th style="width: 32%;">Produk</th>
@@ -459,44 +454,44 @@ if ($po_result) {
                                                 </tfoot>
                                             </table>
                                         </div>
-                                    </div>
-                                </div>
-
-                                <div class="row mb-3">
-                                    <div class="col-md-6">
-                                        <label for="keterangan" class="form-label">Keterangan</label>
-                                        <textarea class="form-control" id="keterangan" name="keterangan" rows="3" placeholder="Catatan atau keterangan PO..."></textarea>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Total Nilai Barang</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">Rp</span>
-                                            <input type="text" class="form-control fw-bold" id="total_harga" readonly value="0">
                                         </div>
                                     </div>
                                 </div>
 
-                                <!-- Biaya Tambahan -->
-                                <div class="row mb-3">
-                                    <div class="col-md-4">
-                                        <label for="biaya_sopir" class="form-label">Biaya Sopir</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">Rp</span>
-                                            <input type="number" class="form-control" id="biaya_sopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
+                                <div class="d-md-none mb-2">
+                                    <button type="button" class="pos-txn-collapse-btn" data-bs-toggle="collapse" data-bs-target="#mobilePoExtrasCollapse" aria-expanded="false">
+                                        <span><i class="fas fa-sliders-h me-1 text-primary"></i>Catatan & Biaya (Sopir, Kuli, DP)</span>
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                </div>
+                                <div class="collapse d-md-block" id="mobilePoExtrasCollapse">
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-md-6">
+                                            <label for="keterangan" class="form-label">Keterangan</label>
+                                            <textarea class="form-control" id="keterangan" name="keterangan" rows="2" placeholder="Catatan atau keterangan PO..."></textarea>
+                                        </div>
+                                        <div class="col-md-6 d-none d-md-block">
+                                            <label class="form-label">Total Nilai Barang</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text">Rp</span>
+                                                <input type="text" class="form-control fw-bold" id="total_harga" readonly value="0">
+                                            </div>
                                         </div>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label for="biaya_kuli" class="form-label">Biaya Kuli</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">Rp</span>
-                                            <input type="number" class="form-control" id="biaya_kuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
+
+                                    <!-- Biaya Tambahan -->
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-4 col-md-4">
+                                            <label for="biaya_sopir" class="form-label small mb-1">Biaya Sopir</label>
+                                            <input type="number" class="form-control form-control-sm" id="biaya_sopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
                                         </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label for="dp" class="form-label">DP (Down Payment)</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">Rp</span>
-                                            <input type="number" class="form-control" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
+                                        <div class="col-4 col-md-4">
+                                            <label for="biaya_kuli" class="form-label small mb-1">Biaya Kuli</label>
+                                            <input type="number" class="form-control form-control-sm" id="biaya_kuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
+                                        </div>
+                                        <div class="col-4 col-md-4">
+                                            <label for="dp" class="form-label small mb-1">DP</label>
+                                            <input type="number" class="form-control form-control-sm" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
                                         </div>
                                     </div>
                                 </div>

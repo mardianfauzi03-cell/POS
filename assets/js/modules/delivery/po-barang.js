@@ -462,31 +462,41 @@ function syncPoItemsJson() {
 
 function renderPoCart() {
     const $tbody = $('#poCartBody');
+    const $mobileList = $('#mobilePoCartList');
     $tbody.empty();
+    if ($mobileList.length) $mobileList.empty();
 
     if (poCart.length === 0) {
         $tbody.html('<tr id="emptyPoCartRow"><td colspan="7" class="text-center text-muted py-3">Belum ada produk yang ditambahkan ke PO</td></tr>');
+        if ($mobileList.length) {
+            $mobileList.html('<div class="text-center text-muted small py-3">Belum ada produk yang ditambahkan ke PO</div>');
+        }
         $('#poCartCount').text('0 item');
         $('#total_harga').val('0');
         $('#poTotalSummary').text('Rp 0');
+        $('#mobilePoBottomCount').text('0');
+        $('#mobilePoChipCount').text('0');
+        $('#mobilePoBottomTotal').text('Rp 0');
         syncPoItemsJson();
         return;
     }
 
     $('#poCartCount').text(poCart.length + ' item');
 
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c]));
+
     poCart.forEach(function(item, index) {
         const modalKgText = item.modal_per_kg ? `Rp ${formatCurrency(item.modal_per_kg)} / kg` : '-';
         const tr = `
             <tr data-index="${index}">
                 <td class="txn-cell-title">
-                    <div class="fw-bold text-dark">${item.nama_produk}</div>
+                    <div class="fw-bold text-dark">${esc(item.nama_produk)}</div>
                 </td>
                 <td data-label="Jumlah" class="text-center">
                     <input type="number" class="form-control form-control-sm text-center cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01" style="width: 85px; margin: 0 auto;">
                 </td>
                 <td data-label="Satuan" class="text-center">
-                    <span class="badge bg-light text-dark border">${item.satuan}</span>
+                    <span class="badge bg-light text-dark border">${esc(item.satuan)}</span>
                 </td>
                 <td data-label="Harga Modal/kg" class="text-center text-muted small">
                     ${modalKgText}
@@ -505,10 +515,43 @@ function renderPoCart() {
             </tr>
         `;
         $tbody.append(tr);
+
+        if ($mobileList.length) {
+            const card = `
+                <div class="pos-txn-cart-card">
+                    <div class="cart-card-top">
+                        <div class="cart-card-info">
+                            <div class="cart-card-title">${esc(item.nama_produk)}</div>
+                            <div class="cart-card-sub">${esc(item.satuan)}${item.modal_per_kg ? ' • Modal/kg: Rp ' + formatCurrency(item.modal_per_kg) : ''}</div>
+                        </div>
+                        <div class="cart-card-right">
+                            <span class="cart-card-subtotal">Rp ${formatCurrency(item.subtotal)}</span>
+                            <button type="button" class="cart-card-del remove-cart-item-btn" data-index="${index}" aria-label="Hapus item">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="cart-card-controls">
+                        <div class="cart-mini-stepper">
+                            <button type="button" onclick="stepPoCartQty(${index}, -1)" aria-label="Kurangi">-</button>
+                            <input type="number" class="cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01">
+                            <button type="button" onclick="stepPoCartQty(${index}, 1)" aria-label="Tambah">+</button>
+                        </div>
+                        <div class="cart-price-inputs">
+                            <label class="cart-price-field" style="width: 115px;">
+                                <span>Harga Satuan</span>
+                                <input type="number" class="cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="100">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            `;
+            $mobileList.append(card);
+        }
     });
 
     // Attach row events
-    $('.cart-qty-input').on('change keyup', function() {
+    $('.cart-qty-input').off('change').on('change', function() {
         const idx = parseInt($(this).data('index'), 10);
         const newQty = parseNumber($(this).val(), 0);
         if (newQty > 0 && poCart[idx]) {
@@ -519,7 +562,7 @@ function renderPoCart() {
         }
     });
 
-    $('.cart-price-input').on('change keyup', function() {
+    $('.cart-price-input').off('change').on('change', function() {
         const idx = parseInt($(this).data('index'), 10);
         const newPrice = parseNumber($(this).val(), 0);
         if (newPrice >= 0 && poCart[idx]) {
@@ -529,7 +572,7 @@ function renderPoCart() {
         }
     });
 
-    $('.remove-cart-item-btn').on('click', function() {
+    $('.remove-cart-item-btn').off('click').on('click', function() {
         const idx = parseInt($(this).data('index'), 10);
         poCart.splice(idx, 1);
         renderPoCart();
@@ -537,6 +580,20 @@ function renderPoCart() {
 
     calculatePoTotal();
     syncPoItemsJson();
+}
+
+function stepPoCartQty(idx, delta) {
+    if (!poCart[idx]) return;
+    const next = Math.max(0, (parseNumber(poCart[idx].jumlah, 0)) + delta);
+    if (next <= 0) {
+        poCart.splice(idx, 1);
+        renderPoCart();
+        return;
+    }
+    poCart[idx].jumlah = next;
+    poCart[idx].jumlah_konversi = next * (poCart[idx].konversi_satuan || 1);
+    poCart[idx].subtotal = next * poCart[idx].harga_satuan;
+    renderPoCart();
 }
 
 function calculatePoTotal() {
@@ -661,6 +718,7 @@ $(function() {
 
     // Mobile catalog bindings for PO Barang
     $('#mobilePoCatalogSearch').on('input', function() {
+        $('#entryPoSearchInput').val($(this).val());
         renderMobilePoCatalog();
     });
 
@@ -674,6 +732,7 @@ $(function() {
             .val(p.nama)
             .data('selected-id', p.id)
             .data('selected-name', p.nama);
+        $('#mobileSelectedPoText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
         const $select = $('#entryPoProductSelect');
         if ($select.find(`option[value="${p.id}"]`).length === 0) {
             $select.append(new Option(p.nama, p.id, true, true));

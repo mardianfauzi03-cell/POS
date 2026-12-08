@@ -473,7 +473,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 </div>
                 <div class="modal-body">
                     <form id="purchaseForm">
-                        <!-- Mobile Kasir-Style Quick Search & Katalog Produk -->
+                        <!-- Mobile Kasir-Style Single Search & Katalog Produk -->
                         <div class="pos-txn-mobile-only">
                             <div class="pos-txn-sticky-bar">
                                 <div class="pos-txn-search-row">
@@ -488,43 +488,33 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                         <i class="fas fa-plus"></i>
                                     </button>
                                 </div>
-                                <div class="pos-txn-quick-chips">
-                                    <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePurchaseEl('supplierId')">
-                                        <i class="fas fa-truck text-primary"></i> Supplier
-                                    </button>
-                                    <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePurchaseEl('noSJ')">
-                                        <i class="fas fa-file-invoice text-secondary"></i> No. SJ / Tgl
-                                    </button>
-                                    <button type="button" class="pos-txn-quick-chip is-primary" onclick="focusMobilePurchaseEl('cartTable')">
-                                        <i class="fas fa-shopping-cart"></i> Keranjang (<span id="mobilePurchaseChipCount">0</span>)
-                                    </button>
-                                    <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePurchaseEl('paymentStatus')">
-                                        <i class="fas fa-wallet text-success"></i> Pembayaran
-                                    </button>
-                                </div>
                             </div>
                             <div class="pos-txn-catalog-wrap">
                                 <div class="pos-txn-catalog-header">
-                                    <span class="small fw-bold text-dark"><i class="fas fa-th-large text-primary me-1"></i>Katalog Produk (Ketuk untuk pilih)</span>
-                                    <span class="badge bg-light text-dark border" id="mobilePurchaseCatalogCount">0</span>
+                                    <span class="small fw-bold text-dark"><i class="fas fa-th-large text-primary me-1"></i>Pilih Produk (<span id="mobilePurchaseCatalogCount">0</span>)</span>
+                                    <a href="#mobilePurchaseCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePurchaseChipCount">0</span></a>
                                 </div>
                                 <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
                             </div>
                         </div>
                         <!-- Header Info -->
-                        <div class="row g-2 mb-4">
-                            <div class="col-md-4">
-                                <label class="form-label"><strong>No SJ (Surat Jalan)</strong> <span class="text-danger">*</span></label>
-                                <input type="text" class="form-control" id="noSJ" name="no_sj" placeholder="Contoh: SJ-20260118-001" required>
-                                <small class="text-info">✓ Nomor digunakan apa adanya. Pastikan UNIK!</small>
-                                <div class="form-check mt-2">
+                        <div class="row g-2 mb-3">
+                            <div class="col-7 col-md-4">
+                                <label class="form-label mb-1"><strong>No SJ</strong> <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control form-control-sm" id="noSJ" name="no_sj" placeholder="SJ-..." required>
+                                <small class="text-info d-none d-md-block">✓ Nomor digunakan apa adanya. Pastikan UNIK!</small>
+                                <div class="form-check mt-1">
                                     <input class="form-check-input" type="checkbox" id="autoNoSJ" checked>
-                                    <label class="form-check-label" for="autoNoSJ">Buat otomatis</label>
+                                    <label class="form-check-label small" for="autoNoSJ">Otomatis</label>
                                 </div>
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label"><strong>Supplier</strong></label>
-                                <div class="input-group">
+                            <div class="col-5 col-md-4">
+                                <label class="form-label mb-1"><strong>Tanggal</strong></label>
+                                <input type="datetime-local" class="form-control form-control-sm" id="purchaseDate" name="purchase_date" value="<?php echo date('Y-m-d\TH:i:s'); ?>" step="1" required>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label class="form-label mb-1"><strong>Supplier</strong></label>
+                                <div class="input-group input-group-sm">
                                     <select class="form-control" id="supplierId" name="supplier_id" required>
                                         <option value="">-- Pilih Supplier --</option>
                                                 <?php
@@ -548,20 +538,19 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </button>
                                 </div>
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label"><strong>Tanggal Pembelian</strong></label>
-                                <input type="datetime-local" class="form-control" id="purchaseDate" name="purchase_date" value="<?php echo date('Y-m-d\TH:i:s'); ?>" step="1" required>
-                            </div>
                         </div>
 
                         <!-- Product Selection -->
-                        <div class="card mb-3">
-                            <div class="card-header bg-light">
-                                <strong>Tambah Produk ke Pembelian</strong>
+                        <div class="card mb-3 pos-txn-flat-card">
+                            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                                <strong>Detail Item Dibeli</strong>
                             </div>
                             <div class="card-body">
+                                <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPurchaseBanner">
+                                    <span id="mobileSelectedPurchaseText"><i class="fas fa-hand-pointer me-1"></i>Ketuk produk di katalog atas</span>
+                                </div>
                                 <div class="row g-2">
-                                    <div class="col-md-3">
+                                    <div class="col-md-3 d-none d-md-block">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <label class="form-label mb-0"><strong>Produk</strong></label>
                                             <div class="d-flex gap-1">
@@ -621,26 +610,26 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                             ?>
                                         </select>
                                     </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label">Jumlah</label>
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label mb-1">Jumlah</label>
                                         <div class="pos-txn-qty-stepper">
                                             <button type="button" class="btn-step d-md-none" onclick="stepPurchaseEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
                                             <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
                                             <button type="button" class="btn-step d-md-none" onclick="stepPurchaseEntryQty(1)" aria-label="Tambah jumlah">+</button>
                                         </div>
                                     </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label">Satuan</label>
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label mb-1">Satuan</label>
                                         <select class="form-control" id="productUnit">
                                             <option value="">-- Pilih Satuan --</option>
                                         </select>
                                     </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label">Harga Beli</label>
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label mb-1">Harga Beli</label>
                                         <input type="number" class="form-control" id="productCost" placeholder="0" min="0" step="0.01">
                                     </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label">Harga Jual</label>
+                                    <div class="col-6 col-md-2">
+                                        <label class="form-label mb-1">Harga Jual</label>
                                         <input type="number" class="form-control" id="productSell" placeholder="0" min="0" step="0.01">
                                     </div>
                                 </div>
@@ -660,9 +649,9 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </div>
                                 </div>
                                 <div class="row mt-2">
-                                    <div class="col-md-2 ms-auto">
-                                        <button type="button" class="btn btn-success btn-sm w-100" id="addToCartBtn" onclick="addToCart()">
-                                            <i class="fas fa-plus"></i> Tambah
+                                    <div class="col-12 col-md-3 ms-auto">
+                                        <button type="button" class="btn btn-success w-100" id="addToCartBtn" onclick="addToCart()" style="min-height: 40px;">
+                                            <i class="fas fa-plus me-1"></i> Tambah ke Keranjang
                                         </button>
                                     </div>
                                 </div>
@@ -670,15 +659,26 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         </div>
 
                         <!-- Cart Table -->
-                        <div class="card">
+                        <div class="card pos-txn-flat-card mb-3" id="mobilePurchaseCartSection">
                             <div class="card-header bg-light d-flex justify-content-between align-items-center">
                                 <strong>Keranjang Pembelian</strong>
                                 <span class="badge bg-primary" id="cartCount">0 item</span>
                             </div>
                             <div class="card-body">
-                                <div class="table-responsive">
+                                <!-- Mobile Compact Cart List -->
+                                <div class="mobile-only-view">
+                                    <div class="pos-txn-cart-list" id="mobilePurchaseCartList">
+                                        <div class="text-center text-muted small py-3">Keranjang masih kosong</div>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top small">
+                                        <span class="text-muted">Pajak Modal: <strong class="text-success" id="mobilePurchaseTaxTotal">Rp 0</strong></span>
+                                        <span>Total: <strong class="text-primary fs-6" id="mobilePurchaseInlineTotal">Rp 0</strong></span>
+                                    </div>
+                                </div>
+
+                                <div class="table-responsive desktop-table-hide-mobile">
                                     <div class="cart-scroll-wrapper" style="max-height: 400px; overflow-y: auto; overflow-x: auto; -webkit-overflow-scrolling: touch; position: relative;">
-                                        <table class="table table-bordered align-middle pos-txn-cart-table" id="cartTable">
+                                        <table class="table table-bordered align-middle" id="cartTable">
                                             <thead class="table-light" style="position: sticky; top: 0; z-index: 10; background: white;">
                                                 <tr>
                                                     <th>Produk</th>
@@ -711,34 +711,41 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         </div>
 
                         <!-- Payment Info -->
-                        <div class="row mt-3">
+                        <div class="row g-2 mt-2">
                             <div class="col-md-6">
-                                <label class="form-label">Status Pembayaran</label>
+                                <label class="form-label mb-1">Status Pembayaran</label>
                                 <select class="form-control" id="paymentStatus" name="payment_status">
                                     <option value="paid">Lunas</option>
                                     <option value="partial">Pembayaran Sebagian</option>
                                     <option value="pending">Belum Dibayar</option>
                                 </select>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Catatan</label>
-                                <textarea class="form-control" id="notes" name="notes" rows="2" placeholder="Catatan tambahan (opsional)"></textarea>
+                            <div class="col-12 d-md-none mt-2">
+                                <button type="button" class="pos-txn-collapse-btn" data-bs-toggle="collapse" data-bs-target="#mobilePurchaseExtrasCollapse" aria-expanded="false">
+                                    <span><i class="fas fa-sliders-h me-1 text-primary"></i>Catatan & Biaya Tambahan (Opsional)</span>
+                                    <i class="fas fa-chevron-down"></i>
+                                </button>
                             </div>
                         </div>
 
-                        <!-- Biaya Tambahan -->
-                        <div class="row mt-3">
-                            <div class="col-md-4">
-                                <label class="form-label">Biaya Sopir</label>
-                                <input type="number" class="form-control" id="biayaSopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Biaya Kuli</label>
-                                <input type="number" class="form-control" id="biayaKuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">DP (Down Payment)</label>
-                                <input type="number" class="form-control" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
+                        <div class="collapse d-md-block mt-2" id="mobilePurchaseExtrasCollapse">
+                            <div class="row g-2">
+                                <div class="col-md-12">
+                                    <label class="form-label mb-1">Catatan</label>
+                                    <textarea class="form-control" id="notes" name="notes" rows="2" placeholder="Catatan tambahan (opsional)"></textarea>
+                                </div>
+                                <div class="col-4 col-md-4">
+                                    <label class="form-label mb-1 small">Biaya Sopir</label>
+                                    <input type="number" class="form-control form-control-sm" id="biayaSopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
+                                </div>
+                                <div class="col-4 col-md-4">
+                                    <label class="form-label mb-1 small">Biaya Kuli</label>
+                                    <input type="number" class="form-control form-control-sm" id="biayaKuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
+                                </div>
+                                <div class="col-4 col-md-4">
+                                    <label class="form-label mb-1 small">DP</label>
+                                    <input type="number" class="form-control form-control-sm" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
+                                </div>
                             </div>
                         </div>
                     </form>
@@ -749,7 +756,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                             <div class="small text-muted">Keranjang: <strong id="mobilePurchaseCartBadge">0 item</strong></div>
                             <div class="fw-bold text-primary" id="mobilePurchaseTotalCost">Rp 0</div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="focusMobilePurchaseEl('cartTable')">
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="focusMobilePurchaseEl('mobilePurchaseCartSection')">
                             <i class="fas fa-shopping-cart me-1"></i>Lihat Item
                         </button>
                     </div>

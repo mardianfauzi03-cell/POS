@@ -140,8 +140,8 @@
     .pos-txn-catalog-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        max-height: 235px;
+        gap: 6px;
+        max-height: 172px;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
         padding: 2px;
@@ -150,16 +150,16 @@
     .pos-txn-prod-card {
         background: #ffffff;
         border: 1.5px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 9px 10px;
+        border-radius: 10px;
+        padding: 7px 9px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 4px;
+        gap: 3px;
         text-align: left;
         cursor: pointer;
         transition: border-color 0.15s ease, transform 0.1s ease, background-color 0.15s ease;
-        min-height: 82px;
+        min-height: 62px;
     }
 
     .pos-txn-prod-card:active {
@@ -371,5 +371,214 @@
 
     .pos-txn-bottom-spacer {
         height: 76px;
+    }
+
+    /* Simple Selected Product Pill & Compact Cart Cards */
+    .pos-txn-selected-pill {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #f5f3ff;
+        border: 1px solid #c7d2fe;
+        color: #3730a3;
+        border-radius: 10px;
+        padding: 7px 10px;
+        margin-bottom: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+    }
+
+    .pos-txn-selected-pill.theme-green {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #065f46;
+    }
+
+    .pos-txn-flat-card {
+        border: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+    }
+
+    .pos-txn-flat-card > .card-header {
+        background: #f8fafc !important;
+        color: #1e293b !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 10px 10px 0 0 !important;
+        padding: 8px 12px !important;
+        font-size: 13px;
+    }
+
+    .pos-txn-flat-card > .card-body {
+        padding: 10px !important;
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-top: none !important;
+        border-radius: 0 0 10px 10px !important;
+    }
+
+    .pos-txn-collapse-btn {
+        width: 100%;
+        min-height: 40px;
+        border-radius: 10px;
+        border: 1px dashed #cbd5e1;
+        background: #f8fafc;
+        color: #475569;
+        font-size: 12.5px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+    }
+
+    .pos-txn-cart-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .pos-txn-cart-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 9px 11px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .pos-txn-cart-card .cart-card-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+
+    .pos-txn-cart-card .cart-card-info {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .pos-txn-cart-card .cart-card-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.25;
+        word-break: break-word;
+    }
+
+    .pos-txn-cart-card .cart-card-sub {
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 2px;
+    }
+
+    .pos-txn-cart-card .cart-card-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    .pos-txn-cart-card .cart-card-subtotal {
+        font-size: 13px;
+        font-weight: 800;
+        color: #4f46e5;
+        white-space: nowrap;
+    }
+
+    .pos-txn-cart-card .cart-card-subtotal.theme-green {
+        color: #059669;
+    }
+
+    .pos-txn-cart-card .cart-card-del {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 8px;
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #dc2626;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+    }
+
+    .pos-txn-cart-card .cart-card-controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 6px;
+        border-top: 1px dashed #e2e8f0;
+    }
+
+    .cart-mini-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+    }
+
+    .cart-mini-stepper button {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        font-weight: 800;
+        font-size: 14px;
+        color: #1e293b;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+    }
+
+    .cart-mini-stepper input {
+        width: 44px;
+        height: 30px;
+        padding: 2px 4px;
+        text-align: center;
+        font-weight: 700;
+        font-size: 13px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+    }
+
+    .cart-price-inputs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 1 1 auto;
+        justify-content: flex-end;
+        min-width: 0;
+    }
+
+    .cart-price-field {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        width: 92px;
+    }
+
+    .cart-price-field span {
+        font-size: 10px;
+        font-weight: 600;
+        color: #64748b;
+        line-height: 1.1;
+        margin-bottom: 2px;
+    }
+
+    .cart-price-field input {
+        height: 30px;
+        padding: 2px 6px;
+        font-size: 12px;
+        text-align: right;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        width: 100%;
     }
 }
