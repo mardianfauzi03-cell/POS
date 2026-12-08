@@ -612,11 +612,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">Jumlah</label>
-                                        <div class="pos-txn-qty-stepper">
-                                            <button type="button" class="btn-step d-md-none" onclick="stepPurchaseEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
-                                            <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
-                                            <button type="button" class="btn-step d-md-none" onclick="stepPurchaseEntryQty(1)" aria-label="Tambah jumlah">+</button>
-                                        </div>
+                                        <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">Satuan</label>

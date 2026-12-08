@@ -397,11 +397,7 @@ function get_app_setting($key, $default = '') {
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Jumlah Kirim</strong></label>
-                                                <div class="pos-txn-qty-stepper">
-                                                    <button type="button" class="btn-step d-md-none" onclick="stepDeliveryEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
-                                                    <input type="number" class="form-control" id="entryDeliveryQty" placeholder="0" min="0.01" step="0.01">
-                                                    <button type="button" class="btn-step d-md-none" onclick="stepDeliveryEntryQty(1)" aria-label="Tambah jumlah">+</button>
-                                                </div>
+                                                <input type="number" class="form-control" id="entryDeliveryQty" placeholder="0" min="0.01" step="0.01">
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Satuan</strong></label>

@@ -464,15 +464,15 @@
     }
 
     .pos-txn-cart-card .cart-card-title {
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 700;
         color: #0f172a;
-        line-height: 1.25;
+        line-height: 1.3;
         word-break: break-word;
     }
 
     .pos-txn-cart-card .cart-card-sub {
-        font-size: 11px;
+        font-size: 11.5px;
         color: #64748b;
         margin-top: 2px;
     }
@@ -485,7 +485,7 @@
     }
 
     .pos-txn-cart-card .cart-card-subtotal {
-        font-size: 13px;
+        font-size: 14px;
         font-weight: 800;
         color: #4f46e5;
         white-space: nowrap;
@@ -509,79 +509,123 @@
         font-size: 12px;
     }
 
-    .pos-txn-cart-card .cart-card-controls {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
+    /* Compact & Seimbang Grid untuk Input Pembelian, Pengiriman, & PO */
+    #purchaseForm .form-label,
+    #pengiriman-form .form-label,
+    #po-form .form-label {
+        font-size: 12px !important;
+        line-height: 1.35 !important;
+        margin-bottom: 4px !important;
+        display: inline-block;
+    }
+
+    #purchaseForm .form-control,
+    #purchaseForm .form-select,
+    #pengiriman-form .form-control,
+    #pengiriman-form .form-select,
+    #po-form .form-control,
+    #po-form .form-select {
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 4px 10px !important;
+        font-size: 13.5px !important;
+        border-radius: 8px;
+    }
+
+    #purchaseForm textarea.form-control,
+    #pengiriman-form textarea.form-control,
+    #po-form textarea.form-control {
+        height: auto !important;
+        min-height: 58px !important;
+    }
+
+    #purchaseForm #addToCartBtn,
+    #pengiriman-form #entryDeliveryAddBtn,
+    #po-form #entryPoAddBtn {
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 4px 12px !important;
+        font-size: 13.5px !important;
+    }
+
+    #purchaseForm input[type="number"],
+    #pengiriman-form input[type="number"],
+    #po-form input[type="number"] {
+        -moz-appearance: textfield;
+    }
+
+    #purchaseForm input[type="number"]::-webkit-outer-spin-button,
+    #purchaseForm input[type="number"]::-webkit-inner-spin-button,
+    #pengiriman-form input[type="number"]::-webkit-outer-spin-button,
+    #pengiriman-form input[type="number"]::-webkit-inner-spin-button,
+    #po-form input[type="number"]::-webkit-outer-spin-button,
+    #po-form input[type="number"]::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    .cart-fields-grid {
+        display: grid;
+        gap: 6px;
+        align-items: end;
         padding-top: 6px;
         border-top: 1px dashed #e2e8f0;
     }
 
-    .cart-mini-stepper {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-        flex-shrink: 0;
+    .cart-fields-grid.cols-4 {
+        grid-template-columns: 54px minmax(46px, auto) 1fr 1fr;
     }
 
-    .cart-mini-stepper button {
-        width: 30px;
-        height: 30px;
-        border-radius: 8px;
-        border: 1px solid #cbd5e1;
-        background: #f8fafc;
-        font-weight: 800;
-        font-size: 14px;
-        color: #1e293b;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0;
+    .cart-fields-grid.cols-3 {
+        grid-template-columns: 74px minmax(52px, auto) 1fr;
     }
 
-    .cart-mini-stepper input {
-        width: 44px;
-        height: 30px;
-        padding: 2px 4px;
-        text-align: center;
-        font-weight: 700;
-        font-size: 13px;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-    }
-
-    .cart-price-inputs {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex: 1 1 auto;
-        justify-content: flex-end;
-        min-width: 0;
-    }
-
-    .cart-price-field {
+    .cart-grid-field {
         display: flex;
         flex-direction: column;
         min-width: 0;
-        width: 92px;
+        margin: 0;
     }
 
-    .cart-price-field span {
-        font-size: 10px;
+    .cart-grid-field span {
+        font-size: 10.5px;
         font-weight: 600;
         color: #64748b;
-        line-height: 1.1;
+        line-height: 1.2;
         margin-bottom: 2px;
+        white-space: nowrap;
     }
 
-    .cart-price-field input {
-        height: 30px;
-        padding: 2px 6px;
-        font-size: 12px;
+    .cart-grid-field input {
+        height: 30px !important;
+        min-height: 30px !important;
+        padding: 2px 6px !important;
+        font-size: 12.5px !important;
+        font-weight: 600;
         text-align: right;
         border: 1px solid #cbd5e1;
-        border-radius: 8px;
+        border-radius: 7px;
         width: 100%;
+    }
+
+    .cart-grid-field.is-qty input {
+        text-align: center;
+    }
+
+    .cart-unit-badge {
+        height: 30px;
+        min-height: 30px;
+        padding: 2px 8px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #334155;
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+    }
     }
 }

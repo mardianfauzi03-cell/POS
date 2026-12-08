@@ -601,7 +601,7 @@ function renderDeliveryCart() {
                     <div class="cart-card-top">
                         <div class="cart-card-info">
                             <div class="cart-card-title">${esc(item.nama_produk)}</div>
-                            <div class="cart-card-sub">${esc(item.satuan)} • Stok: ${formatNumber(item.stok_satuan)}</div>
+                            <div class="cart-card-sub">Stok tersedia: ${formatNumber(item.stok_satuan)} ${esc(item.satuan)}</div>
                         </div>
                         <div class="cart-card-right">
                             <span class="cart-card-subtotal theme-green">Rp ${formatCurrency(item.subtotal)}</span>
@@ -610,18 +610,19 @@ function renderDeliveryCart() {
                             </button>
                         </div>
                     </div>
-                    <div class="cart-card-controls">
-                        <div class="cart-mini-stepper">
-                            <button type="button" onclick="stepDeliveryCartQty(${index}, -1)" aria-label="Kurangi">-</button>
+                    <div class="cart-fields-grid cols-3">
+                        <label class="cart-grid-field is-qty">
+                            <span>Jumlah</span>
                             <input type="number" class="delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01">
-                            <button type="button" onclick="stepDeliveryCartQty(${index}, 1)" aria-label="Tambah">+</button>
+                        </label>
+                        <div class="cart-grid-field">
+                            <span>Satuan</span>
+                            <div class="cart-unit-badge">${esc(item.satuan)}</div>
                         </div>
-                        <div class="cart-price-inputs">
-                            <label class="cart-price-field" style="width: 115px;">
-                                <span>Harga / Unit</span>
-                                <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="100">
-                            </label>
-                        </div>
+                        <label class="cart-grid-field">
+                            <span>Harga / Unit</span>
+                            <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="100">
+                        </label>
                     </div>
                 </div>
             `;

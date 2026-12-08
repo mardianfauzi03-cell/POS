@@ -760,15 +760,16 @@ function updateCartDisplay() {
         cartBody.innerHTML += row;
 
         if (mobileList) {
-            const subParts = [];
-            if (item.satuan) subParts.push(escapeHtml(item.satuan));
-            if (Number(item.tax_rate || 0) > 0) subParts.push(`Pajak ${item.tax_rate}%`);
+            const unitText = item.satuan ? escapeHtml(item.satuan) : 'pcs';
+            const taxText = Number(item.tax_rate || 0) > 0
+                ? `<div class="cart-card-sub text-success">Pajak ${item.tax_rate}%: +Rp ${formatNumber(lineTax)}</div>`
+                : '';
             mobileHtml += `
                 <div class="pos-txn-cart-card">
                     <div class="cart-card-top">
                         <div class="cart-card-info">
                             <div class="cart-card-title">${escapeHtml(item.name)}</div>
-                            ${subParts.length ? `<div class="cart-card-sub">${subParts.join(' • ')}</div>` : ''}
+                            ${taxText}
                         </div>
                         <div class="cart-card-right">
                             <span class="cart-card-subtotal">Rp ${formatNumber(subtotal)}</span>
@@ -777,22 +778,23 @@ function updateCartDisplay() {
                             </button>
                         </div>
                     </div>
-                    <div class="cart-card-controls">
-                        <div class="cart-mini-stepper">
-                            <button type="button" onclick="updateQty(${index}, -1)" aria-label="Kurangi">-</button>
+                    <div class="cart-fields-grid cols-4">
+                        <label class="cart-grid-field is-qty">
+                            <span>Jumlah</span>
                             <input type="number" min="1" step="1" inputmode="numeric" value="${item.qty}" onchange="updateQtyDirect(${index}, this.value)">
-                            <button type="button" onclick="updateQty(${index}, 1)" aria-label="Tambah">+</button>
+                        </label>
+                        <div class="cart-grid-field">
+                            <span>Satuan</span>
+                            <div class="cart-unit-badge">${unitText}</div>
                         </div>
-                        <div class="cart-price-inputs">
-                            <label class="cart-price-field">
-                                <span>Beli</span>
-                                <input type="number" min="1" step="0.01" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
-                            </label>
-                            <label class="cart-price-field">
-                                <span>Jual</span>
-                                <input type="number" min="1" step="0.01" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
-                            </label>
-                        </div>
+                        <label class="cart-grid-field">
+                            <span>Harga Beli</span>
+                            <input type="number" min="1" step="0.01" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
+                        </label>
+                        <label class="cart-grid-field">
+                            <span>Harga Jual</span>
+                            <input type="number" min="1" step="0.01" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
+                        </label>
                     </div>
                 </div>
             `;

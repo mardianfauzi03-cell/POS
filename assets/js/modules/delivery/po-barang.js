@@ -522,7 +522,7 @@ function renderPoCart() {
                     <div class="cart-card-top">
                         <div class="cart-card-info">
                             <div class="cart-card-title">${esc(item.nama_produk)}</div>
-                            <div class="cart-card-sub">${esc(item.satuan)}${item.modal_per_kg ? ' • Modal/kg: Rp ' + formatCurrency(item.modal_per_kg) : ''}</div>
+                            ${item.modal_per_kg ? `<div class="cart-card-sub">Modal/kg: Rp ${formatCurrency(item.modal_per_kg)}</div>` : ''}
                         </div>
                         <div class="cart-card-right">
                             <span class="cart-card-subtotal">Rp ${formatCurrency(item.subtotal)}</span>
@@ -531,18 +531,19 @@ function renderPoCart() {
                             </button>
                         </div>
                     </div>
-                    <div class="cart-card-controls">
-                        <div class="cart-mini-stepper">
-                            <button type="button" onclick="stepPoCartQty(${index}, -1)" aria-label="Kurangi">-</button>
+                    <div class="cart-fields-grid cols-3">
+                        <label class="cart-grid-field is-qty">
+                            <span>Jumlah</span>
                             <input type="number" class="cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01">
-                            <button type="button" onclick="stepPoCartQty(${index}, 1)" aria-label="Tambah">+</button>
+                        </label>
+                        <div class="cart-grid-field">
+                            <span>Satuan</span>
+                            <div class="cart-unit-badge">${esc(item.satuan)}</div>
                         </div>
-                        <div class="cart-price-inputs">
-                            <label class="cart-price-field" style="width: 115px;">
-                                <span>Harga Satuan</span>
-                                <input type="number" class="cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="100">
-                            </label>
-                        </div>
+                        <label class="cart-grid-field">
+                            <span>Harga Satuan</span>
+                            <input type="number" class="cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="100">
+                        </label>
                     </div>
                 </div>
             `;
@@ -732,7 +733,7 @@ $(function () {
     });
 
     // Camera Barcode Scanner handler for PO Barang (mobile & desktop)
-    $(document).on('click', '#btnScanPoProduct, #btnMobileScanPoProduct', function(e) {
+    $(document).on('click', '#btnScanPoProduct, #btnMobileScanPoProduct', function (e) {
         e.preventDefault();
         if (typeof window.openCameraBarcodeScanner !== 'function') {
             alert('Fitur kamera scanner belum tersedia di halaman ini.');
@@ -740,11 +741,11 @@ $(function () {
         }
         window.openCameraBarcodeScanner({
             closeOnScan: true,
-            onScan: function(barcode) {
+            onScan: function (barcode) {
                 const cleanCode = (barcode || '').trim().toLowerCase();
                 if (!cleanCode) return;
-                fetchProdukList().then(function(products) {
-                    const matched = (products || []).find(function(p) {
+                fetchProdukList().then(function (products) {
+                    const matched = (products || []).find(function (p) {
                         const bCode = (p.kode_bar || '').toLowerCase();
                         const kCode = (p.kode || '').toLowerCase();
                         const pName = (p.nama || '').toLowerCase();
