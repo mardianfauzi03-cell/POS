@@ -2,6 +2,57 @@
  * Pelanggan Module - Specific JavaScript Functions
  */
 
+function validatePhone(telepon) {
+    const cleaned = String(telepon || '').trim();
+    if (!cleaned) return true;
+    return /^[+\d][\d\s().-]{5,20}$/.test(cleaned);
+}
+
+function validateEmail(email) {
+    const cleaned = String(email || '').trim();
+    if (!cleaned) return true;
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned);
+}
+
+function openPelangganMobileSheet(data) {
+    if (!window.MobileCrudList || typeof window.MobileCrudList.openDetailSheet !== 'function') {
+        editPelanggan(data);
+        return;
+    }
+
+    const totalBelanja = parseFloat(data.total_pembelian_real || 0) || 0;
+    const poinVal = parseInt(data.poin || 0, 10) || 0;
+    const isAktif = parseInt(data.aktif || 0, 10) === 1;
+
+    window.MobileCrudList.openDetailSheet({
+        title: data.nama || 'Detail Pelanggan',
+        subtitle: (data.kode || '-') + ' • ' + (data.nama_level || 'Eceran'),
+        avatar: String(data.nama || 'P').trim().charAt(0).toUpperCase() || 'P',
+        avatarTone: isAktif ? 'tone-primary' : 'tone-neutral',
+        badgeText: isAktif ? 'Aktif' : 'Nonaktif',
+        badgeClass: isAktif ? 'bg-success' : 'bg-secondary',
+        fields: [
+            { label: 'Telepon', value: data.telepon || '-' },
+            { label: 'Kota', value: data.kota || '-' },
+            { label: 'Email', value: data.surel || '-', fullWidth: true },
+            { label: 'Alamat', value: data.alamat || '-', fullWidth: true },
+            { label: 'Total Pembelian', value: 'Rp ' + totalBelanja.toLocaleString('id-ID'), valueClass: 'text-primary fw-bold' },
+            { label: 'Poin Reward', value: poinVal.toLocaleString('id-ID') + ' Poin', valueClass: 'text-warning-emphasis fw-bold' }
+        ],
+        actions: [
+            {
+                label: 'Edit Pelanggan',
+                icon: 'fas fa-edit',
+                btnClass: 'btn-primary',
+                closeBefore: true,
+                onClick: function() {
+                    editPelanggan(data);
+                }
+            }
+        ]
+    });
+}
+
 /**
  * Populate edit modal with customer data
  * @param {Object} data - Customer data object
@@ -37,19 +88,19 @@ function filterPelangganTable() {
     const levelFilter = document.getElementById('filterLevelPelanggan') ? document.getElementById('filterLevelPelanggan').value : '';
 
     const rows = document.querySelectorAll('#pelangganTableBody tr');
+    const mobileCards = document.querySelectorAll('#mobilePelangganList .mobile-crud-item');
     let visibleCount = 0;
 
-    rows.forEach(row => {
-        const nama = row.getAttribute('data-nama') || '';
-        const telepon = row.getAttribute('data-telepon') || '';
-        const email = row.getAttribute('data-email') || '';
-        const kota = row.getAttribute('data-kota') || '';
-        const kode = row.getAttribute('data-kode') || '';
-        const status = row.getAttribute('data-status') || '';
-        const level = row.getAttribute('data-level') || '';
-        const poin = parseInt(row.getAttribute('data-poin')) || 0;
+    const matchItem = (el) => {
+        const nama = el.getAttribute('data-nama') || '';
+        const telepon = el.getAttribute('data-telepon') || '';
+        const email = el.getAttribute('data-email') || '';
+        const kota = el.getAttribute('data-kota') || '';
+        const kode = el.getAttribute('data-kode') || '';
+        const status = el.getAttribute('data-status') || '';
+        const level = el.getAttribute('data-level') || '';
+        const poin = parseInt(el.getAttribute('data-poin')) || 0;
 
-        // Query check
         const matchQuery = !query || 
             nama.includes(query) || 
             telepon.includes(query) || 
@@ -57,13 +108,9 @@ function filterPelangganTable() {
             kota.includes(query) || 
             kode.includes(query);
 
-        // Status check
         const matchStatus = !statusFilter || status === statusFilter;
-
-        // Level check
         const matchLevel = !levelFilter || level === levelFilter;
 
-        // Poin check
         let matchPoin = true;
         if (poinFilter === 'has_points') {
             matchPoin = poin > 0;
@@ -71,13 +118,32 @@ function filterPelangganTable() {
             matchPoin = poin === 0;
         }
 
-        if (matchQuery && matchStatus && matchPoin && matchLevel) {
+        return matchQuery && matchStatus && matchPoin && matchLevel;
+    };
+
+    rows.forEach(row => {
+        if (matchItem(row)) {
             row.style.display = '';
             visibleCount++;
         } else {
             row.style.display = 'none';
         }
     });
+
+    let mobileVisible = 0;
+    mobileCards.forEach(card => {
+        if (matchItem(card)) {
+            card.style.display = '';
+            mobileVisible++;
+        } else {
+            card.style.display = 'none';
+        }
+    });
+
+    const emptyMobile = document.getElementById('mobilePelangganEmpty');
+    if (emptyMobile) {
+        emptyMobile.style.display = mobileVisible === 0 ? 'block' : 'none';
+    }
 
     updatePelangganBadge(visibleCount, rows.length);
 }
@@ -90,11 +156,9 @@ function sortPelangganTable() {
     if (!sortSelect) return;
     const sortVal = sortSelect.value;
     const tbody = document.getElementById('pelangganTableBody');
-    if (!tbody) return;
+    const mobileList = document.getElementById('mobilePelangganList');
 
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-
-    rows.sort((a, b) => {
+    const sortComparator = (a, b) => {
         const namaA = a.getAttribute('data-nama') || '';
         const namaB = b.getAttribute('data-nama') || '';
         const poinA = parseInt(a.getAttribute('data-poin')) || 0;
@@ -122,9 +186,19 @@ function sortPelangganTable() {
             default:
                 return namaA.localeCompare(namaB);
         }
-    });
+    };
 
-    rows.forEach(r => tbody.appendChild(r));
+    if (tbody) {
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        rows.sort(sortComparator);
+        rows.forEach(r => tbody.appendChild(r));
+    }
+
+    if (mobileList) {
+        const cards = Array.from(mobileList.querySelectorAll('.mobile-crud-item'));
+        cards.sort(sortComparator);
+        cards.forEach(c => mobileList.appendChild(c));
+    }
 }
 
 function updatePelangganBadge(visible, total) {
@@ -159,6 +233,7 @@ function exportDataPelanggan() {
             'No',
             'Kode Pelanggan',
             'Nama Pelanggan',
+            'Level Pelanggan',
             'Nomor Telepon',
             'Email',
             'Kota',
@@ -174,9 +249,10 @@ function exportDataPelanggan() {
             if (row.style.display !== 'none') {
                 const kode = row.cells[0].textContent.trim();
                 const nama = row.cells[1].textContent.trim();
-                const telepon = row.cells[2].textContent.trim();
-                const email = row.cells[3].textContent.trim();
-                const kota = row.cells[4].textContent.trim();
+                const level = row.cells[2].textContent.trim();
+                const telepon = row.cells[3].textContent.trim();
+                const email = row.cells[4].textContent.trim();
+                const kota = row.cells[5].textContent.trim();
                 const belanja = parseFloat(row.getAttribute('data-belanja')) || 0;
                 const poin = parseInt(row.getAttribute('data-poin')) || 0;
                 const status = row.getAttribute('data-status') === 'aktif' ? 'Aktif' : 'Nonaktif';
@@ -185,6 +261,7 @@ function exportDataPelanggan() {
                     index++,
                     kode,
                     nama,
+                    level,
                     telepon,
                     email,
                     kota,
@@ -200,6 +277,7 @@ function exportDataPelanggan() {
             { wch: 6 },
             { wch: 15 },
             { wch: 28 },
+            { wch: 16 },
             { wch: 18 },
             { wch: 24 },
             { wch: 16 },

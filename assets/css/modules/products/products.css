@@ -24,10 +24,12 @@
 #modalTambahKategoriGlobal.show {
     z-index: 1065 !important;
 }
+
 /* Pastikan modal produk tidak terblock pointer-events */
 #modalTambahProduk {
     pointer-events: auto !important;
 }
+
 #modalTambahProduk .modal-dialog {
     pointer-events: auto !important;
 }
@@ -44,14 +46,14 @@
     background: white;
     border-radius: 10px;
     padding: 20px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     transition: all 0.3s ease;
     border: 2px solid transparent;
 }
 
 .product-card:hover {
     transform: translateY(-5px);
-    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
     border-color: #667eea;
 }
 
@@ -155,7 +157,7 @@
 
 .table-responsive {
     border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 /* View Toggle */
@@ -186,7 +188,7 @@
     padding: 20px;
     border-radius: 8px;
     margin-bottom: 20px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .filter-group {
@@ -215,7 +217,7 @@
         grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
         gap: 15px;
     }
-    
+
     .filter-group {
         flex-direction: column;
         align-items: stretch;
@@ -305,22 +307,25 @@
     align-items: center;
     background: #fff;
     padding: 15px 30px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
     border-radius: 10px;
     margin-bottom: 25px;
 }
+
 .desktop-top-navbar h2 {
     font-size: 24px;
     color: #333;
     margin: 0;
     font-weight: 600;
 }
+
 .desktop-top-navbar .top-info {
     display: flex;
     align-items: center;
     gap: 15px;
     color: #666;
 }
+
 .desktop-top-navbar .menu-toggle {
     background: none;
     border: none;
@@ -366,11 +371,13 @@
 
 /* Mobile & Tablet Only Container (<= 1024px) */
 @media (max-width: 1024px) {
+
     .desktop-product-view,
     .desktop-top-navbar,
     #desktopTopNavbar {
         display: none !important;
     }
+
     .mobile-product-layout {
         display: block !important;
     }
@@ -378,26 +385,29 @@
 
 /* Desktop Only Container (>= 1025px) */
 @media (min-width: 1025px) {
+
     .mobile-product-layout,
     .mobile-prod-header,
     .mobile-bottom-bar {
         display: none !important;
     }
+
     .desktop-product-view {
         display: block !important;
     }
+
     .desktop-top-navbar {
         display: flex !important;
     }
 }
 
-/* Mobile & Tablet Specific Adjustments */
+/* Mobile & Tablet Specific Adjustments (hanya untuk halaman dengan .mobile-product-layout) */
 @media (max-width: 1024px) {
-    body {
+    body:has(.mobile-product-layout) {
         background-color: #ffffff !important;
     }
 
-    .main-content {
+    body:has(.mobile-product-layout) .main-content {
         padding: 0 0 calc(140px + env(safe-area-inset-bottom, 0px)) 0 !important;
         margin-left: 0 !important;
         margin-top: 0 !important;
@@ -405,6 +415,11 @@
         min-height: 100vh !important;
         width: 100% !important;
         max-width: 100% !important;
+    }
+
+    #modalMobileKelolaSatuan .table-responsive table {
+        min-width: 0 !important;
+        font-size: 12.5px;
     }
 
     .mobile-floating-menu-btn {
@@ -577,13 +592,15 @@
         background: #ffffff;
         overflow-x: auto;
         white-space: nowrap;
-        scrollbar-width: none; /* Firefox */
+        scrollbar-width: none;
+        /* Firefox */
         -webkit-overflow-scrolling: touch;
         border-bottom: 1px solid #f1f5f9;
     }
 
     .mobile-category-scroll::-webkit-scrollbar {
-        display: none; /* Chrome, Safari */
+        display: none;
+        /* Chrome, Safari */
     }
 
     .mobile-pill {
@@ -676,11 +693,14 @@
     }
 
     .prod-code {
-        display: none;
-        font-size: 12.5px;
-        color: var(--pos-mobile-text-muted);
-        margin: 0 0 4px 0;
-        line-height: 1.2;
+        display: block;
+        font-size: 11.5px;
+        color: #64748b;
+        margin: 0 0 3px 0;
+        line-height: 1.25;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .badge-hrg-dasar {
@@ -934,6 +954,7 @@
     #modalMobileKelolaSatuan.modal {
         padding: 0 !important;
     }
+
     #modalMobileKelolaSatuan .modal-dialog {
         margin: 0;
         max-width: 100%;
@@ -941,6 +962,7 @@
         height: 100%;
         min-height: 100%;
     }
+
     #modalMobileKelolaSatuan .modal-content {
         height: 100%;
         min-height: 100vh;
@@ -948,9 +970,10 @@
         display: flex;
         flex-direction: column;
     }
+
     #modalMobileKelolaSatuan .modal-body {
         flex: 1 1 auto;
         max-height: none;
         padding: 14px 12px 24px 12px;
     }
-}
+}

@@ -108,6 +108,8 @@ $result = $stmt->get_result();
     <link href="<?php echo BASE_URL; ?>assets/css/common.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/css/modules/log_aktivitas/log_aktivitas.css" rel="stylesheet">
+    <link href="<?php echo BASE_URL; ?>assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="<?php echo BASE_URL; ?>assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <div class="container-fluid">
@@ -169,8 +171,8 @@ $result = $stmt->get_result();
                 </div>
 
                 <!-- Stats Cards -->
-                <div class="row mb-4">
-                    <div class="col-md-4">
+                <div class="row g-2 mb-4 mobile-admin-stats">
+                    <div class="col-md-4 col-6">
                         <div class="stat-card">
                             <div class="stat-icon bg-info">
                                 <i class="fas fa-list"></i>
@@ -181,7 +183,7 @@ $result = $stmt->get_result();
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4 col-6">
                         <div class="stat-card">
                             <div class="stat-icon bg-success">
                                 <i class="fas fa-calendar"></i>
@@ -197,7 +199,7 @@ $result = $stmt->get_result();
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4 col-12">
                         <div class="stat-card">
                             <div class="stat-icon bg-warning">
                                 <i class="fas fa-users"></i>
@@ -216,7 +218,7 @@ $result = $stmt->get_result();
                 </div>
 
                 <!-- Export Actions -->
-                <div class="mb-3">
+                <div class="mb-3 mobile-admin-actions-bar">
                     <button class="btn btn-success btn-sm" onclick="exportToExcel()">
                         <i class="fas fa-file-excel"></i> Export Excel
                     </button>
@@ -228,9 +230,74 @@ $result = $stmt->get_result();
                     </button>
                 </div>
 
+                <?php
+                $logRows = [];
+                if ($result && $result->num_rows > 0) {
+                    while ($r = $result->fetch_assoc()) {
+                        $logRows[] = $r;
+                    }
+                }
+                ?>
+
+                <!-- Mobile Card List -->
+                <div class="mobile-only-view mb-3">
+                    <div class="mobile-crud-list" id="mobileLogList">
+                        <?php if (!empty($logRows)): ?>
+                            <?php foreach ($logRows as $row):
+                                $id = (int)$row['id'];
+                                $nama_pengguna = htmlspecialchars($row['nama_pengguna'] ?? 'System');
+                                $peran = htmlspecialchars($row['peran'] ?? '-');
+                                $deskripsi = htmlspecialchars($row['deskripsi']);
+                                $tabel = htmlspecialchars($row['tabel']);
+                                $dibuat_pada = date('d/m/y H:i', strtotime($row['dibuat_pada']));
+                                $time_ago = getTimeAgo($row['dibuat_pada']);
+                                $color = 'secondary';
+                                $descLower = strtolower($row['deskripsi'] ?? '');
+                                if (strpos($descLower, 'tambah') !== false) {
+                                    $color = 'success';
+                                } elseif (strpos($descLower, 'hapus') !== false) {
+                                    $color = 'danger';
+                                } elseif (strpos($descLower, 'edit') !== false || strpos($descLower, 'ubah') !== false) {
+                                    $color = 'warning';
+                                } elseif (strpos($descLower, 'lihat') !== false || strpos($descLower, 'akses') !== false) {
+                                    $color = 'info';
+                                }
+                            ?>
+                            <article class="mobile-crud-item">
+                                <div class="mobile-crud-card-top">
+                                    <div class="mobile-crud-card-main">
+                                        <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                            <span class="badge bg-<?php echo $color; ?> mobile-admin-desc-wrap text-start"><?php echo $deskripsi; ?></span>
+                                        </div>
+                                        <div class="mobile-crud-card-subtitle">
+                                            <span><i class="fas fa-user-circle text-primary me-1"></i><strong><?php echo $nama_pengguna; ?></strong> (<?php echo $peran; ?>)</span>
+                                        </div>
+                                    </div>
+                                    <span class="badge bg-light text-dark border"><?php echo $tabel; ?></span>
+                                </div>
+                                <div class="mobile-crud-card-meta">
+                                    <span><i class="far fa-clock me-1 text-muted"></i><?php echo $dibuat_pada; ?> (<?php echo $time_ago; ?>)</span>
+                                </div>
+                                <div class="mobile-crud-actions">
+                                    <button type="button" class="btn btn-outline-primary btn-sm w-100" onclick="showDetail(<?php echo $id; ?>)">
+                                        <i class="fas fa-eye me-1"></i>Lihat Detail
+                                    </button>
+                                </div>
+                            </article>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <div class="mobile-crud-empty">
+                                <i class="fas fa-inbox"></i>
+                                Tidak ada data aktivitas.
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
                 <!-- Data Table -->
                 <div class="card">
-                    <div class="table-scroll-container">
+                    <div class="desktop-table-hide-mobile">
+                    <div class="table-scroll-container mobile-untrap-scroll">
                         <table class="table table-hover mb-0" id="logTable">
                             <thead class="table-header">
                                 <tr>
@@ -244,9 +311,9 @@ $result = $stmt->get_result();
                             </thead>
                             <tbody>
                                 <?php
-                                if ($result->num_rows > 0) {
+                                if (!empty($logRows)) {
                                     $no = $offset + 1;
-                                    while ($row = $result->fetch_assoc()) {
+                                    foreach ($logRows as $row) {
                                         $id = htmlspecialchars($row['id']);
                                         $nama_pengguna = htmlspecialchars($row['nama_pengguna'] ?? 'System');
                                         $peran = htmlspecialchars($row['peran'] ?? '-');
@@ -312,6 +379,7 @@ $result = $stmt->get_result();
                                 ?>
                             </tbody>
                         </table>
+                    </div>
                     </div>
 
                     <!-- Pagination -->

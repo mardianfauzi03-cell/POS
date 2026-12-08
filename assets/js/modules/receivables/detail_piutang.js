@@ -15,7 +15,7 @@ function bayarPiutang(id, nomor, sisa) {
     jumlahInput.max = sisa;
     
     // Validate payment amount on input
-    jumlahInput.addEventListener('input', function() {
+    jumlahInput.oninput = function() {
         const value = parseFloat(this.value);
         if (value > sisa) {
             this.value = sisa;
@@ -23,7 +23,7 @@ function bayarPiutang(id, nomor, sisa) {
         if (value < 0) {
             this.value = 0;
         }
-    });
+    };
     
     const modal = new bootstrap.Modal(document.getElementById('bayarPiutangModal'));
     modal.show();

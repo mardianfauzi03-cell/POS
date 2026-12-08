@@ -82,6 +82,7 @@ foreach ($satuan_list as $row_ps) {
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/products/products.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
     <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
@@ -350,17 +351,17 @@ foreach ($satuan_list as $row_ps) {
                                                 <?php if (count($satuan_list) > 0): ?>
                                                     <?php foreach ($satuan_list as $row_ps): ?>
                                                         <tr>
-                                                            <td><strong><?php echo htmlspecialchars($row_ps['nama_satuan']); ?></strong></td>
-                                                            <td><?php echo intval($row_ps['konversi_aktif']); ?> <?php echo htmlspecialchars($product['satuan_default'] ?? 'pcs'); ?></td>
-                                                            <td>
+                                                            <td data-label="Satuan"><strong><?php echo htmlspecialchars($row_ps['nama_satuan']); ?></strong></td>
+                                                            <td data-label="Isi Per Unit"><?php echo intval($row_ps['konversi_aktif']); ?> <?php echo htmlspecialchars($product['satuan_default'] ?? 'pcs'); ?></td>
+                                                            <td data-label="Harga">
                                                                 <?php if (!empty($row_ps['is_default'])): ?>
                                                                     Rp <span class="harga-default-edit" data-product-id="<?php echo $product['id']; ?>"><?php echo number_format($product['harga_jual'], 0, ',', '.'); ?></span>
                                                                 <?php else: ?>
                                                                     Rp <?php echo number_format($row_ps['harga_jual'], 0, ',', '.'); ?>
                                                                 <?php endif; ?>
                                                             </td>
-                                                            <td><code><?php echo (!empty($row_ps['is_default']) && $product['kode_bar']) ? htmlspecialchars($product['kode_bar']) : (($row_ps['barcode']) ? htmlspecialchars($row_ps['barcode']) : '-'); ?></code></td>
-                                                            <td class="text-center">
+                                                            <td data-label="Barcode"><code><?php echo (!empty($row_ps['is_default']) && $product['kode_bar']) ? htmlspecialchars($product['kode_bar']) : (($row_ps['barcode']) ? htmlspecialchars($row_ps['barcode']) : '-'); ?></code></td>
+                                                            <td data-label="Aksi" class="text-center">
                                                                 <?php if (empty($row_ps['is_default'])): ?>
                                                                     <button type="button" class="btn btn-sm btn-warning me-1" onclick="editHargaSatuanModal(<?php echo $row_ps['id']; ?>, <?php echo $product['id']; ?>, <?php echo $row_ps['satuan_id']; ?>, <?php echo $row_ps['harga_jual']; ?>, <?php echo $row_ps['konversi_aktif']; ?>, '<?php echo htmlspecialchars($row_ps['nama_satuan']); ?>', <?php echo $product['harga_jual']; ?>)" title="Edit harga, barcode & isi per unit"><i class="fas fa-edit"></i></button>
                                                                 <?php endif; ?>

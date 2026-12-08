@@ -70,6 +70,8 @@ if ($active_shift) {
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
@@ -151,6 +153,73 @@ if ($active_shift) {
                         </div>
                     </form>
 
+                    <?php
+                    $setoranRows = [];
+                    if ($result && $result->num_rows > 0) {
+                        while ($r = $result->fetch_assoc()) {
+                            $setoranRows[] = $r;
+                        }
+                    }
+                    ?>
+
+                    <!-- Mobile Setoran History Cards -->
+                    <div class="mobile-only-view">
+                        <div class="mobile-crud-list">
+                            <?php if (!empty($setoranRows)): ?>
+                                <?php foreach ($setoranRows as $row): ?>
+                                <article class="mobile-crud-item">
+                                    <div class="mobile-crud-card-top">
+                                        <div class="mobile-crud-card-main">
+                                            <div class="mobile-crud-card-title"><?php echo htmlspecialchars($row['nomor_setoran']); ?></div>
+                                            <div class="mobile-crud-card-subtitle">
+                                                <i class="fas fa-user me-1"></i><?php echo htmlspecialchars($row['nama_kasir']); ?>
+                                                <span>•</span>
+                                                <span><?php echo htmlspecialchars($row['shift_number'] ?? 'Tanpa Shift'); ?></span>
+                                            </div>
+                                        </div>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 text-uppercase">
+                                            <?php echo htmlspecialchars($row['status']); ?>
+                                        </span>
+                                    </div>
+
+                                    <div class="mobile-crud-card-meta">
+                                        <span><i class="far fa-clock me-1 text-muted"></i><?php echo date('d/m/Y H:i', strtotime($row['tanggal_jam'])); ?></span>
+                                        <span class="text-uppercase"><i class="fas fa-wallet me-1 text-muted"></i><?php echo htmlspecialchars($row['metode_setoran']); ?></span>
+                                    </div>
+
+                                    <div class="mobile-crud-metric-row">
+                                        <div>
+                                            <div class="mobile-crud-metric-label">Nominal Setoran</div>
+                                            <div class="mobile-crud-metric-value text-success">Rp <?php echo number_format($row['nominal'], 0, ',', '.'); ?></div>
+                                        </div>
+                                    </div>
+
+                                    <?php if (!empty($row['keterangan'])): ?>
+                                    <div class="small text-muted mb-2"><?php echo htmlspecialchars($row['keterangan']); ?></div>
+                                    <?php endif; ?>
+
+                                    <div class="mobile-crud-actions">
+                                        <?php if (!empty($row['bukti_lampiran'])): ?>
+                                        <a href="../../<?php echo htmlspecialchars($row['bukti_lampiran']); ?>" target="_blank" class="btn btn-outline-info btn-sm flex-fill">
+                                            <i class="fas fa-paperclip me-1"></i>Lampiran
+                                        </a>
+                                        <?php endif; ?>
+                                        <a href="print_setoran.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-outline-secondary btn-sm flex-fill">
+                                            <i class="fas fa-print me-1"></i>Cetak Bukti
+                                        </a>
+                                    </div>
+                                </article>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <div class="mobile-crud-empty">
+                                    <i class="fas fa-hand-holding-usd"></i>
+                                    Belum ada data setoran kas pada periode ini.
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="desktop-table-hide-mobile">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0" style="font-size: 13.5px;">
                             <thead class="table-light">
@@ -168,8 +237,8 @@ if ($active_shift) {
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php if ($result && $result->num_rows > 0): ?>
-                                    <?php while ($row = $result->fetch_assoc()): ?>
+                                <?php if (!empty($setoranRows)): ?>
+                                    <?php foreach ($setoranRows as $row): ?>
                                         <tr>
                                             <td data-label="No. Setoran"><strong><?php echo htmlspecialchars($row['nomor_setoran']); ?></strong></td>
                                             <td data-label="Waktu"><?php echo date('d/m/Y H:i', strtotime($row['tanggal_jam'])); ?></td>
@@ -198,7 +267,7 @@ if ($active_shift) {
                                                 </a>
                                             </td>
                                         </tr>
-                                    <?php endwhile; ?>
+                                    <?php endforeach; ?>
                                 <?php else: ?>
                                     <tr>
                                         <td colspan="10" class="text-center py-4 text-muted">Belum ada data setoran kas pada periode ini.</td>
@@ -206,6 +275,7 @@ if ($active_shift) {
                                 <?php endif; ?>
                             </tbody>
                         </table>
+                    </div>
                     </div>
                 </div>
             </div>

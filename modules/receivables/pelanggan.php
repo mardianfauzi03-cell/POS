@@ -32,6 +32,8 @@ if ($resLevels) {
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/modules/receivables/pelanggan.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <?php include '../../templates/sidebar.php'; ?>
@@ -134,7 +136,98 @@ if ($resLevels) {
                 <span class="badge bg-primary" id="totalPelangganBadge">Memuat...</span>
             </div>
             <div class="card-body">
-                <div class="table-scroll-container">
+                <?php
+                $query = "SELECT p.*, 
+                          COALESCE(lp.nama, 'Eceran') as nama_level,
+                          COALESCE(lp.kode, 'ECERAN') as kode_level,
+                          COALESCE(SUM(pj.total), 0) as total_pembelian_real
+                          FROM pelanggan p
+                          LEFT JOIN level_pelanggan lp ON p.level_id = lp.id
+                          LEFT JOIN penjualan pj ON LOWER(TRIM(pj.nama_pelanggan)) = LOWER(TRIM(p.nama))
+                          GROUP BY p.id
+                          ORDER BY p.nama";
+                $result = $conn->query($query);
+                $pelangganRows = [];
+                if ($result) {
+                    while ($r = $result->fetch_assoc()) {
+                        $pelangganRows[] = $r;
+                    }
+                }
+                ?>
+
+                <!-- Mobile Card List View -->
+                <div class="mobile-only-view">
+                    <div class="mobile-crud-list" id="mobilePelangganList">
+                        <?php foreach ($pelangganRows as $row):
+                            $total_pembelian = floatval($row['total_pembelian_real'] ?? 0);
+                            $poin_val = intval($row['poin'] ?? 0);
+                            $isAktif = !empty($row['aktif']);
+                            $payloadJson = htmlspecialchars(json_encode($row) ?: '{}', ENT_QUOTES, 'UTF-8');
+                        ?>
+                        <article class="mobile-crud-item"
+                            data-nama="<?php echo htmlspecialchars(strtolower($row['nama'] ?? '')); ?>"
+                            data-telepon="<?php echo htmlspecialchars($row['telepon'] ?? ''); ?>"
+                            data-email="<?php echo htmlspecialchars(strtolower($row['surel'] ?? '')); ?>"
+                            data-kota="<?php echo htmlspecialchars(strtolower($row['kota'] ?? '')); ?>"
+                            data-kode="<?php echo htmlspecialchars(strtolower($row['kode'] ?? '')); ?>"
+                            data-status="<?php echo $isAktif ? 'aktif' : 'nonaktif'; ?>"
+                            data-level="<?php echo (int)($row['level_id'] ?? 0); ?>"
+                            data-poin="<?php echo $poin_val; ?>"
+                            data-belanja="<?php echo $total_pembelian; ?>"
+                            data-id="<?php echo (int)$row['id']; ?>">
+                            <div class="mobile-crud-card-top">
+                                <div class="mobile-crud-card-main">
+                                    <div class="mobile-crud-card-title"><?php echo htmlspecialchars($row['nama'] ?? ''); ?></div>
+                                    <div class="mobile-crud-card-subtitle">
+                                        <span><?php echo htmlspecialchars($row['kode'] ?? '-'); ?></span>
+                                        <span>•</span>
+                                        <span class="text-primary fw-semibold"><?php echo htmlspecialchars($row['nama_level']); ?></span>
+                                    </div>
+                                </div>
+                                <span class="badge bg-<?php echo $isAktif ? 'success' : 'secondary'; ?>">
+                                    <?php echo $isAktif ? 'Aktif' : 'Nonaktif'; ?>
+                                </span>
+                            </div>
+
+                            <div class="mobile-crud-card-meta">
+                                <span><i class="fas fa-phone-alt me-1 text-muted"></i><?php echo htmlspecialchars($row['telepon'] ?: '-'); ?></span>
+                                <?php if (!empty($row['kota'])): ?>
+                                    <span><i class="fas fa-map-marker-alt me-1 text-muted"></i><?php echo htmlspecialchars($row['kota']); ?></span>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="mobile-crud-metric-row">
+                                <div>
+                                    <div class="mobile-crud-metric-label">Total Belanja</div>
+                                    <div class="mobile-crud-metric-value text-primary">Rp <?php echo number_format($total_pembelian, 0, ',', '.'); ?></div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="mobile-crud-metric-label">Poin Reward</div>
+                                    <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                                        <i class="fas fa-coins me-1"></i><?php echo number_format($poin_val, 0, ',', '.'); ?> Poin
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="mobile-crud-actions">
+                                <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" onclick="openPelangganMobileSheet(<?php echo $payloadJson; ?>)">
+                                    <i class="fas fa-eye me-1"></i>Detail
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm flex-fill" onclick="editPelanggan(<?php echo $payloadJson; ?>)">
+                                    <i class="fas fa-edit me-1"></i>Edit
+                                </button>
+                            </div>
+                        </article>
+                        <?php endforeach; ?>
+                    </div>
+                    <div id="mobilePelangganEmpty" class="mobile-crud-empty" style="display: <?php echo empty($pelangganRows) ? 'block' : 'none'; ?>;">
+                        <i class="fas fa-users"></i>
+                        Tidak ada pelanggan yang cocok dengan filter.
+                    </div>
+                </div>
+
+                <div class="desktop-table-hide-mobile">
+                <div class="table-scroll-container mobile-untrap-scroll">
                 <table class="table table-striped pelanggan-table" id="pelangganTable">
                     <thead>
                         <tr>
@@ -151,19 +244,7 @@ if ($resLevels) {
                         </tr>
                     </thead>
                     <tbody id="pelangganTableBody">
-                        <?php
-                        // Query dengan JOIN untuk menghitung total pembelian dari tabel penjualan dan relasi level_pelanggan
-                        $query = "SELECT p.*, 
-                                  COALESCE(lp.nama, 'Eceran') as nama_level,
-                                  COALESCE(lp.kode, 'ECERAN') as kode_level,
-                                  COALESCE(SUM(pj.total), 0) as total_pembelian_real
-                                  FROM pelanggan p
-                                  LEFT JOIN level_pelanggan lp ON p.level_id = lp.id
-                                  LEFT JOIN penjualan pj ON LOWER(TRIM(pj.nama_pelanggan)) = LOWER(TRIM(p.nama))
-                                  GROUP BY p.id
-                                  ORDER BY p.nama";
-                        $result = $conn->query($query);
-                        while ($row = $result->fetch_assoc()):
+                        <?php foreach ($pelangganRows as $row):
                             $total_pembelian = $row['total_pembelian_real'];
                             $poin_val = intval($row['poin'] ?? 0);
                         ?>
@@ -202,16 +283,17 @@ if ($resLevels) {
                                 </button>
                             </td>
                         </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Add Pelanggan Modal -->
-    <div class="modal fade" id="addPelangganModal" tabindex="-1">
+    <div class="modal fade mobile-management-modal" id="addPelangganModal" tabindex="-1">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-success text-white">
@@ -542,10 +624,12 @@ Siti 081987654321"></textarea>
         </div>
     </div>
 
+    <?php include '../../templates/mobile_crud_detail_modal.php'; ?>
     <!-- SheetJS Excel Library -->
     <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
-    <script src="../../assets/js/modules/receivables/pelanggan.js"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/receivables/pelanggan.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

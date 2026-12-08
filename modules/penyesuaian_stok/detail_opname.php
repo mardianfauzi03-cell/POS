@@ -119,6 +119,7 @@ while ($row = $result_detail->fetch_assoc()) {
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         @media (max-width: 1024px) { .main-content { margin-left: 0; } }
         .stok-fisik-col {
@@ -565,10 +566,10 @@ while ($row = $result_detail->fetch_assoc()) {
                             </small>
                         </div>
                         <div class="col-md-5 col-lg-4 text-md-end d-flex gap-2 justify-content-md-end flex-wrap">
-                            <select id="opnameFilterStatus" class="form-select form-select-sm w-auto">
-                                <option value="all">Semua Produk (<span id="countFilterAll"><?php echo count($detail_list); ?></span>)</option>
-                                <option value="unfilled">Belum Diisi (<span id="countFilterUnfilled"><?php echo $produk_belum_input; ?></span>)</option>
-                                <option value="diff">Ada Selisih (<span id="countFilterDiff"><?php echo $total_selisih; ?></span>)</option>
+                            <select id="opnameFilterStatus" class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0">
+                                <option value="all">Semua Produk (<?php echo count($detail_list); ?>)</option>
+                                <option value="unfilled">Belum Diisi (<?php echo $produk_belum_input; ?>)</option>
+                                <option value="diff">Ada Selisih (<?php echo $total_selisih; ?>)</option>
                                 <option value="filled">Sudah Diisi</option>
                             </select>
                             <button type="button" class="btn btn-sm btn-outline-primary" onclick="refreshOpnameData()" title="Muat ulang data terbaru dari server">
@@ -586,7 +587,7 @@ while ($row = $result_detail->fetch_assoc()) {
                     <span class="badge bg-secondary" id="tableFilteredCount"><?php echo count($detail_list); ?> produk ditampilkan</span>
                 </div>
                 <div class="table-responsive opname-table-wrapper">
-                    <table class="table table-hover mb-0" id="opnameTable">
+                    <table class="table table-hover mb-0 mobile-opname-table" id="opnameTable">
                         <thead class="table-light">
                             <tr>
                                 <th style="width: 200px;">Produk</th>
@@ -617,19 +618,19 @@ while ($row = $result_detail->fetch_assoc()) {
                                     data-harga-beli="<?php echo floatval($detail['harga_beli'] ?? 0); ?>"
                                     data-satuan="<?php echo htmlspecialchars($detail['satuan_default'] ?? 'pcs'); ?>"
                                     data-stok-fisik="<?php echo $detail['stok_fisik'] !== null ? intval($detail['stok_fisik']) : ''; ?>">
-                                    <td>
+                                    <td class="mobile-opname-product-cell">
                                         <strong><?php echo htmlspecialchars($detail['nama']); ?></strong><br>
                                         <small class="text-muted"><?php echo htmlspecialchars($detail['kode']); ?></small>
                                         <?php if (!empty($detail['kode_bar'])): ?>
                                             <span class="badge bg-light text-dark border ms-1"><i class="fas fa-barcode"></i> <?php echo htmlspecialchars($detail['kode_bar']); ?></span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-center">
+                                    <td class="text-center" data-label="Stok Sistem">
                                         <span class="badge bg-info" title="Stok menurut sistem">
                                             <?php echo intval($detail['stok_sistem']); ?>
                                         </span>
                                     </td>
-                                    <td>
+                                    <td data-label="Stok Fisik">
                                         <div class="stok-input-wrapper">
                                             <span class="total-stok-badge badge <?php echo $detail['stok_fisik'] !== null ? 'bg-primary' : 'bg-light text-muted border'; ?>" 
                                                   id="badge-total-<?php echo $detail['id']; ?>"
@@ -656,7 +657,7 @@ while ($row = $result_detail->fetch_assoc()) {
                                             </button>
                                         </div>
                                     </td>
-                                    <td class="text-center cell-selisih">
+                                    <td class="text-center cell-selisih" data-label="Selisih">
                                         <?php if ($detail['stok_fisik'] !== null && $detail['selisih'] != 0): ?>
                                             <span class="selisih-badge <?php echo $detail['selisih'] > 0 ? 'selisih-plus' : 'selisih-minus'; ?>">
                                                 <?php echo ($detail['selisih'] > 0 ? '+' : '') . intval($detail['selisih']); ?>
@@ -667,7 +668,7 @@ while ($row = $result_detail->fetch_assoc()) {
                                             <span class="text-muted">-</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-end cell-nominal">
+                                    <td class="text-end cell-nominal" data-label="Nilai Selisih">
                                         <?php if ($detail['stok_fisik'] !== null && $detail['selisih'] != 0): ?>
                                             <span class="nominal-amount <?php echo $nominal_selisih >= 0 ? 'nominal-plus' : 'nominal-minus'; ?>">
                                                 <?php echo ($nominal_selisih >= 0 ? '+' : '-'); ?>Rp <?php echo number_format(abs($nominal_selisih), 0, ',', '.'); ?>
@@ -676,13 +677,13 @@ while ($row = $result_detail->fetch_assoc()) {
                                             <span class="text-muted">Rp 0</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td>
+                                    <td data-label="Keterangan">
                                         <input type="text" class="form-control form-control-sm cell-keterangan" 
                                                placeholder="Catatan..." 
                                                value="<?php echo htmlspecialchars($detail['keterangan'] === 'Input langsung tabel' ? '' : ($detail['keterangan'] ?? '')); ?>"
-                                               onchange="updateKeterangan(<?php echo $detail['id']; ?>, <?php echo $opname_id; ?>, this.value)">
+                                               onchange="updateKeterangan(<?php echo $detail['id']; ?>, <?php echo $opname_id; ?>, this.value, this)">
                                     </td>
-                                    <td class="no-print-col text-center">
+                                    <td class="no-print-col text-center" data-label="Aksi">
                                         <button class="btn btn-sm btn-outline-danger" onclick="removeDetailItem(this)" title="Hapus item dari opname">
                                             <i class="fas fa-trash"></i>
                                         </button>
@@ -707,7 +708,7 @@ while ($row = $result_detail->fetch_assoc()) {
             </div>
 
             <!-- Action Buttons -->
-            <div class="mt-4 d-flex flex-wrap gap-2 no-print pb-5">
+            <div class="mt-4 d-flex flex-wrap gap-2 no-print pb-5 mobile-admin-actions-bar">
                 <?php if ($opname['status'] === 'draft'): ?>
                     <button type="button" class="btn btn-success btn-lg" onclick="approveOpname(<?php echo $opname_id; ?>)" 
                             id="approveBtn"
@@ -732,8 +733,8 @@ while ($row = $result_detail->fetch_assoc()) {
         </div>
     </div>
 
-    <!-- Floating Action Button for Mobile Scanner -->
-    <button type="button" class="btn btn-success rounded-circle shadow-lg d-md-none opname-fab-scanner no-print" id="btnFabScanOpname" title="Scan Barcode">
+    <!-- Floating Action Button for Mobile & Tablet Scanner -->
+    <button type="button" class="btn btn-success rounded-circle shadow-lg d-lg-none opname-fab-scanner no-print" id="btnFabScanOpname" title="Scan Barcode">
         <i class="fas fa-camera fa-lg"></i>
     </button>
 
@@ -2579,12 +2580,15 @@ while ($row = $result_detail->fetch_assoc()) {
             produkBelumInput = belumInput;
 
             // Update filter dropdown counters
-            const cfAll = document.getElementById('countFilterAll');
-            const cfUnfilled = document.getElementById('countFilterUnfilled');
-            const cfDiff = document.getElementById('countFilterDiff');
-            if (cfAll) cfAll.textContent = totalProduk;
-            if (cfUnfilled) cfUnfilled.textContent = belumInput;
-            if (cfDiff) cfDiff.textContent = adaSelisih;
+            const filterSelect = document.getElementById('opnameFilterStatus');
+            if (filterSelect) {
+                const optAll = filterSelect.querySelector('option[value="all"]');
+                const optUnfilled = filterSelect.querySelector('option[value="unfilled"]');
+                const optDiff = filterSelect.querySelector('option[value="diff"]');
+                if (optAll) optAll.textContent = `Semua Produk (${totalProduk})`;
+                if (optUnfilled) optUnfilled.textContent = `Belum Diisi (${belumInput})`;
+                if (optDiff) optDiff.textContent = `Ada Selisih (${adaSelisih})`;
+            }
 
             // Update stats cards in DOM
             const summaryCards = document.querySelectorAll('.summary-cards .card');
@@ -2724,16 +2728,18 @@ while ($row = $result_detail->fetch_assoc()) {
             });
         }
 
-        function updateKeterangan(detailId, opnameId, keterangan) {
-            const inputElement = event.target;
-            const row = inputElement.closest('tr');
-            const stokFisik = row ? row.getAttribute('data-stok-fisik') : null;
+        function updateKeterangan(detailId, opnameId, keterangan, inputElement) {
+            const el = inputElement || (typeof event !== 'undefined' && event ? event.target : null);
+            const row = el ? el.closest('tr') : document.getElementById('row-detail-' + detailId);
+            const stokFisik = row ? row.getAttribute('data-stok-fisik') : '';
 
             const formData = new FormData();
             formData.append('action', 'save_detail');
             formData.append('opname_id', opnameId);
             formData.append('opname_detail_id', detailId);
-            formData.append('stok_fisik', stokFisik);
+            if (stokFisik !== null && stokFisik !== '') {
+                formData.append('stok_fisik', stokFisik);
+            }
             formData.append('keterangan', keterangan);
 
             fetch('process_opname.php', {

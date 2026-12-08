@@ -48,6 +48,8 @@ if ($result) {
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="customer_levels.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
     <!-- Sidebar -->
@@ -140,8 +142,50 @@ if ($result) {
             </div>
         </div>
 
-        <!-- Level Table -->
-        <div class="card border-0 shadow-sm" style="border-radius: 10px; overflow: hidden;">
+        <!-- Mobile Level Card List (< 768px) -->
+        <div class="mobile-only-view mb-4">
+            <div class="mobile-crud-container" id="mobileLevelsContainer" data-mobile-crud-container data-active-filter="all">
+                <div class="mobile-crud-pills mb-2">
+                    <button type="button" class="mobile-crud-pill active" data-filter-value="all">Semua <span class="pill-count"><?php echo count($levels); ?></span></button>
+                    <button type="button" class="mobile-crud-pill" data-filter-value="active">Aktif</button>
+                    <button type="button" class="mobile-crud-pill" data-filter-value="inactive">Nonaktif</button>
+                </div>
+                <div class="mobile-crud-list">
+                    <?php foreach ($levels as $lvl):
+                        $isAct = ((int)$lvl['is_active'] === 1);
+                        $lvlJson = json_encode($lvl, JSON_UNESCAPED_UNICODE);
+                    ?>
+                    <div class="mobile-crud-item level-mobile-row"
+                         data-filter="<?php echo $isAct ? 'active' : 'inactive'; ?>"
+                         data-search="<?php echo htmlspecialchars(strtolower($lvl['kode'] . ' ' . $lvl['nama'] . ' ' . ($lvl['deskripsi'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>"
+                         data-lvl='<?php echo htmlspecialchars($lvlJson, ENT_QUOTES, 'UTF-8'); ?>'
+                         onclick="openLevelMobileSheet(this)">
+                        <div class="crud-avatar <?php echo $isAct ? 'tone-primary' : 'tone-dark'; ?>">#<?php echo (int)$lvl['urutan']; ?></div>
+                        <div class="crud-info">
+                            <div class="crud-title"><?php echo htmlspecialchars($lvl['nama']); ?></div>
+                            <div class="crud-sub"><?php echo htmlspecialchars($lvl['kode']); ?> &bull; <?php echo htmlspecialchars($lvl['deskripsi'] ?: '-'); ?></div>
+                            <div class="crud-badges">
+                                <span class="crud-pill-tag <?php echo $isAct ? 'status-success' : 'status-muted'; ?>"><?php echo $isAct ? 'Aktif' : 'Nonaktif'; ?></span>
+                                <?php if ((int)$lvl['is_default_umum'] === 1): ?><span class="crud-pill-tag status-primary">Default Umum</span><?php endif; ?>
+                                <?php if ((int)$lvl['is_default_baru'] === 1): ?><span class="crud-pill-tag status-info">Default Baru</span><?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="crud-meta-right">
+                            <div class="crud-metric-top"><?php echo number_format((int)$lvl['total_pelanggan'], 0, ',', '.'); ?> plg</div>
+                            <div class="crud-metric-bottom"><i class="fas fa-chevron-right"></i></div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                    <div class="mobile-crud-empty" data-crud-empty style="<?php echo empty($levels) ? 'display:block;' : 'display:none;'; ?>">
+                        <i class="fas fa-layer-group"></i>
+                        <div class="fw-bold text-dark">Belum ada level pelanggan</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Level Table (Desktop & Tablet >= 768px) -->
+        <div class="card border-0 shadow-sm desktop-table-hide-mobile" style="border-radius: 10px;">
             <div class="table-responsive">
                 <table class="table table-hover table-levels mb-0" id="levelsTable">
                     <thead>
@@ -395,19 +439,67 @@ if ($result) {
         </div>
     </div>
 
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_crud_detail_modal.php'; ?>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script>
         function filterLevelTable() {
             const query = (document.getElementById('searchLevel').value || '').toLowerCase().trim();
-            const rows = document.querySelectorAll('.level-row');
-            rows.forEach(function(row) {
+            document.querySelectorAll('.level-row').forEach(function(row) {
                 const searchData = row.getAttribute('data-search') || '';
-                if (!query || searchData.includes(query)) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
+                row.style.display = (!query || searchData.includes(query)) ? '' : 'none';
+            });
+            document.querySelectorAll('.level-mobile-row').forEach(function(row) {
+                const searchData = row.getAttribute('data-search') || '';
+                row.style.display = (!query || searchData.includes(query)) ? 'flex' : 'none';
+            });
+        }
+
+        function postLevelAction(actionName, id, typeVal) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'process_customer_level.php';
+            [['action', actionName], ['id', id], ['type', typeVal || '']].forEach(function(pair) {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = pair[0];
+                inp.value = pair[1];
+                form.appendChild(inp);
+            });
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        function openLevelMobileSheet(el) {
+            if (!window.MobileCrudList) return;
+            const lvl = JSON.parse(el.getAttribute('data-lvl') || '{}');
+            const isAct = parseInt(lvl.is_active || '0', 10) === 1;
+            const actions = [
+                { label: 'Edit', icon: 'fas fa-edit', btnClass: 'btn-warning', onClick: function() { editLevel(lvl); } },
+                { label: isAct ? 'Nonaktifkan' : 'Aktifkan', icon: 'fas fa-power-off', btnClass: 'btn-outline-secondary', onClick: function() { window.location.href = 'process_customer_level.php?action=toggle_status&id=' + lvl.id; } }
+            ];
+            if (parseInt(lvl.is_default_umum || '0', 10) === 0) {
+                actions.push({ label: 'Set Umum', icon: 'fas fa-store', btnClass: 'btn-outline-primary', onClick: function() { postLevelAction('set_default', lvl.id, 'umum'); } });
+            }
+            if (parseInt(lvl.is_default_baru || '0', 10) === 0) {
+                actions.push({ label: 'Set Baru', icon: 'fas fa-user-plus', btnClass: 'btn-outline-success', onClick: function() { postLevelAction('set_default', lvl.id, 'baru'); } });
+            }
+            actions.push({ label: 'Hapus', icon: 'fas fa-trash', btnClass: 'btn-danger', onClick: function() { confirmDeleteLevel(lvl.id, lvl.nama, parseInt(lvl.total_pelanggan || '0', 10), parseInt(lvl.is_default_umum || '0', 10) || parseInt(lvl.is_default_baru || '0', 10)); } });
+
+            MobileCrudList.openDetailSheet({
+                title: lvl.nama,
+                subtitle: 'Kode: ' + lvl.kode + ' • Urutan #' + lvl.urutan,
+                avatar: '#' + lvl.urutan,
+                avatarTone: isAct ? 'tone-primary' : 'tone-dark',
+                badgeText: isAct ? 'Aktif' : 'Nonaktif',
+                badgeClass: isAct ? 'status-success' : 'status-muted',
+                fields: [
+                    { label: 'Jumlah Pelanggan', value: (lvl.total_pelanggan || 0) + ' pelanggan' },
+                    { label: 'Default Umum / Baru', value: ((parseInt(lvl.is_default_umum, 10) === 1 ? 'Ya' : 'Tidak') + ' / ' + (parseInt(lvl.is_default_baru, 10) === 1 ? 'Ya' : 'Tidak')) },
+                    { label: 'Deskripsi', value: lvl.deskripsi || '-', fullWidth: true }
+                ],
+                actions: actions
             });
         }
 

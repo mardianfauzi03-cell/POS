@@ -1,0 +1,137 @@
+/**
+ * Mobile Redesign Styles for Menu Manajemen
+ * Scoped classes: mobile-management-* (plus mobile view of Produk, Kategori, Satuan, Bundling, Smart Pricing, Pelanggan, Level, Supplier, Pengguna, Pembelian, Diskon).
+ * Strictly isolated from modules/sales/sales.php and preserves desktop (>= 768px / >= 992px) layout.
+ */
+
+@media screen and (max-width: 767.98px) {
+    .mobile-management-page .table-scroll-container {
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    /* Smart Pricing mobile 2-step view */
+    .mobile-management-sp-switch {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .mobile-management-tier-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px;
+        background: #f8fafc;
+        margin-bottom: 10px;
+    }
+
+    .mobile-management-tier-card .tier-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .mobile-management-tier-card .tier-full {
+        grid-column: 1 / -1;
+    }
+
+    /* Responsive modal forms & cart tables inside Manajemen modals */
+    .mobile-management-modal .modal-dialog {
+        margin: 8px;
+        max-width: calc(100vw - 16px) !important;
+    }
+
+    .mobile-management-modal .row > [class*="col-"] {
+        width: 100%;
+    }
+
+    .mobile-management-modal .table-responsive table {
+        min-width: 0 !important;
+    }
+
+    /* Bundling card header wrap on narrow screens */
+    .mobile-management-wrap-header {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+
+    .mobile-management-wrap-header .badge {
+        white-space: normal !important;
+        text-align: left;
+        line-height: 1.35;
+    }
+
+    /* Purchase Modal Cart mobile card list */
+    #addPurchaseModal #cartTable thead {
+        display: none;
+    }
+
+    #addPurchaseModal #cartTable,
+    #addPurchaseModal #cartTable tbody,
+    #addPurchaseModal #cartTable tr,
+    #addPurchaseModal #cartTable td {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+    }
+
+    #addPurchaseModal #cartTable {
+        min-width: 0 !important;
+    }
+
+    #addPurchaseModal #cartTable tbody tr {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 10px;
+        background: #ffffff;
+    }
+
+    #addPurchaseModal #cartTable tbody td {
+        border: none !important;
+        padding: 4px 0 !important;
+    }
+
+    /* Bundle component table inside modal */
+    #bundleFormModal table thead {
+        display: none;
+    }
+
+    #bundleFormModal table,
+    #bundleFormModal table tbody,
+    #bundleFormModal table tr,
+    #bundleFormModal table td {
+        display: block;
+        width: 100%;
+    }
+
+    #bundleFormModal table tbody tr {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 8px;
+        background: #f8fafc;
+    }
+
+    #bundleFormModal table tbody td {
+        border: none !important;
+        padding: 4px 0 !important;
+    }
+
+    /* Customers / Piutang phone input group fit cleanly on 320px */
+    .mobile-management-contact-group {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .mobile-management-contact-group > .form-control {
+        min-width: 0;
+        flex: 1 1 160px;
+    }
+
+    .mobile-management-contact-group > .btn {
+        min-height: 44px;
+    }
+}

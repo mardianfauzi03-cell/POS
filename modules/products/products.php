@@ -12,7 +12,9 @@ enforceMenuAccess($conn, 'products');
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/price_calculator.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/csrf_helper.php';
 $globalTaxSettings = getGlobalTaxSettings($conn);
+$csrfToken = getCsrfToken();
 // Ensure necessary columns exist (verified at most once per user session)
 if (empty($_SESSION['__produk_schema_verified'])) {
     try {
@@ -58,6 +60,7 @@ if (!function_exists('getProductInitials')) {
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/products/products.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
     <!-- Sidebar -->
@@ -127,6 +130,11 @@ if (!function_exists('getProductInitials')) {
         $count = 0;
         $rc = $conn->query("SELECT COUNT(*) AS cnt FROM produk");
         if ($rc && ($rowc = $rc->fetch_assoc())) { $count = (int)$rowc['cnt']; }
+
+        $pageAlert = $_SESSION['alert'] ?? null;
+        if ($pageAlert) {
+            unset($_SESSION['alert']);
+        }
         ?>
 
         <!-- ======================================================== -->
@@ -146,10 +154,10 @@ if (!function_exists('getProductInitials')) {
 
             <div class="container mt-4">
                 <!-- Alert Display -->
-                <?php if (isset($_SESSION['alert'])): ?>
-                    <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show" role="alert">
-                        <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?>"></i>
-                        <?php echo $_SESSION['alert']['message']; ?>
+                <?php if ($pageAlert): ?>
+                    <div class="alert alert-<?php echo $pageAlert['type'] === 'danger' ? 'danger' : ($pageAlert['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show" role="alert">
+                        <i class="fas fa-<?php echo $pageAlert['type'] === 'danger' ? 'exclamation-circle' : ($pageAlert['type'] === 'success' ? 'check-circle' : 'info-circle'); ?>"></i>
+                        <?php echo $pageAlert['message']; ?>
                         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                     </div>
                 <?php endif; ?>
@@ -534,15 +542,14 @@ if (!function_exists('getProductInitials')) {
             </header>
 
             <!-- Alert Display Mobile -->
-            <?php if (isset($_SESSION['alert'])): ?>
+            <?php if ($pageAlert): ?>
                 <div class="px-3 pt-2">
-                    <div class="alert alert-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'danger' : ($_SESSION['alert']['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show py-2 mb-0" role="alert" style="font-size: 13px;">
-                        <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'danger' ? 'exclamation-circle' : ($_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'info-circle'); ?> me-1"></i>
-                        <?php echo $_SESSION['alert']['message']; ?>
+                    <div class="alert alert-<?php echo $pageAlert['type'] === 'danger' ? 'danger' : ($pageAlert['type'] === 'success' ? 'success' : 'warning'); ?> alert-dismissible fade show py-2 mb-0" role="alert" style="font-size: 13px;">
+                        <i class="fas fa-<?php echo $pageAlert['type'] === 'danger' ? 'exclamation-circle' : ($pageAlert['type'] === 'success' ? 'check-circle' : 'info-circle'); ?> me-1"></i>
+                        <?php echo $pageAlert['message']; ?>
                         <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
                     </div>
                 </div>
-                <?php unset($_SESSION['alert']); ?>
             <?php endif; ?>
 
             <!-- Toolbar: Filter, Urutkan, Pencarian, Barcode -->
@@ -614,11 +621,19 @@ if (!function_exists('getProductInitials')) {
                         <div class="prod-avatar"><?php echo htmlspecialchars($initials); ?></div>
                         <div class="prod-info">
                             <div class="prod-title"><?php echo htmlspecialchars($row['nama']); ?></div>
-                            <div class="prod-code"><?php echo htmlspecialchars($codeDisplay); ?></div>
-                            <div class="badge-hrg-dasar">Hrg Dasar Rp <?php echo number_format($row['harga_beli'], 0, ',', '.'); ?></div>
+                            <div class="prod-code">
+                                <?php echo htmlspecialchars($codeDisplay); ?>
+                                <?php if (!empty($row['kategori_nama'])): ?> &bull; <?php echo htmlspecialchars($row['kategori_nama']); ?><?php endif; ?>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                                <span class="badge-hrg-dasar">Beli Rp <?php echo number_format($row['harga_beli'], 0, ',', '.'); ?></span>
+                                <?php if (!$is_active): ?>
+                                    <span class="badge bg-secondary" style="font-size: 10px;">Nonaktif</span>
+                                <?php endif; ?>
+                            </div>
                         </div>
                         <div class="prod-meta-right">
-                            <div class="prod-stock <?php echo $stock_class; ?>"><?php echo number_format($row['stok'], 0, ',', '.'); ?></div>
+                            <div class="prod-stock <?php echo $stock_class; ?>"><?php echo number_format($row['stok'], 0, ',', '.') . ' ' . htmlspecialchars($row['satuan_default'] ?? 'pcs'); ?></div>
                             <div class="prod-price">Rp <?php echo number_format($row['harga_jual'], 0, ',', '.'); ?></div>
                         </div>
                     </div>
@@ -674,7 +689,7 @@ if (!function_exists('getProductInitials')) {
     </div>
 
     <!-- Modal Tambah Produk -->
-        <div class="modal fade" id="modalTambahProduk" tabindex="-1" aria-labelledby="modalTambahProdukLabel" aria-hidden="true">
+        <div class="modal fade mobile-management-modal" id="modalTambahProduk" tabindex="-1" aria-labelledby="modalTambahProdukLabel" aria-hidden="true">
       <div class="modal-dialog modal-lg" style="max-width: 700px;">
                 <div class="modal-content font-aria-readable">
           <div class="modal-header">
@@ -1464,6 +1479,7 @@ if (!function_exists('getProductInitials')) {
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script>
         window.POS_ACTIVE_KATEGORI_ID = <?php echo json_encode($selected_kategori); ?>;
+        window.CSRF_TOKEN = <?php echo json_encode($csrfToken); ?>;
     </script>
     <script src="../../assets/js/modules/products/products.js?v=<?php echo time(); ?>"></script>
     <!-- Barcode Scanner Dependencies & Implementation -->

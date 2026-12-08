@@ -5,6 +5,8 @@ if (!isset($_SESSION['loggedin'])) {
     exit; 
 } 
 require_once __DIR__ . '/../../config/db.php'; 
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+enforceMenuAccess($conn, 'products');
 
 // Pastikan kolom konversi tersedia di tabel satuan
 try {
@@ -24,6 +26,8 @@ try {
     <link rel="stylesheet" href="../../assets/vendor/fontawesome/css/all.min.css">
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/modules/products/multisatuan.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 
 </head>
 <body>
@@ -40,7 +44,6 @@ try {
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
-        <h2>Kelola Satuan</h2>
         
         <!-- Alert Display -->
         <?php if (isset($_SESSION['alert'])): ?>
@@ -77,8 +80,71 @@ try {
             </div>
         </div>
 
-        <!-- Units Table -->
-        <div class="card mb-4">
+        <?php
+        $satuanRows = [];
+        $sql = "SELECT * FROM satuan ORDER BY nama_satuan";
+        $result = $conn->query($sql);
+        if ($result) {
+            while ($r = $result->fetch_assoc()) {
+                $satuanRows[] = $r;
+            }
+        }
+        ?>
+
+        <!-- Mobile Units Card List (< 768px) -->
+        <div class="mobile-only-view mb-4">
+            <div class="mobile-crud-container" data-mobile-crud-container data-active-filter="all">
+                <div class="mobile-crud-toolbar">
+                    <div class="mobile-crud-search-wrap">
+                        <i class="fas fa-search search-icon"></i>
+                        <input type="text" class="form-control" data-crud-search placeholder="Cari nama satuan...">
+                        <button type="button" class="btn-clear-search" data-crud-clear style="display:none;"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="mobile-crud-pills">
+                        <button type="button" class="mobile-crud-pill active" data-filter-value="all">Semua <span class="pill-count"><?php echo count($satuanRows); ?></span></button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="active">Aktif</button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="inactive">Nonaktif</button>
+                    </div>
+                </div>
+                <div class="mobile-crud-list">
+                    <?php foreach ($satuanRows as $row):
+                        $isActive = isset($row['is_active']) ? ((int)$row['is_active'] === 1) : true;
+                        $konversi = (float)($row['konversi'] ?? (isset($row['berat_kg']) ? $row['berat_kg'] : 1));
+                        $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
+                        $initials = strtoupper(substr(trim($row['nama_satuan']) ?: 'ST', 0, 2));
+                    ?>
+                    <div class="mobile-crud-item"
+                         data-filter="<?php echo $isActive ? 'active' : 'inactive'; ?>"
+                         data-search="<?php echo htmlspecialchars(strtolower($row['nama_satuan'] . ' ' . ($row['deskripsi'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="crud-avatar <?php echo $isActive ? 'tone-primary' : 'tone-dark'; ?>"><?php echo htmlspecialchars($initials); ?></div>
+                        <div class="crud-info">
+                            <div class="crud-title"><?php echo htmlspecialchars($row['nama_satuan']); ?></div>
+                            <div class="crud-sub"><?php echo htmlspecialchars($row['deskripsi'] ?: 'Konversi: ' . $konversiDisplay); ?></div>
+                            <div class="crud-badges">
+                                <span class="crud-pill-tag <?php echo $isActive ? 'status-success' : 'status-danger'; ?>"><?php echo $isActive ? 'Aktif' : 'Nonaktif'; ?></span>
+                                <span class="crud-pill-tag status-info">×<?php echo $konversiDisplay; ?></span>
+                            </div>
+                            <div class="crud-inline-actions">
+                                <button type="button" class="btn btn-warning btn-edit-unit" data-unit='<?php echo htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8'); ?>'>
+                                    <i class="fas fa-edit me-1"></i> Edit
+                                </button>
+                                <button type="button" class="btn btn-danger btn-delete-unit" data-id="<?php echo intval($row['id']); ?>">
+                                    <i class="fas fa-trash me-1"></i> Hapus
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                    <div class="mobile-crud-empty" data-crud-empty style="<?php echo empty($satuanRows) ? 'display:block;' : 'display:none;'; ?>">
+                        <i class="fas fa-balance-scale"></i>
+                        <div class="fw-bold text-dark">Belum ada satuan</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Units Table (Desktop >= 768px) -->
+        <div class="card mb-4 desktop-table-hide-mobile">
             <div class="card-header">
                 <h5>Daftar Satuan</h5>
             </div>
@@ -97,32 +163,25 @@ try {
                     </thead>
                     <tbody>
                         <?php
-                        $sql = "SELECT * FROM satuan ORDER BY nama_satuan";
-                        $result = $conn->query($sql);
-                        if ($result) {
-                            while ($row = $result->fetch_assoc()) {
-                                $isActive = isset($row['is_active']) ? ((int)$row['is_active'] === 1) : true;
-                                $status = $isActive ? 'Aktif' : 'Tidak Aktif';
-                                $statusClass = $isActive ? 'success' : 'danger';
-                                
-                                // Format konversi: hapus trailing zeros dan titik jika tidak ada desimal
-                                $konversi = (float)($row['konversi'] ?? (isset($row['berat_kg']) ? $row['berat_kg'] : 1));
-                                $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
-                                
-                                echo "<tr>";
-                                echo "<td data-label='Nama Satuan'><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
-                                echo "<td data-label='ID'>#" . $row['id'] . "</td>";
-                                echo "<td data-label='Konversi'>" . $konversiDisplay . "</td>";
-                                echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
-                                echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
-                                echo "<td data-label='Aksi'>";
-                                echo "<div class='btn-group'>";
-                                echo "<button class='btn btn-sm btn-warning btn-edit-unit' title='Edit' data-unit='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
-                                echo "<button class='btn btn-sm btn-danger btn-delete-unit' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
-                                echo "</div>";
-                                echo "</td>";
-                                echo "</tr>";
-                            }
+                        foreach ($satuanRows as $row) {
+                            $isActive = isset($row['is_active']) ? ((int)$row['is_active'] === 1) : true;
+                            $status = $isActive ? 'Aktif' : 'Tidak Aktif';
+                            $statusClass = $isActive ? 'success' : 'danger';
+                            $konversi = (float)($row['konversi'] ?? (isset($row['berat_kg']) ? $row['berat_kg'] : 1));
+                            $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
+                            echo "<tr>";
+                            echo "<td data-label='Nama Satuan'><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
+                            echo "<td data-label='ID'>#" . $row['id'] . "</td>";
+                            echo "<td data-label='Konversi'>" . $konversiDisplay . "</td>";
+                            echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
+                            echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
+                            echo "<td data-label='Aksi'>";
+                            echo "<div class='btn-group'>";
+                            echo "<button class='btn btn-sm btn-warning btn-edit-unit' title='Edit' data-unit='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
+                            echo "<button class='btn btn-sm btn-danger btn-delete-unit' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
+                            echo "</div>";
+                            echo "</td>";
+                            echo "</tr>";
                         }
                         ?>
                     </tbody>
@@ -206,6 +265,8 @@ try {
             </div>
         </div>
     </div>
+
+    </div> <!-- End main-content -->
 
     <!-- Edit Unit Modal -->
     <div class="modal fade" id="editUnitModal" tabindex="-1">
@@ -323,7 +384,7 @@ try {
 
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/products/multisatuan.js?v=<?php echo time(); ?>"></script>
-    </div> <!-- End main-content -->
 </body>
 </html>

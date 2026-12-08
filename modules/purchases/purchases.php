@@ -93,6 +93,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/purchases/purchases.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         /* Cart table styling dengan scroll container */
         #cartTable {
@@ -265,19 +267,19 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             </div>
         </nav>
         
-        <div class="container-fluid mt-4">
+        <div class="container-fluid mt-3 mt-md-4">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <h2 class="mb-0">Manajemen Pembelian</h2>
-                <div class="d-flex gap-2 flex-wrap">
-                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addPurchaseModal">
+                <h2 class="mb-0 mobile-hide-dup-title">Manajemen Pembelian</h2>
+                <div class="d-flex gap-2 flex-wrap w-100 w-md-auto justify-content-md-end">
+                    <button type="button" class="btn btn-primary flex-fill flex-md-grow-0" data-bs-toggle="modal" data-bs-target="#addPurchaseModal">
                         <i class="fas fa-plus"></i> Tambah Pembelian Baru
                     </button>
                 </div>
             </div>
 
             <!-- Search filter with camera barcode scanner -->
-            <div class="row mb-3 g-2">
-                <div class="col-md-4 col-sm-6">
+            <div class="row mb-3 g-2 align-items-center">
+                <div class="col-md-5 col-12">
                     <div class="input-group">
                         <input type="text" class="form-control" id="searchPurchaseTable" placeholder="Cari No SJ / Supplier / Barcode...">
                         <button type="button" class="btn btn-outline-primary btn-barcode-scan" id="btnScanPurchaseSearch" title="Scan Barcode Kamera">
@@ -285,9 +287,121 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         </button>
                     </div>
                 </div>
+                <div class="col-md-7 col-12">
+                    <div class="mobile-crud-pills" id="purchaseStatusPills">
+                        <button type="button" class="mobile-crud-pill active" data-status-filter="">Semua</button>
+                        <button type="button" class="mobile-crud-pill" data-status-filter="paid">Lunas</button>
+                        <button type="button" class="mobile-crud-pill" data-status-filter="partial">Sebagian</button>
+                        <button type="button" class="mobile-crud-pill" data-status-filter="pending">Pending</button>
+                    </div>
+                </div>
             </div>
 
-            <div class="table-scroll-container">
+            <?php
+            // Group purchases by nomor_pembelian
+            $has_jumlah_konversi = purchase_column_exists($conn, 'jumlah_konversi');
+            $has_satuan_digunakan = purchase_column_exists($conn, 'satuan_digunakan');
+
+            $total_converted_expr = $has_jumlah_konversi
+                ? "SUM(CASE WHEN p.jumlah_konversi > 0 THEN p.jumlah_konversi ELSE p.jumlah END)"
+                : "SUM(p.jumlah)";
+
+            $unit_count_expr = $has_satuan_digunakan
+                ? "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(p.satuan_digunakan, '')) <> '' THEN UPPER(TRIM(p.satuan_digunakan)) END)"
+                : "0";
+
+            $unit_name_expr = $has_satuan_digunakan
+                ? "COALESCE(MAX(CASE WHEN TRIM(COALESCE(p.satuan_digunakan, '')) <> '' THEN p.satuan_digunakan END), '')"
+                : "''";
+
+            $sql = "SELECT 
+                        p.nomor_pembelian as nomor_pembelian,
+                        p.tanggal_pembelian as tanggal_pembelian,
+                        s.nama as supplier,
+                        COUNT(p.id) as total_items,
+                        SUM(p.jumlah) as total_qty_original,
+                        {$total_converted_expr} as total_qty_converted,
+                        {$unit_count_expr} as total_unit_types,
+                        {$unit_name_expr} as unit_name,
+                        SUM(p.total_biaya) as total_cost,
+                        p.status_pembayaran as status_pembayaran
+                    FROM pembelian p 
+                    LEFT JOIN pemasok s ON p.pemasok_id = s.id 
+                    WHERE p.nomor_pembelian IS NOT NULL
+                    GROUP BY p.nomor_pembelian, p.tanggal_pembelian, s.nama, p.status_pembayaran
+                    ORDER BY p.tanggal_pembelian DESC";
+
+            $result = $conn->query($sql);
+            $purchaseRows = [];
+            if ($result && $result->num_rows > 0) {
+                while ($r = $result->fetch_assoc()) {
+                    $purchaseRows[] = $r;
+                }
+            }
+            ?>
+
+            <!-- Mobile Card List View -->
+            <div class="mobile-only-view mb-3">
+                <div class="mobile-crud-list" id="mobilePurchaseList">
+                    <?php foreach ($purchaseRows as $row):
+                        $status_val = (string)($row['status_pembayaran'] ?? 'pending');
+                        $status_class = $status_val == 'paid' ? 'success' : ($status_val == 'partial' ? 'warning' : 'danger');
+                        $status_text = $status_val == 'paid' ? 'Lunas' : ($status_val == 'partial' ? 'Sebagian' : 'Pending');
+                        $qty_summary = format_purchase_summary_qty(
+                            $row['total_qty_original'] ?? 0,
+                            $row['total_unit_types'] ?? 0,
+                            $row['unit_name'] ?? '',
+                            $row['total_qty_converted'] ?? 0,
+                            $row['total_items'] ?? 0
+                        );
+                        $noSjRaw = (string)($row['nomor_pembelian'] ?? '');
+                        $noSjJs = htmlspecialchars(json_encode($noSjRaw), ENT_QUOTES, 'UTF-8');
+                        $searchBlob = strtolower($noSjRaw . ' ' . ($row['supplier'] ?? '') . ' ' . $status_text . ' ' . date('d/m/Y', strtotime($row['tanggal_pembelian'])));
+                    ?>
+                    <article class="mobile-crud-item"
+                        data-status="<?php echo htmlspecialchars($status_val); ?>"
+                        data-search="<?php echo htmlspecialchars($searchBlob); ?>">
+                        <div class="mobile-crud-card-top">
+                            <div class="mobile-crud-card-main">
+                                <div class="mobile-crud-card-title"><?php echo htmlspecialchars($noSjRaw); ?></div>
+                                <div class="mobile-crud-card-subtitle">
+                                    <i class="fas fa-truck me-1"></i><?php echo htmlspecialchars($row['supplier'] ?: 'Tanpa Supplier'); ?>
+                                </div>
+                            </div>
+                            <span class="badge bg-<?php echo $status_class; ?>"><?php echo $status_text; ?></span>
+                        </div>
+
+                        <div class="mobile-crud-card-meta">
+                            <span><i class="far fa-calendar-alt me-1 text-muted"></i><?php echo date('d/m/Y H:i', strtotime($row['tanggal_pembelian'])); ?></span>
+                            <span><i class="fas fa-cubes me-1 text-muted"></i><?php echo htmlspecialchars($qty_summary); ?></span>
+                        </div>
+
+                        <div class="mobile-crud-metric-row">
+                            <div>
+                                <div class="mobile-crud-metric-label">Total Pembelian</div>
+                                <div class="mobile-crud-metric-value text-primary">Rp <?php echo number_format($row['total_cost'], 0, ',', '.'); ?></div>
+                            </div>
+                        </div>
+
+                        <div class="mobile-crud-actions">
+                            <button type="button" class="btn btn-outline-info btn-sm flex-fill" onclick="viewPurchaseDetail(<?php echo $noSjJs; ?>)">
+                                <i class="fas fa-eye me-1"></i>Detail
+                            </button>
+                            <button type="button" class="btn btn-success btn-sm flex-fill" onclick="printExisting(<?php echo $noSjJs; ?>)">
+                                <i class="fas fa-print me-1"></i>Cetak
+                            </button>
+                        </div>
+                    </article>
+                    <?php endforeach; ?>
+                </div>
+                <div id="mobilePurchaseEmpty" class="mobile-crud-empty" style="display: <?php echo empty($purchaseRows) ? 'block' : 'none'; ?>;">
+                    <i class="fas fa-shopping-bag"></i>
+                    Belum ada pembelian yang cocok.
+                </div>
+            </div>
+
+            <div class="desktop-table-hide-mobile">
+            <div class="table-scroll-container mobile-untrap-scroll">
             <table class="table table-striped table-hover" id="purchaseMainTable">
                 <thead class="table-dark">
                     <tr>
@@ -302,42 +416,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 </thead>
                 <tbody>
                     <?php
-                    // Group purchases by nomor_pembelian
-                    $has_jumlah_konversi = purchase_column_exists($conn, 'jumlah_konversi');
-                    $has_satuan_digunakan = purchase_column_exists($conn, 'satuan_digunakan');
-
-                    $total_converted_expr = $has_jumlah_konversi
-                        ? "SUM(CASE WHEN p.jumlah_konversi > 0 THEN p.jumlah_konversi ELSE p.jumlah END)"
-                        : "SUM(p.jumlah)";
-
-                    $unit_count_expr = $has_satuan_digunakan
-                        ? "COUNT(DISTINCT CASE WHEN TRIM(COALESCE(p.satuan_digunakan, '')) <> '' THEN UPPER(TRIM(p.satuan_digunakan)) END)"
-                        : "0";
-
-                    $unit_name_expr = $has_satuan_digunakan
-                        ? "COALESCE(MAX(CASE WHEN TRIM(COALESCE(p.satuan_digunakan, '')) <> '' THEN p.satuan_digunakan END), '')"
-                        : "''";
-
-                    $sql = "SELECT 
-                                p.nomor_pembelian as nomor_pembelian,
-                                p.tanggal_pembelian as tanggal_pembelian,
-                                s.nama as supplier,
-                                COUNT(p.id) as total_items,
-                                SUM(p.jumlah) as total_qty_original,
-                                {$total_converted_expr} as total_qty_converted,
-                                {$unit_count_expr} as total_unit_types,
-                                {$unit_name_expr} as unit_name,
-                                SUM(p.total_biaya) as total_cost,
-                                p.status_pembayaran as status_pembayaran
-                            FROM pembelian p 
-                            LEFT JOIN pemasok s ON p.pemasok_id = s.id 
-                            WHERE p.nomor_pembelian IS NOT NULL
-                            GROUP BY p.nomor_pembelian, p.tanggal_pembelian, s.nama, p.status_pembayaran
-                            ORDER BY p.tanggal_pembelian DESC";
-                    
-                    $result = $conn->query($sql);
-                    if ($result && $result->num_rows > 0) {
-                        while($row = $result->fetch_assoc()) {
+                    if (!empty($purchaseRows)) {
+                        foreach ($purchaseRows as $row) {
                             $status_class = $row['status_pembayaran'] == 'paid' ? 'success' : ($row['status_pembayaran'] == 'partial' ? 'warning' : 'danger');
                             $status_text = $row['status_pembayaran'] == 'paid' ? 'Lunas' : ($row['status_pembayaran'] == 'partial' ? 'Sebagian' : 'Pending');
                             $qty_summary = format_purchase_summary_qty(
@@ -350,7 +430,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                             $qty_breakdown = build_purchase_unit_breakdown($conn, $row['nomor_pembelian'] ?? '', $has_satuan_digunakan);
                             $tooltip_text = $qty_breakdown !== '' ? ('Detail satuan: ' . $qty_breakdown) : ('Ringkasan qty: ' . $qty_summary);
                             
-                            echo "<tr>";
+                            echo "<tr data-status='" . htmlspecialchars((string)($row['status_pembayaran'] ?? 'pending')) . "'>";
                             echo "<td data-label='No SJ'><strong>" . htmlspecialchars($row["nomor_pembelian"]) . "</strong></td>";
                             echo "<td data-label='Tanggal'>" . date('d/m/Y H:i:s', strtotime($row["tanggal_pembelian"])) . "</td>";
                             echo "<td data-label='Supplier'>" . htmlspecialchars($row["supplier"]) . "</td>";
@@ -376,11 +456,12 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 </tbody>
             </table>
             </div>
+            </div>
         </div>
     </div>
 
     <!-- Modal Form Pembelian -->
-    <div class="modal fade" id="addPurchaseModal" tabindex="-1" aria-labelledby="addPurchaseModalLabel" aria-hidden="true">
+    <div class="modal fade mobile-management-modal" id="addPurchaseModal" tabindex="-1" aria-labelledby="addPurchaseModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
@@ -1322,20 +1403,51 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             const btnScanSearch = document.getElementById('btnScanPurchaseSearch');
             const searchInput = document.getElementById('searchPurchaseTable');
             const mainTable = document.getElementById('purchaseMainTable');
+            const statusPills = document.querySelectorAll('#purchaseStatusPills .mobile-crud-pill');
+            let activeStatusFilter = '';
 
             function filterPurchases(query) {
-                if (!mainTable) return;
-                const filter = (query || '').toLowerCase().trim();
-                const rows = mainTable.querySelectorAll('tbody tr');
-                rows.forEach(row => {
-                    const text = (row.textContent || '').toLowerCase();
-                    if (!filter || text.indexOf(filter) !== -1) {
-                        row.style.display = '';
-                    } else {
-                        row.style.display = 'none';
-                    }
-                });
+                const filter = (query !== undefined ? query : (searchInput ? searchInput.value : '') || '').toLowerCase().trim();
+                if (mainTable) {
+                    const rows = mainTable.querySelectorAll('tbody tr');
+                    rows.forEach(row => {
+                        const text = (row.textContent || '').toLowerCase();
+                        const rowStatus = row.getAttribute('data-status') || '';
+                        const matchQuery = !filter || text.indexOf(filter) !== -1;
+                        const matchStatus = !activeStatusFilter || rowStatus === activeStatusFilter;
+                        row.style.display = (matchQuery && matchStatus) ? '' : 'none';
+                    });
+                }
+
+                const mobileList = document.getElementById('mobilePurchaseList');
+                if (mobileList) {
+                    const cards = mobileList.querySelectorAll('.mobile-crud-item');
+                    let visible = 0;
+                    cards.forEach(card => {
+                        const hay = (card.getAttribute('data-search') || '').toLowerCase();
+                        const st = card.getAttribute('data-status') || '';
+                        const matchQuery = !filter || hay.indexOf(filter) !== -1;
+                        const matchStatus = !activeStatusFilter || st === activeStatusFilter;
+                        if (matchQuery && matchStatus) {
+                            card.style.display = '';
+                            visible++;
+                        } else {
+                            card.style.display = 'none';
+                        }
+                    });
+                    const emptyEl = document.getElementById('mobilePurchaseEmpty');
+                    if (emptyEl) emptyEl.style.display = visible === 0 ? 'block' : 'none';
+                }
             }
+
+            statusPills.forEach(pill => {
+                pill.addEventListener('click', function() {
+                    statusPills.forEach(p => p.classList.remove('active'));
+                    this.classList.add('active');
+                    activeStatusFilter = this.getAttribute('data-status-filter') || '';
+                    filterPurchases();
+                });
+            });
 
             if (searchInput) {
                 searchInput.addEventListener('input', function() {

@@ -22,6 +22,8 @@ enforceMenuAccess($conn, 'expenses');
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="pengeluaran.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-expenses.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -40,10 +42,10 @@ enforceMenuAccess($conn, 'expenses');
             </div>
         </nav>
         
-        <div class="container-fluid mt-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2>Manajemen Pengeluaran</h2>
-                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
+        <div class="container-fluid mt-3 mt-md-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 mobile-expenses-fab-row">
+                <h2 class="mb-0 mobile-hide-dup-title">Manajemen Pengeluaran</h2>
+                <button type="button" class="btn btn-primary w-100 w-md-auto" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
                     <i class="fas fa-plus"></i> Tambah Pengeluaran Baru
                 </button>
             </div>
@@ -51,24 +53,31 @@ enforceMenuAccess($conn, 'expenses');
             <!-- Filter -->
             <div class="card mb-3">
                 <div class="card-body">
-                    <div class="row">
-                        <div class="col-md-3">
-                            <label class="form-label">Tanggal Awal</label>
+                    <div class="row g-2">
+                        <div class="col-md-3 col-12">
+                            <label class="form-label small fw-semibold mb-1">Pencarian</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white text-muted"><i class="fas fa-search"></i></span>
+                                <input type="text" id="searchExpenseInput" class="form-control" placeholder="Cari no, deskripsi, kategori..." oninput="applyExpenseSearchFilter()">
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label small fw-semibold mb-1">Tanggal Awal</label>
                             <input type="date" id="filterDateStart" class="form-control" value="<?php echo date('Y-m-01'); ?>">
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Tanggal Akhir</label>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label small fw-semibold mb-1">Tanggal Akhir</label>
                             <input type="date" id="filterDateEnd" class="form-control" value="<?php echo date('Y-m-d'); ?>">
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Kategori</label>
-                            <select id="filterCategory" class="form-control">
+                        <div class="col-md-3 col-8">
+                            <label class="form-label small fw-semibold mb-1">Kategori</label>
+                            <select id="filterCategory" class="form-select">
                                 <option value="">Semua Kategori</option>
                                 <!-- Options will be loaded via JavaScript -->
                             </select>
                         </div>
-                        <div class="col-md-3 d-flex align-items-end">
-                            <button class="btn btn-info w-100" onclick="filterExpenses()"><i class="fas fa-filter"></i> Filter</button>
+                        <div class="col-md-2 col-4 d-flex align-items-end">
+                            <button class="btn btn-info text-white w-100" onclick="filterExpenses()" style="min-height: 40px;"><i class="fas fa-filter"></i> Filter</button>
                         </div>
                     </div>
                 </div>
@@ -79,22 +88,22 @@ enforceMenuAccess($conn, 'expenses');
                 <div class="col-md-12">
                     <div class="card">
                         <div class="card-body">
-                            <div class="row">
-                                <div class="col-md-3 text-center">
-                                    <h5>Total Pengeluaran</h5>
-                                    <h3 class="text-danger">Rp <span id="totalExpenses">0</span></h3>
+                            <div class="row g-2 mobile-expenses-summary-grid">
+                                <div class="col-md-3 col-6 text-center">
+                                    <h6 class="text-muted small mb-1">Total Pengeluaran</h6>
+                                    <h4 class="text-danger fw-bold mb-0">Rp <span id="totalExpenses">0</span></h4>
                                 </div>
-                                <div class="col-md-3 text-center">
-                                    <h5>Jumlah Transaksi</h5>
-                                    <h3 class="text-info" id="transactionCount">0</h3>
+                                <div class="col-md-3 col-6 text-center">
+                                    <h6 class="text-muted small mb-1">Jumlah Transaksi</h6>
+                                    <h4 class="text-info fw-bold mb-0" id="transactionCount">0</h4>
                                 </div>
-                                <div class="col-md-3 text-center">
-                                    <h5>Rata-rata Pengeluaran</h5>
-                                    <h3 class="text-warning">Rp <span id="averageExpense">0</span></h3>
+                                <div class="col-md-3 col-6 text-center">
+                                    <h6 class="text-muted small mb-1">Rata-rata</h6>
+                                    <h4 class="text-warning fw-bold mb-0">Rp <span id="averageExpense">0</span></h4>
                                 </div>
-                                <div class="col-md-3 text-center">
-                                    <h5>Pengeluaran Terbesar</h5>
-                                    <h3 class="text-success">Rp <span id="maxExpense">0</span></h3>
+                                <div class="col-md-3 col-6 text-center">
+                                    <h6 class="text-muted small mb-1">Terbesar</h6>
+                                    <h4 class="text-success fw-bold mb-0">Rp <span id="maxExpense">0</span></h4>
                                 </div>
                             </div>
                         </div>
@@ -102,8 +111,18 @@ enforceMenuAccess($conn, 'expenses');
                 </div>
             </div>
 
+            <!-- Mobile Card List -->
+            <div class="mobile-only-view mb-3">
+                <div class="mobile-crud-list" id="mobileExpenseList"></div>
+                <div id="mobileExpenseEmpty" class="mobile-crud-empty" style="display: none;">
+                    <i class="fas fa-receipt"></i>
+                    Tidak ada data pengeluaran.
+                </div>
+            </div>
+
             <!-- Table -->
-            <div class="table-scroll-container">
+            <div class="desktop-table-hide-mobile">
+            <div class="table-scroll-container mobile-untrap-scroll">
             <table class="table table-striped table-hover">
                 <thead class="table-dark">
                     <tr>
@@ -121,6 +140,7 @@ enforceMenuAccess($conn, 'expenses');
                     <!-- Data will be loaded via AJAX -->
                 </tbody>
             </table>
+            </div>
             </div>
         </div>
     </div>
@@ -144,7 +164,7 @@ enforceMenuAccess($conn, 'expenses');
                                     <option value="">Pilih Kategori</option>
                                     <!-- Options will be loaded via JavaScript -->
                                 </select>
-                                <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#addCategoryModal" title="Tambah Kategori Baru">
+                                <button class="btn btn-outline-primary" type="button" onclick="openAddCategoryModal()" title="Tambah Kategori Baru">
                                     <i class="fas fa-plus"></i>
                                 </button>
                             </div>

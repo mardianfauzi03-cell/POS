@@ -44,6 +44,7 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <!-- Settings Module CSS (Modular Design) -->
     <link href="../../assets/css/modules/settings.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
@@ -82,9 +83,94 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
         <?php endif; ?>
 
     <div class="container-fluid mt-2 mb-2 ps-3 pe-3 settings-main-container">
+        <!-- Mobile Vertical Category Navigation (< 768px) -->
+        <div id="mobileSettingsCategoryList" class="d-md-none mb-3">
+            <div class="mobile-settings-group-label">Pengaturan Umum</div>
+            <div class="mobile-settings-cat-list mb-3">
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('keamanan', null, null, 'Keamanan &amp; Password')">
+                    <span class="mobile-settings-cat-icon bg-primary-subtle text-primary"><i class="fas fa-lock"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Keamanan &amp; Password</strong>
+                        <small>Ubah password akun kasir / admin</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('stok', null, null, 'Pengaturan Stok')">
+                    <span class="mobile-settings-cat-icon bg-warning-subtle text-warning-emphasis"><i class="fas fa-boxes"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Pengaturan Stok</strong>
+                        <small>Batas peringatan stok menipis</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('poin', null, null, 'Pengaturan Poin')">
+                    <span class="mobile-settings-cat-icon bg-warning-subtle text-warning"><i class="fas fa-coins"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Pengaturan Poin Loyalitas</strong>
+                        <small>Aturan poin member &amp; simulasi tukar</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('pajak', null, null, 'Pengaturan Pajak')">
+                    <span class="mobile-settings-cat-icon bg-success-subtle text-success"><i class="fas fa-percent"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Pengaturan Pajak &amp; Kebijakan Stok</strong>
+                        <small>PPN modal, PPN penjualan &amp; stok minus</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+            </div>
+
+            <?php if ($_SESSION['role'] === 'admin'): ?>
+            <div class="mobile-settings-group-label">Pengaturan Aplikasi &amp; Perangkat</div>
+            <div class="mobile-settings-cat-list">
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'toko-tab', null, 'Pengaturan Toko')">
+                    <span class="mobile-settings-cat-icon bg-info-subtle text-info-emphasis"><i class="fas fa-store"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Informasi &amp; Logo Toko</strong>
+                        <small>Nama, alamat, logo, dan pembulatan</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'printer-tab', 'printer-setup-tab', 'Setup Printer &amp; Bluetooth')">
+                    <span class="mobile-settings-cat-icon bg-primary-subtle text-primary"><i class="fas fa-print"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Printer &amp; Android Bluetooth</strong>
+                        <small>Strategi cetak, pairing HP, tes print</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'printer-tab', 'printer-layout-tab', 'Layout Printer Struk')">
+                    <span class="mobile-settings-cat-icon bg-secondary-subtle text-secondary"><i class="fas fa-ruler"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Layout &amp; Font Struk</strong>
+                        <small>Lebar kertas, margin, ukuran font struk</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'backup-tab', null, 'Backup &amp; Restore')">
+                    <span class="mobile-settings-cat-icon bg-warning-subtle text-warning-emphasis"><i class="fas fa-database"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Backup &amp; Restore Database</strong>
+                        <small>Unduh atau pulihkan data database</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'user-tab', null, 'Hak Akses Pengguna')">
+                    <span class="mobile-settings-cat-icon bg-success-subtle text-success"><i class="fas fa-users"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Manajemen Hak Akses Pengguna</strong>
+                        <small>Atur izin menu untuk kasir/staf</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+            </div>
+            <?php endif; ?>
+        </div>
+
         <div class="row">
-            <div class="col-md-3">
-                <!-- Menu Pengaturan (Sidebar Kiri) -->
+            <div class="col-md-3 d-none d-md-block">
+                <!-- Menu Pengaturan (Sidebar Kiri - Desktop/Tablet) -->
                 <div class="list-group settings-primary-nav">
                     <button type="button" class="list-group-item list-group-item-action active" data-bs-toggle="list" onclick="showTab('keamanan', this)">
                         <i class="fas fa-lock me-1"></i> Keamanan
@@ -105,7 +191,14 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                     <?php endif; ?>
                 </div>
             </div>
-            <div class="col-md-9">
+            <div class="col-md-9" id="settingsContentCol">
+                <!-- Mobile Back-to-Categories Bar -->
+                <div id="mobileSettingsBackBar" class="d-md-none mobile-settings-back-bar mb-3" style="display:none;">
+                    <button type="button" class="btn btn-light border mobile-settings-back-btn" onclick="backToMobileSettingsMenu()">
+                        <i class="fas fa-arrow-left me-1"></i> Kategori
+                    </button>
+                    <span class="mobile-settings-active-title text-truncate" id="mobileSettingsActiveTitle">Pengaturan</span>
+                </div>
                 <!-- Konten Pengaturan -->
                 
                 <!-- Tab: Keamanan -->
@@ -1054,6 +1147,8 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                                                     <p class="card-text text-muted small mb-2">Kembalikan database dari file backup</p>
                                                     <p class="text-warning small mb-2"><i class="fas fa-exclamation-triangle"></i> Hati-hati: Proses ini akan menimpa data saat ini</p>
                                                     <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#restoreModal">
+                                                        <i class="fas fa-upload me-1"></i> Restore Database
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>
@@ -1343,7 +1438,7 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                             } else if (j.status === 'uncertain') {
                                 act = '<button type="button" class="btn btn-outline-warning btn-sm py-0 px-2" onclick="retryPrintJobFromSettings(\'' + escapeSettingsHtml(j.job_uid) + '\', true)" title="' + escapeSettingsHtml(j.uncertain_reason || 'Status belum pasti') + '">Cetak Ulang Manual</button>';
                             }
-                            return '<tr><td><code>' + escapeSettingsHtml(j.nomor_struk || j.job_type) + '</code></td><td>' + escapeSettingsHtml(j.printer_name || j.target_mode) + '</td><td><span class="badge ' + bCls + '">' + escapeSettingsHtml(j.status) + '</span></td><td>' + escapeSettingsHtml(j.created_at || '') + '</td><td>' + act + '</td></tr>';
+                            return '<tr><td data-label="Struk / Tipe"><code>' + escapeSettingsHtml(j.nomor_struk || j.job_type) + '</code></td><td data-label="Target">' + escapeSettingsHtml(j.printer_name || j.target_mode) + '</td><td data-label="Status"><span class="badge ' + bCls + '">' + escapeSettingsHtml(j.status) + '</span></td><td data-label="Waktu">' + escapeSettingsHtml(j.created_at || '') + '</td><td data-label="Aksi">' + act + '</td></tr>';
                         }).join('');
                     }
                 }
@@ -1399,56 +1494,95 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
             <?php echo json_encode($settings['nama_printer_kecil'] ?? ($settings['nama_printer_penjualan'] ?? ($settings['nama_printer_besar'] ?? ''))); ?>
         );
 
+        function openMobileSettingCategory(mainTab, subTabId, innerPillId, titleText) {
+            var catList = document.getElementById('mobileSettingsCategoryList');
+            var contentCol = document.getElementById('settingsContentCol');
+            var backBar = document.getElementById('mobileSettingsBackBar');
+            var titleEl = document.getElementById('mobileSettingsActiveTitle');
+
+            if (subTabId) {
+                var trigger = document.getElementById(subTabId);
+                if (trigger && window.bootstrap && bootstrap.Tab) {
+                    bootstrap.Tab.getOrCreateInstance(trigger).show();
+                }
+            }
+            if (innerPillId) {
+                var pillTrigger = document.getElementById(innerPillId);
+                if (pillTrigger && window.bootstrap && bootstrap.Tab) {
+                    bootstrap.Tab.getOrCreateInstance(pillTrigger).show();
+                }
+            }
+
+            showTab(mainTab);
+
+            var menuButtons = document.querySelectorAll('.settings-primary-nav .list-group-item');
+            menuButtons.forEach(function(btn) {
+                btn.classList.remove('active');
+                if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('" + mainTab + "'") !== -1) {
+                    btn.classList.add('active');
+                }
+            });
+
+            if (window.innerWidth < 768) {
+                if (catList) catList.style.display = 'none';
+                if (contentCol) contentCol.style.display = 'block';
+                if (backBar) backBar.style.display = 'flex';
+                if (titleEl && titleText) titleEl.textContent = titleText;
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+
+        function backToMobileSettingsMenu() {
+            var catList = document.getElementById('mobileSettingsCategoryList');
+            var contentCol = document.getElementById('settingsContentCol');
+            var backBar = document.getElementById('mobileSettingsBackBar');
+            if (window.innerWidth < 768) {
+                if (catList) catList.style.display = 'block';
+                if (contentCol) contentCol.style.display = 'none';
+                if (backBar) backBar.style.display = 'none';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+
         (function() {
             var params = new URLSearchParams(window.location.search);
             var tab = params.get('tab');
-            if (tab === 'user') {
-                var trigger = document.getElementById('user-tab');
-                if (trigger && window.bootstrap && bootstrap.Tab) {
-                    var tabInstance = bootstrap.Tab.getOrCreateInstance(trigger);
-                    tabInstance.show();
-                }
 
-                showTab('aplikasi');
-                var menuButtons = document.querySelectorAll('.list-group-item');
-                menuButtons.forEach(function(btn) {
-                    btn.classList.remove('active');
-                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('aplikasi')") !== -1) {
-                        btn.classList.add('active');
-                    }
-                });
+            if (tab === 'user') {
+                openMobileSettingCategory('aplikasi', 'user-tab', null, 'Hak Akses Pengguna');
             } else if (tab === 'poin') {
-                showTab('poin');
-                var menuButtons = document.querySelectorAll('.list-group-item');
-                menuButtons.forEach(function(btn) {
-                    btn.classList.remove('active');
-                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('poin')") !== -1) {
-                        btn.classList.add('active');
-                    }
-                });
+                openMobileSettingCategory('poin', null, null, 'Pengaturan Poin');
             } else if (tab === 'pajak') {
-                showTab('pajak');
-                var menuButtons = document.querySelectorAll('.list-group-item');
-                menuButtons.forEach(function(btn) {
-                    btn.classList.remove('active');
-                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('pajak')") !== -1) {
-                        btn.classList.add('active');
-                    }
-                });
+                openMobileSettingCategory('pajak', null, null, 'Pengaturan Pajak');
             } else if (tab === 'printer') {
-                var ptrTrigger = document.getElementById('printer-tab');
-                if (ptrTrigger && window.bootstrap && bootstrap.Tab) {
-                    bootstrap.Tab.getOrCreateInstance(ptrTrigger).show();
+                openMobileSettingCategory('aplikasi', 'printer-tab', 'printer-setup-tab', 'Printer & Bluetooth');
+            } else if (tab === 'printer-layout') {
+                openMobileSettingCategory('aplikasi', 'printer-tab', 'printer-layout-tab', 'Layout Printer Struk');
+            } else if (tab === 'toko') {
+                openMobileSettingCategory('aplikasi', 'toko-tab', null, 'Pengaturan Toko');
+            } else if (tab === 'backup') {
+                openMobileSettingCategory('aplikasi', 'backup-tab', null, 'Backup & Restore');
+            } else if (tab === 'stok') {
+                openMobileSettingCategory('stok', null, null, 'Pengaturan Stok');
+            } else if (tab === 'keamanan') {
+                openMobileSettingCategory('keamanan', null, null, 'Keamanan & Password');
+            } else {
+                // Default mobile entry: show vertical category menu first so touching any section is 1-tap
+                if (window.innerWidth < 768) {
+                    backToMobileSettingsMenu();
                 }
-                showTab('aplikasi');
-                var menuButtons = document.querySelectorAll('.list-group-item');
-                menuButtons.forEach(function(btn) {
-                    btn.classList.remove('active');
-                    if (btn.getAttribute('onclick') && btn.getAttribute('onclick').indexOf("showTab('aplikasi')") !== -1) {
-                        btn.classList.add('active');
-                    }
-                });
             }
+
+            window.addEventListener('resize', function() {
+                var contentCol = document.getElementById('settingsContentCol');
+                var catList = document.getElementById('mobileSettingsCategoryList');
+                if (window.innerWidth >= 768) {
+                    if (contentCol) contentCol.style.display = 'block';
+                } else if (catList && catList.style.display !== 'none') {
+                    if (contentCol) contentCol.style.display = 'none';
+                }
+            });
+
             hitungSimulasiPoin();
             hitungSimulasiPajak();
         })();

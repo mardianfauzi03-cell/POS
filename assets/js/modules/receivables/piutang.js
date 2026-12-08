@@ -8,6 +8,22 @@
  * @param {string} nomor - Nomor Faktur
  * @param {number} sisa - Sisa Piutang
  */
+function escapeHtmlPiutang(val) {
+    return String(val === null || val === undefined ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function formatLocalYmd(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
 function bayarPiutang(id, nomor, sisa) {
     document.getElementById('bayar_piutang_id').value = id;
     document.getElementById('bayar_nomor_faktur').value = nomor;
@@ -17,8 +33,8 @@ function bayarPiutang(id, nomor, sisa) {
     jumlahInput.value = sisa;
     jumlahInput.max = sisa;
     
-    // Validate payment amount on input
-    jumlahInput.addEventListener('input', function() {
+    // Validate payment amount on input (assign single handler without stacking)
+    jumlahInput.oninput = function() {
         const value = parseFloat(this.value);
         if (value > sisa) {
             this.value = sisa;
@@ -26,7 +42,7 @@ function bayarPiutang(id, nomor, sisa) {
         if (value < 0) {
             this.value = 0;
         }
-    });
+    };
     
     const modal = new bootstrap.Modal(document.getElementById('bayarPiutangModal'));
     modal.show();
@@ -50,38 +66,36 @@ function filterPiutangTable() {
     const tempoFilter = document.getElementById('filterJatuhTempoPiutang') ? document.getElementById('filterJatuhTempoPiutang').value : '';
 
     const rows = document.querySelectorAll('#piutangTableBody tr');
+    const mobileCards = document.querySelectorAll('#mobilePiutangList .mobile-crud-item');
     let visibleCount = 0;
 
-    const todayStr = new Date().toISOString().slice(0, 10);
     const now = new Date();
+    const todayStr = formatLocalYmd(now);
     const startOfWeek = new Date(now);
     startOfWeek.setDate(now.getDate() - now.getDay());
     const endOfWeek = new Date(now);
     endOfWeek.setDate(now.getDate() + (6 - now.getDay()));
-    const startOfWeekStr = startOfWeek.toISOString().slice(0, 10);
-    const endOfWeekStr = endOfWeek.toISOString().slice(0, 10);
+    const startOfWeekStr = formatLocalYmd(startOfWeek);
+    const endOfWeekStr = formatLocalYmd(endOfWeek);
 
     const yearMonth = todayStr.slice(0, 7);
 
-    rows.forEach(row => {
-        const faktur = row.getAttribute('data-faktur') || '';
-        const pelanggan = row.getAttribute('data-pelanggan') || '';
-        const struk = row.getAttribute('data-struk') || '';
-        const catatan = row.getAttribute('data-catatan') || '';
-        const status = row.getAttribute('data-status') || '';
-        const tempo = row.getAttribute('data-tempo') || '';
+    const matchPiutangItem = (el) => {
+        const faktur = el.getAttribute('data-faktur') || '';
+        const pelanggan = el.getAttribute('data-pelanggan') || '';
+        const struk = el.getAttribute('data-struk') || '';
+        const catatan = el.getAttribute('data-catatan') || '';
+        const status = el.getAttribute('data-status') || '';
+        const tempo = el.getAttribute('data-tempo') || '';
 
-        // Query check
         const matchQuery = !query || 
             faktur.includes(query) || 
             pelanggan.includes(query) || 
             struk.includes(query) || 
             catatan.includes(query);
 
-        // Status check
         const matchStatus = !statusFilter || status === statusFilter;
 
-        // Tempo check
         let matchTempo = true;
         if (tempoFilter === 'today') {
             matchTempo = (tempo === todayStr);
@@ -93,13 +107,32 @@ function filterPiutangTable() {
             matchTempo = (tempo < todayStr && status !== 'paid');
         }
 
-        if (matchQuery && matchStatus && matchTempo) {
+        return matchQuery && matchStatus && matchTempo;
+    };
+
+    rows.forEach(row => {
+        if (matchPiutangItem(row)) {
             row.style.display = '';
             visibleCount++;
         } else {
             row.style.display = 'none';
         }
     });
+
+    let mobileVisible = 0;
+    mobileCards.forEach(card => {
+        if (matchPiutangItem(card)) {
+            card.style.display = '';
+            mobileVisible++;
+        } else {
+            card.style.display = 'none';
+        }
+    });
+
+    const mobileEmpty = document.getElementById('mobilePiutangEmpty');
+    if (mobileEmpty) {
+        mobileEmpty.style.display = mobileVisible === 0 ? 'block' : 'none';
+    }
 
     updatePiutangBadge(visibleCount, rows.length);
 }
@@ -112,17 +145,13 @@ function sortPiutangTable() {
     if (!sortSelect) return;
     const sortVal = sortSelect.value;
     const tbody = document.getElementById('piutangTableBody');
-    if (!tbody) return;
+    const mobileList = document.getElementById('mobilePiutangList');
 
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-
-    rows.sort((a, b) => {
+    const sortPiutangComparator = (a, b) => {
         const idA = parseInt(a.getAttribute('data-id')) || 0;
         const idB = parseInt(b.getAttribute('data-id')) || 0;
         const sisaA = parseFloat(a.getAttribute('data-sisa')) || 0;
         const sisaB = parseFloat(b.getAttribute('data-sisa')) || 0;
-        const totalA = parseFloat(a.getAttribute('data-total')) || 0;
-        const totalB = parseFloat(b.getAttribute('data-total')) || 0;
         const tempoA = a.getAttribute('data-tempo') || '';
         const tempoB = b.getAttribute('data-tempo') || '';
         const pelA = a.getAttribute('data-pelanggan') || '';
@@ -146,9 +175,19 @@ function sortPiutangTable() {
             default:
                 return idB - idA;
         }
-    });
+    };
 
-    rows.forEach(r => tbody.appendChild(r));
+    if (tbody) {
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        rows.sort(sortPiutangComparator);
+        rows.forEach(r => tbody.appendChild(r));
+    }
+
+    if (mobileList) {
+        const cards = Array.from(mobileList.querySelectorAll('.mobile-crud-item'));
+        cards.sort(sortPiutangComparator);
+        cards.forEach(c => mobileList.appendChild(c));
+    }
 }
 
 function updatePiutangBadge(visible, total) {
@@ -398,12 +437,12 @@ function renderPiutangImportPreview(rows) {
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td>${i + 1}</td>
-            <td><span class="badge bg-light text-dark">${r.nomor_faktur || '(Otomatis)'}</span></td>
-            <td><strong>${r.nama_pelanggan}</strong></td>
+            <td><span class="badge bg-light text-dark">${escapeHtmlPiutang(r.nomor_faktur) || '(Otomatis)'}</span></td>
+            <td><strong>${escapeHtmlPiutang(r.nama_pelanggan)}</strong></td>
             <td>Rp ${r.total_jumlah.toLocaleString('id-ID')}</td>
             <td>Rp ${r.jumlah_dibayar.toLocaleString('id-ID')}</td>
             <td style="color: #dc2626; font-weight: bold;">Rp ${r.sisa_jumlah.toLocaleString('id-ID')}</td>
-            <td>${r.tanggal_jatuh_tempo || '-'}</td>
+            <td>${escapeHtmlPiutang(r.tanggal_jatuh_tempo) || '-'}</td>
         `;
         tbody.appendChild(tr);
     }

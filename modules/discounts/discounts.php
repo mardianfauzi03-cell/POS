@@ -87,6 +87,8 @@ foreach ($discounts as $d) {
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link rel="stylesheet" href="discounts.css?v=<?php echo time(); ?>">
 </head>
 <body class="font-aria-readable">
@@ -110,14 +112,14 @@ foreach ($discounts as $d) {
             <!-- Header Page Action -->
             <div class="d-sm-flex align-items-center justify-content-between mb-4">
                 <div>
-                    <h1 class="h3 mb-1 text-gray-800 fw-bold">
-                        <i class="bi bi-tags-fill text-primary me-2"></i>Pengaturan Diskon & Promo
+                    <h1 class="h3 mb-1 text-gray-800 fw-bold mobile-hide-dup-title">
+                        <i class="fas fa-tags text-primary me-2"></i>Pengaturan Diskon & Promo
                     </h1>
                     <p class="text-muted small mb-0">Kelola aturan promo, diskon otomatis, dan masa berlaku potongan harga untuk kasir.</p>
                 </div>
-                <div class="mt-3 mt-sm-0">
-                    <button type="button" class="btn btn-primary shadow-sm" onclick="openAddDiscountModal()">
-                        <i class="bi bi-plus-circle me-1"></i> Tambah Promo Baru
+                <div class="mt-2 mt-sm-0">
+                    <button type="button" class="btn btn-primary shadow-sm w-100 w-sm-auto" onclick="openAddDiscountModal()">
+                        <i class="fas fa-plus-circle me-1"></i> Tambah Promo Baru
                     </button>
                 </div>
             </div>
@@ -126,58 +128,166 @@ foreach ($discounts as $d) {
             <div id="alertContainer"></div>
 
             <!-- Stats Cards Row -->
-            <div class="row g-3 mb-4">
-                <div class="col-xl-3 col-md-6">
+            <div class="row g-2 g-md-3 mb-4">
+                <div class="col-xl-3 col-6">
                     <div class="discount-stat-card">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
                                 <div class="stat-title text-primary">Total Promo</div>
                                 <div class="stat-number"><?= $total_discounts ?></div>
                             </div>
-                            <div class="stat-icon text-primary"><i class="bi bi-percent"></i></div>
+                            <div class="stat-icon text-primary"><i class="fas fa-percent"></i></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-xl-3 col-md-6">
+                <div class="col-xl-3 col-6">
                     <div class="discount-stat-card stat-active">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
                                 <div class="stat-title text-success">Sedang Aktif</div>
                                 <div class="stat-number text-success"><?= $active_count ?></div>
                             </div>
-                            <div class="stat-icon text-success"><i class="bi bi-check-circle-fill"></i></div>
+                            <div class="stat-icon text-success"><i class="fas fa-check-circle"></i></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-xl-3 col-md-6">
+                <div class="col-xl-3 col-6">
                     <div class="discount-stat-card stat-upcoming">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
                                 <div class="stat-title text-info">Akan Datang</div>
                                 <div class="stat-number text-info"><?= $upcoming_count ?></div>
                             </div>
-                            <div class="stat-icon text-info"><i class="bi bi-calendar-event-fill"></i></div>
+                            <div class="stat-icon text-info"><i class="fas fa-calendar-alt"></i></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-xl-3 col-md-6">
+                <div class="col-xl-3 col-6">
                     <div class="discount-stat-card stat-expired">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
                                 <div class="stat-title text-danger">Kadaluarsa / Berakhir</div>
                                 <div class="stat-number text-danger"><?= $expired_count ?></div>
                             </div>
-                            <div class="stat-icon text-danger"><i class="bi bi-clock-history"></i></div>
+                            <div class="stat-icon text-danger"><i class="fas fa-history"></i></div>
                         </div>
                     </div>
                 </div>
             </div>
 
+            <!-- Mobile Card List View -->
+            <div class="mobile-only-view mobile-crud-container mb-4" data-mobile-crud-container>
+                <div class="mobile-crud-toolbar mb-3">
+                    <div class="mobile-crud-search-wrap">
+                        <i class="fas fa-search mobile-crud-search-icon"></i>
+                        <input type="text" class="form-control mobile-crud-search" data-crud-search placeholder="Cari nama promo, kategori, produk...">
+                        <button type="button" class="mobile-crud-clear" data-crud-clear aria-label="Hapus pencarian" style="display:none;">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="mobile-crud-pills">
+                        <button type="button" class="mobile-crud-pill active" data-filter-value="">Semua (<?= $total_discounts ?>)</button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="active">Aktif (<?= $active_count ?>)</button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="upcoming">Akan Datang (<?= $upcoming_count ?>)</button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="expired">Berakhir (<?= $expired_count ?>)</button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="inactive">Nonaktif (<?= $inactive_count ?>)</button>
+                    </div>
+                </div>
+
+                <div class="mobile-crud-list">
+                    <?php if (empty($discounts)): ?>
+                        <div class="mobile-crud-empty">
+                            <i class="fas fa-tags"></i>
+                            Belum ada aturan diskon yang dibuat.
+                        </div>
+                    <?php else: ?>
+                        <?php foreach ($discounts as $d):
+                            if ($d['is_active'] == 0) {
+                                $statusKey = 'inactive';
+                                $statusBadgeMobile = '<span class="badge-status status-inactive"><i class="fas fa-minus-circle"></i> Nonaktif</span>';
+                            } elseif ($today < $d['start_date']) {
+                                $statusKey = 'upcoming';
+                                $statusBadgeMobile = '<span class="badge-status status-upcoming"><i class="fas fa-hourglass-half"></i> Akan Datang</span>';
+                            } elseif ($today > $d['end_date']) {
+                                $statusKey = 'expired';
+                                $statusBadgeMobile = '<span class="badge-status status-expired"><i class="fas fa-times-circle"></i> Berakhir</span>';
+                            } else {
+                                $statusKey = 'active';
+                                $statusBadgeMobile = '<span class="badge-status status-active"><i class="fas fa-check-circle"></i> Aktif</span>';
+                            }
+
+                            $nilaiLabel = ($d['jenis_metode'] === 'persen')
+                                ? ((float)$d['nilai_diskon'] . '%')
+                                : ('Rp ' . number_format($d['nilai_diskon'], 0, ',', '.'));
+
+                            if ($d['cakupan'] === 'semua') {
+                                $scopeText = 'Semua Produk';
+                            } elseif ($d['cakupan'] === 'kategori') {
+                                $scopeText = 'Kategori: ' . ($d['nama_kategori'] ?? 'Tidak Diketahui');
+                            } else {
+                                $scopeText = ($d['nama_barang'] ?? 'Produk') . (!empty($d['nama_satuan']) ? ' (' . $d['nama_satuan'] . ')' : ' (Semua Satuan)');
+                            }
+
+                            $searchStr = strtolower(($d['nama_promo'] ?? '') . ' ' . $scopeText . ' ' . ($d['keterangan'] ?? ''));
+                        ?>
+                        <article class="mobile-crud-item"
+                            data-filter="<?= $statusKey ?>"
+                            data-search="<?= htmlspecialchars($searchStr) ?>">
+                            <div class="mobile-crud-card-top">
+                                <div class="mobile-crud-card-main">
+                                    <div class="mobile-crud-card-title"><?= htmlspecialchars($d['nama_promo']) ?></div>
+                                    <div class="mobile-crud-card-subtitle"><?= htmlspecialchars($scopeText) ?></div>
+                                </div>
+                                <?= $statusBadgeMobile ?>
+                            </div>
+
+                            <div class="mobile-crud-metric-row">
+                                <div>
+                                    <div class="mobile-crud-metric-label">Potongan</div>
+                                    <div class="mobile-crud-metric-value text-primary"><?= htmlspecialchars($nilaiLabel) ?></div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="mobile-crud-metric-label">Periode</div>
+                                    <div class="small fw-semibold text-dark">
+                                        <?= date('d/m/y', strtotime($d['start_date'])) ?> - <?= date('d/m/y', strtotime($d['end_date'])) ?>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <?php if (!empty($d['keterangan'])): ?>
+                                <div class="small text-muted mb-2"><?= htmlspecialchars($d['keterangan']) ?></div>
+                            <?php endif; ?>
+
+                            <div class="mobile-crud-actions align-items-center">
+                                <div class="d-flex align-items-center gap-2 me-auto">
+                                    <label class="custom-switch-ios mb-0" title="Aktifkan / nonaktifkan">
+                                        <input type="checkbox" onchange="toggleDiscountStatus(<?= $d['id'] ?>)" <?= $d['is_active'] == 1 ? 'checked' : '' ?>>
+                                        <span class="slider-ios"></span>
+                                    </label>
+                                    <span class="small fw-semibold text-muted"><?= $d['is_active'] == 1 ? 'Aktif' : 'Off' ?></span>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary btn-sm" onclick="editDiscount(<?= $d['id'] ?>)">
+                                    <i class="fas fa-edit me-1"></i>Edit
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteDiscount(<?= $d['id'] ?>, '<?= htmlspecialchars(addslashes($d['nama_promo'])) ?>')">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            </div>
+                        </article>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+                <div class="mobile-crud-empty" data-crud-empty style="display:none;">
+                    <i class="fas fa-search"></i>
+                    Tidak ada promo yang cocok dengan pencarian.
+                </div>
+            </div>
+
             <!-- Table Card -->
-            <div class="card card-discount-table shadow mb-4">
+            <div class="card card-discount-table shadow mb-4 desktop-table-hide-mobile">
                 <div class="card-header py-3 d-flex justify-content-between align-items-center">
                     <h6 class="m-0 font-weight-bold text-primary">
-                        <i class="bi bi-list-stars me-1"></i> Daftar Aturan Diskon & Promo
+                        <i class="fas fa-list-ul me-1"></i> Daftar Aturan Diskon & Promo
                     </h6>
                     <div class="badge bg-light text-dark border">
                         Hari Ini: <span class="fw-bold"><?= date('d/m/Y') ?></span>
@@ -202,10 +312,10 @@ foreach ($discounts as $d) {
                                 <?php if (empty($discounts)): ?>
                                     <tr>
                                         <td colspan="8" class="text-center py-5 text-muted">
-                                            <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
+                                            <i class="fas fa-inbox fs-1 d-block mb-2 text-secondary"></i>
                                             Belum ada aturan diskon yang dibuat.<br>
                                             <button class="btn btn-sm btn-outline-primary mt-2" onclick="openAddDiscountModal()">
-                                                <i class="bi bi-plus-lg me-1"></i> Buat Diskon Pertama
+                                                <i class="fas fa-plus me-1"></i> Buat Diskon Pertama
                                             </button>
                                         </td>
                                     </tr>
@@ -216,24 +326,24 @@ foreach ($discounts as $d) {
                                         // Kalkulasi status masa aktif
                                         $status_badge = '';
                                         if ($d['is_active'] == 0) {
-                                            $status_badge = '<span class="badge-status status-inactive"><i class="bi bi-dash-circle"></i> Nonaktif</span>';
+                                            $status_badge = '<span class="badge-status status-inactive"><i class="fas fa-minus-circle"></i> Nonaktif</span>';
                                         } elseif ($today < $d['start_date']) {
-                                            $status_badge = '<span class="badge-status status-upcoming"><i class="bi bi-hourglass-split"></i> Akan Datang</span>';
+                                            $status_badge = '<span class="badge-status status-upcoming"><i class="fas fa-hourglass-half"></i> Akan Datang</span>';
                                         } elseif ($today > $d['end_date']) {
-                                            $status_badge = '<span class="badge-status status-expired"><i class="bi bi-x-circle"></i> Berakhir</span>';
+                                            $status_badge = '<span class="badge-status status-expired"><i class="fas fa-times-circle"></i> Berakhir</span>';
                                         } else {
-                                            $status_badge = '<span class="badge-status status-active"><i class="bi bi-check-circle"></i> Aktif</span>';
+                                            $status_badge = '<span class="badge-status status-active"><i class="fas fa-check-circle"></i> Aktif</span>';
                                         }
 
                                         // Cakupan label
                                         $cakupan_badge = '';
                                         if ($d['cakupan'] === 'semua') {
-                                            $cakupan_badge = '<span class="badge-scope scope-all"><i class="bi bi-grid-fill me-1"></i>Semua Produk</span>';
+                                            $cakupan_badge = '<span class="badge-scope scope-all"><i class="fas fa-th me-1"></i>Semua Produk</span>';
                                         } elseif ($d['cakupan'] === 'kategori') {
-                                            $cakupan_badge = '<span class="badge-scope scope-category"><i class="bi bi-tag-fill me-1"></i>Kategori: ' . htmlspecialchars($d['nama_kategori'] ?? 'Tidak Diketahui') . '</span>';
+                                            $cakupan_badge = '<span class="badge-scope scope-category"><i class="fas fa-tag me-1"></i>Kategori: ' . htmlspecialchars($d['nama_kategori'] ?? 'Tidak Diketahui') . '</span>';
                                         } elseif ($d['cakupan'] === 'produk') {
-                                            $satuan_info = !empty($d['nama_satuan']) ? ' <span class="badge bg-primary ms-1" style="font-size: 11px;"><i class="bi bi-box me-1"></i>Satuan: ' . htmlspecialchars($d['nama_satuan']) . '</span>' : ' <span class="badge bg-secondary ms-1" style="font-size: 10px;">Semua Satuan</span>';
-                                            $cakupan_badge = '<span class="badge-scope scope-product"><i class="bi bi-box-seam me-1"></i>' . htmlspecialchars($d['nama_barang'] ?? 'Produk') . '</span>' . $satuan_info;
+                                            $satuan_info = !empty($d['nama_satuan']) ? ' <span class="badge bg-primary ms-1" style="font-size: 11px;"><i class="fas fa-box me-1"></i>Satuan: ' . htmlspecialchars($d['nama_satuan']) . '</span>' : ' <span class="badge bg-secondary ms-1" style="font-size: 10px;">Semua Satuan</span>';
+                                            $cakupan_badge = '<span class="badge-scope scope-product"><i class="fas fa-box-open me-1"></i>' . htmlspecialchars($d['nama_barang'] ?? 'Produk') . '</span>' . $satuan_info;
                                         }
                                     ?>
                                         <tr id="row-discount-<?= $d['id'] ?>">
@@ -270,10 +380,10 @@ foreach ($discounts as $d) {
                                             <td class="text-center pe-3">
                                                 <div class="btn-group btn-group-sm" role="group">
                                                     <button type="button" class="btn btn-outline-primary" onclick="editDiscount(<?= $d['id'] ?>)" title="Edit Diskon">
-                                                        <i class="bi bi-pencil-square"></i>
+                                                        <i class="fas fa-edit"></i>
                                                     </button>
                                                     <button type="button" class="btn btn-outline-danger" onclick="deleteDiscount(<?= $d['id'] ?>, '<?= htmlspecialchars(addslashes($d['nama_promo'])) ?>')" title="Hapus Diskon">
-                                                        <i class="bi bi-trash"></i>
+                                                        <i class="fas fa-trash-alt"></i>
                                                     </button>
                                                 </div>
                                             </td>
@@ -289,7 +399,7 @@ foreach ($discounts as $d) {
     </div>
 
     <!-- Modal Tambah / Edit Promo Diskon -->
-    <div class="modal fade" id="discountModal" tabindex="-1" aria-labelledby="discountModalTitle" aria-hidden="true">
+    <div class="modal fade mobile-management-modal" id="discountModal" tabindex="-1" aria-labelledby="discountModalTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <form id="discountForm" onsubmit="saveDiscount(event)">
@@ -298,7 +408,7 @@ foreach ($discounts as $d) {
 
                     <div class="modal-header">
                         <h5 class="modal-title fw-bold" id="discountModalTitle">
-                            <i class="bi bi-tag-fill text-primary me-2"></i>Tambah Promo Diskon
+                            <i class="fas fa-tag text-primary me-2"></i>Tambah Promo Diskon
                         </h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
@@ -397,7 +507,7 @@ foreach ($discounts as $d) {
                     <div class="modal-footer">
                         <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
                         <button type="submit" class="btn btn-primary" id="btnSubmitDiscount">
-                            <i class="bi bi-save me-1"></i> Simpan Promo
+                            <i class="fas fa-save me-1"></i> Simpan Promo
                         </button>
                     </div>
                 </form>
@@ -408,6 +518,7 @@ foreach ($discounts as $d) {
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="discounts.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

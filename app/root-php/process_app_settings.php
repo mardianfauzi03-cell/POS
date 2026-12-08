@@ -188,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'type' => 'danger',
                 'message' => 'Error preparing statement: ' . $conn->error
             ];
-            header('Location: ../../modules/settings/settings.php');
+            header('Location: ../../modules/settings/settings.php?tab=printer-layout');
             exit;
         }
         
@@ -229,7 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
         }
         $stmt->close();
-        header('Location: ../../modules/settings/settings.php');
+        header('Location: ../../modules/settings/settings.php?tab=printer-layout');
         exit;
     }
     
@@ -750,7 +750,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $stmt->close();
-    header('Location: ../../modules/settings/settings.php');
+    header('Location: ../../modules/settings/settings.php?tab=toko');
     exit;
 }
 

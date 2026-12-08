@@ -1,0 +1,67 @@
+/* Mobile Responsive Styles for Piutang & Detail Piutang (Scoped <= 767.98px) */
+
+@media (max-width: 767.98px) {
+    .mobile-receivables-sisa {
+        font-size: 18px;
+        font-weight: 800;
+        color: #dc2626;
+        letter-spacing: -0.02em;
+    }
+
+    .mobile-receivables-sisa.is-paid {
+        color: #16a34a;
+    }
+
+    .mobile-receivables-summary-banner {
+        border-radius: 14px;
+        padding: 12px 14px;
+    }
+
+    .mobile-receivables-info-kv {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+
+    .mobile-receivables-info-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 6px 0;
+        border-bottom: 1px dashed #e2e8f0;
+        font-size: 13px;
+    }
+
+    .mobile-receivables-info-row:last-child {
+        border-bottom: none;
+    }
+
+    .mobile-receivables-info-label {
+        color: #64748b;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+
+    .mobile-receivables-info-val {
+        color: #0f172a;
+        font-weight: 600;
+        text-align: right;
+        word-break: break-word;
+    }
+
+    /* Ensure .table-borderless inside detail_piutang never forces horizontal scroll */
+    .mobile-receivables-kv-table {
+        width: 100%;
+        table-layout: fixed;
+    }
+
+    .mobile-receivables-kv-table th,
+    .mobile-receivables-kv-table td {
+        white-space: normal !important;
+        word-break: break-word;
+        vertical-align: top;
+        padding: 5px 4px !important;
+        font-size: 13px;
+    }
+}

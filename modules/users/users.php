@@ -21,6 +21,8 @@ enforceMenuAccess($conn, 'users');
     <!-- Common CSS -->
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/modules/users/users.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -65,9 +67,72 @@ enforceMenuAccess($conn, 'users');
                 </button>
             </div>
 
-            <div class="card">
+            <?php
+            $userRows = [];
+            $sql = "SELECT * FROM pengguna ORDER BY dibuat_pada DESC";
+            $result = $conn->query($sql);
+            if ($result && $result->num_rows > 0) {
+                while ($r = $result->fetch_assoc()) {
+                    $userRows[] = $r;
+                }
+            }
+            ?>
+
+            <!-- Mobile User Card List (< 768px) -->
+            <div class="mobile-only-view mb-4">
+                <div class="mobile-crud-container" data-mobile-crud-container data-active-filter="all">
+                    <div class="mobile-crud-toolbar">
+                        <div class="mobile-crud-search-wrap">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" class="form-control" data-crud-search placeholder="Cari username atau role...">
+                            <button type="button" class="btn-clear-search" data-crud-clear style="display:none;"><i class="fas fa-times"></i></button>
+                        </div>
+                        <div class="mobile-crud-pills">
+                            <button type="button" class="mobile-crud-pill active" data-filter-value="all">Semua <span class="pill-count"><?php echo count($userRows); ?></span></button>
+                            <button type="button" class="mobile-crud-pill" data-filter-value="admin">Admin</button>
+                            <button type="button" class="mobile-crud-pill" data-filter-value="user">User / Kasir</button>
+                        </div>
+                    </div>
+                    <div class="mobile-crud-list">
+                        <?php foreach ($userRows as $row):
+                            $uName = (string)($row['nama_pengguna'] ?? '');
+                            $role = strtolower((string)($row['peran'] ?? 'user'));
+                            $initials = strtoupper(substr(trim($uName) ?: 'US', 0, 2));
+                        ?>
+                        <div class="mobile-crud-item"
+                             data-filter="<?php echo htmlspecialchars($role); ?>"
+                             data-search="<?php echo htmlspecialchars(strtolower($uName . ' ' . $role . ' #' . $row['id']), ENT_QUOTES, 'UTF-8'); ?>">
+                            <div class="crud-avatar <?php echo $role === 'admin' ? 'tone-primary' : 'tone-info'; ?>"><?php echo htmlspecialchars($initials); ?></div>
+                            <div class="crud-info">
+                                <div class="crud-title"><?php echo htmlspecialchars($uName); ?></div>
+                                <div class="crud-sub">ID #<?php echo (int)$row['id']; ?> &bull; Dibuat <?php echo date('d/m/Y', strtotime($row['dibuat_pada'])); ?></div>
+                                <div class="crud-badges">
+                                    <span class="crud-pill-tag <?php echo $role === 'admin' ? 'status-primary' : 'status-info'; ?>"><?php echo ucfirst($role); ?></span>
+                                </div>
+                                <div class="crud-inline-actions">
+                                    <button type="button" class="btn btn-warning btn-edit-user" data-user='<?php echo htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8'); ?>'>
+                                        <i class="fas fa-edit me-1"></i> Edit
+                                    </button>
+                                    <button type="button" class="btn btn-danger btn-delete-user" data-id="<?php echo intval($row['id']); ?>">
+                                        <i class="fas fa-trash me-1"></i> Hapus
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                        <div class="mobile-crud-empty" data-crud-empty style="<?php echo empty($userRows) ? 'display:block;' : 'display:none;'; ?>">
+                            <i class="fas fa-users"></i>
+                            <div class="fw-bold text-dark">Belum ada pengguna</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Desktop Table (>= 768px) -->
+            <div class="card desktop-table-hide-mobile">
                 <div class="card-body">
-                    <table class="table table-striped">
+                    <div class="table-responsive">
+                    <table class="table table-striped mb-0">
                         <thead>
                             <tr>
                                 <th>ID</th>
@@ -79,10 +144,8 @@ enforceMenuAccess($conn, 'users');
                         </thead>
                         <tbody>
                             <?php
-                            $sql = "SELECT * FROM pengguna ORDER BY dibuat_pada DESC";
-                            $result = $conn->query($sql);
-                            if ($result && $result->num_rows > 0) {
-                                while ($row = $result->fetch_assoc()) {
+                            if (!empty($userRows)) {
+                                foreach ($userRows as $row) {
                                     echo "<tr>";
                                     echo "<td data-label='ID'>#" . $row['id'] . "</td>";
                                     echo "<td data-label='Username'><strong>" . htmlspecialchars($row['nama_pengguna']) . "</strong></td>";
@@ -102,6 +165,7 @@ enforceMenuAccess($conn, 'users');
                             ?>
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -220,6 +284,7 @@ enforceMenuAccess($conn, 'users');
         });
     </script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/users/users.js"></script>
 </body>
 </html>

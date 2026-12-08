@@ -16,7 +16,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $threshold = intval($_POST['low_stock_threshold']);
         if ($threshold < 1) { $threshold = 1; }
         $_SESSION['low_stock_threshold'] = $threshold;
-        echo "<script>alert('Pengaturan stok disimpan'); window.location='settings.php';</script>";
+        echo "<script>alert('Pengaturan stok disimpan'); window.location='settings.php?tab=stok';</script>";
         exit;
     }
 
@@ -27,12 +27,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $confirm_password = $_POST['confirm_password'] ?? '';
 
     if (strlen($new_password) < 6) {
-        echo "<script>alert('Password baru harus minimal 6 karakter'); window.location='settings.php';</script>";
+        echo "<script>alert('Password baru harus minimal 6 karakter'); window.location='settings.php?tab=keamanan';</script>";
         exit;
     }
 
     if ($new_password !== $confirm_password) {
-        echo "<script>alert('Password baru tidak cocok'); window.location='settings.php';</script>";
+        echo "<script>alert('Password baru tidak cocok'); window.location='settings.php?tab=keamanan';</script>";
         exit;
     }
 
@@ -58,12 +58,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $update_stmt->bind_param("ss", $new_hash, $username);
             $update_stmt->execute();
 
-            echo "<script>alert('Password berhasil diubah'); window.location='settings.php';</script>";
+            echo "<script>alert('Password berhasil diubah'); window.location='settings.php?tab=keamanan';</script>";
         } else {
-            echo "<script>alert('Password lama salah'); window.location='settings.php';</script>";
+            echo "<script>alert('Password lama salah'); window.location='settings.php?tab=keamanan';</script>";
         }
     } else {
-        echo "<script>alert('User tidak ditemukan'); window.location='settings.php';</script>";
+        echo "<script>alert('User tidak ditemukan'); window.location='settings.php?tab=keamanan';</script>";
     }
 }
 ?>

@@ -1,5 +1,13 @@
 <?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    http_response_code(401);
+    echo json_encode(['error' => 'Unauthorized']);
+    exit;
+}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+enforceMenuAccess($conn, 'products');
 
 if (isset($_GET['id'])) {
     $id = $_GET['id'];

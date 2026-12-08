@@ -10,12 +10,20 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 // Enforce menu access - izinkan jika memiliki akses ke menu 'receivables'
 enforceMenuAccess($conn, 'receivables');
 
-$piutang_id = $_GET['id'] ?? 0;
-$piutang = $conn->query("SELECT p.*, pel.nama as nama_pelanggan, pel.telepon, pel.alamat, u.nama_pengguna as dibuat_oleh_nama 
+$piutang_id = intval($_GET['id'] ?? 0);
+$piutang = null;
+$stmtPiutang = $conn->prepare("SELECT p.*, pel.nama as nama_pelanggan, pel.telepon, pel.alamat, u.nama_pengguna as dibuat_oleh_nama 
                          FROM piutang p 
                          LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
                          LEFT JOIN pengguna u ON p.dibuat_oleh = u.id 
-                         WHERE p.id = $piutang_id")->fetch_assoc();
+                         WHERE p.id = ?");
+if ($stmtPiutang) {
+    $stmtPiutang->bind_param('i', $piutang_id);
+    $stmtPiutang->execute();
+    $resPiutang = $stmtPiutang->get_result();
+    $piutang = $resPiutang ? $resPiutang->fetch_assoc() : null;
+    $stmtPiutang->close();
+}
 
 if (!$piutang) {
     $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Piutang tidak ditemukan'];
@@ -23,11 +31,21 @@ if (!$piutang) {
     exit;
 }
 
-$pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nama 
+$pembayaran_rows = [];
+$stmtPembayaran = $conn->prepare("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nama 
                                  FROM pembayaran_piutang pp 
                                  LEFT JOIN pengguna u ON pp.dibuat_oleh = u.id 
-                                 WHERE pp.piutang_id = $piutang_id 
+                                 WHERE pp.piutang_id = ? 
                                  ORDER BY pp.tanggal_pembayaran DESC");
+if ($stmtPembayaran) {
+    $stmtPembayaran->bind_param('i', $piutang_id);
+    $stmtPembayaran->execute();
+    $resPembayaran = $stmtPembayaran->get_result();
+    while ($resPembayaran && $pr = $resPembayaran->fetch_assoc()) {
+        $pembayaran_rows[] = $pr;
+    }
+    $stmtPembayaran->close();
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -39,6 +57,8 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/modules/receivables/detail_piutang.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-receivables.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <?php include '../../templates/sidebar.php'; ?>
@@ -69,7 +89,7 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
             <div class="card-body">
                 <div class="row">
                     <div class="col-md-6">
-                        <table class="table table-borderless">
+                        <table class="table table-borderless mobile-receivables-kv-table">
                             <tr>
                                 <th width="40%">No. Faktur:</th>
                                 <td><?php echo htmlspecialchars($piutang['nomor_faktur']); ?></td>
@@ -93,7 +113,7 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
                         </table>
                     </div>
                     <div class="col-md-6">
-                        <table class="table table-borderless">
+                        <table class="table table-borderless mobile-receivables-kv-table">
                             <tr>
                                 <th width="40%">Total Jumlah:</th>
                                 <td>Rp <?php echo number_format($piutang['total_jumlah'], 0, ',', '.'); ?></td>
@@ -140,7 +160,33 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
                 <h5>Riwayat Pembayaran</h5>
             </div>
             <div class="card-body">
-                <?php if ($pembayaran_list->num_rows > 0): ?>
+                <?php if (!empty($pembayaran_rows)): ?>
+                <div class="mobile-only-view">
+                    <div class="mobile-crud-list">
+                        <?php foreach ($pembayaran_rows as $pembayaran):
+                            $metode_label = ['cash' => 'Cash', 'transfer' => 'Transfer', 'debit' => 'Debit', 'credit' => 'Credit'];
+                            $metodeTxt = $metode_label[$pembayaran['metode_pembayaran']] ?? strtoupper((string)$pembayaran['metode_pembayaran']);
+                        ?>
+                        <article class="mobile-crud-item">
+                            <div class="mobile-crud-card-top">
+                                <div class="mobile-crud-card-main">
+                                    <div class="mobile-crud-card-title text-success">Rp <?php echo number_format($pembayaran['jumlah_pembayaran'], 0, ',', '.'); ?></div>
+                                    <div class="mobile-crud-card-subtitle">
+                                        <span><?php echo date('d/m/Y H:i', strtotime($pembayaran['tanggal_pembayaran'])); ?></span>
+                                        <span>•</span>
+                                        <span><?php echo htmlspecialchars($pembayaran['dibuat_oleh_nama'] ?? '-'); ?></span>
+                                    </div>
+                                </div>
+                                <span class="badge bg-info-subtle text-info-emphasis border"><?php echo htmlspecialchars($metodeTxt); ?></span>
+                            </div>
+                            <?php if (!empty($pembayaran['catatan'])): ?>
+                            <div class="small text-muted"><?php echo htmlspecialchars($pembayaran['catatan']); ?></div>
+                            <?php endif; ?>
+                        </article>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <div class="desktop-table-hide-mobile">
                 <div class="table-responsive">
                 <table class="table table-striped">
                     <thead>
@@ -153,25 +199,26 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
                         </tr>
                     </thead>
                     <tbody>
-                        <?php while ($pembayaran = $pembayaran_list->fetch_assoc()): ?>
+                        <?php foreach ($pembayaran_rows as $pembayaran): ?>
                         <tr>
                             <td data-label="Tanggal"><?php echo date('d/m/Y H:i', strtotime($pembayaran['tanggal_pembayaran'])); ?></td>
                             <td data-label="Jumlah">Rp <?php echo number_format($pembayaran['jumlah_pembayaran'], 0, ',', '.'); ?></td>
                             <td data-label="Metode">
                                 <?php
                                 $metode_label = ['cash' => 'Cash', 'transfer' => 'Transfer', 'debit' => 'Debit', 'credit' => 'Credit'];
-                                echo $metode_label[$pembayaran['metode_pembayaran']];
+                                echo $metode_label[$pembayaran['metode_pembayaran']] ?? htmlspecialchars((string)$pembayaran['metode_pembayaran']);
                                 ?>
                             </td>
                             <td data-label="Catatan"><?php echo htmlspecialchars($pembayaran['catatan'] ?? '-'); ?></td>
                             <td data-label="Diproses Oleh"><?php echo htmlspecialchars($pembayaran['dibuat_oleh_nama'] ?? '-'); ?></td>
                         </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
                 </div>
+                </div>
                 <?php else: ?>
-                <p class="text-muted">Belum ada pembayaran untuk piutang ini.</p>
+                <p class="text-muted mb-0">Belum ada pembayaran untuk piutang ini.</p>
                 <?php endif; ?>
             </div>
         </div>
@@ -188,6 +235,7 @@ $pembayaran_list = $conn->query("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nam
                 <form method="post" action="process_pembayaran.php">
                     <div class="modal-body">
                         <input type="hidden" name="piutang_id" id="bayar_piutang_id">
+                        <input type="hidden" name="redirect_to" value="detail">
                         <div class="mb-3">
                             <label class="form-label">No. Faktur</label>
                             <input type="text" class="form-control" id="bayar_nomor_faktur" readonly>

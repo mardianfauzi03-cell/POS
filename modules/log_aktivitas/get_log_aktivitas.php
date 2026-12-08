@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
 ini_set('display_errors', 0);
 error_reporting(0);
@@ -11,6 +12,16 @@ ob_start();
 if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
     if (ob_get_length()) { ob_clean(); }
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+$userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+$allowedMap = ($role === 'admin') ? [] : getUserAllowedMenuMap($conn, $userId, $role);
+if (($role !== 'admin' && $role !== 'manager') || !canUserAccessMenu($allowedMap, 'activity_log', $role)) {
+    if (ob_get_length()) { ob_clean(); }
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Akses ditolak']);
     exit;
 }
 

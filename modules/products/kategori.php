@@ -21,6 +21,8 @@ enforceMenuAccess($conn, 'products');
     <!-- Common CSS -->
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/modules/products/products.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -85,8 +87,76 @@ enforceMenuAccess($conn, 'products');
             </div>
         </div>
 
-        <!-- Categories Table -->
-        <div class="card">
+        <!-- Categories List / Table -->
+        <?php
+        $kategoriRows = [];
+        $sql = "SELECT * FROM kategori ORDER BY id DESC";
+        $result = $conn->query($sql);
+        if ($result) {
+            while ($r = $result->fetch_assoc()) {
+                $kategoriRows[] = $r;
+            }
+        }
+        ?>
+
+        <!-- Mobile Card List (< 768px) -->
+        <div class="mobile-only-view mb-4">
+            <div class="mobile-crud-container" data-mobile-crud-container data-active-filter="all">
+                <div class="mobile-crud-toolbar">
+                    <div class="mobile-crud-search-wrap">
+                        <i class="fas fa-search search-icon"></i>
+                        <input type="text" class="form-control" data-crud-search placeholder="Cari nama kategori...">
+                        <button type="button" class="btn-clear-search" data-crud-clear style="display:none;"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="mobile-crud-pills">
+                        <button type="button" class="mobile-crud-pill active" data-filter-value="all">Semua <span class="pill-count"><?php echo count($kategoriRows); ?></span></button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="active">Aktif</button>
+                        <button type="button" class="mobile-crud-pill" data-filter-value="inactive">Nonaktif</button>
+                    </div>
+                </div>
+                <div class="mobile-crud-list">
+                    <?php foreach ($kategoriRows as $row):
+                        $statusValue = isset($row['status']) ? strtolower($row['status']) : null;
+                        $activeFlag = $statusValue !== null ? ($statusValue === 'aktif') : (isset($row['is_active']) ? (int)$row['is_active'] === 1 : 1);
+                        $status = $activeFlag ? 'Aktif' : 'Nonaktif';
+                        $namaKategori = $row['nama_kategori'] ?? ($row['nama'] ?? '');
+                        $taxMode = $row['pajak_penjualan_mode'] ?? 'inherit';
+                        $taxPct = $row['pajak_penjualan_persen'] ?? null;
+                        $taxPlain = $taxMode === 'exempt' ? 'Bebas Pajak' : ($taxMode === 'custom' ? number_format((float)$taxPct, 2, ',', '.') . '%' : 'Pajak Global');
+                        $initials = strtoupper(substr(trim($namaKategori) ?: 'KT', 0, 2));
+                    ?>
+                    <div class="mobile-crud-item"
+                         data-filter="<?php echo $activeFlag ? 'active' : 'inactive'; ?>"
+                         data-search="<?php echo htmlspecialchars(strtolower($namaKategori . ' ' . ($row['deskripsi'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="crud-avatar <?php echo $activeFlag ? 'tone-info' : 'tone-dark'; ?>"><?php echo htmlspecialchars($initials); ?></div>
+                        <div class="crud-info">
+                            <div class="crud-title"><?php echo htmlspecialchars($namaKategori); ?></div>
+                            <div class="crud-sub"><?php echo htmlspecialchars($row['deskripsi'] ?: 'Tanpa deskripsi'); ?></div>
+                            <div class="crud-badges">
+                                <span class="crud-pill-tag <?php echo $activeFlag ? 'status-success' : 'status-danger'; ?>"><?php echo $status; ?></span>
+                                <span class="crud-pill-tag status-primary"><?php echo htmlspecialchars($taxPlain); ?></span>
+                            </div>
+                            <div class="crud-inline-actions">
+                                <button type="button" class="btn btn-warning btn-edit-category" data-kategori='<?php echo htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8'); ?>'>
+                                    <i class="fas fa-edit me-1"></i> Edit
+                                </button>
+                                <button type="button" class="btn btn-danger btn-delete-category" data-id="<?php echo intval($row['id']); ?>">
+                                    <i class="fas fa-trash me-1"></i> Hapus
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                    <div class="mobile-crud-empty" data-crud-empty style="<?php echo empty($kategoriRows) ? 'display:block;' : 'display:none;'; ?>">
+                        <i class="fas fa-tags"></i>
+                        <div class="fw-bold text-dark">Belum ada kategori</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Desktop Categories Table -->
+        <div class="card desktop-table-hide-mobile">
             <div class="card-header">
                 <h5>Daftar Kategori</h5>
             </div>
@@ -105,36 +175,32 @@ enforceMenuAccess($conn, 'products');
                     </thead>
                     <tbody>
                         <?php
-                        $sql = "SELECT * FROM kategori ORDER BY id DESC";
-                        $result = $conn->query($sql);
-                        if ($result) {
-                            while ($row = $result->fetch_assoc()) {
-                                $statusValue = isset($row['status']) ? strtolower($row['status']) : null;
-                                $activeFlag = $statusValue !== null ? ($statusValue === 'aktif') : (isset($row['is_active']) ? (int)$row['is_active'] === 1 : 1);
-                                $status = $activeFlag ? 'Aktif' : 'Tidak Aktif';
-                                $statusClass = $activeFlag ? 'success' : 'danger';
-                                $namaKategori = $row['nama_kategori'] ?? ($row['nama'] ?? '');
-                                $taxMode = $row['pajak_penjualan_mode'] ?? 'inherit';
-                                $taxPct = $row['pajak_penjualan_persen'] ?? null;
-                                $taxLabel = $taxMode === 'exempt'
-                                    ? '<span class="badge bg-secondary">Bebas Pajak</span>'
-                                    : ($taxMode === 'custom'
-                                        ? '<span class="badge bg-info text-dark">' . number_format((float)$taxPct, 2, ',', '.') . '%</span>'
-                                        : '<span class="text-muted small">Ikut Global</span>');
-                                echo "<tr>";
-                                echo "<td data-label='Nama Kategori'><strong>" . htmlspecialchars($namaKategori) . "</strong></td>";
-                                echo "<td data-label='ID'>#" . $row['id'] . "</td>";
-                                echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
-                                echo "<td data-label='Pajak Penjualan'>" . $taxLabel . "</td>";
-                                echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
-                                echo "<td data-label='Aksi'>";
-                                echo "<div class='btn-group'>";
-                                echo "<button class='btn btn-sm btn-warning btn-edit-category' title='Edit' data-kategori='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
-                                echo "<button class='btn btn-sm btn-danger btn-delete-category' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
-                                echo "</div>";
-                                echo "</td>";
-                                echo "</tr>";
-                            }
+                        foreach ($kategoriRows as $row) {
+                            $statusValue = isset($row['status']) ? strtolower($row['status']) : null;
+                            $activeFlag = $statusValue !== null ? ($statusValue === 'aktif') : (isset($row['is_active']) ? (int)$row['is_active'] === 1 : 1);
+                            $status = $activeFlag ? 'Aktif' : 'Tidak Aktif';
+                            $statusClass = $activeFlag ? 'success' : 'danger';
+                            $namaKategori = $row['nama_kategori'] ?? ($row['nama'] ?? '');
+                            $taxMode = $row['pajak_penjualan_mode'] ?? 'inherit';
+                            $taxPct = $row['pajak_penjualan_persen'] ?? null;
+                            $taxLabel = $taxMode === 'exempt'
+                                ? '<span class="badge bg-secondary">Bebas Pajak</span>'
+                                : ($taxMode === 'custom'
+                                    ? '<span class="badge bg-info text-dark">' . number_format((float)$taxPct, 2, ',', '.') . '%</span>'
+                                    : '<span class="text-muted small">Ikut Global</span>');
+                            echo "<tr>";
+                            echo "<td data-label='Nama Kategori'><strong>" . htmlspecialchars($namaKategori) . "</strong></td>";
+                            echo "<td data-label='ID'>#" . $row['id'] . "</td>";
+                            echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
+                            echo "<td data-label='Pajak Penjualan'>" . $taxLabel . "</td>";
+                            echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
+                            echo "<td data-label='Aksi'>";
+                            echo "<div class='btn-group'>";
+                            echo "<button class='btn btn-sm btn-warning btn-edit-category' title='Edit' data-kategori='" . htmlspecialchars(json_encode($row), ENT_COMPAT) . "'><i class='fas fa-edit'></i></button>";
+                            echo "<button class='btn btn-sm btn-danger btn-delete-category' title='Hapus' data-id='" . intval($row['id']) . "'><i class='fas fa-trash'></i></button>";
+                            echo "</div>";
+                            echo "</td>";
+                            echo "</tr>";
                         }
                         ?>
                     </tbody>
@@ -145,7 +211,7 @@ enforceMenuAccess($conn, 'products');
     </div>
 
     <!-- Edit Modal -->
-    <div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal fade mobile-management-modal" id="editModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
@@ -209,6 +275,7 @@ enforceMenuAccess($conn, 'products');
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/products/kategori.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

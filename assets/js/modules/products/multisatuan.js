@@ -139,7 +139,7 @@ function calculatePrice() {
     if (!satuanSelect) return;
 
     const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
-    const berat = selectedOption ? parseFloat(selectedOption.getAttribute('data-berat')) : 0;
+    const berat = selectedOption ? parseFloat(selectedOption.getAttribute('data-konversi') || selectedOption.getAttribute('data-berat') || '0') : 0;
     
     if (berat && basePricePerKg) {
         const calculatedPrice = basePricePerKg * berat;

@@ -2,6 +2,7 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
 // Pastikan migrasi tabel discounts & logo sudah jalan
 if (isset($conn)) {
@@ -17,6 +18,17 @@ if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
 }
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
+$managementActions = ['get_single', 'create', 'update', 'toggle_status', 'delete'];
+if (in_array($action, $managementActions, true)) {
+    $role = strtolower((string)($_SESSION['role'] ?? ''));
+    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+    $allowedMap = ($role === 'admin') ? [] : getUserAllowedMenuMap($conn, $userId, $role);
+    if (!canUserAccessMenu($allowedMap, 'discounts', $role)) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Akses ditolak untuk pengelolaan diskon.']);
+        exit;
+    }
+}
 
 try {
     switch ($action) {

@@ -1,0 +1,39 @@
+/* Mobile Responsive Styles for Pengeluaran (Scoped <= 767.98px) */
+
+@media (max-width: 767.98px) {
+    .mobile-expenses-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+
+    .mobile-expenses-summary-grid > [class*="col-"] {
+        width: 100%;
+        max-width: 100%;
+        padding: 0;
+        margin: 0;
+    }
+
+    .mobile-expenses-amount {
+        font-size: 17px;
+        font-weight: 800;
+        color: #dc2626;
+        letter-spacing: -0.02em;
+    }
+
+    .mobile-expenses-fab-row .btn {
+        min-height: 46px;
+        font-weight: 700;
+        border-radius: 12px;
+    }
+
+    /* Fix toast alert on 320px screens */
+    .mobile-expenses-toast.alert,
+    .alert.position-fixed {
+        min-width: 0 !important;
+        max-width: calc(100vw - 24px) !important;
+        left: 12px !important;
+        right: 12px !important;
+    }
+}

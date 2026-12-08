@@ -83,6 +83,8 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="smart_pricing.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
     <!-- Sidebar -->
@@ -178,9 +180,9 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
         </div>
 
         <!-- 2-Column Layout: Left Products Selector, Right Tier Matrix Editor -->
-        <div class="row g-3">
+        <div class="row g-3 mobile-sp-layout">
             <!-- Left Column: Product Selection -->
-            <div class="col-lg-4 col-md-5">
+            <div class="col-lg-4 col-md-5" id="spProductSelectorCol">
                 <div class="card border-0 shadow-sm h-100" style="border-radius: 10px;">
                     <div class="card-header bg-white border-bottom p-3">
                         <h6 class="fw-bold mb-2"><i class="fas fa-list me-1 text-primary"></i> Pilih Produk</h6>
@@ -216,8 +218,8 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
                                      data-id="<?php echo $prod['id']; ?>"
                                      data-kategori="<?php echo $filterCat; ?>"
                                      data-search="<?php echo htmlspecialchars(strtolower($prod['kode'] . ' ' . ($prod['kode_bar'] ?? '') . ' ' . $prod['nama'] . ' ' . $prod['kategori_nama'])); ?>">
-                                    <div class="d-flex justify-content-between align-items-start mb-1">
-                                        <div class="fw-bold text-dark text-truncate pe-2" style="max-width: 220px;" title="<?php echo htmlspecialchars($prod['nama']); ?>">
+                                    <div class="d-flex justify-content-between align-items-start mb-1 gap-2">
+                                        <div class="fw-bold text-dark text-truncate flex-grow-1" style="min-width: 0;" title="<?php echo htmlspecialchars($prod['nama']); ?>">
                                             <?php echo htmlspecialchars($prod['nama']); ?>
                                         </div>
                                         <?php if ((int)$prod['total_rules'] > 0): ?>
@@ -240,7 +242,12 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
             </div>
 
             <!-- Right Column: Tier Matrix Editor for Selected Product -->
-            <div class="col-lg-8 col-md-7">
+            <div class="col-lg-8 col-md-7" id="spEditorCol">
+                <div class="d-md-none mb-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm w-100 py-2 fw-semibold" onclick="showMobileProductList()">
+                        <i class="fas fa-arrow-left me-1"></i> Ganti Produk
+                    </button>
+                </div>
                 <div class="card border-0 shadow-sm" style="border-radius: 10px;">
                     <!-- Product Header Banner -->
                     <div class="card-header bg-white border-bottom p-3">
@@ -521,11 +528,30 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
             });
         }
 
+        function showMobileProductList() {
+            const listCol = document.getElementById('spProductSelectorCol');
+            const editorCol = document.getElementById('spEditorCol');
+            if (window.innerWidth < 768 && listCol && editorCol) {
+                editorCol.classList.add('d-none', 'd-md-block');
+                listCol.classList.remove('d-none');
+                listCol.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
         function selectProduct(productId) {
             currentProductId = productId;
             document.querySelectorAll('.sp-product-card').forEach(c => c.classList.remove('selected'));
             const card = document.getElementById('prod-card-' + productId);
             if (card) card.classList.add('selected');
+
+            if (window.innerWidth < 768) {
+                const listCol = document.getElementById('spProductSelectorCol');
+                const editorCol = document.getElementById('spEditorCol');
+                if (listCol && editorCol) {
+                    listCol.classList.add('d-none', 'd-md-block');
+                    editorCol.classList.remove('d-none');
+                }
+            }
 
             loadProductTiers(productId);
         }
@@ -670,23 +696,23 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
             const isBelowModal = price < modalPerSatuan;
             const warningDisplay = isBelowModal ? '' : 'display:none;';
 
-            row.innerHTML = '<td>' +
+            row.innerHTML = '<td data-label="Min Qty">' +
                 '<input type="number" class="form-control form-control-sm input-tier-min fw-bold" value="' + min + '" min="1" required oninput="validateTableTiers()">' +
             '</td>' +
-            '<td>' +
+            '<td data-label="Max Qty">' +
                 '<input type="number" class="form-control form-control-sm input-tier-max" value="' + (max !== null && max !== '' ? max : '') + '" min="1" placeholder="Ke atas (∞)" oninput="validateTableTiers()">' +
             '</td>' +
-            '<td>' +
+            '<td data-label="Harga">' +
                 '<div class="input-group input-group-sm">' +
                     '<span class="input-group-text">Rp</span>' +
                     '<input type="number" step="100" class="form-control form-control-sm input-tier-price text-end fw-bold" value="' + price + '" min="0" required oninput="checkPriceRowModal(this, ' + modalPerSatuan + ')">' +
                 '</div>' +
                 '<div class="sp-modal-warning" style="' + warningDisplay + '"><i class="fas fa-exclamation-triangle"></i> Harga di bawah modal (Rp ' + formatRupiah(modalPerSatuan) + ')</div>' +
             '</td>' +
-            '<td>' +
+            '<td data-label="Catatan">' +
                 '<input type="text" class="form-control form-control-sm input-tier-note" value="' + escapeHtml(catatan) + '" placeholder="Catatan opsional">' +
             '</td>' +
-            '<td class="text-center">' +
+            '<td data-label="Aksi" class="text-center">' +
                 '<button type="button" class="btn btn-outline-danger btn-sm p-1" onclick="removeTierRow(this)" title="Hapus rentang ini"><i class="fas fa-trash-alt"></i></button>' +
             '</td>';
 

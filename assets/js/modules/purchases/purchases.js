@@ -727,24 +727,24 @@ function updateCartDisplay() {
         const unitLabel = item.satuan ? `<small class="text-muted d-block">Satuan: ${escapeHtml(item.satuan)}</small>` : '';
         const row = `
             <tr>
-            <td>${escapeHtml(item.name)}${unitLabel}${taxNote}${changeIndicator}</td>
-                <td style="text-align: center;">
+                <td data-label="Produk">${escapeHtml(item.name)}${unitLabel}${taxNote}${changeIndicator}</td>
+                <td data-label="Jumlah" style="text-align: center;">
                     <input type="number" class="form-control form-control-sm qty-input" min="1" step="1"
                         value="${item.qty}" inputmode="numeric"
                         onchange="updateQtyDirect(${index}, this.value)">
                 </td>
-                <td style="text-align: right;">
+                <td data-label="Harga Beli" style="text-align: right;">
                     <input type="number" class="form-control form-control-sm" min="1" step="0.01"
                         value="${formatInputNumber(item.price)}"
                         onchange="updatePriceDirect(${index}, this.value)">
                 </td>
-                <td style="text-align: right;">
+                <td data-label="Harga Jual" style="text-align: right;">
                     <input type="number" class="form-control form-control-sm" min="1" step="0.01"
                         value="${formatInputNumber(item.sell_price)}"
                         onchange="updateSellPriceDirect(${index}, this.value)">
                 </td>
-                <td style="text-align: right;"><strong>Rp ${formatNumber(subtotal)}</strong></td>
-                <td style="text-align: center;">
+                <td data-label="Subtotal" style="text-align: right;"><strong>Rp ${formatNumber(subtotal)}</strong></td>
+                <td data-label="Aksi" style="text-align: center;">
                     <button class="btn btn-sm btn-danger" type="button" onclick="removeFromCart(${index})" title="Hapus">
                         <i class="fas fa-trash"></i>
                     </button>

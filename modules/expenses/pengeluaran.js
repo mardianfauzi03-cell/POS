@@ -1,20 +1,44 @@
 // Pengeluaran Module JavaScript
 
 let currentExpenseId = null;
+let allLoadedExpenses = [];
+let reopenExpenseAfterCategory = false;
 const modal = new bootstrap.Modal(document.getElementById('addExpenseModal'), {
     backdrop: 'static',
     keyboard: false
 });
+
+function openAddCategoryModal() {
+    reopenExpenseAfterCategory = document.getElementById('addExpenseModal').classList.contains('show');
+    if (reopenExpenseAfterCategory) {
+        modal.hide();
+    }
+    const catModalEl = document.getElementById('addCategoryModal');
+    const catModal = bootstrap.Modal.getOrCreateInstance(catModalEl);
+    catModal.show();
+}
 
 // Load expenses on page load
 document.addEventListener('DOMContentLoaded', function() {
     loadCategories(); // Load categories first
     loadExpenses();
     
-    // Reset form when modal is hidden
+    // Reset form when modal is hidden (unless temporarily switching to category modal)
     document.getElementById('addExpenseModal').addEventListener('hidden.bs.modal', function() {
-        resetForm();
+        if (!reopenExpenseAfterCategory) {
+            resetForm();
+        }
     });
+
+    const catModalEl = document.getElementById('addCategoryModal');
+    if (catModalEl) {
+        catModalEl.addEventListener('hidden.bs.modal', function() {
+            if (reopenExpenseAfterCategory) {
+                reopenExpenseAfterCategory = false;
+                modal.show();
+            }
+        });
+    }
 });
 
 // Load categories
@@ -118,8 +142,8 @@ function loadExpenses() {
         try {
             const data = JSON.parse(text);
             if (data.success) {
-                displayExpenses(data.data);
-                updateSummary(data.total, data.count, data.average, data.max);
+                allLoadedExpenses = Array.isArray(data.data) ? data.data : [];
+                applyExpenseSearchFilter();
             } else {
                 showAlert('Gagal memuat data: ' + data.message, 'danger');
             }
@@ -135,15 +159,51 @@ function loadExpenses() {
     });
 }
 
-// Display expenses in table
+function applyExpenseSearchFilter() {
+    const searchEl = document.getElementById('searchExpenseInput');
+    const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    const filtered = !q
+        ? allLoadedExpenses
+        : allLoadedExpenses.filter(exp => {
+            const hay = [
+                exp.nomor_pengeluaran,
+                exp.kategori,
+                exp.description,
+                exp.metode_pembayaran,
+                exp.username,
+                exp.notes
+            ].join(' ').toLowerCase();
+            return hay.includes(q);
+        });
+
+    displayExpenses(filtered);
+    let total = 0;
+    let max = 0;
+    filtered.forEach(exp => {
+        const val = parseFloat(exp.jumlah || 0) || 0;
+        total += val;
+        if (val > max) max = val;
+    });
+    const count = filtered.length;
+    const avg = count > 0 ? total / count : 0;
+    updateSummary(total, count, avg, max);
+}
+
+// Display expenses in table and mobile cards
 function displayExpenses(expenses) {
     const tbody = document.getElementById('expenseTableBody');
+    const mobileList = document.getElementById('mobileExpenseList');
+    const mobileEmpty = document.getElementById('mobileExpenseEmpty');
     tbody.innerHTML = '';
+    if (mobileList) mobileList.innerHTML = '';
 
     if (expenses.length === 0) {
         tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Tidak ada data pengeluaran</td></tr>';
+        if (mobileEmpty) mobileEmpty.style.display = 'block';
         return;
     }
+
+    if (mobileEmpty) mobileEmpty.style.display = 'none';
 
     expenses.forEach(expense => {
         const methodBadge = getPaymentMethodBadge(expense.metode_pembayaran);
@@ -174,6 +234,46 @@ function displayExpenses(expenses) {
             </tr>
         `;
         tbody.innerHTML += row;
+
+        if (mobileList) {
+            const card = `
+                <article class="mobile-crud-item">
+                    <div class="mobile-crud-card-top">
+                        <div class="mobile-crud-card-main">
+                            <div class="mobile-crud-card-title">${escapeHtml(expense.description)}</div>
+                            <div class="mobile-crud-card-subtitle">
+                                <span>${escapeHtml(expense.nomor_pengeluaran)}</span>
+                                <span>•</span>
+                                <span>${formatDate(expense.tanggal_pengeluaran)}</span>
+                            </div>
+                        </div>
+                        ${categoryBadge}
+                    </div>
+                    <div class="mobile-crud-card-meta">
+                        <span>${methodBadge}</span>
+                        <span><i class="fas fa-user me-1 text-muted"></i>${escapeHtml(expense.username || '-')}</span>
+                    </div>
+                    <div class="mobile-crud-metric-row">
+                        <div>
+                            <div class="mobile-crud-metric-label">Jumlah Pengeluaran</div>
+                            <div class="mobile-expenses-amount">Rp ${formatCurrency(expense.jumlah)}</div>
+                        </div>
+                    </div>
+                    <div class="mobile-crud-actions">
+                        <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" onclick="viewExpenseDetail(${expense.id})">
+                            <i class="fas fa-eye me-1"></i>Detail
+                        </button>
+                        <button type="button" class="btn btn-outline-primary btn-sm flex-fill" onclick="editExpenseRow(${expense.id})">
+                            <i class="fas fa-edit me-1"></i>Edit
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteExpenseConfirm(${expense.id})" title="Hapus">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                </article>
+            `;
+            mobileList.insertAdjacentHTML('beforeend', card);
+        }
     });
 }
 
@@ -205,6 +305,19 @@ function saveExpense() {
     if (jumlah <= 0) {
         showAlert('Jumlah harus lebih besar dari 0', 'warning');
         return;
+    }
+
+    if (receiptFile) {
+        const ext = (receiptFile.name.split('.').pop() || '').toLowerCase();
+        const allowedExts = ['jpg', 'jpeg', 'png', 'pdf'];
+        if (!allowedExts.includes(ext)) {
+            showAlert('Format file bukti harus JPG, PNG, atau PDF.', 'warning');
+            return;
+        }
+        if (receiptFile.size > 5 * 1024 * 1024) {
+            showAlert('Ukuran file bukti maksimal 5MB.', 'warning');
+            return;
+        }
     }
 
     const formData = new FormData();
@@ -490,8 +603,8 @@ function showAlert(message, type = 'info') {
     // Create alert element
     const alertId = 'alert-' + Date.now();
     const alertHtml = `
-        <div id="${alertId}" class="alert alert-${type} alert-dismissible fade show position-fixed" 
-             role="alert" style="top: 20px; right: 20px; z-index: 9999; min-width: 300px;">
+        <div id="${alertId}" class="alert alert-${type} alert-dismissible fade show position-fixed mobile-expenses-toast shadow" 
+             role="alert" style="top: 16px; right: 16px; z-index: 9999; max-width: 420px;">
             ${message}
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>

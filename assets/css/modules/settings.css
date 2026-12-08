@@ -403,5 +403,97 @@ body {
     .tab-pane .d-flex.gap-2 .btn {
         width: 100% !important;
     }
+
+    /* Mobile Vertical Category Menu (< 768px) */
+    .mobile-settings-group-label {
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        margin: 4px 2px 8px;
+    }
+
+    .mobile-settings-cat-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .mobile-settings-cat-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        min-height: 60px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        text-align: left;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+
+    .mobile-settings-cat-item:active {
+        transform: scale(0.985);
+        border-color: #667eea;
+        background: #f8fafc;
+    }
+
+    .mobile-settings-cat-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 17px;
+        flex-shrink: 0;
+    }
+
+    .mobile-settings-cat-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .mobile-settings-cat-text strong {
+        font-size: 14px;
+        color: #0f172a;
+        line-height: 1.25;
+    }
+
+    .mobile-settings-cat-text small {
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.3;
+    }
+
+    .mobile-settings-back-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 8px 10px;
+    }
+
+    .mobile-settings-back-btn {
+        min-height: 40px;
+        font-size: 13px;
+        font-weight: 700;
+        border-radius: 10px;
+        flex-shrink: 0;
+    }
+
+    .mobile-settings-active-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: #1e293b;
+    }
 }
 

@@ -52,6 +52,7 @@ while ($row = $result_produk->fetch_assoc()) {
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         @media (max-width: 1024px) { .main-content { margin-left: 0; } }
         .product-list { max-height: 400px; overflow-y: auto; }
@@ -106,18 +107,20 @@ while ($row = $result_produk->fetch_assoc()) {
 
                                     <div class="product-list border rounded p-2">
                                         <?php foreach ($produk_list as $produk): ?>
-                                            <div class="product-item" 
+                                            <label class="product-item mobile-opname-product-option" 
                                                  data-produk-id="<?php echo $produk['id']; ?>" 
                                                  data-produk-nama="<?php echo htmlspecialchars(strtolower($produk['nama'])); ?>"
                                                  data-produk-kode="<?php echo htmlspecialchars(strtolower($produk['kode'] ?? '')); ?>"
                                                  data-produk-barcode="<?php echo htmlspecialchars($produk['kode_bar'] ?? ''); ?>">
                                                 <input type="checkbox" class="produk-checkbox" value="<?php echo $produk['id']; ?>" name="produk_ids[]">
-                                                <strong><?php echo htmlspecialchars($produk['nama']); ?></strong>
-                                                <?php if (!empty($produk['kode_bar'])): ?>
-                                                    <span class="badge bg-light text-dark border ms-1"><i class="fas fa-barcode"></i> <?php echo htmlspecialchars($produk['kode_bar']); ?></span>
-                                                <?php endif; ?>
-                                                <small class="text-muted d-block ms-4"><?php echo htmlspecialchars($produk['kode']); ?> - Stok: <?php echo intval($produk['stok']); ?></small>
-                                            </div>
+                                                <div class="flex-grow-1" style="min-width:0;">
+                                                    <div class="fw-bold text-dark"><?php echo htmlspecialchars($produk['nama']); ?></div>
+                                                    <?php if (!empty($produk['kode_bar'])): ?>
+                                                        <span class="badge bg-light text-dark border mt-1"><i class="fas fa-barcode"></i> <?php echo htmlspecialchars($produk['kode_bar']); ?></span>
+                                                    <?php endif; ?>
+                                                    <small class="text-muted d-block"><?php echo htmlspecialchars($produk['kode']); ?> - Stok: <?php echo intval($produk['stok']); ?></small>
+                                                </div>
+                                            </label>
                                         <?php endforeach; ?>
                                     </div>
                                     <small class="text-muted d-block mt-2">

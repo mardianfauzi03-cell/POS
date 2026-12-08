@@ -50,6 +50,8 @@ $history_result = $conn->query($history_query);
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .shift-kpi-card {
             border-radius: 12px;
@@ -146,7 +148,7 @@ $history_result = $conn->query($history_query);
                             </div>
                         </div>
 
-                        <div class="mt-4 pt-3 border-top d-flex flex-wrap gap-2 justify-content-end">
+                        <div class="mt-4 pt-3 border-top d-flex flex-wrap gap-2 justify-content-end mobile-admin-actions-bar">
                             <a href="../setoran/index.php" class="btn btn-outline-primary">
                                 <i class="fas fa-hand-holding-usd me-1"></i> Tambah Setoran Kas
                             </a>
@@ -207,6 +209,87 @@ $history_result = $conn->query($history_query);
                         </div>
                     </form>
 
+                    <?php
+                    $shiftRows = [];
+                    if ($history_result && $history_result->num_rows > 0) {
+                        while ($r = $history_result->fetch_assoc()) {
+                            $shiftRows[] = $r;
+                        }
+                    }
+                    ?>
+
+                    <!-- Mobile Shift History Cards -->
+                    <div class="mobile-only-view">
+                        <div class="mobile-crud-list">
+                            <?php if (!empty($shiftRows)): ?>
+                                <?php foreach ($shiftRows as $row):
+                                    $selisih = (float)$row['selisih'];
+                                    $selisih_color = ($selisih == 0) ? 'text-success' : (($selisih > 0) ? 'text-primary' : 'text-danger');
+                                ?>
+                                <article class="mobile-crud-item">
+                                    <div class="mobile-crud-card-top">
+                                        <div class="mobile-crud-card-main">
+                                            <div class="mobile-crud-card-title"><?php echo htmlspecialchars($row['shift_number']); ?></div>
+                                            <div class="mobile-crud-card-subtitle">
+                                                <i class="fas fa-user me-1"></i><?php echo htmlspecialchars($row['nama_kasir']); ?>
+                                            </div>
+                                        </div>
+                                        <?php if ($row['status'] === 'open'): ?>
+                                            <span class="badge shift-badge-open px-2 py-1">OPEN</span>
+                                        <?php else: ?>
+                                            <span class="badge shift-badge-closed px-2 py-1">CLOSED</span>
+                                        <?php endif; ?>
+                                    </div>
+
+                                    <div class="mobile-crud-card-meta">
+                                        <span>Buka: <?php echo date('d/m/y H:i', strtotime($row['waktu_buka'])); ?></span>
+                                        <span>•</span>
+                                        <span>Tutup: <?php echo $row['waktu_tutup'] ? date('d/m/y H:i', strtotime($row['waktu_tutup'])) : 'Aktif'; ?></span>
+                                    </div>
+
+                                    <div class="mobile-crud-metric-row">
+                                        <div>
+                                            <div class="mobile-crud-metric-label">Penjualan Tunai</div>
+                                            <div class="mobile-crud-metric-value text-success">Rp <?php echo number_format($row['total_penjualan_tunai'], 0, ',', '.'); ?></div>
+                                        </div>
+                                        <div class="text-end">
+                                            <div class="mobile-crud-metric-label">Kas Seharusnya</div>
+                                            <div class="mobile-crud-metric-value text-dark">Rp <?php echo number_format($row['kas_seharusnya'], 0, ',', '.'); ?></div>
+                                        </div>
+                                    </div>
+
+                                    <?php if ($row['kas_aktual'] !== null): ?>
+                                    <div class="d-flex justify-content-between small mb-2 px-1">
+                                        <span class="text-muted">Kas Aktual: <strong>Rp <?php echo number_format($row['kas_aktual'], 0, ',', '.'); ?></strong></span>
+                                        <span class="fw-bold <?php echo $selisih_color; ?>">Selisih: Rp <?php echo number_format($selisih, 0, ',', '.'); ?></span>
+                                    </div>
+                                    <?php endif; ?>
+
+                                    <div class="mobile-crud-actions">
+                                        <button type="button" class="btn btn-outline-primary btn-sm flex-fill" onclick="previewShiftSummary(<?php echo $row['id']; ?>)">
+                                            <i class="fas fa-eye me-1"></i>Rincian
+                                        </button>
+                                        <a href="print_shift.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-outline-secondary btn-sm flex-fill">
+                                            <i class="fas fa-print me-1"></i>Cetak
+                                        </a>
+                                        <?php if ($role === 'admin' && $row['status'] === 'closed'): ?>
+                                        <button type="button" class="btn btn-outline-warning btn-sm" onclick="openKoreksiModal(<?php echo $row['id']; ?>, '<?php echo htmlspecialchars($row['shift_number'], ENT_QUOTES); ?>', <?php echo (float)$row['kas_aktual']; ?>, <?php echo (float)$row['kas_seharusnya']; ?>)">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <?php endif; ?>
+                                    </div>
+                                </article>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <div class="mobile-crud-empty">
+                                    <i class="fas fa-user-clock"></i>
+                                    Belum ada riwayat shift pada periode ini.
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="desktop-table-hide-mobile">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0" style="font-size: 13.5px;">
                             <thead class="table-light">
@@ -225,8 +308,8 @@ $history_result = $conn->query($history_query);
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php if ($history_result && $history_result->num_rows > 0): ?>
-                                    <?php while ($row = $history_result->fetch_assoc()): ?>
+                                <?php if (!empty($shiftRows)): ?>
+                                    <?php foreach ($shiftRows as $row): ?>
                                         <?php
                                         $selisih = (float)$row['selisih'];
                                         $selisih_color = ($selisih == 0) ? 'text-success' : (($selisih > 0) ? 'text-primary' : 'text-danger');
@@ -252,6 +335,9 @@ $history_result = $conn->query($history_query);
                                             </td>
                                             <td class="text-center" data-label="Aksi">
                                                 <div class="btn-group btn-group-sm">
+                                                    <button type="button" class="btn btn-outline-primary" onclick="previewShiftSummary(<?php echo $row['id']; ?>)" title="Rincian Shift">
+                                                        <i class="fas fa-eye"></i>
+                                                    </button>
                                                     <a href="print_shift.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-outline-secondary" title="Cetak Laporan Shift">
                                                         <i class="fas fa-print"></i>
                                                     </a>
@@ -263,7 +349,7 @@ $history_result = $conn->query($history_query);
                                                 </div>
                                             </td>
                                         </tr>
-                                    <?php endwhile; ?>
+                                    <?php endforeach; ?>
                                 <?php else: ?>
                                     <tr>
                                         <td colspan="11" class="text-center py-4 text-muted">Belum ada riwayat shift pada periode ini.</td>
@@ -271,6 +357,7 @@ $history_result = $conn->query($history_query);
                                 <?php endif; ?>
                             </tbody>
                         </table>
+                    </div>
                     </div>
                 </div>
             </div>
@@ -561,6 +648,84 @@ $history_result = $conn->query($history_query);
                 console.error(err);
                 alert('Terjadi kesalahan jaringan.');
             });
+        }
+
+        function previewShiftSummary(shiftId) {
+            let modalEl = document.getElementById('modalShiftSummaryPreview');
+            if (!modalEl) {
+                modalEl = document.createElement('div');
+                modalEl.id = 'modalShiftSummaryPreview';
+                modalEl.className = 'modal fade';
+                modalEl.tabIndex = -1;
+                modalEl.innerHTML = `
+                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                        <div class="modal-content">
+                            <div class="modal-header bg-primary text-white">
+                                <h5 class="modal-title"><i class="fas fa-receipt me-2"></i>Rincian Shift Kasir</h5>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body" id="shiftSummaryPreviewBody">
+                                <div class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i></div>
+                            </div>
+                            <div class="modal-footer">
+                                <a href="#" id="shiftSummaryPrintLink" target="_blank" class="btn btn-outline-secondary">
+                                    <i class="fas fa-print me-1"></i> Cetak Laporan Shift
+                                </a>
+                                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Tutup</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(modalEl);
+            }
+
+            const bodyEl = document.getElementById('shiftSummaryPreviewBody');
+            const printEl = document.getElementById('shiftSummaryPrintLink');
+            if (bodyEl) bodyEl.innerHTML = '<div class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i></div>';
+            if (printEl) printEl.href = 'print_shift.php?id=' + encodeURIComponent(shiftId);
+
+            const modal = new bootstrap.Modal(modalEl);
+            modal.show();
+
+            const fmtRp = (v) => 'Rp ' + Math.round(Number(v || 0)).toLocaleString('id-ID');
+
+            fetch('process_shift.php?action=get_summary&shift_id=' + encodeURIComponent(shiftId))
+                .then(res => res.json())
+                .then(res => {
+                    if (!res.success || !res.data) {
+                        throw new Error(res.message || 'Data shift tidak tersedia.');
+                    }
+                    const d = res.data;
+                    const s = d.shift || d;
+                    const rows = [
+                        ['No. Shift', s.shift_number || ('#' + shiftId)],
+                        ['Kasir', s.nama_kasir || '-'],
+                        ['Status', String(s.status || '').toUpperCase() || '-'],
+                        ['Modal Awal', fmtRp(d.modal_awal ?? s.modal_awal)],
+                        ['Penjualan Tunai', fmtRp(d.total_penjualan_tunai ?? s.total_penjualan_tunai)],
+                        ['Penjualan Non-Tunai', fmtRp(d.total_penjualan_transfer ?? s.total_penjualan_transfer)],
+                        ['Pengeluaran Kas', fmtRp(d.total_pengeluaran ?? 0)],
+                        ['Total Setoran', fmtRp(d.total_setoran ?? 0)],
+                        ['Estimasi Kas di Laci', fmtRp(d.kas_seharusnya ?? s.kas_seharusnya)]
+                    ];
+                    if (s.kas_aktual !== null && s.kas_aktual !== undefined) {
+                        rows.push(['Kas Aktual', fmtRp(s.kas_aktual)]);
+                        rows.push(['Selisih', fmtRp(s.selisih ?? (Number(s.kas_aktual) - Number(d.kas_seharusnya ?? s.kas_seharusnya ?? 0)))]);
+                    }
+                    if (bodyEl) {
+                        bodyEl.innerHTML = '<div class="list-group list-group-flush">' + rows.map(([k, v]) =>
+                            `<div class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <span class="text-muted small">${k}</span>
+                                <strong class="text-dark">${v}</strong>
+                            </div>`
+                        ).join('') + '</div>';
+                    }
+                })
+                .catch(err => {
+                    if (bodyEl) {
+                        bodyEl.innerHTML = `<div class="alert alert-danger mb-0">${err.message || 'Gagal memuat rincian shift.'}</div>`;
+                    }
+                });
         }
     </script>
 </body>

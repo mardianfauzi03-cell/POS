@@ -13,7 +13,7 @@ function showAlert(message, type = 'success') {
     
     container.innerHTML = `
         <div class="alert alert-${type} alert-dismissible fade show shadow-sm" role="alert">
-            <i class="bi bi-${type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2"></i>
+            <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-triangle'} me-2"></i>
             ${message}
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
@@ -121,7 +121,7 @@ function openAddDiscountModal() {
     form.reset();
     document.getElementById('formAction').value = 'create';
     document.getElementById('discountId').value = '';
-    document.getElementById('discountModalTitle').innerHTML = '<i class="bi bi-plus-circle-fill text-primary me-2"></i>Tambah Promo Diskon';
+    document.getElementById('discountModalTitle').innerHTML = '<i class="fas fa-plus-circle text-primary me-2"></i>Tambah Promo Diskon';
     
     // Set default start date = today, end date = +30 days
     const today = new Date().toISOString().split('T')[0];
@@ -153,7 +153,7 @@ async function editDiscount(id) {
         const data = result.data;
         document.getElementById('formAction').value = 'update';
         document.getElementById('discountId').value = data.id;
-        document.getElementById('discountModalTitle').innerHTML = '<i class="bi bi-pencil-square text-primary me-2"></i>Edit Promo Diskon';
+        document.getElementById('discountModalTitle').innerHTML = '<i class="fas fa-edit text-primary me-2"></i>Edit Promo Diskon';
 
         document.getElementById('nama_promo').value = data.nama_promo;
         document.getElementById('jenis_metode').value = data.jenis_metode;

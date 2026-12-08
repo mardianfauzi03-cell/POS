@@ -123,6 +123,8 @@ if ($bStmt) {
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .bundle-thumb { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; border: 1px solid #e2e8f0; background: #f8fafc; }
         .bundle-badge-promo { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; font-weight: 700; font-size: 0.7rem; }
@@ -176,9 +178,81 @@ if ($bStmt) {
                 </div>
             </div>
 
-            <!-- Bundle List Table -->
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <!-- Mobile Card List View (< 768px) -->
+            <div class="mobile-only-view">
+                <div class="mobile-crud-container" data-mobile-crud-container data-active-filter="all">
+                    <div class="mobile-crud-toolbar">
+                        <div class="mobile-crud-search-wrap">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" class="form-control" data-crud-search placeholder="Cari nama, kode, atau barcode paket...">
+                            <button type="button" class="btn-clear-search" data-crud-clear style="display:none;"><i class="fas fa-times"></i></button>
+                        </div>
+                        <div class="mobile-crud-pills">
+                            <button type="button" class="mobile-crud-pill active" data-filter-value="all">Semua <span class="pill-count"><?php echo count($bundles); ?></span></button>
+                            <button type="button" class="mobile-crud-pill" data-filter-value="active">Aktif</button>
+                            <button type="button" class="mobile-crud-pill" data-filter-value="inactive">Nonaktif</button>
+                        </div>
+                    </div>
+                    <div class="mobile-crud-list">
+                        <?php foreach ($bundles as $b):
+                            $bid = (int)$b['id'];
+                            $avail = (int)($b['available_bundle_stock'] ?? 0);
+                            $normal = (float)($b['bundle_harga_normal'] ?? 0);
+                            $promo = (float)($b['harga_jual'] ?? 0);
+                            $modal = (float)($b['harga_beli'] ?? 0);
+                            $hemat = max(0, $normal - $promo);
+                            $laba = $promo - $modal;
+                            $isAct = ((int)$b['is_active'] === 1);
+                            $compCount = count($b['components'] ?? []);
+                            $detailPayload = json_encode([
+                                'id' => $bid,
+                                'nama' => (string)$b['nama'],
+                                'kode' => (string)$b['kode'],
+                                'barcode' => (string)($b['kode_bar'] ?: '-'),
+                                'komposisi' => $compCount . ' produk penyusun',
+                                'normal' => 'Rp ' . number_format($normal, 0, ',', '.'),
+                                'promo' => 'Rp ' . number_format($promo, 0, ',', '.'),
+                                'hemat' => 'Rp ' . number_format($hemat, 0, ',', '.'),
+                                'laba' => 'Rp ' . number_format($laba, 0, ',', '.'),
+                                'modal' => 'Rp ' . number_format($modal, 0, ',', '.'),
+                                'stok' => $avail . ' paket',
+                                'terjual' => (int)$b['total_terjual'] . ' paket',
+                                'is_active' => $isAct ? 1 : 0,
+                            ], JSON_UNESCAPED_UNICODE);
+                        ?>
+                            <div class="mobile-crud-item"
+                                 data-filter="<?php echo $isAct ? 'active' : 'inactive'; ?>"
+                                 data-search="<?php echo htmlspecialchars(strtolower($b['nama'] . ' ' . $b['kode'] . ' ' . ($b['kode_bar'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>"
+                                 data-bundle='<?php echo htmlspecialchars($detailPayload, ENT_QUOTES, 'UTF-8'); ?>'
+                                 onclick="openBundleMobileSheet(this)">
+                                <div class="crud-avatar <?php echo $avail > 0 ? 'tone-warning' : 'tone-danger'; ?>">PK</div>
+                                <div class="crud-info">
+                                    <div class="crud-title"><?php echo htmlspecialchars($b['nama']); ?></div>
+                                    <div class="crud-sub"><?php echo htmlspecialchars($b['kode']); ?> &bull; <?php echo $compCount; ?> produk</div>
+                                    <div class="crud-badges">
+                                        <span class="crud-pill-tag <?php echo $isAct ? 'status-success' : 'status-muted'; ?>"><?php echo $isAct ? 'Aktif' : 'Nonaktif'; ?></span>
+                                        <span class="crud-pill-tag <?php echo $avail > 0 ? 'status-info' : 'status-danger'; ?>">Stok: <?php echo $avail; ?></span>
+                                        <?php if ($hemat > 0): ?><span class="crud-pill-tag status-warning">Hemat Rp <?php echo number_format($hemat, 0, ',', '.'); ?></span><?php endif; ?>
+                                    </div>
+                                </div>
+                                <div class="crud-meta-right">
+                                    <div class="crud-metric-top text-primary">Rp <?php echo number_format($promo, 0, ',', '.'); ?></div>
+                                    <div class="crud-metric-bottom text-success">Terjual: <?php echo (int)$b['total_terjual']; ?></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                        <div class="mobile-crud-empty" data-crud-empty style="<?php echo empty($bundles) ? 'display:block;' : 'display:none;'; ?>">
+                            <i class="fas fa-boxes-stacked"></i>
+                            <div class="fw-bold text-dark">Belum ada paket bundling</div>
+                            <div class="small">Ubah filter atau tekan Tambah Paket di atas.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bundle List Table (Desktop & Tablet >= 768px) -->
+            <div class="card border-0 shadow-sm desktop-table-hide-mobile">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center mobile-management-wrap-header">
                     <h6 class="mb-0 fw-bold">Daftar Paket Bundling (<?php echo count($bundles); ?>)</h6>
                     <span class="badge bg-info-subtle text-dark border">Stok paket dihitung otomatis dari stok komponen terkecil</span>
                 </div>
@@ -272,7 +346,7 @@ if ($bStmt) {
     </div>
 
     <!-- Modal Form Tambah/Edit Paket Bundling -->
-    <div class="modal fade" id="bundleFormModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade mobile-management-modal" id="bundleFormModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-warning-subtle">
@@ -431,11 +505,43 @@ if ($bStmt) {
         </div>
     </div>
 
+    <?php include dirname(__DIR__, 2) . '/templates/mobile_crud_detail_modal.php'; ?>
     <script>
         window.POS_REGULAR_PRODUCTS = <?php echo json_encode($regularProducts, JSON_UNESCAPED_UNICODE); ?>;
     </script>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/products/bundles.js?v=<?php echo time(); ?>"></script>
+    <script>
+        function openBundleMobileSheet(el) {
+            if (!window.MobileCrudList) return;
+            var d = JSON.parse(el.getAttribute('data-bundle') || '{}');
+            MobileCrudList.openDetailSheet({
+                title: d.nama,
+                subtitle: 'Kode: ' + d.kode + ' • Barcode: ' + d.barcode,
+                avatar: 'PK',
+                avatarTone: 'tone-warning',
+                badgeText: d.is_active ? 'Aktif' : 'Nonaktif',
+                badgeClass: d.is_active ? 'status-success' : 'status-muted',
+                fields: [
+                    { label: 'Harga Promo', value: d.promo, valueClass: 'text-primary' },
+                    { label: 'Harga Normal', value: d.normal },
+                    { label: 'Est. Laba / Modal', value: d.laba + ' / ' + d.modal, valueClass: 'text-success' },
+                    { label: 'Penghematan', value: d.hemat },
+                    { label: 'Stok Tersedia', value: d.stok },
+                    { label: 'Terjual & Komposisi', value: d.terjual + ' (' + d.komposisi + ')' }
+                ],
+                actions: [
+                    { label: 'Isi Paket', icon: 'fas fa-list', btnClass: 'btn-outline-primary', onClick: function() { viewBundleDetail(d.id); } },
+                    { label: 'Riwayat', icon: 'fas fa-history', btnClass: 'btn-outline-info', onClick: function() { viewBundleHistory(d.id, d.nama); } },
+                    { label: 'Edit', icon: 'fas fa-edit', btnClass: 'btn-warning', onClick: function() { editBundle(d.id); } },
+                    { label: d.is_active ? 'Nonaktifkan' : 'Aktifkan', icon: 'fas fa-power-off', btnClass: 'btn-outline-secondary', onClick: function() { toggleBundleStatus(d.id); } },
+                    { label: 'Duplikasi', icon: 'fas fa-copy', btnClass: 'btn-outline-dark', onClick: function() { duplicateBundle(d.id); } },
+                    { label: 'Hapus', icon: 'fas fa-trash', btnClass: 'btn-danger', onClick: function() { deleteBundle(d.id, d.nama); } }
+                ]
+            });
+        }
+    </script>
 </body>
 </html>

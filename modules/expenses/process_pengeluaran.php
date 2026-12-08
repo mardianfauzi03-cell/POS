@@ -145,20 +145,31 @@ function addExpense($conn, $user_id) {
 
     // Handle file upload
     $receipt_file = null;
-    if (isset($_FILES['receiptFile']) && $_FILES['receiptFile']['error'] === UPLOAD_ERR_OK) {
+    if (isset($_FILES['receiptFile']) && $_FILES['receiptFile']['error'] !== UPLOAD_ERR_NO_FILE) {
+        if ($_FILES['receiptFile']['error'] !== UPLOAD_ERR_OK) {
+            echo json_encode(['success' => false, 'message' => 'Upload file bukti gagal. Pastikan ukuran file <= 5MB.']);
+            exit;
+        }
+
+        $file_ext = strtolower(pathinfo($_FILES['receiptFile']['name'], PATHINFO_EXTENSION));
+        $allowed = ['jpg', 'jpeg', 'png', 'pdf'];
+        if (!in_array($file_ext, $allowed, true)) {
+            echo json_encode(['success' => false, 'message' => 'Format bukti tidak didukung. Gunakan JPG, PNG, atau PDF.']);
+            exit;
+        }
+        if ($_FILES['receiptFile']['size'] > 5242880) {
+            echo json_encode(['success' => false, 'message' => 'Ukuran file bukti melebihi batas maksimal 5MB.']);
+            exit;
+        }
+
         $upload_dir = __DIR__ . '/../../assets/uploads/receipts/';
         if (!is_dir($upload_dir)) {
             mkdir($upload_dir, 0755, true);
         }
 
-        $file_ext = strtolower(pathinfo($_FILES['receiptFile']['name'], PATHINFO_EXTENSION));
-        $allowed = ['jpg', 'jpeg', 'png', 'pdf'];
-        
-        if (in_array($file_ext, $allowed) && $_FILES['receiptFile']['size'] <= 5242880) {
-            $filename = 'receipt_' . time() . '.' . $file_ext;
-            if (move_uploaded_file($_FILES['receiptFile']['tmp_name'], $upload_dir . $filename)) {
-                $receipt_file = $filename;
-            }
+        $filename = 'receipt_' . time() . '.' . $file_ext;
+        if (move_uploaded_file($_FILES['receiptFile']['tmp_name'], $upload_dir . $filename)) {
+            $receipt_file = $filename;
         }
     }
 

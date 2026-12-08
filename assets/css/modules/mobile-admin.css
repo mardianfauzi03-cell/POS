@@ -1,0 +1,144 @@
+/* Mobile Responsive Enhancements for Administrasi Modules (Scoped <= 767.98px) */
+
+@media (max-width: 767.98px) {
+    .mobile-admin-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+
+    .mobile-admin-stats > [class*="col-"] {
+        width: 100%;
+        max-width: 100%;
+        padding: 0;
+        margin: 0;
+    }
+
+    .stat-card.mobile-admin-stat-card,
+    .mobile-admin-stats .stat-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        height: 100%;
+    }
+
+    .mobile-admin-filter-card,
+    .filter-section.mobile-admin-filter-section {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .mobile-admin-actions-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .mobile-admin-actions-bar .btn {
+        min-height: 44px;
+        flex: 1 1 calc(50% - 4px);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: 10px;
+    }
+
+    /* Stok Opname Item Table -> Compact Mobile Cards inside detail_opname */
+    .mobile-opname-table thead {
+        display: none;
+    }
+
+    .mobile-opname-table,
+    .mobile-opname-table tbody,
+    .mobile-opname-table tr,
+    .mobile-opname-table td {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+    }
+
+    .mobile-opname-table tbody tr {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 12px;
+        margin-bottom: 10px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .mobile-opname-table tbody td {
+        border: none !important;
+        padding: 4px 0 !important;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        text-align: right;
+    }
+
+    .mobile-opname-table tbody td[data-label]::before {
+        content: attr(data-label);
+        font-weight: 600;
+        font-size: 12px;
+        color: #64748b;
+        text-align: left;
+        flex-shrink: 0;
+    }
+
+    .mobile-opname-table tbody td.mobile-opname-product-cell {
+        display: block;
+        text-align: left;
+        padding-bottom: 8px !important;
+        margin-bottom: 6px;
+        border-bottom: 1px dashed #e2e8f0 !important;
+    }
+
+    .mobile-opname-table tbody td.mobile-opname-product-cell::before {
+        display: none;
+    }
+
+    .mobile-opname-table .stok-fisik-input,
+    .mobile-opname-table input.form-control,
+    .mobile-opname-table .input-group {
+        max-width: 170px;
+        min-height: 40px;
+    }
+
+    /* Select2 / product checkboxes in create_opname & edit_opname */
+    .mobile-opname-product-option {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 48px;
+        padding: 10px 12px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #ffffff;
+        cursor: pointer;
+        margin-bottom: 8px;
+    }
+
+    .mobile-opname-product-option input[type="checkbox"] {
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+    }
+
+    /* Activity Log text wrap safety */
+    .mobile-admin-desc-wrap {
+        white-space: normal !important;
+        word-break: break-word;
+        line-height: 1.45;
+    }
+}

@@ -126,6 +126,9 @@ while ($row = $result->fetch_assoc()) {
     <link href="<?php echo BASE_URL; ?>assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/css/common.css" rel="stylesheet">
+    <link href="<?php echo BASE_URL; ?>assets/css/modules/log_aktivitas/log_aktivitas.css" rel="stylesheet">
+    <link href="<?php echo BASE_URL; ?>assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="<?php echo BASE_URL; ?>assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .opname-card {
             border-left: 4px solid #28a745;
@@ -215,8 +218,8 @@ while ($row = $result->fetch_assoc()) {
                 </div>
 
                 <!-- Stats Cards -->
-                <div class="row mb-4">
-                    <div class="col-md-3">
+                <div class="row g-2 mb-4 mobile-admin-stats">
+                    <div class="col-md-3 col-6">
                         <div class="stat-card">
                             <div class="stat-icon bg-primary">
                                 <i class="fas fa-list"></i>
@@ -227,7 +230,7 @@ while ($row = $result->fetch_assoc()) {
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-3 col-6">
                         <div class="stat-card">
                             <div class="stat-icon bg-warning">
                                 <i class="fas fa-hourglass-half"></i>
@@ -243,7 +246,7 @@ while ($row = $result->fetch_assoc()) {
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-3 col-6">
                         <div class="stat-card">
                             <div class="stat-icon bg-info">
                                 <i class="fas fa-cog"></i>
@@ -259,7 +262,7 @@ while ($row = $result->fetch_assoc()) {
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-3 col-6">
                         <div class="stat-card">
                             <div class="stat-icon bg-success">
                                 <i class="fas fa-check-circle"></i>
@@ -315,36 +318,39 @@ while ($row = $result->fetch_assoc()) {
                                 }
                             ?>
                             <div class="col-md-6 col-lg-4">
-                                <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/detail_opname.php?id=<?php echo $id; ?>" style="text-decoration: none;">
-                                    <div class="card opname-card <?php echo $status; ?>">
-                                        <div class="card-body">
-                                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                                <div>
-                                                    <h6 class="card-title mb-0"><?php echo $nomor; ?></h6>
-                                                    <small class="text-muted"><?php echo $tanggal; ?></small>
-                                                </div>
-                                                <?php echo $status_badge; ?>
+                                <div class="card opname-card <?php echo $status; ?> h-100">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                            <div style="min-width:0;">
+                                                <h6 class="card-title mb-0 fw-bold text-dark"><?php echo $nomor; ?></h6>
+                                                <small class="text-muted"><?php echo $tanggal; ?></small>
                                             </div>
-                                            <p class="card-text small mb-2">
-                                                <i class="fas fa-cube"></i> <?php echo number_format($jumlah_produk); ?> produk
-                                                <?php if ($produk_selisih > 0): ?>
-                                                <br><i class="fas fa-exclamation-circle text-warning"></i> <?php echo number_format($produk_selisih); ?> ada selisih
-                                                <?php endif; ?>
-                                            </p>
-                                            <small class="text-muted">
-                                                Oleh: <?php echo $dibuat_oleh; ?><br>
-                                                <?php if (!empty($keterangan) && $keterangan !== '-'): ?>
-                                                Catatan: <?php echo substr($keterangan, 0, 50) . (strlen($keterangan) > 50 ? '...' : ''); ?>
-                                                <?php endif; ?>
-                                            </small>
+                                            <?php echo $status_badge; ?>
                                         </div>
-                                        <div class="card-footer bg-light">
-                                            <small class="text-muted">
-                                                <i class="fas fa-calendar"></i> <?php echo $tanggal_dibuat; ?>
-                                            </small>
-                                        </div>
+                                        <p class="card-text small mb-2">
+                                            <i class="fas fa-cube text-primary"></i> <strong><?php echo number_format($jumlah_produk); ?></strong> produk
+                                            <?php if ($produk_selisih > 0): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border ms-1"><i class="fas fa-exclamation-circle"></i> <?php echo number_format($produk_selisih); ?> selisih</span>
+                                            <?php endif; ?>
+                                        </p>
+                                        <small class="text-muted d-block">
+                                            Oleh: <?php echo $dibuat_oleh; ?> • <?php echo $tanggal_dibuat; ?>
+                                        </small>
+                                        <?php if (!empty($keterangan) && $keterangan !== '-'): ?>
+                                            <small class="text-muted d-block mt-1">Catatan: <?php echo substr($keterangan, 0, 60) . (strlen($keterangan) > 60 ? '...' : ''); ?></small>
+                                        <?php endif; ?>
                                     </div>
-                                </a>
+                                    <div class="card-footer bg-light d-flex gap-2">
+                                        <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/detail_opname.php?id=<?php echo $id; ?>" class="btn btn-primary btn-sm flex-fill d-inline-flex align-items-center justify-content-center" style="min-height: 40px;">
+                                            <i class="fas fa-eye me-1"></i> Detail
+                                        </a>
+                                        <?php if ($status === 'draft'): ?>
+                                        <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/edit_opname.php?id=<?php echo $id; ?>" class="btn btn-outline-warning btn-sm d-inline-flex align-items-center justify-content-center" style="min-height: 40px;">
+                                            <i class="fas fa-edit me-1"></i> Edit
+                                        </a>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
                             </div>
                             <?php endforeach; ?>
                         </div>

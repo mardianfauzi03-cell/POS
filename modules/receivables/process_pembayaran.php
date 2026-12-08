@@ -10,14 +10,31 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 // Enforce menu access - izinkan jika memiliki akses ke menu 'receivables'
 enforceMenuAccess($conn, 'receivables');
 
-$piutang_id = $_POST['piutang_id'];
-$jumlah_pembayaran = $_POST['jumlah_pembayaran'];
-$metode_pembayaran = $_POST['metode_pembayaran'];
+$piutang_id = intval($_POST['piutang_id'] ?? 0);
+$jumlah_pembayaran = floatval($_POST['jumlah_pembayaran'] ?? 0);
+$metode_pembayaran = trim((string)($_POST['metode_pembayaran'] ?? 'cash'));
 $catatan = $_POST['catatan'] ?? null;
-$dibuat_oleh = $_SESSION['user_id'];
+$dibuat_oleh = $_SESSION['user_id'] ?? null;
+$redirect_target = (($_POST['redirect_to'] ?? '') === 'detail' && $piutang_id > 0)
+    ? ("detail_piutang.php?id=" . $piutang_id)
+    : "piutang.php";
 
-// Get current piutang data
-$piutang = $conn->query("SELECT * FROM piutang WHERE id = $piutang_id")->fetch_assoc();
+if ($piutang_id <= 0 || $jumlah_pembayaran <= 0) {
+    $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Data pembayaran tidak valid'];
+    header("Location: " . $redirect_target);
+    exit;
+}
+
+// Get current piutang data with prepared statement
+$piutang = null;
+$stmtGet = $conn->prepare("SELECT * FROM piutang WHERE id = ?");
+if ($stmtGet) {
+    $stmtGet->bind_param("i", $piutang_id);
+    $stmtGet->execute();
+    $resGet = $stmtGet->get_result();
+    $piutang = $resGet ? $resGet->fetch_assoc() : null;
+    $stmtGet->close();
+}
 
 if (!$piutang) {
     $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Piutang tidak ditemukan'];
@@ -25,9 +42,9 @@ if (!$piutang) {
     exit;
 }
 
-if ($jumlah_pembayaran > $piutang['sisa_jumlah']) {
+if ($jumlah_pembayaran > floatval($piutang['sisa_jumlah'])) {
     $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Jumlah pembayaran melebihi sisa piutang'];
-    header("Location: piutang.php");
+    header("Location: " . $redirect_target);
     exit;
 }
 
@@ -66,6 +83,6 @@ try {
     $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Gagal memproses pembayaran: ' . $e->getMessage()];
 }
 
-header("Location: piutang.php");
+header("Location: " . $redirect_target);
 exit;
 ?>

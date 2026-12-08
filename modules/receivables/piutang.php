@@ -74,6 +74,8 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/modules/receivables/piutang.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-receivables.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <?php include '../../templates/sidebar.php'; ?>
@@ -97,33 +99,33 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
         <?php endif; ?>
 
         <!-- Summary Cards -->
-        <div class="row g-3 mb-4 summary-cards">
+        <div class="row g-2 mb-3 summary-cards">
             <?php
             $total_piutang = $conn->query("SELECT SUM(sisa_jumlah) as total FROM piutang WHERE status != 'paid'")->fetch_assoc()['total'] ?? 0;
             $jatuh_tempo = $conn->query("SELECT COUNT(*) as total FROM piutang WHERE tanggal_jatuh_tempo < CURDATE() AND status != 'paid'")->fetch_assoc()['total'] ?? 0;
             $total_pelanggan = $conn->query("SELECT COUNT(*) as total FROM pelanggan WHERE aktif = 1")->fetch_assoc()['total'] ?? 0;
             ?>
-            <div class="col-md-4">
-                <div class="card text-white bg-warning">
-                    <div class="card-body">
-                        <h5 class="card-title">Total Piutang</h5>
-                        <h3>Rp <?php echo number_format($total_piutang, 0, ',', '.'); ?></h3>
+            <div class="col-md-4 col-12">
+                <div class="card text-white bg-warning mobile-receivables-summary-banner">
+                    <div class="card-body py-2 py-md-3">
+                        <h6 class="card-title mb-1">Total Piutang Belum Lunas</h6>
+                        <h4 class="mb-0 fw-bold">Rp <?php echo number_format($total_piutang, 0, ',', '.'); ?></h4>
                     </div>
                 </div>
             </div>
-            <div class="col-md-4">
-                <div class="card text-white bg-danger">
-                    <div class="card-body">
-                        <h5 class="card-title">Jatuh Tempo</h5>
-                        <h3><?php echo $jatuh_tempo; ?> Piutang</h3>
+            <div class="col-md-4 col-6">
+                <div class="card text-white bg-danger mobile-receivables-summary-banner">
+                    <div class="card-body py-2 py-md-3">
+                        <h6 class="card-title mb-1">Jatuh Tempo</h6>
+                        <h4 class="mb-0 fw-bold"><?php echo $jatuh_tempo; ?> Piutang</h4>
                     </div>
                 </div>
             </div>
-            <div class="col-md-4">
-                <div class="card text-white bg-info">
-                    <div class="card-body">
-                        <h5 class="card-title">Total Pelanggan</h5>
-                        <h3><?php echo $total_pelanggan; ?> Pelanggan</h3>
+            <div class="col-md-4 col-6">
+                <div class="card text-white bg-info mobile-receivables-summary-banner">
+                    <div class="card-body py-2 py-md-3">
+                        <h6 class="card-title mb-1">Total Pelanggan</h6>
+                        <h4 class="mb-0 fw-bold"><?php echo $total_pelanggan; ?></h4>
                     </div>
                 </div>
             </div>
@@ -195,7 +197,106 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                 <span class="badge bg-primary" id="totalPiutangBadge">Memuat...</span>
             </div>
             <div class="card-body">
-                <div class="table-scroll-container">
+                <?php
+                $sql = "SELECT p.*, pel.nama as nama_pelanggan 
+                        FROM piutang p 
+                        LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                        ORDER BY p.dibuat_pada DESC";
+                $result = $conn->query($sql);
+                $piutangRows = [];
+                if ($result) {
+                    while ($r = $result->fetch_assoc()) {
+                        $piutangRows[] = $r;
+                    }
+                }
+                $status_class = [
+                    'unpaid' => 'danger',
+                    'partial' => 'warning',
+                    'paid' => 'success',
+                    'overdue' => 'dark'
+                ];
+                $status_label = [
+                    'unpaid' => 'Belum Dibayar',
+                    'partial' => 'Sebagian',
+                    'paid' => 'Lunas',
+                    'overdue' => 'Lewat Tempo'
+                ];
+                $todayStrLocal = date('Y-m-d');
+                ?>
+
+                <!-- Mobile Card List -->
+                <div class="mobile-only-view">
+                    <div class="mobile-crud-list" id="mobilePiutangList">
+                        <?php foreach ($piutangRows as $row):
+                            $st = $row['status'] ?? 'unpaid';
+                            $stClass = $status_class[$st] ?? 'secondary';
+                            $stLabel = $status_label[$st] ?? $st;
+                            $isOverdueNow = ($st !== 'paid' && !empty($row['tanggal_jatuh_tempo']) && $row['tanggal_jatuh_tempo'] < $todayStrLocal);
+                            $fakturJs = htmlspecialchars(json_encode((string)$row['nomor_faktur']), ENT_QUOTES, 'UTF-8');
+                        ?>
+                        <article class="mobile-crud-item"
+                            data-faktur="<?php echo htmlspecialchars(strtolower($row['nomor_faktur'])); ?>"
+                            data-pelanggan="<?php echo htmlspecialchars(strtolower($row['nama_pelanggan'] ?? '')); ?>"
+                            data-struk="<?php echo htmlspecialchars(strtolower($row['nomor_struk'] ?? '')); ?>"
+                            data-catatan="<?php echo htmlspecialchars(strtolower($row['catatan'] ?? '')); ?>"
+                            data-total="<?php echo floatval($row['total_jumlah']); ?>"
+                            data-dibayar="<?php echo floatval($row['jumlah_dibayar']); ?>"
+                            data-sisa="<?php echo floatval($row['sisa_jumlah']); ?>"
+                            data-tempo="<?php echo htmlspecialchars($row['tanggal_jatuh_tempo'] ?? ''); ?>"
+                            data-status="<?php echo htmlspecialchars($st); ?>"
+                            data-id="<?php echo (int)$row['id']; ?>">
+                            <div class="mobile-crud-card-top">
+                                <div class="mobile-crud-card-main">
+                                    <div class="mobile-crud-card-title"><?php echo htmlspecialchars($row['nama_pelanggan'] ?: 'Pelanggan Umum'); ?></div>
+                                    <div class="mobile-crud-card-subtitle">
+                                        <span><?php echo htmlspecialchars($row['nomor_faktur']); ?></span>
+                                        <?php if (!empty($row['tanggal_jatuh_tempo'])): ?>
+                                            <span>•</span>
+                                            <span class="<?php echo $isOverdueNow ? 'text-danger fw-bold' : ''; ?>">
+                                                Tempo: <?php echo date('d/m/y', strtotime($row['tanggal_jatuh_tempo'])); ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                                <span class="badge bg-<?php echo $stClass; ?>"><?php echo $stLabel; ?></span>
+                            </div>
+
+                            <div class="mobile-crud-metric-row">
+                                <div>
+                                    <div class="mobile-crud-metric-label">Sisa Piutang</div>
+                                    <div class="mobile-receivables-sisa <?php echo $st === 'paid' ? 'is-paid' : ''; ?>">
+                                        Rp <?php echo number_format($row['sisa_jumlah'], 0, ',', '.'); ?>
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="mobile-crud-metric-label">Total / Dibayar</div>
+                                    <div class="small text-dark fw-semibold">
+                                        Rp <?php echo number_format($row['total_jumlah'], 0, ',', '.'); ?> / <?php echo number_format($row['jumlah_dibayar'], 0, ',', '.'); ?>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mobile-crud-actions">
+                                <?php if ($st != 'paid'): ?>
+                                <button type="button" class="btn btn-success btn-sm flex-fill" onclick="bayarPiutang(<?php echo (int)$row['id']; ?>, <?php echo $fakturJs; ?>, <?php echo floatval($row['sisa_jumlah']); ?>)">
+                                    <i class="fas fa-money-bill me-1"></i>Bayar
+                                </button>
+                                <?php endif; ?>
+                                <button type="button" class="btn btn-outline-info btn-sm flex-fill" onclick="lihatDetail(<?php echo (int)$row['id']; ?>)">
+                                    <i class="fas fa-eye me-1"></i>Detail
+                                </button>
+                            </div>
+                        </article>
+                        <?php endforeach; ?>
+                    </div>
+                    <div id="mobilePiutangEmpty" class="mobile-crud-empty" style="display: <?php echo empty($piutangRows) ? 'block' : 'none'; ?>;">
+                        <i class="fas fa-file-invoice-dollar"></i>
+                        Tidak ada data piutang yang cocok.
+                    </div>
+                </div>
+
+                <div class="desktop-table-hide-mobile">
+                <div class="table-scroll-container mobile-untrap-scroll">
                 <table class="table table-striped piutang-table" id="piutangTable">
                     <thead>
                         <tr>
@@ -210,26 +311,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                         </tr>
                     </thead>
                     <tbody id="piutangTableBody">
-                        <?php
-                        $sql = "SELECT p.*, pel.nama as nama_pelanggan 
-                                FROM piutang p 
-                                LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
-                                ORDER BY p.dibuat_pada DESC";
-                        $result = $conn->query($sql);
-                        while ($row = $result->fetch_assoc()):
-                            $status_class = [
-                                'unpaid' => 'danger',
-                                'partial' => 'warning',
-                                'paid' => 'success',
-                                'overdue' => 'dark'
-                            ];
-                            $status_label = [
-                                'unpaid' => 'Belum Dibayar',
-                                'partial' => 'Sebagian',
-                                'paid' => 'Lunas',
-                                'overdue' => 'Lewat Tempo'
-                            ];
-                        ?>
+                        <?php foreach ($piutangRows as $row): ?>
                         <tr
                             data-faktur="<?php echo htmlspecialchars(strtolower($row['nomor_faktur'])); ?>"
                             data-pelanggan="<?php echo htmlspecialchars(strtolower($row['nama_pelanggan'] ?? '')); ?>"
@@ -252,7 +334,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                             <td data-label="Aksi">
                                 <div class="d-flex gap-1 w-100 justify-content-end">
                                     <?php if ($row['status'] != 'paid'): ?>
-                                    <button class="btn btn-sm btn-success" onclick="bayarPiutang(<?php echo $row['id']; ?>, '<?php echo $row['nomor_faktur']; ?>', <?php echo $row['sisa_jumlah']; ?>)">
+                                    <button class="btn btn-sm btn-success" onclick="bayarPiutang(<?php echo $row['id']; ?>, '<?php echo htmlspecialchars($row['nomor_faktur'], ENT_QUOTES); ?>', <?php echo $row['sisa_jumlah']; ?>)">
                                         <i class="fas fa-money-bill"></i> Bayar
                                     </button>
                                     <?php endif; ?>
@@ -262,9 +344,10 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                                 </div>
                             </td>
                         </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
                 </div>
             </div>
         </div>

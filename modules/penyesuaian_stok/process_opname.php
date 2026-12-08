@@ -171,7 +171,7 @@ if ($action === 'update') {
 if ($action === 'save_detail') {
     $opname_id = intval($_POST['opname_id'] ?? 0);
     $opname_detail_id = intval($_POST['opname_detail_id'] ?? 0);
-    $stok_fisik = intval($_POST['stok_fisik'] ?? 0);
+    $rawStokFisik = isset($_POST['stok_fisik']) ? trim((string)$_POST['stok_fisik']) : '';
     $keterangan = $_POST['keterangan'] ?? '';
 
     if ($opname_id <= 0 || $opname_detail_id <= 0) {
@@ -193,12 +193,22 @@ if ($action === 'save_detail') {
         exit;
     }
 
-    // Update stok fisik
-    $sql_update = "UPDATE stok_opname_detail 
-                   SET stok_fisik = ?, keterangan = ?
-                   WHERE id = ? AND opname_id = ?";
-    $stmt_update = $conn->prepare($sql_update);
-    $stmt_update->bind_param("isii", $stok_fisik, $keterangan, $opname_detail_id, $opname_id);
+    if ($rawStokFisik === '') {
+        // Hanya perbarui keterangan tanpa menimpa stok_fisik yang belum diisi
+        $sql_update = "UPDATE stok_opname_detail 
+                       SET keterangan = ?
+                       WHERE id = ? AND opname_id = ?";
+        $stmt_update = $conn->prepare($sql_update);
+        $stmt_update->bind_param("sii", $keterangan, $opname_detail_id, $opname_id);
+    } else {
+        $stok_fisik = intval($rawStokFisik);
+        // Update stok fisik
+        $sql_update = "UPDATE stok_opname_detail 
+                       SET stok_fisik = ?, keterangan = ?
+                       WHERE id = ? AND opname_id = ?";
+        $stmt_update = $conn->prepare($sql_update);
+        $stmt_update->bind_param("isii", $stok_fisik, $keterangan, $opname_detail_id, $opname_id);
+    }
     
     if ($stmt_update->execute()) {
         if (ob_get_length()) ob_clean();

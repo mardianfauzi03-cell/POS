@@ -22,6 +22,8 @@ enforceMenuAccess($conn, 'suppliers');
     <link href="../../assets/css/common.css" rel="stylesheet">
     <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="../../assets/css/modules/suppliers/suppliers.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar -->
@@ -69,7 +71,65 @@ enforceMenuAccess($conn, 'suppliers');
                 </button>
             </div>
 
-            <div class="card">
+            <?php
+            $supplierRows = [];
+            $sql = "SELECT * FROM pemasok ORDER BY dibuat_pada DESC";
+            $result = $conn->query($sql);
+            if ($result && $result->num_rows > 0) {
+                while ($r = $result->fetch_assoc()) {
+                    $supplierRows[] = $r;
+                }
+            }
+            ?>
+
+            <!-- Mobile Supplier Card List (< 768px) -->
+            <div class="mobile-only-view mb-4">
+                <div class="mobile-crud-container" data-mobile-crud-container data-active-filter="all">
+                    <div class="mobile-crud-toolbar">
+                        <div class="mobile-crud-search-wrap">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" class="form-control" data-crud-search placeholder="Cari nama, telepon, atau alamat supplier...">
+                            <button type="button" class="btn-clear-search" data-crud-clear style="display:none;"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+                    <div class="mobile-crud-list">
+                        <?php foreach ($supplierRows as $row):
+                            $supName = (string)($row['nama'] ?? '');
+                            $initials = strtoupper(substr(trim($supName) ?: 'SP', 0, 2));
+                            $isAct = isset($row['is_active']) ? ((int)$row['is_active'] === 1) : true;
+                        ?>
+                        <div class="mobile-crud-item"
+                             data-filter="all"
+                             data-search="<?php echo htmlspecialchars(strtolower($supName . ' ' . ($row['telepon'] ?? '') . ' ' . ($row['alamat'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>">
+                            <div class="crud-avatar tone-info"><?php echo htmlspecialchars($initials); ?></div>
+                            <div class="crud-info">
+                                <div class="crud-title"><?php echo htmlspecialchars($supName); ?></div>
+                                <div class="crud-sub"><i class="fas fa-phone-alt me-1"></i><?php echo htmlspecialchars($row['telepon'] ?: '-'); ?> &bull; <?php echo htmlspecialchars($row['alamat'] ?: 'Alamat belum diisi'); ?></div>
+                                <div class="crud-badges">
+                                    <span class="crud-pill-tag <?php echo $isAct ? 'status-success' : 'status-muted'; ?>"><?php echo $isAct ? 'Aktif' : 'Nonaktif'; ?></span>
+                                    <span class="crud-pill-tag">Dibuat: <?php echo date('d/m/Y', strtotime($row['dibuat_pada'])); ?></span>
+                                </div>
+                                <div class="crud-inline-actions">
+                                    <button type="button" class="btn btn-warning btn-edit-supplier" data-supplier='<?php echo htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8'); ?>'>
+                                        <i class="fas fa-edit me-1"></i> Edit
+                                    </button>
+                                    <button type="button" class="btn btn-danger btn-delete-supplier" data-id="<?php echo intval($row['id']); ?>">
+                                        <i class="fas fa-trash me-1"></i> Hapus
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                        <div class="mobile-crud-empty" data-crud-empty style="<?php echo empty($supplierRows) ? 'display:block;' : 'display:none;'; ?>">
+                            <i class="fas fa-truck"></i>
+                            <div class="fw-bold text-dark">Belum ada data supplier</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Desktop Table (>= 768px) -->
+            <div class="card desktop-table-hide-mobile">
                 <div class="card-body">
                     <div class="table-scroll-container">
                     <table class="table table-striped">
@@ -85,10 +145,8 @@ enforceMenuAccess($conn, 'suppliers');
                         </thead>
                         <tbody>
                             <?php
-                            $sql = "SELECT * FROM pemasok ORDER BY dibuat_pada DESC";
-                            $result = $conn->query($sql);
-                            if ($result && $result->num_rows > 0) {
-                                while($row = $result->fetch_assoc()) {
+                            if (!empty($supplierRows)) {
+                                foreach($supplierRows as $row) {
                                     echo "<tr>";
                                     echo "<td data-label='Nama Supplier'><strong>" . htmlspecialchars($row['nama']) . "</strong></td>";
                                     echo "<td data-label='ID'>#" . $row['id'] . "</td>";
@@ -170,6 +228,7 @@ enforceMenuAccess($conn, 'suppliers');
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/suppliers/suppliers.js"></script>
     <script>
         const supplierModal = new bootstrap.Modal(document.getElementById('supplierModal'));

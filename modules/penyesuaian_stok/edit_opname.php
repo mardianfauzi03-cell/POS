@@ -467,8 +467,16 @@ while ($row = $products_result->fetch_assoc()) {
         }
 
         function removeProduct(productId) {
-            document.getElementById(`prod_${productId}`).checked = false;
-            updateProductSelection(document.getElementById(`prod_${productId}`));
+            const cb = document.getElementById(`prod_${productId}`);
+            if (cb) {
+                cb.checked = false;
+                updateProductSelection(cb);
+            } else {
+                const idx = existingProducts.indexOf(parseInt(productId));
+                if (idx !== -1) existingProducts.splice(idx, 1);
+                removeProductFromDOM(productId);
+                updateTotalCount();
+            }
         }
 
         function updateTotalCount() {
