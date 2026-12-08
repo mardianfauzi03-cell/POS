@@ -28,13 +28,13 @@ function bayarPiutang(id, nomor, sisa) {
     document.getElementById('bayar_piutang_id').value = id;
     document.getElementById('bayar_nomor_faktur').value = nomor;
     document.getElementById('bayar_sisa_piutang').value = formatRupiah(sisa);
-    
+
     const jumlahInput = document.getElementById('jumlah_pembayaran');
     jumlahInput.value = sisa;
     jumlahInput.max = sisa;
-    
+
     // Validate payment amount on input (assign single handler without stacking)
-    jumlahInput.oninput = function() {
+    jumlahInput.oninput = function () {
         const value = parseFloat(this.value);
         if (value > sisa) {
             this.value = sisa;
@@ -43,7 +43,7 @@ function bayarPiutang(id, nomor, sisa) {
             this.value = 0;
         }
     };
-    
+
     const modal = new bootstrap.Modal(document.getElementById('bayarPiutangModal'));
     modal.show();
 }
@@ -88,10 +88,10 @@ function filterPiutangTable() {
         const status = el.getAttribute('data-status') || '';
         const tempo = el.getAttribute('data-tempo') || '';
 
-        const matchQuery = !query || 
-            faktur.includes(query) || 
-            pelanggan.includes(query) || 
-            struk.includes(query) || 
+        const matchQuery = !query ||
+            faktur.includes(query) ||
+            pelanggan.includes(query) ||
+            struk.includes(query) ||
             catatan.includes(query);
 
         const matchStatus = !statusFilter || status === statusFilter;
@@ -356,7 +356,7 @@ function handlePiutangFileSelect(event) {
     }
 
     const reader = new FileReader();
-    reader.onload = function(e) {
+    reader.onload = function (e) {
         try {
             const data = new Uint8Array(e.target.result);
             const workbook = XLSX.read(data, { type: 'array' });
@@ -478,51 +478,51 @@ function executeImportPiutang() {
         method: 'POST',
         body: formData
     })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            alert(data.message || 'Import data piutang berhasil!');
-            window.location.reload();
-        } else {
-            alert('Gagal import data piutang: ' + (data.message || 'Terjadi kesalahan'));
-        }
-    })
-    .catch(err => {
-        console.error('Import error:', err);
-        alert('Gagal menghubungi server: ' + err.message);
-    })
-    .finally(() => {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = origHtml;
-        }
-    });
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                alert(data.message || 'Import data piutang berhasil!');
+                window.location.reload();
+            } else {
+                alert('Gagal import data piutang: ' + (data.message || 'Terjadi kesalahan'));
+            }
+        })
+        .catch(err => {
+            console.error('Import error:', err);
+            alert('Gagal menghubungi server: ' + err.message);
+        })
+        .finally(() => {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        });
 }
 
 // Initialize piutang page
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     // Initial table count and filter
     filterPiutangTable();
 
     // Validate payment form before submit
     const paymentForm = document.querySelector('#bayarPiutangModal form');
     if (paymentForm) {
-        paymentForm.addEventListener('submit', function(e) {
+        paymentForm.addEventListener('submit', function (e) {
             const jumlah = parseFloat(document.getElementById('jumlah_pembayaran').value);
             const sisa = parseFloat(document.getElementById('jumlah_pembayaran').max);
-            
+
             if (jumlah <= 0) {
                 e.preventDefault();
                 alert('Jumlah pembayaran harus lebih dari 0');
                 return false;
             }
-            
+
             if (jumlah > sisa) {
                 e.preventDefault();
                 alert('Jumlah pembayaran melebihi sisa piutang');
                 return false;
             }
-            
+
             return confirmAction('Apakah Anda yakin ingin memproses pembayaran ini?');
         });
     }

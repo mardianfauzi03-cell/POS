@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function showAlert(message, type = 'success') {
     const container = document.getElementById('alertContainer');
     if (!container) return;
-    
+
     container.innerHTML = `
         <div class="alert alert-${type} alert-dismissible fade show shadow-sm" role="alert">
             <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-triangle'} me-2"></i>
@@ -93,9 +93,9 @@ async function handleProductChange(preselectedSatuanId = null) {
     try {
         const res = await fetch(`process_discount.php?action=get_product_units&produk_id=${produkId}`);
         const result = await res.json();
-        
+
         const units = (result.status === 'success' && Array.isArray(result.data)) ? result.data : [];
-        
+
         if (units.length > 0) {
             let optionsHtml = '<option value="">-- Berlaku untuk Semua Satuan --</option>';
             units.forEach(u => {
@@ -122,7 +122,7 @@ function openAddDiscountModal() {
     document.getElementById('formAction').value = 'create';
     document.getElementById('discountId').value = '';
     document.getElementById('discountModalTitle').innerHTML = '<i class="fas fa-plus-circle text-primary me-2"></i>Tambah Promo Diskon';
-    
+
     // Set default start date = today, end date = +30 days
     const today = new Date().toISOString().split('T')[0];
     const nextMonth = new Date();

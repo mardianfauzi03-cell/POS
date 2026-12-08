@@ -88,10 +88,10 @@ function loadProductUnits() {
                 if (container) {
                     container.innerHTML = data;
                 }
-                
+
                 // Re-attach event listeners for dynamically loaded buttons
                 attachProductUnitListeners();
-                
+
                 // Get base price per kg
                 fetch(`get_produk_harga.php?id=${produkId}`)
                     .then(response => response.json())
@@ -115,16 +115,16 @@ function loadProductUnits() {
 function attachProductUnitListeners() {
     // Set default buttons
     document.querySelectorAll('.btn-set-default').forEach(btn => {
-        btn.addEventListener('click', function(e) {
+        btn.addEventListener('click', function (e) {
             e.preventDefault();
             const id = this.getAttribute('data-id');
             setDefault(id);
         });
     });
-    
+
     // Delete product unit buttons
     document.querySelectorAll('.btn-delete-product-unit').forEach(btn => {
-        btn.addEventListener('click', function(e) {
+        btn.addEventListener('click', function (e) {
             e.preventDefault();
             const id = this.getAttribute('data-id');
             deleteProductUnit(id);
@@ -140,11 +140,11 @@ function calculatePrice() {
 
     const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
     const berat = selectedOption ? parseFloat(selectedOption.getAttribute('data-konversi') || selectedOption.getAttribute('data-berat') || '0') : 0;
-    
+
     if (berat && basePricePerKg) {
         const calculatedPrice = basePricePerKg * berat;
-        const formattedPrice = (calculatedPrice === Math.floor(calculatedPrice)) 
-            ? Math.floor(calculatedPrice).toString() 
+        const formattedPrice = (calculatedPrice === Math.floor(calculatedPrice))
+            ? Math.floor(calculatedPrice).toString()
             : calculatedPrice.toFixed(2).replace(/\.?0+$/, '');
         const hargaJualInput = document.getElementById('hargaJual');
         if (hargaJualInput) {
@@ -182,10 +182,10 @@ function setDefault(id) {
 }
 
 // Global DOM Initialization
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     // Edit buttons
     document.querySelectorAll('.btn-edit-unit').forEach(btn => {
-        btn.addEventListener('click', function(e) {
+        btn.addEventListener('click', function (e) {
             e.preventDefault();
             try {
                 const data = JSON.parse(this.getAttribute('data-unit'));
@@ -195,10 +195,10 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
-    
+
     // Delete buttons
     document.querySelectorAll('.btn-delete-unit').forEach(btn => {
-        btn.addEventListener('click', function(e) {
+        btn.addEventListener('click', function (e) {
             e.preventDefault();
             const id = this.getAttribute('data-id');
             showDeleteConfirm(id);
@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Confirm delete button in modal
     const confirmDelBtn = document.getElementById('confirmDeleteBtn');
     if (confirmDelBtn) {
-        confirmDelBtn.addEventListener('click', function() {
+        confirmDelBtn.addEventListener('click', function () {
             confirmDelete();
         });
     }
@@ -216,17 +216,17 @@ document.addEventListener('DOMContentLoaded', function() {
     // Confirm delete unit button
     const confirmDelUnitBtn = document.getElementById('confirmDeleteUnitBtn');
     if (confirmDelUnitBtn) {
-        confirmDelUnitBtn.addEventListener('click', function() {
+        confirmDelUnitBtn.addEventListener('click', function () {
             if (pendingDeleteUnitId) {
                 window.location.href = 'process_produk_satuan.php?action=delete&id=' + pendingDeleteUnitId;
             }
         });
     }
-    
+
     // Confirm set default button
     const confirmSetDefBtn = document.getElementById('confirmSetDefaultBtn');
     if (confirmSetDefBtn) {
-        confirmSetDefBtn.addEventListener('click', function() {
+        confirmSetDefBtn.addEventListener('click', function () {
             if (pendingSetDefaultId) {
                 window.location.href = 'process_produk_satuan.php?action=set_default&id=' + pendingSetDefaultId;
             }

@@ -14,7 +14,7 @@ let currentProductBaseSell = 0;
 const PURCHASE_CART_STORAGE_KEY = 'purchase_cart_' + new Date().toISOString().split('T')[0]; // Unique key per day
 
 // Initialize on page load
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     console.log('Page loaded, initializing purchases module');
     loadCartFromStorage(); // Load cart dari localStorage
     initializePurchaseForm();
@@ -75,7 +75,7 @@ function clearCartFromStorage() {
 function initializePurchaseForm() {
     // Don't clear cart on init - keep saved cart from localStorage
     console.log('Cart initialized with', cart.length, 'items');
-    
+
     // Clear cart display if no items
     if (cart.length === 0) {
         const cartBody = document.getElementById('cartBody');
@@ -85,7 +85,7 @@ function initializePurchaseForm() {
     } else {
         updateCartDisplay();
     }
-    
+
     // Set default datetime
     const dateInput = document.getElementById('purchaseDate');
     if (dateInput && !dateInput.value) {
@@ -99,7 +99,7 @@ function initializeAutoNoSj() {
     const noSjInput = document.getElementById('noSJ');
     if (!checkbox || !noSjInput) return;
 
-    const generateLocalNoSj = function() {
+    const generateLocalNoSj = function () {
         const now = new Date();
         const yyyy = String(now.getFullYear());
         const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -110,7 +110,7 @@ function initializeAutoNoSj() {
         return `SJ-${yyyy}${mm}${dd}-${hh}${mi}${ss}`;
     };
 
-    const applyAutoNoSjState = function(shouldGenerate = false) {
+    const applyAutoNoSjState = function (shouldGenerate = false) {
         if (checkbox.checked) {
             noSjInput.readOnly = true;
 
@@ -150,7 +150,7 @@ function initializeAutoNoSj() {
     checkbox.checked = true;
     applyAutoNoSjState(true);
 
-    checkbox.addEventListener('change', function() {
+    checkbox.addEventListener('change', function () {
         applyAutoNoSjState(true);
     });
 }
@@ -171,10 +171,10 @@ function setupEventListeners() {
 
     if (productSearchInput && productSelect) {
         // Show suggestions on typing or focusing
-        const renderSuggestions = function(filterText = '') {
+        const renderSuggestions = function (filterText = '') {
             const query = filterText.toLowerCase().trim();
             if (!productSuggestions) return;
-            
+
             let matches = [];
             for (let i = 0; i < productSelect.options.length; i++) {
                 const opt = productSelect.options[i];
@@ -182,7 +182,7 @@ function setupEventListeners() {
                 const name = (opt.getAttribute('data-name') || opt.textContent || '').toLowerCase();
                 const kode = (opt.getAttribute('data-kode') || '').toLowerCase();
                 const barcode = (opt.getAttribute('data-barcode') || '').toLowerCase();
-                
+
                 if (!query || name.includes(query) || kode.includes(query) || barcode.includes(query)) {
                     matches.push(opt);
                 }
@@ -210,20 +210,20 @@ function setupEventListeners() {
             productSuggestions.style.display = 'block';
         };
 
-        productSearchInput.addEventListener('input', function() {
+        productSearchInput.addEventListener('input', function () {
             renderSuggestions(this.value);
         });
 
-        productSearchInput.addEventListener('focus', function() {
+        productSearchInput.addEventListener('focus', function () {
             this.select();
             renderSuggestions(this.value);
         });
 
-        productSearchInput.addEventListener('click', function() {
+        productSearchInput.addEventListener('click', function () {
             this.select();
         });
 
-        productSearchInput.addEventListener('keydown', function(e) {
+        productSearchInput.addEventListener('keydown', function (e) {
             if (e.key === 'Backspace' || e.key === 'Delete') {
                 if (this.value) {
                     e.preventDefault();
@@ -241,7 +241,7 @@ function setupEventListeners() {
 
         // Click suggestion
         if (productSuggestions) {
-            productSuggestions.addEventListener('click', function(e) {
+            productSuggestions.addEventListener('click', function (e) {
                 e.preventDefault();
                 const item = e.target.closest('.purchase-suggestion-item');
                 if (item) {
@@ -262,7 +262,7 @@ function setupEventListeners() {
         }
 
         // Close dropdown when clicking outside
-        document.addEventListener('click', function(e) {
+        document.addEventListener('click', function (e) {
             if (!productSearchInput.contains(e.target) && (!productSuggestions || !productSuggestions.contains(e.target))) {
                 if (productSuggestions) productSuggestions.style.display = 'none';
             }
@@ -271,7 +271,7 @@ function setupEventListeners() {
 
     // Product selection change event
     if (productSelect) {
-        productSelect.addEventListener('change', function() {
+        productSelect.addEventListener('change', function () {
             const selectedOpt = productSelect.options[productSelect.selectedIndex];
             if (productSearchInput) {
                 productSearchInput.value = (selectedOpt && selectedOpt.value) ? (selectedOpt.getAttribute('data-name') || selectedOpt.textContent) : '';
@@ -281,14 +281,14 @@ function setupEventListeners() {
     }
 
     if (productUnit) {
-        productUnit.addEventListener('change', function() {
+        productUnit.addEventListener('change', function () {
             applySelectedUnitPricing();
         });
     }
 
     // Add to cart button
     if (addToCartBtn) {
-        addToCartBtn.addEventListener('click', function(e) {
+        addToCartBtn.addEventListener('click', function (e) {
             e.preventDefault();
             addToCart();
         });
@@ -296,29 +296,29 @@ function setupEventListeners() {
 
     // Normalize harga inputs on blur to remove trailing zeros
     if (productCostInput) {
-        productCostInput.addEventListener('input', function() {
+        productCostInput.addEventListener('input', function () {
             updatePurchaseTaxPreview();
         });
-        productCostInput.addEventListener('blur', function() {
+        productCostInput.addEventListener('blur', function () {
             this.value = formatInputNumber(this.value);
             updatePurchaseTaxPreview();
         });
     }
     const applySellChk = document.getElementById('purchaseApplyDefaultSellPrice');
     if (applySellChk) {
-        applySellChk.addEventListener('change', function() {
+        applySellChk.addEventListener('change', function () {
             updatePurchaseTaxPreview();
         });
     }
     if (productSellInput) {
-        productSellInput.addEventListener('blur', function() {
+        productSellInput.addEventListener('blur', function () {
             this.value = formatInputNumber(this.value);
         });
     }
 
     // Reset form when modal is shown (but keep cart!)
     if (addPurchaseModal) {
-        addPurchaseModal.addEventListener('shown.bs.modal', function() {
+        addPurchaseModal.addEventListener('shown.bs.modal', function () {
             console.log('Modal shown - restoring saved cart');
             // Restore cart from localStorage if it was cleared
             loadCartFromStorage();
@@ -523,8 +523,8 @@ function updatePricePerKgInfo(productName, modalPrice) {
     const kg = extractKgFromName(productName);
     if (kg && kg > 0 && modalPrice > 0) {
         const pricePerKg = modalPrice / kg;
-        infoEl.innerHTML = '<i class="fas fa-info-circle"></i> Harga modal per 1kg: <strong>Rp ' + 
-            pricePerKg.toLocaleString('id-ID', {minimumFractionDigits: 0, maximumFractionDigits: 0}) + 
+        infoEl.innerHTML = '<i class="fas fa-info-circle"></i> Harga modal per 1kg: <strong>Rp ' +
+            pricePerKg.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) +
             '</strong>';
         infoEl.style.display = 'block';
     } else {
@@ -938,7 +938,7 @@ function submitPurchase() {
                 // Clear cart and storage
                 cart = [];
                 clearCartFromStorage();
-                
+
                 // Close modal
                 const modal = bootstrap.Modal.getInstance(document.getElementById('addPurchaseModal'));
                 if (modal) modal.hide();
@@ -994,9 +994,9 @@ function escapeHtml(text) {
         '<': '&lt;',
         '>': '&gt;',
         '"': '&quot;',
-            "'": '&#039;'
+        "'": '&#039;'
     };
-        return text.replace(/[&<>"']/g, m => map[m]);
+    return text.replace(/[&<>"']/g, m => map[m]);
 }
 
 // ---------- Detail & Print ----------
@@ -1073,7 +1073,7 @@ function printWithBrowser(htmlContent, noSj) {
         alert('Popup diblokir. Mohon izinkan popup untuk mencetak.');
         return;
     }
-    
+
     printWindow.document.write(`
         <!DOCTYPE html>
         <html>
