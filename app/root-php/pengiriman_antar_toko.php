@@ -343,13 +343,13 @@ function get_app_setting($key, $default = '') {
                                                 <i class="fas fa-pallet text-success"></i>
                                             </button>
                                         </div>
-                                    </div>
-                                    <div class="pos-txn-catalog-wrap" id="mobileDeliveryCatalogWrap" style="display: none;">
-                                        <div class="pos-txn-catalog-header">
-                                            <span class="small fw-bold text-dark"><i class="fas fa-list text-success me-1"></i>Hasil Pencarian (<span id="mobileDeliveryCatalogCount">0</span>)</span>
-                                            <a href="#mobileDeliveryCartSection" class="badge bg-success text-decoration-none">Keranjang: <span id="mobileDeliveryChipCount">0</span></a>
+                                        <div class="pos-txn-catalog-wrap" id="mobileDeliveryCatalogWrap" style="display: none;">
+                                            <div class="pos-txn-catalog-header">
+                                                <span class="small fw-bold text-dark"><i class="fas fa-list text-success me-1"></i>Hasil Pencarian (<span id="mobileDeliveryCatalogCount">0</span>)</span>
+                                                <a href="#mobileDeliveryCartSection" class="badge bg-success text-decoration-none">Keranjang: <span id="mobileDeliveryChipCount">0</span></a>
+                                            </div>
+                                            <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
                                         </div>
-                                        <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
                                     </div>
                                 </div>
                                 <!-- Header Info Toko Asal, Tujuan, Tanggal -->

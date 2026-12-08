@@ -34,13 +34,16 @@ function extractKgFromName(productName) {
 }
 
 function fetchProdukList() {
-    if (globalProdukList.length > 0) return Promise.resolve(globalProdukList);
+    if (Array.isArray(globalProdukList) && globalProdukList.length > 0) {
+        return Promise.resolve(globalProdukList);
+    }
     return $.ajax({
         url: 'api/get_produk_list.php',
         type: 'GET',
         dataType: 'json'
     }).then(function (data) {
         globalProdukList = Array.isArray(data) ? data : [];
+        window.globalProdukList = globalProdukList;
         return globalProdukList;
     });
 }
@@ -166,7 +169,8 @@ function setupProductTypeahead() {
             let matches = products.filter(function (p) {
                 const name = (p.nama || '').toLowerCase();
                 const kode = (p.kode || '').toLowerCase();
-                return !q || name.includes(q) || kode.includes(q);
+                const kodeBar = (p.kode_bar || '').toLowerCase();
+                return !q || name.includes(q) || kode.includes(q) || kodeBar.includes(q);
             });
 
             if (matches.length === 0) {
@@ -717,13 +721,13 @@ $(function () {
         });
     });
 
-    // Mobile catalog bindings for PO Barang
-    $('#mobilePoCatalogSearch').on('input', function () {
+    // Mobile catalog bindings for PO Barang (delegated agar selalu responsif saat mengetik)
+    $(document).on('input keyup search change', '#mobilePoCatalogSearch', function () {
         $('#entryPoSearchInput').val($(this).val());
         renderMobilePoCatalog();
     });
 
-    $('#mobilePoCatalogGrid').on('click', '.pos-txn-prod-card', function () {
+    $(document).on('click', '#mobilePoCatalogGrid .pos-txn-prod-card', function () {
         const prodId = $(this).data('id');
         if (!prodId || !Array.isArray(globalProdukList)) return;
         const p = globalProdukList.find(x => String(x.id) === String(prodId));
@@ -781,10 +785,7 @@ function selectPoProductObj(p) {
         loadUnitsForProduct(p.id);
     }
 
-    const curQty = parseNumber($('#entryPoQty').val(), 0);
-    if (curQty <= 0) {
-        $('#entryPoQty').val('1');
-    }
+    $('#entryPoQty').val('');
     $('#mobilePoCatalogSearch').val('');
     renderMobilePoCatalog();
     focusMobilePoEl('entryPoQty');
@@ -811,7 +812,7 @@ function renderMobilePoCatalog() {
     const wrap = document.getElementById('mobilePoCatalogWrap');
     const grid = document.getElementById('mobilePoCatalogGrid');
     const countEl = document.getElementById('mobilePoCatalogCount');
-    if (!grid || !Array.isArray(globalProdukList)) return;
+    if (!grid) return;
 
     const q = ($('#mobilePoCatalogSearch').val() || '').toLowerCase().trim();
     const selectedId = String($('#entryPoProductSelect').val() || $('#entryPoSearchInput').data('selected-id') || '');
@@ -824,6 +825,16 @@ function renderMobilePoCatalog() {
     }
 
     if (wrap) wrap.style.display = 'block';
+
+    if (!Array.isArray(globalProdukList) || globalProdukList.length === 0) {
+        grid.innerHTML = '<div class="text-center text-muted small py-2">Memuat daftar produk...</div>';
+        fetchProdukList().then(function () {
+            renderMobilePoCatalog();
+        }).catch(function () {
+            grid.innerHTML = '<div class="text-center text-danger small py-2">Gagal memuat daftar produk</div>';
+        });
+        return;
+    }
 
     const filtered = globalProdukList.filter(p => {
         return (p.nama || '').toLowerCase().includes(q)

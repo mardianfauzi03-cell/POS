@@ -339,13 +339,13 @@ if ($po_result) {
                                                 <i class="fas fa-shopping-basket text-primary"></i>
                                             </button>
                                         </div>
-                                    </div>
-                                    <div class="pos-txn-catalog-wrap" id="mobilePoCatalogWrap" style="display: none;">
-                                        <div class="pos-txn-catalog-header">
-                                            <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePoCatalogCount">0</span>)</span>
-                                            <a href="#mobilePoCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePoChipCount">0</span></a>
+                                        <div class="pos-txn-catalog-wrap" id="mobilePoCatalogWrap" style="display: none;">
+                                            <div class="pos-txn-catalog-header">
+                                                <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePoCatalogCount">0</span>)</span>
+                                                <a href="#mobilePoCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePoChipCount">0</span></a>
+                                            </div>
+                                            <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
                                         </div>
-                                        <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
                                     </div>
                                 </div>
                                 <!-- Header Info -->

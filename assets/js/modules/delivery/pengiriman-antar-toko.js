@@ -36,13 +36,16 @@ function extractKgFromName(productName) {
 }
 
 function fetchDeliveryProdukList() {
-    if (globalDeliveryProdukList.length > 0) return Promise.resolve(globalDeliveryProdukList);
+    if (Array.isArray(globalDeliveryProdukList) && globalDeliveryProdukList.length > 0) {
+        return Promise.resolve(globalDeliveryProdukList);
+    }
     return $.ajax({
         url: 'api/get_produk_list.php',
         type: 'GET',
         dataType: 'json'
     }).then(function(data) {
         globalDeliveryProdukList = Array.isArray(data) ? data : [];
+        window.globalDeliveryProdukList = globalDeliveryProdukList;
         return globalDeliveryProdukList;
     });
 }
@@ -814,13 +817,13 @@ $(function() {
         });
     });
 
-    // Mobile catalog bindings for Pengiriman Antar Toko
-    $('#mobileDeliveryCatalogSearch').on('input', function() {
+    // Mobile catalog bindings for Pengiriman Antar Toko (delegated agar selalu responsif saat mengetik)
+    $(document).on('input keyup search change', '#mobileDeliveryCatalogSearch', function() {
         $('#entryDeliverySearchInput').val($(this).val());
         renderMobileDeliveryCatalog();
     });
 
-    $('#mobileDeliveryCatalogGrid').on('click', '.pos-txn-prod-card', function() {
+    $(document).on('click', '#mobileDeliveryCatalogGrid .pos-txn-prod-card', function() {
         const prodId = $(this).data('id');
         if (!prodId || !Array.isArray(globalDeliveryProdukList)) return;
         const p = globalDeliveryProdukList.find(x => String(x.id) === String(prodId));
@@ -878,10 +881,7 @@ function selectDeliveryProductObj(p) {
         loadUnitsForDeliveryProduct(p.id);
     }
 
-    const curQty = parseNumber($('#entryDeliveryQty').val(), 0);
-    if (curQty <= 0) {
-        $('#entryDeliveryQty').val('1');
-    }
+    $('#entryDeliveryQty').val('');
     $('#mobileDeliveryCatalogSearch').val('');
     renderMobileDeliveryCatalog();
     focusMobileDeliveryEl('entryDeliveryQty');
@@ -908,7 +908,7 @@ function renderMobileDeliveryCatalog() {
     const wrap = document.getElementById('mobileDeliveryCatalogWrap');
     const grid = document.getElementById('mobileDeliveryCatalogGrid');
     const countEl = document.getElementById('mobileDeliveryCatalogCount');
-    if (!grid || !Array.isArray(globalDeliveryProdukList)) return;
+    if (!grid) return;
 
     const q = ($('#mobileDeliveryCatalogSearch').val() || '').toLowerCase().trim();
     const selectedId = String($('#entryDeliveryProductSelect').val() || $('#entryDeliverySearchInput').data('selected-id') || '');
@@ -921,6 +921,16 @@ function renderMobileDeliveryCatalog() {
     }
 
     if (wrap) wrap.style.display = 'block';
+
+    if (!Array.isArray(globalDeliveryProdukList) || globalDeliveryProdukList.length === 0) {
+        grid.innerHTML = '<div class="text-center text-muted small py-2">Memuat daftar produk...</div>';
+        fetchDeliveryProdukList().then(function() {
+            renderMobileDeliveryCatalog();
+        }).catch(function() {
+            grid.innerHTML = '<div class="text-center text-danger small py-2">Gagal memuat daftar produk</div>';
+        });
+        return;
+    }
 
     const filtered = globalDeliveryProdukList.filter(p => {
         return (p.nama || '').toLowerCase().includes(q)

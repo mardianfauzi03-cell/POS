@@ -13,11 +13,11 @@
         display: block;
     }
 
-    /* Sticky Search & Quick Chip Header ala Kasir */
+    /* Sticky Search Header ala Kasir */
     .pos-txn-sticky-bar {
         position: sticky;
         top: 0;
-        z-index: 1020;
+        z-index: 1025;
         background: #ffffff;
         padding: 10px 10px 8px 10px;
         margin: -8px -8px 10px -8px;
@@ -124,9 +124,12 @@
         color: #4338ca;
     }
 
-    /* Katalog Kartu Produk (2 Kolom Ringkas seperti Kasir Pintar) */
+    /* Hasil Pencarian List */
     .pos-txn-catalog-wrap {
-        margin-bottom: 12px;
+        margin-top: 8px;
+        margin-bottom: 2px;
+        padding-top: 6px;
+        border-top: 1px dashed #e2e8f0;
     }
 
     .pos-txn-catalog-header {

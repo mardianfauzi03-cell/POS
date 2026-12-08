@@ -254,8 +254,8 @@ function setupEventListeners() {
 
                     const qtyInput = document.getElementById('productQty');
                     if (qtyInput) {
+                        qtyInput.value = '';
                         qtyInput.focus();
-                        if (parseInt(qtyInput.value || 0) === 0) qtyInput.value = 1;
                     }
                 }
             });
@@ -673,7 +673,7 @@ function resetForm() {
     if (productSuggestions) productSuggestions.style.display = 'none';
 
     document.getElementById('productSelect').value = '';
-    document.getElementById('productQty').value = '0';
+    document.getElementById('productQty').value = '';
     const unitSelect = document.getElementById('productUnit');
     if (unitSelect) {
         unitSelect.innerHTML = '<option value="">-- Pilih Satuan --</option>';
@@ -1303,8 +1303,8 @@ document.addEventListener('DOMContentLoaded', function () {
             selectEl.dispatchEvent(new Event('change', { bubbles: true }));
 
             const qtyInput = document.getElementById('productQty');
-            if (qtyInput && (!qtyInput.value || parseInt(qtyInput.value, 10) <= 0)) {
-                qtyInput.value = 1;
+            if (qtyInput) {
+                qtyInput.value = '';
             }
             if (searchEl) {
                 searchEl.value = '';

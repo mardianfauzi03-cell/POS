@@ -488,13 +488,13 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                         <i class="fas fa-plus"></i>
                                     </button>
                                 </div>
-                            </div>
-                            <div class="pos-txn-catalog-wrap" id="mobilePurchaseCatalogWrap" style="display: none;">
-                                <div class="pos-txn-catalog-header">
-                                    <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePurchaseCatalogCount">0</span>)</span>
-                                    <a href="#mobilePurchaseCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePurchaseChipCount">0</span></a>
+                                <div class="pos-txn-catalog-wrap" id="mobilePurchaseCatalogWrap" style="display: none;">
+                                    <div class="pos-txn-catalog-header">
+                                        <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePurchaseCatalogCount">0</span>)</span>
+                                        <a href="#mobilePurchaseCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePurchaseChipCount">0</span></a>
+                                    </div>
+                                    <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
                                 </div>
-                                <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
                             </div>
                         </div>
                         <!-- Header Info -->
@@ -612,7 +612,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">Jumlah</label>
-                                        <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
+                                        <input type="number" class="form-control" id="productQty" placeholder="0" value="" min="1">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">Satuan</label>
@@ -1442,8 +1442,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     selectEl.dispatchEvent(new Event('change', { bubbles: true }));
                                     const qtyInput = document.getElementById('productQty');
                                     if (qtyInput) {
+                                        qtyInput.value = '';
                                         qtyInput.focus();
-                                        if (parseInt(qtyInput.value || 0) === 0) qtyInput.value = 1;
                                     }
                                 } else {
                                     alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
@@ -1696,12 +1696,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     const sellInput = document.getElementById('productSell');
                     if (sellInput) sellInput.value = data.product.harga_jual;
 
-                    // Fokus ke input jumlah pembelian
+                    // Fokus ke input jumlah pembelian (biarkan kosong agar user mengetik sendiri)
                     const qtyInput = document.getElementById('productQty');
                     if (qtyInput) {
-                        qtyInput.value = 1;
+                        qtyInput.value = '';
                         qtyInput.focus();
-                        qtyInput.select();
                     }
 
                     // Reset form tambah produk
