@@ -95,6 +95,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     <link href="../../assets/css/modules/purchases/purchases.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-pos-txn.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         /* Cart table styling dengan scroll container */
         #cartTable {
@@ -462,7 +463,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
 
     <!-- Modal Form Pembelian -->
     <div class="modal fade mobile-management-modal" id="addPurchaseModal" tabindex="-1" aria-labelledby="addPurchaseModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl">
+        <div class="modal-dialog modal-xl modal-fullscreen-sm-down">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title" id="addPurchaseModalLabel">
@@ -472,6 +473,44 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 </div>
                 <div class="modal-body">
                     <form id="purchaseForm">
+                        <!-- Mobile Kasir-Style Quick Search & Katalog Produk -->
+                        <div class="pos-txn-mobile-only">
+                            <div class="pos-txn-sticky-bar">
+                                <div class="pos-txn-search-row">
+                                    <div class="pos-txn-search-box">
+                                        <i class="fas fa-search text-muted"></i>
+                                        <input type="text" id="mobilePurchaseCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
+                                    </div>
+                                    <button type="button" class="pos-txn-tool-btn btn-scan" onclick="document.getElementById('btnScanPurchaseProduct')?.click()" title="Scan Barcode Kamera">
+                                        <i class="fas fa-barcode"></i>
+                                    </button>
+                                    <button type="button" class="pos-txn-tool-btn" data-bs-toggle="modal" data-bs-target="#modalTambahProdukPurchase" title="Tambah Produk Baru">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
+                                </div>
+                                <div class="pos-txn-quick-chips">
+                                    <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePurchaseEl('supplierId')">
+                                        <i class="fas fa-truck text-primary"></i> Supplier
+                                    </button>
+                                    <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePurchaseEl('noSJ')">
+                                        <i class="fas fa-file-invoice text-secondary"></i> No. SJ / Tgl
+                                    </button>
+                                    <button type="button" class="pos-txn-quick-chip is-primary" onclick="focusMobilePurchaseEl('cartTable')">
+                                        <i class="fas fa-shopping-cart"></i> Keranjang (<span id="mobilePurchaseChipCount">0</span>)
+                                    </button>
+                                    <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePurchaseEl('paymentStatus')">
+                                        <i class="fas fa-wallet text-success"></i> Pembayaran
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="pos-txn-catalog-wrap">
+                                <div class="pos-txn-catalog-header">
+                                    <span class="small fw-bold text-dark"><i class="fas fa-th-large text-primary me-1"></i>Katalog Produk (Ketuk untuk pilih)</span>
+                                    <span class="badge bg-light text-dark border" id="mobilePurchaseCatalogCount">0</span>
+                                </div>
+                                <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
+                            </div>
+                        </div>
                         <!-- Header Info -->
                         <div class="row g-2 mb-4">
                             <div class="col-md-4">
@@ -584,7 +623,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">Jumlah</label>
-                                        <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
+                                        <div class="pos-txn-qty-stepper">
+                                            <button type="button" class="btn-step d-md-none" onclick="stepPurchaseEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
+                                            <input type="number" class="form-control" id="productQty" placeholder="0" value="0" min="1">
+                                            <button type="button" class="btn-step d-md-none" onclick="stepPurchaseEntryQty(1)" aria-label="Tambah jumlah">+</button>
+                                        </div>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">Satuan</label>
@@ -635,7 +678,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                             <div class="card-body">
                                 <div class="table-responsive">
                                     <div class="cart-scroll-wrapper" style="max-height: 400px; overflow-y: auto; overflow-x: auto; -webkit-overflow-scrolling: touch; position: relative;">
-                                        <table class="table table-bordered align-middle" id="cartTable">
+                                        <table class="table table-bordered align-middle pos-txn-cart-table" id="cartTable">
                                             <thead class="table-light" style="position: sticky; top: 0; z-index: 10; background: white;">
                                                 <tr>
                                                     <th>Produk</th>
@@ -700,7 +743,16 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         </div>
                     </form>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer flex-wrap gap-2">
+                    <div class="d-flex d-md-none w-100 justify-content-between align-items-center bg-light border rounded-3 px-3 py-2">
+                        <div>
+                            <div class="small text-muted">Keranjang: <strong id="mobilePurchaseCartBadge">0 item</strong></div>
+                            <div class="fw-bold text-primary" id="mobilePurchaseTotalCost">Rp 0</div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="focusMobilePurchaseEl('cartTable')">
+                            <i class="fas fa-shopping-cart me-1"></i>Lihat Item
+                        </button>
+                    </div>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
                     <button type="button" class="btn btn-primary" id="btnSubmitPurchase" onclick="submitPurchase()">
                         <i class="fas fa-save"></i> Simpan Pembelian

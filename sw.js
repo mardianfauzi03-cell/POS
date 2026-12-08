@@ -4,7 +4,7 @@
  * without intercepting dynamic form submissions or API mutations.
  */
 
-const CACHE_NAME = 'pos-beras-v14';
+const CACHE_NAME = 'pos-beras-v15';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 
@@ -15,6 +15,7 @@ const STATIC_ASSETS = [
     BASE_PATH + '/assets/css/common.css',
     BASE_PATH + '/assets/css/mobile-nav.css',
     BASE_PATH + '/assets/css/modules/mobile-crud-list.css',
+    BASE_PATH + '/assets/css/modules/mobile-pos-txn.css',
     BASE_PATH + '/assets/css/modules/sales-mobile.css',
     BASE_PATH + '/assets/js/common.js',
     BASE_PATH + '/assets/js/mobile-ux.js',

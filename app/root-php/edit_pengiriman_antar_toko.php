@@ -44,25 +44,30 @@ if ($result_toko && $result_toko->num_rows > 0) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Edit Pengiriman - <?php echo htmlspecialchars($nama_toko); ?></title>
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css" rel="stylesheet">
+    <link href="assets/css/modules/mobile-crud-list.css" rel="stylesheet">
 </head>
 <body>
     <?php include 'templates/sidebar.php'; ?>
 
     <div class="main-content">
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
-            <h3 class="h4 mb-0">✏️ Edit Pengiriman #<?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></h3>
-            <div class="user-info d-flex align-items-center">
-                <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
-                <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
+        <nav class="top-navbar mb-3 sticky-top">
+            <div class="top-navbar-left">
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h3 class="h5 mb-0 text-truncate">✏️ Edit Pengiriman #<?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></h3>
+            </div>
+            <div class="top-info d-none d-md-flex align-items-center gap-2">
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
             </div>
         </nav>
 
-        <div class="container-fluid px-4">
+        <div class="container-fluid px-2 px-md-4">
             <div class="alert alert-info">
                 <strong>ℹ️ Info:</strong> Fitur edit untuk pengiriman Draft sedang dikembangkan. Gunakan tombol Hapus untuk menghapus dan buat pengiriman baru.
             </div>

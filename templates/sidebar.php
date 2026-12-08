@@ -115,7 +115,7 @@ $is_retur_active = (
 // Dapatkan base path & URL dinamis sesuai folder aplikasi
 $base_path = getAppBasePath();
 $base_url = getAppBaseUrl();
-$asset_ver = '20261208';
+$asset_ver = '20261209';
 ?>
 <link rel="stylesheet" href="<?php echo htmlspecialchars($base_url . '/assets/css/mobile-nav.css?v=' . $asset_ver); ?>">
 <script>
@@ -381,8 +381,13 @@ $asset_ver = '20261208';
     </a>
     <?php endif; ?>
 
-    <?php if (sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole)): ?>
-    <a href="<?php echo $base_url; ?>/transactions.php" class="pos-bottom-nav-item <?php echo ($current_page === 'transactions.php' || $current_page === 'sales_report.php') ? 'active' : ''; ?>">
+    <?php if (sidebarCanAccess($menuAccessMap, 'transaction_detail_report', $currentUserRole)): ?>
+    <a href="<?php echo $base_url; ?>/modules/reports/transaction_detail_report.php" class="pos-bottom-nav-item <?php echo ($current_page === 'transaction_detail_report.php' || $current_page === 'transactions.php' || $current_page === 'print_transaction.php') ? 'active' : ''; ?>">
+        <i class="fas fa-receipt"></i>
+        <span>Transaksi</span>
+    </a>
+    <?php elseif (sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole)): ?>
+    <a href="<?php echo $base_url; ?>/transactions.php" class="pos-bottom-nav-item <?php echo ($current_page === 'transactions.php' || $current_page === 'sales_report.php' || $current_page === 'print_transaction.php') ? 'active' : ''; ?>">
         <i class="fas fa-receipt"></i>
         <span>Transaksi</span>
     </a>

@@ -1,0 +1,375 @@
+/* ============================================================
+   MOBILE POS TRANSACTION STYLE (<= 767.98px)
+   Untuk Pembelian Barang, Pengiriman Antar Toko, & PO Barang
+   Selaras dengan UX Transaksi Penjualan Mobile tanpa mengubah desktop.
+   ============================================================ */
+
+.pos-txn-mobile-only {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .pos-txn-mobile-only {
+        display: block;
+    }
+
+    /* Sticky Search & Quick Chip Header ala Kasir */
+    .pos-txn-sticky-bar {
+        position: sticky;
+        top: 0;
+        z-index: 1020;
+        background: #ffffff;
+        padding: 10px 10px 8px 10px;
+        margin: -8px -8px 10px -8px;
+        border-bottom: 1px solid #e2e8f0;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+
+    #addPurchaseModal .pos-txn-sticky-bar {
+        margin: -8px -12px 10px -12px;
+        padding: 10px 12px 8px 12px;
+        top: -8px;
+    }
+
+    .pos-txn-search-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .pos-txn-search-box {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        background: #f1f5f9;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 12px;
+        padding: 0 10px;
+        min-height: 44px;
+    }
+
+    .pos-txn-search-box:focus-within {
+        background: #ffffff;
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    .pos-txn-search-box input {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        width: 100%;
+        min-height: 40px;
+        padding: 6px !important;
+        font-size: 15px !important;
+        outline: none;
+    }
+
+    .pos-txn-tool-btn {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        border-radius: 12px;
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        flex-shrink: 0;
+    }
+
+    .pos-txn-tool-btn.btn-scan {
+        background: #eef2ff;
+        border-color: #667eea;
+        color: #4f46e5;
+    }
+
+    .pos-txn-quick-chips {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    .pos-txn-quick-chips::-webkit-scrollbar {
+        display: none;
+    }
+
+    .pos-txn-quick-chip {
+        flex-shrink: 0;
+        min-height: 36px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 12.5px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+    }
+
+    .pos-txn-quick-chip.is-primary {
+        background: #eef2ff;
+        border-color: #c7d2fe;
+        color: #4338ca;
+    }
+
+    /* Katalog Kartu Produk (2 Kolom Ringkas seperti Kasir Pintar) */
+    .pos-txn-catalog-wrap {
+        margin-bottom: 12px;
+    }
+
+    .pos-txn-catalog-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 6px;
+        padding: 0 2px;
+    }
+
+    .pos-txn-catalog-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        max-height: 235px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 2px;
+    }
+
+    .pos-txn-prod-card {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 9px 10px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 4px;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.15s ease, transform 0.1s ease, background-color 0.15s ease;
+        min-height: 82px;
+    }
+
+    .pos-txn-prod-card:active {
+        transform: scale(0.97);
+    }
+
+    .pos-txn-prod-card.is-selected {
+        border-color: #4f46e5;
+        background: #f5f3ff;
+        box-shadow: 0 2px 8px rgba(79, 70, 229, 0.15);
+    }
+
+    .pos-txn-prod-name {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .pos-txn-prod-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        margin-top: auto;
+    }
+
+    .pos-txn-prod-price {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #4f46e5;
+    }
+
+    .pos-txn-prod-stock {
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 6px;
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .pos-txn-prod-stock.is-low {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    /* Stepper +/- Sentuhan Nyaman pada Input Qty Entry */
+    .pos-txn-qty-stepper {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .pos-txn-qty-stepper .btn-step {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        border-radius: 10px;
+        border: 1.5px solid #cbd5e1;
+        background: #f8fafc;
+        color: #1e293b;
+        font-weight: 800;
+        font-size: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .pos-txn-qty-stepper .btn-step:active {
+        background: #e2e8f0;
+    }
+
+    .pos-txn-qty-stepper input {
+        text-align: center;
+        font-weight: 700;
+        min-height: 42px;
+    }
+
+    /* Mobile Cart Table -> Stacked Cards (Pengiriman & PO Barang) */
+    .pos-txn-cart-wrapper {
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .pos-txn-cart-table thead {
+        display: none;
+    }
+
+    .pos-txn-cart-table,
+    .pos-txn-cart-table tbody,
+    .pos-txn-cart-table tfoot,
+    .pos-txn-cart-table tr,
+    .pos-txn-cart-table td {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+    }
+
+    .pos-txn-cart-table tbody tr {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+    }
+
+    .pos-txn-cart-table tbody td {
+        border: none !important;
+        padding: 4px 0 !important;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        text-align: right !important;
+    }
+
+    .pos-txn-cart-table tbody td[data-label]::before {
+        content: attr(data-label);
+        font-weight: 600;
+        font-size: 12px;
+        color: #64748b;
+        text-align: left;
+        flex-shrink: 0;
+    }
+
+    .pos-txn-cart-table tbody td.txn-cell-title {
+        display: block;
+        text-align: left !important;
+        padding-bottom: 6px !important;
+        margin-bottom: 4px;
+        border-bottom: 1px dashed #e2e8f0 !important;
+    }
+
+    .pos-txn-cart-table tbody td.txn-cell-title::before {
+        display: none;
+    }
+
+    .pos-txn-cart-table tbody td input.form-control {
+        width: 130px !important;
+        max-width: 145px;
+        margin: 0 !important;
+        min-height: 38px;
+    }
+
+    /* Sticky Floating Bottom Bar ala Kasir Pintar (#kpBottomBar) */
+    .pos-txn-bottom-bar {
+        position: fixed;
+        left: 10px;
+        right: 10px;
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+        z-index: 1030;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 22px rgba(79, 70, 229, 0.35);
+    }
+
+    .pos-txn-bottom-bar.theme-green {
+        background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        box-shadow: 0 8px 22px rgba(5, 150, 105, 0.35);
+    }
+
+    .pos-txn-bottom-pill {
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 6px 12px;
+        text-align: center;
+        line-height: 1.1;
+        flex-shrink: 0;
+    }
+
+    .pos-txn-bottom-pill strong {
+        display: block;
+        font-size: 16px;
+        font-weight: 800;
+    }
+
+    .pos-txn-bottom-pill span {
+        font-size: 10px;
+        opacity: 0.9;
+    }
+
+    .pos-txn-bottom-action {
+        flex: 1 1 auto;
+        min-height: 44px;
+        background: #ffffff;
+        color: #1e293b;
+        border: none;
+        border-radius: 12px;
+        padding: 8px 12px;
+        font-weight: 800;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    .pos-txn-bottom-spacer {
+        height: 76px;
+    }
+}

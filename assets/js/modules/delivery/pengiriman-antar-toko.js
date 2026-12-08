@@ -75,6 +75,7 @@ $(document).ready(function() {
                 .attr('data-modal', parseNumber(p.harga_modal, 0))
             );
         });
+        renderMobileDeliveryCatalog();
     });
 
     // Setup autocomplete toko asal dan tujuan
@@ -554,28 +555,28 @@ function renderDeliveryCart() {
         const modalKgText = item.modal_per_kg ? `Rp ${formatCurrency(item.modal_per_kg)} / kg` : '-';
         const tr = `
             <tr data-index="${index}">
-                <td>
+                <td class="txn-cell-title">
                     <div class="fw-bold text-dark">${item.nama_produk}</div>
                 </td>
-                <td class="text-center">
+                <td data-label="Stok Tersedia" class="text-center">
                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">${formatNumber(item.stok_satuan)} ${item.satuan}</span>
                 </td>
-                <td class="text-center">
+                <td data-label="Jumlah Kirim" class="text-center">
                     <input type="number" class="form-control form-control-sm text-center delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01" style="width: 85px; margin: 0 auto;">
                 </td>
-                <td class="text-center">
+                <td data-label="Satuan" class="text-center">
                     <span class="badge bg-light text-dark border">${item.satuan}</span>
                 </td>
-                <td class="text-center text-muted small">
+                <td data-label="Harga Modal/kg" class="text-center text-muted small">
                     ${modalKgText}
                 </td>
-                <td class="text-end">
+                <td data-label="Harga/Unit" class="text-end">
                     <input type="number" class="form-control form-control-sm text-end delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="100" style="width: 105px; display: inline-block;">
                 </td>
-                <td class="text-end fw-bold text-success">
+                <td data-label="Subtotal" class="text-end fw-bold text-success">
                     Rp ${formatCurrency(item.subtotal)}
                 </td>
-                <td class="text-center">
+                <td data-label="Aksi" class="text-center">
                     <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 remove-delivery-cart-btn" data-index="${index}" title="Hapus">
                         <i class="fas fa-trash"></i>
                     </button>
@@ -634,6 +635,11 @@ function calculateDeliveryTotal() {
     $('#total_jumlah').val(formatNumber(totalQty));
     $('#totalQtySummary').text(formatNumber(totalQty));
     $('#totalCostSummary').text('Rp ' + formatCurrency(totalCost));
+
+    const itemCount = Array.isArray(deliveryCart) ? deliveryCart.length : 0;
+    $('#mobileDeliveryBottomCount').text(itemCount);
+    $('#mobileDeliveryChipCount').text(itemCount);
+    $('#mobileDeliveryBottomTotal').text('Rp ' + formatCurrency(totalCost));
 }
 
 function buildPengirimanItemsFromForm() {
@@ -745,4 +751,94 @@ $(function() {
             }
         });
     });
+
+    // Mobile catalog bindings for Pengiriman Antar Toko
+    $('#mobileDeliveryCatalogSearch').on('input', function() {
+        renderMobileDeliveryCatalog();
+    });
+
+    $('#mobileDeliveryCatalogGrid').on('click', '.pos-txn-prod-card', function() {
+        const prodId = $(this).data('id');
+        if (!prodId || !Array.isArray(globalDeliveryProdukList)) return;
+        const p = globalDeliveryProdukList.find(x => String(x.id) === String(prodId));
+        if (!p) return;
+
+        $('#entryDeliverySearchInput')
+            .val(p.nama)
+            .data('selected-id', p.id)
+            .data('selected-name', p.nama);
+        const $select = $('#entryDeliveryProductSelect');
+        if ($select.find(`option[value="${p.id}"]`).length === 0) {
+            $select.append(new Option(p.nama, p.id, true, true));
+        }
+        $select.val(p.id);
+        $('#entryDeliverySuggestions').hide();
+
+        if (typeof loadUnitsForDeliveryProduct === 'function') {
+            loadUnitsForDeliveryProduct(p.id);
+        }
+
+        const curQty = parseNumber($('#entryDeliveryQty').val(), 0);
+        if (curQty <= 0) {
+            $('#entryDeliveryQty').val('1');
+        }
+        renderMobileDeliveryCatalog();
+        focusMobileDeliveryEl('entryDeliveryQty');
+    });
 });
+
+function stepDeliveryEntryQty(delta) {
+    const el = document.getElementById('entryDeliveryQty');
+    if (!el) return;
+    const cur = parseFloat(el.value || '0') || 0;
+    const next = Math.max(1, cur + delta);
+    el.value = String(next);
+}
+
+function focusMobileDeliveryEl(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof el.focus === 'function' && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) {
+        setTimeout(() => el.focus(), 200);
+    }
+}
+
+function renderMobileDeliveryCatalog() {
+    const grid = document.getElementById('mobileDeliveryCatalogGrid');
+    const countEl = document.getElementById('mobileDeliveryCatalogCount');
+    if (!grid || !Array.isArray(globalDeliveryProdukList)) return;
+
+    const q = ($('#mobileDeliveryCatalogSearch').val() || '').toLowerCase().trim();
+    const selectedId = String($('#entryDeliveryProductSelect').val() || $('#entryDeliverySearchInput').data('selected-id') || '');
+
+    const filtered = globalDeliveryProdukList.filter(p => {
+        if (!q) return true;
+        return (p.nama || '').toLowerCase().includes(q) || (p.kode || '').toLowerCase().includes(q);
+    });
+
+    if (countEl) countEl.textContent = String(filtered.length);
+
+    const visible = filtered.slice(0, 40);
+    if (visible.length === 0) {
+        grid.innerHTML = '<div class="text-center text-muted small py-3" style="grid-column: 1 / -1;">Produk tidak ditemukan</div>';
+        return;
+    }
+
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c]));
+    grid.innerHTML = visible.map(p => {
+        const isSel = String(p.id) === selectedId;
+        const stok = parseNumber(p.stok, 0);
+        const lowClass = stok <= 0 ? 'is-low' : '';
+        const modal = parseNumber(p.harga_modal, 0);
+        return `
+            <button type="button" class="pos-txn-prod-card ${isSel ? 'is-selected' : ''}" data-id="${esc(p.id)}">
+                <div class="pos-txn-prod-name">${esc(p.nama)}</div>
+                <div class="pos-txn-prod-meta">
+                    <span class="pos-txn-prod-price">${modal > 0 ? 'Rp ' + formatCurrency(modal) : 'Modal -'}</span>
+                    <span class="pos-txn-prod-stock ${lowClass}">Stok ${formatNumber(stok)}</span>
+                </div>
+            </button>
+        `;
+    }).join('');
+}

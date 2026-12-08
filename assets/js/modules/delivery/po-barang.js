@@ -73,6 +73,7 @@ $(document).ready(function() {
                 .attr('data-modal', parseNumber(p.harga_modal, 0))
             );
         });
+        renderMobilePoCatalog();
     });
 
     // Setup Typeahead Search for Add Product
@@ -478,25 +479,25 @@ function renderPoCart() {
         const modalKgText = item.modal_per_kg ? `Rp ${formatCurrency(item.modal_per_kg)} / kg` : '-';
         const tr = `
             <tr data-index="${index}">
-                <td>
+                <td class="txn-cell-title">
                     <div class="fw-bold text-dark">${item.nama_produk}</div>
                 </td>
-                <td class="text-center">
+                <td data-label="Jumlah" class="text-center">
                     <input type="number" class="form-control form-control-sm text-center cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01" style="width: 85px; margin: 0 auto;">
                 </td>
-                <td class="text-center">
+                <td data-label="Satuan" class="text-center">
                     <span class="badge bg-light text-dark border">${item.satuan}</span>
                 </td>
-                <td class="text-center text-muted small">
+                <td data-label="Harga Modal/kg" class="text-center text-muted small">
                     ${modalKgText}
                 </td>
-                <td class="text-end">
+                <td data-label="Harga Satuan" class="text-end">
                     <input type="number" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="100" style="width: 110px; display: inline-block;">
                 </td>
-                <td class="text-end fw-bold text-primary">
+                <td data-label="Subtotal" class="text-end fw-bold text-primary">
                     Rp ${formatCurrency(item.subtotal)}
                 </td>
-                <td class="text-center">
+                <td data-label="Aksi" class="text-center">
                     <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 remove-cart-item-btn" data-index="${index}" title="Hapus">
                         <i class="fas fa-trash"></i>
                     </button>
@@ -546,6 +547,11 @@ function calculatePoTotal() {
 
     $('#total_harga').val(formatCurrency(subtotal));
     $('#poTotalSummary').text('Rp ' + formatCurrency(subtotal));
+
+    const itemCount = Array.isArray(poCart) ? poCart.length : 0;
+    $('#mobilePoBottomCount').text(itemCount);
+    $('#mobilePoChipCount').text(itemCount);
+    $('#mobilePoBottomTotal').text('Rp ' + formatCurrency(subtotal));
 }
 
 function buildPoItemsFromForm() {
@@ -652,4 +658,94 @@ $(function() {
             }
         });
     });
+
+    // Mobile catalog bindings for PO Barang
+    $('#mobilePoCatalogSearch').on('input', function() {
+        renderMobilePoCatalog();
+    });
+
+    $('#mobilePoCatalogGrid').on('click', '.pos-txn-prod-card', function() {
+        const prodId = $(this).data('id');
+        if (!prodId || !Array.isArray(globalProdukList)) return;
+        const p = globalProdukList.find(x => String(x.id) === String(prodId));
+        if (!p) return;
+
+        $('#entryPoSearchInput')
+            .val(p.nama)
+            .data('selected-id', p.id)
+            .data('selected-name', p.nama);
+        const $select = $('#entryPoProductSelect');
+        if ($select.find(`option[value="${p.id}"]`).length === 0) {
+            $select.append(new Option(p.nama, p.id, true, true));
+        }
+        $select.val(p.id);
+        $('#entryPoSuggestions').hide();
+
+        if (typeof loadUnitsForProduct === 'function') {
+            loadUnitsForProduct(p.id);
+        }
+
+        const curQty = parseNumber($('#entryPoQty').val(), 0);
+        if (curQty <= 0) {
+            $('#entryPoQty').val('1');
+        }
+        renderMobilePoCatalog();
+        focusMobilePoEl('entryPoQty');
+    });
 });
+
+function stepPoEntryQty(delta) {
+    const el = document.getElementById('entryPoQty');
+    if (!el) return;
+    const cur = parseFloat(el.value || '0') || 0;
+    const next = Math.max(1, cur + delta);
+    el.value = String(next);
+}
+
+function focusMobilePoEl(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof el.focus === 'function' && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) {
+        setTimeout(() => el.focus(), 200);
+    }
+}
+
+function renderMobilePoCatalog() {
+    const grid = document.getElementById('mobilePoCatalogGrid');
+    const countEl = document.getElementById('mobilePoCatalogCount');
+    if (!grid || !Array.isArray(globalProdukList)) return;
+
+    const q = ($('#mobilePoCatalogSearch').val() || '').toLowerCase().trim();
+    const selectedId = String($('#entryPoProductSelect').val() || $('#entryPoSearchInput').data('selected-id') || '');
+
+    const filtered = globalProdukList.filter(p => {
+        if (!q) return true;
+        return (p.nama || '').toLowerCase().includes(q) || (p.kode || '').toLowerCase().includes(q);
+    });
+
+    if (countEl) countEl.textContent = String(filtered.length);
+
+    const visible = filtered.slice(0, 40);
+    if (visible.length === 0) {
+        grid.innerHTML = '<div class="text-center text-muted small py-3" style="grid-column: 1 / -1;">Produk tidak ditemukan</div>';
+        return;
+    }
+
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c]));
+    grid.innerHTML = visible.map(p => {
+        const isSel = String(p.id) === selectedId;
+        const modal = parseNumber(p.harga_modal, 0);
+        const stok = parseNumber(p.stok, 0);
+        const lowClass = stok <= 0 ? 'is-low' : '';
+        return `
+            <button type="button" class="pos-txn-prod-card ${isSel ? 'is-selected' : ''}" data-id="${esc(p.id)}">
+                <div class="pos-txn-prod-name">${esc(p.nama)}</div>
+                <div class="pos-txn-prod-meta">
+                    <span class="pos-txn-prod-price">${modal > 0 ? 'Rp ' + formatCurrency(modal) : 'Modal -'}</span>
+                    <span class="pos-txn-prod-stock ${lowClass}">Stok ${formatNumber(stok)}</span>
+                </div>
+            </button>
+        `;
+    }).join('');
+}

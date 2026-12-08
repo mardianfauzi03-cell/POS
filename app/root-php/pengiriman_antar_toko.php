@@ -177,6 +177,8 @@ function get_app_setting($key, $default = '') {
     <link href="assets/vendor/jquery-ui/jquery-ui.css" rel="stylesheet">
     <link href="assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="assets/css/sticky-header-scroll-body.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="assets/css/modules/mobile-pos-txn.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         /* Modern Sticky Header Scroll Body container */
         .table-scroll-container {
@@ -287,12 +289,12 @@ function get_app_setting($key, $default = '') {
     <!-- Main Content -->
     <div class="main-content">
         <!-- Top Navbar -->
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
+        <nav class="navbar navbar-light bg-white shadow-sm mb-3 mb-md-4 px-2 px-md-4 sticky-top top-navbar">
             <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
                 <i class="fas fa-bars"></i>
             </button>
-            <h3 class="h4 mb-0">🚚 PENGIRIMAN ANTAR TOKO</h3>
-            <div class="user-info d-flex align-items-center">
+            <h3 class="h5 h4-md mb-0 text-truncate">🚚 PENGIRIMAN ANTAR TOKO</h3>
+            <div class="user-info top-info d-none d-md-flex align-items-center">
                 <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
                 <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
             </div>
@@ -325,6 +327,41 @@ function get_app_setting($key, $default = '') {
                         <div class="card-body">
                             <form id="pengiriman-form" method="POST" action="process_pengiriman_antar_toko.php">
                                 <input type="hidden" name="items_json" id="pengiriman_items_json" value="[]">
+                                <!-- Mobile Kasir-Style Search & Katalog Produk -->
+                                <div class="pos-txn-mobile-only">
+                                    <div class="pos-txn-sticky-bar">
+                                        <div class="pos-txn-search-row">
+                                            <div class="pos-txn-search-box">
+                                                <i class="fas fa-search text-muted"></i>
+                                                <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari produk / kode untuk dikirim..." autocomplete="off">
+                                            </div>
+                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobileDeliveryEl('deliveryCartTable')" title="Lihat Keranjang">
+                                                <i class="fas fa-pallet text-success"></i>
+                                            </button>
+                                        </div>
+                                        <div class="pos-txn-quick-chips">
+                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobileDeliveryEl('toko_asal')">
+                                                <i class="fas fa-store text-success"></i> Asal
+                                            </button>
+                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobileDeliveryEl('toko_tujuan')">
+                                                <i class="fas fa-map-marker-alt text-danger"></i> Tujuan
+                                            </button>
+                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobileDeliveryEl('tanggal_pengiriman')">
+                                                <i class="far fa-calendar-alt text-secondary"></i> Tanggal
+                                            </button>
+                                            <button type="button" class="pos-txn-quick-chip is-primary" onclick="focusMobileDeliveryEl('deliveryCartTable')">
+                                                <i class="fas fa-boxes"></i> Keranjang (<span id="mobileDeliveryChipCount">0</span>)
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="pos-txn-catalog-wrap">
+                                        <div class="pos-txn-catalog-header">
+                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-success me-1"></i>Katalog Produk (Ketuk untuk pilih)</span>
+                                            <span class="badge bg-light text-dark border" id="mobileDeliveryCatalogCount">0</span>
+                                        </div>
+                                        <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
+                                    </div>
+                                </div>
                                 <!-- Header Info Toko Asal, Tujuan, Tanggal -->
                                 <div class="row mb-3">
                                     <div class="col-md-4">
@@ -362,7 +399,11 @@ function get_app_setting($key, $default = '') {
                                             </div>
                                             <div class="col-md-2">
                                                 <label class="form-label mb-1"><strong>Jumlah Kirim</strong></label>
-                                                <input type="number" class="form-control" id="entryDeliveryQty" placeholder="0" min="0.01" step="0.01">
+                                                <div class="pos-txn-qty-stepper">
+                                                    <button type="button" class="btn-step d-md-none" onclick="stepDeliveryEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
+                                                    <input type="number" class="form-control" id="entryDeliveryQty" placeholder="0" min="0.01" step="0.01">
+                                                    <button type="button" class="btn-step d-md-none" onclick="stepDeliveryEntryQty(1)" aria-label="Tambah jumlah">+</button>
+                                                </div>
                                             </div>
                                             <div class="col-md-2">
                                                 <label class="form-label mb-1"><strong>Satuan</strong></label>
@@ -398,8 +439,8 @@ function get_app_setting($key, $default = '') {
                                         <span class="badge bg-success" id="deliveryCartCount">0 item</span>
                                     </div>
                                     <div class="card-body p-0">
-                                        <div class="cart-scroll-wrapper">
-                                            <table class="table table-bordered table-hover align-middle mb-0" id="deliveryCartTable">
+                                        <div class="cart-scroll-wrapper pos-txn-cart-wrapper">
+                                            <table class="table table-bordered table-hover align-middle mb-0 pos-txn-cart-table" id="deliveryCartTable">
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th style="width: 28%;">Produk</th>
@@ -457,6 +498,17 @@ function get_app_setting($key, $default = '') {
                             </form>
                         </div>
                     </div>
+                    <div class="pos-txn-bottom-spacer d-md-none"></div>
+                    <div class="pos-txn-bottom-bar theme-green d-md-none" id="mobileDeliveryBottomBar">
+                        <div class="pos-txn-bottom-pill" onclick="focusMobileDeliveryEl('deliveryCartTable')">
+                            <strong id="mobileDeliveryBottomCount">0</strong>
+                            <span>Item</span>
+                        </div>
+                        <button type="button" class="pos-txn-bottom-action" onclick="document.getElementById('simpan-pengiriman-btn')?.click()">
+                            <span><i class="fas fa-save text-success me-1"></i>Simpan Kirim</span>
+                            <span class="text-success" id="mobileDeliveryBottomTotal">Rp 0</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- List Tab -->
@@ -513,7 +565,72 @@ function get_app_setting($key, $default = '') {
                                 </div>
                             </form>
 
-                            <!-- Table Scroll Container (Sticky Header) -->
+                            <!-- Mobile Card List Pengiriman (<768px) -->
+                            <div class="mobile-only-view">
+                                <div class="mobile-crud-toolbar" data-mobile-crud-container data-active-filter="all">
+                                    <div class="mobile-crud-search-box">
+                                        <i class="fas fa-search"></i>
+                                        <input type="text" placeholder="Cari No. Pengiriman, Toko Asal / Tujuan..." data-crud-search>
+                                        <button type="button" class="btn-clear-search" data-crud-clear style="display: none;" aria-label="Hapus pencarian">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                    <div class="mobile-crud-pills">
+                                        <button type="button" class="mobile-crud-pill active" data-filter-value="all">Semua (<?php echo count($pengiriman_list); ?>)</button>
+                                        <button type="button" class="mobile-crud-pill" data-filter-value="draft">Draft</button>
+                                        <button type="button" class="mobile-crud-pill" data-filter-value="dikirim">Dikirim</button>
+                                        <button type="button" class="mobile-crud-pill" data-filter-value="diterima">Diterima</button>
+                                    </div>
+                                    <div class="mobile-crud-list mt-2">
+                                        <?php if (!empty($pengiriman_list)): ?>
+                                            <?php foreach ($pengiriman_list as $pengiriman):
+                                                $stLower = strtolower((string)($pengiriman['status'] ?? 'draft'));
+                                                $stBadgeClass = $stLower === 'diterima' ? 'status-success' : ($stLower === 'dikirim' ? 'status-primary' : ($stLower === 'dibatalkan' ? 'status-danger' : 'status-warning'));
+                                                $qtyLabel = format_qty_no_trailing($pengiriman['total_jumlah']) . ' unit';
+                                                $hargaFormatted = 'Rp ' . number_format((float)($pengiriman['total_harga'] ?? 0), 0, ',', '.');
+                                                $searchHay = strtolower(($pengiriman['nomor_pengiriman'] ?? '') . ' ' . ($pengiriman['toko_asal'] ?? '') . ' ' . ($pengiriman['toko_tujuan'] ?? '') . ' ' . ($pengiriman['status'] ?? ''));
+                                            ?>
+                                            <div class="mobile-crud-item"
+                                                 data-search="<?php echo htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-filter="<?php echo htmlspecialchars($stLower, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-id="<?php echo (int)$pengiriman['id']; ?>"
+                                                 data-nomor="<?php echo htmlspecialchars($pengiriman['nomor_pengiriman'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-tanggal="<?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?>"
+                                                 data-asal="<?php echo htmlspecialchars($pengiriman['toko_asal'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-tujuan="<?php echo htmlspecialchars($pengiriman['toko_tujuan'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-status="<?php echo htmlspecialchars($pengiriman['status'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-status-class="<?php echo $stBadgeClass; ?>"
+                                                 data-qty="<?php echo htmlspecialchars($qtyLabel, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-total="<?php echo htmlspecialchars($hargaFormatted, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 onclick="openPengirimanMobileSheet(this)">
+                                                <div class="crud-avatar tone-green"><i class="fas fa-truck"></i></div>
+                                                <div class="crud-body">
+                                                    <div class="crud-title-row">
+                                                        <span class="crud-title"><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></span>
+                                                        <span class="crud-pill-tag <?php echo $stBadgeClass; ?>"><?php echo htmlspecialchars($pengiriman['status']); ?></span>
+                                                    </div>
+                                                    <div class="crud-subtitle">
+                                                        <?php echo htmlspecialchars($pengiriman['toko_asal']); ?> &rarr; <?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?>
+                                                    </div>
+                                                    <div class="crud-meta-row">
+                                                        <span class="crud-meta-pill"><i class="far fa-calendar-alt me-1"></i><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></span>
+                                                        <span class="crud-meta-pill text-success fw-bold"><?php echo $hargaFormatted; ?></span>
+                                                    </div>
+                                                </div>
+                                                <div class="crud-chevron"><i class="fas fa-chevron-right"></i></div>
+                                            </div>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="mobile-crud-empty" data-crud-empty style="display: <?php echo empty($pengiriman_list) ? 'block' : 'none'; ?>;">
+                                        <i class="fas fa-truck"></i>
+                                        Belum ada data pengiriman yang sesuai filter.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Table Scroll Container (Sticky Header Desktop) -->
+                            <div class="desktop-table-hide-mobile mobile-untrap-scroll">
                             <div class="table-scroll-container">
                                 <table class="table table-hover table-pengiriman align-middle mb-0" id="pengirimanMainTable">
                                     <thead class="table-light">
@@ -571,6 +688,7 @@ function get_app_setting($key, $default = '') {
                                     </tbody>
                                 </table>
                             </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -605,10 +723,69 @@ function get_app_setting($key, $default = '') {
         </div>
     </div>
 
+    <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="assets/vendor/jquery-ui/jquery-ui.min.js"></script>
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
+    <script>
+        function openPengirimanMobileSheet(el) {
+            if (!window.MobileCrudList || !el) return;
+            const d = el.dataset;
+            const actions = [
+                {
+                    label: 'Lihat Detail',
+                    icon: 'fas fa-eye',
+                    btnClass: 'btn-info text-white',
+                    onClick: function() { window.location.href = 'view_pengiriman_antar_toko.php?id=' + encodeURIComponent(d.id); }
+                },
+                {
+                    label: 'Print',
+                    icon: 'fas fa-print',
+                    btnClass: 'btn-secondary',
+                    onClick: function() {
+                        const btn = document.querySelector('#pengirimanMainTable .print-pengiriman-btn[data-id="' + d.id + '"]');
+                        if (btn) btn.click();
+                    }
+                }
+            ];
+            if ((d.status || '').toLowerCase() === 'draft') {
+                actions.push({
+                    label: 'Edit',
+                    icon: 'fas fa-edit',
+                    btnClass: 'btn-warning',
+                    onClick: function() { window.location.href = 'edit_pengiriman_antar_toko.php?id=' + encodeURIComponent(d.id); }
+                });
+                actions.push({
+                    label: 'Hapus',
+                    icon: 'fas fa-trash',
+                    btnClass: 'btn-danger',
+                    onClick: function() {
+                        const btn = document.querySelector('#pengirimanMainTable .delete-pengiriman-btn[data-id="' + d.id + '"]');
+                        if (btn) btn.click();
+                    }
+                });
+            }
+            window.MobileCrudList.openDetailSheet({
+                title: d.nomor,
+                subtitle: d.asal + ' -> ' + d.tujuan,
+                avatar: '🚚',
+                avatarTone: 'tone-green',
+                badgeText: d.status,
+                badgeClass: d.statusClass || 'status-muted',
+                fields: [
+                    { label: 'No. Pengiriman', value: d.nomor },
+                    { label: 'Tanggal', value: d.tanggal },
+                    { label: 'Toko Asal', value: d.asal },
+                    { label: 'Toko Tujuan', value: d.tujuan },
+                    { label: 'Total Barang', value: d.qty },
+                    { label: 'Total Harga', value: d.total, valueClass: 'text-success fw-bold' }
+                ],
+                actions: actions
+            });
+        }
+    </script>
     <script>
         // Pass toko list to JavaScript
         const tokoList = <?php echo json_encode($toko_list); ?>;

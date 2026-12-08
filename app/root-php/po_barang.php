@@ -155,6 +155,8 @@ if ($po_result) {
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="assets/css/sticky-header-scroll-body.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="assets/css/modules/mobile-pos-txn.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         /* Modern Sticky Header Scroll Body container */
         .table-scroll-container {
@@ -283,12 +285,12 @@ if ($po_result) {
     <!-- Main Content -->
     <div class="main-content">
         <!-- Top Navbar -->
-        <nav class="navbar navbar-light bg-white shadow-sm mb-4 px-4 sticky-top">
+        <nav class="navbar navbar-light bg-white shadow-sm mb-3 mb-md-4 px-2 px-md-4 sticky-top top-navbar">
             <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
                 <i class="fas fa-bars"></i>
             </button>
-            <h3 class="h4 mb-0">📦 PO BARANG</h3>
-            <div class="user-info d-flex align-items-center">
+            <h3 class="h5 h4-md mb-0 text-truncate">📦 PO BARANG</h3>
+            <div class="user-info top-info d-none d-md-flex align-items-center">
                 <span class="me-3">Selamat datang, <?php echo htmlspecialchars($_SESSION['username']); ?>!</span>
                 <a href="logout.php" class="btn btn-sm btn-danger">Logout</a>
             </div>
@@ -321,6 +323,41 @@ if ($po_result) {
                         <div class="card-body">
                             <form id="po-form" method="POST" action="process_po_barang.php">
                                 <input type="hidden" name="items_json" id="po_items_json" value="[]">
+                                <!-- Mobile Kasir-Style Search & Katalog Produk -->
+                                <div class="pos-txn-mobile-only">
+                                    <div class="pos-txn-sticky-bar">
+                                        <div class="pos-txn-search-row">
+                                            <div class="pos-txn-search-box">
+                                                <i class="fas fa-search text-muted"></i>
+                                                <input type="text" id="mobilePoCatalogSearch" placeholder="Cari produk / kode untuk PO..." autocomplete="off">
+                                            </div>
+                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobilePoEl('poCartTable')" title="Lihat Keranjang PO">
+                                                <i class="fas fa-shopping-basket text-primary"></i>
+                                            </button>
+                                        </div>
+                                        <div class="pos-txn-quick-chips">
+                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePoEl('supplier_id')">
+                                                <i class="fas fa-truck text-primary"></i> Supplier
+                                            </button>
+                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePoEl('tanggal_po')">
+                                                <i class="far fa-calendar-alt text-secondary"></i> Tanggal
+                                            </button>
+                                            <button type="button" class="pos-txn-quick-chip is-primary" onclick="focusMobilePoEl('poCartTable')">
+                                                <i class="fas fa-boxes"></i> Keranjang (<span id="mobilePoChipCount">0</span>)
+                                            </button>
+                                            <button type="button" class="pos-txn-quick-chip" onclick="focusMobilePoEl('biaya_sopir')">
+                                                <i class="fas fa-coins text-warning"></i> Biaya / DP
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="pos-txn-catalog-wrap">
+                                        <div class="pos-txn-catalog-header">
+                                            <span class="small fw-bold text-dark"><i class="fas fa-th-large text-primary me-1"></i>Katalog Produk (Ketuk untuk pilih)</span>
+                                            <span class="badge bg-light text-dark border" id="mobilePoCatalogCount">0</span>
+                                        </div>
+                                        <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
+                                    </div>
+                                </div>
                                 <!-- Header Info -->
                                 <div class="row mb-3">
                                     <div class="col-md-6">
@@ -359,7 +396,11 @@ if ($po_result) {
                                             </div>
                                             <div class="col-md-2">
                                                 <label class="form-label mb-1"><strong>Jumlah</strong></label>
-                                                <input type="number" class="form-control" id="entryPoQty" placeholder="0" min="0.01" step="0.01">
+                                                <div class="pos-txn-qty-stepper">
+                                                    <button type="button" class="btn-step d-md-none" onclick="stepPoEntryQty(-1)" aria-label="Kurangi jumlah">-</button>
+                                                    <input type="number" class="form-control" id="entryPoQty" placeholder="0" min="0.01" step="0.01">
+                                                    <button type="button" class="btn-step d-md-none" onclick="stepPoEntryQty(1)" aria-label="Tambah jumlah">+</button>
+                                                </div>
                                             </div>
                                             <div class="col-md-2">
                                                 <label class="form-label mb-1"><strong>Satuan</strong></label>
@@ -392,8 +433,8 @@ if ($po_result) {
                                         <span class="badge bg-primary" id="poCartCount">0 item</span>
                                     </div>
                                     <div class="card-body p-0">
-                                        <div class="cart-scroll-wrapper">
-                                            <table class="table table-bordered table-hover align-middle mb-0" id="poCartTable">
+                                        <div class="cart-scroll-wrapper pos-txn-cart-wrapper">
+                                            <table class="table table-bordered table-hover align-middle mb-0 pos-txn-cart-table" id="poCartTable">
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th style="width: 32%;">Produk</th>
@@ -473,6 +514,17 @@ if ($po_result) {
                             </form>
                         </div>
                     </div>
+                    <div class="pos-txn-bottom-spacer d-md-none"></div>
+                    <div class="pos-txn-bottom-bar d-md-none" id="mobilePoBottomBar">
+                        <div class="pos-txn-bottom-pill" onclick="focusMobilePoEl('poCartTable')">
+                            <strong id="mobilePoBottomCount">0</strong>
+                            <span>Item</span>
+                        </div>
+                        <button type="button" class="pos-txn-bottom-action" onclick="document.getElementById('simpan-po-btn')?.click()">
+                            <span><i class="fas fa-save text-primary me-1"></i>Simpan PO</span>
+                            <span class="text-primary" id="mobilePoBottomTotal">Rp 0</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- List Tab -->
@@ -531,7 +583,71 @@ if ($po_result) {
                                 </div>
                             </form>
 
-                            <!-- Table Scroll Container (Sticky Header) -->
+                            <!-- Mobile Card List PO (<768px) -->
+                            <div class="mobile-only-view">
+                                <div class="mobile-crud-toolbar" data-mobile-crud-container data-active-filter="all">
+                                    <div class="mobile-crud-search-box">
+                                        <i class="fas fa-search"></i>
+                                        <input type="text" placeholder="Cari No. PO atau Supplier..." data-crud-search>
+                                        <button type="button" class="btn-clear-search" data-crud-clear style="display: none;" aria-label="Hapus pencarian">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                    <div class="mobile-crud-pills">
+                                        <button type="button" class="mobile-crud-pill active" data-filter-value="all">Semua (<?php echo count($po_list); ?>)</button>
+                                        <button type="button" class="mobile-crud-pill" data-filter-value="draft">Draft</button>
+                                        <button type="button" class="mobile-crud-pill" data-filter-value="dikirim">Dikirim</button>
+                                        <button type="button" class="mobile-crud-pill" data-filter-value="diterima">Diterima</button>
+                                    </div>
+                                    <div class="mobile-crud-list mt-2">
+                                        <?php if (!empty($po_list)): ?>
+                                            <?php foreach ($po_list as $po):
+                                                $stLower = strtolower((string)($po['status'] ?? 'draft'));
+                                                $stBadgeClass = $stLower === 'diterima' ? 'status-success' : ($stLower === 'dikirim' ? 'status-primary' : ($stLower === 'dibatalkan' ? 'status-danger' : 'status-warning'));
+                                                $qtyLabel = format_qty_no_trailing($po['total_barang'] ?? 0) . ' pcs';
+                                                $hargaFormatted = 'Rp ' . number_format($po['total_harga'], 0, ',', '.');
+                                                $searchHay = strtolower(($po['nomor_po'] ?? '') . ' ' . ($po['nama_supplier'] ?? '') . ' ' . ($po['status'] ?? ''));
+                                            ?>
+                                            <div class="mobile-crud-item"
+                                                 data-search="<?php echo htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-filter="<?php echo htmlspecialchars($stLower, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-id="<?php echo (int)$po['id']; ?>"
+                                                 data-nomor="<?php echo htmlspecialchars($po['nomor_po'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-tanggal="<?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?>"
+                                                 data-supplier="<?php echo htmlspecialchars($po['nama_supplier'] ?? '-', ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-status="<?php echo htmlspecialchars($po['status'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-status-class="<?php echo $stBadgeClass; ?>"
+                                                 data-qty="<?php echo htmlspecialchars($qtyLabel, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-total="<?php echo htmlspecialchars($hargaFormatted, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 onclick="openPoMobileSheet(this)">
+                                                <div class="crud-avatar tone-indigo"><i class="fas fa-file-invoice"></i></div>
+                                                <div class="crud-body">
+                                                    <div class="crud-title-row">
+                                                        <span class="crud-title"><?php echo htmlspecialchars($po['nomor_po']); ?></span>
+                                                        <span class="crud-pill-tag <?php echo $stBadgeClass; ?>"><?php echo htmlspecialchars($po['status']); ?></span>
+                                                    </div>
+                                                    <div class="crud-subtitle">
+                                                        <?php echo htmlspecialchars($po['nama_supplier'] ?? '-'); ?>
+                                                    </div>
+                                                    <div class="crud-meta-row">
+                                                        <span class="crud-meta-pill"><i class="far fa-calendar-alt me-1"></i><?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?></span>
+                                                        <span class="crud-meta-pill text-primary fw-bold"><?php echo $hargaFormatted; ?></span>
+                                                    </div>
+                                                </div>
+                                                <div class="crud-chevron"><i class="fas fa-chevron-right"></i></div>
+                                            </div>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="mobile-crud-empty" data-crud-empty style="display: <?php echo empty($po_list) ? 'block' : 'none'; ?>;">
+                                        <i class="fas fa-file-invoice"></i>
+                                        Belum ada data PO yang sesuai filter.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Table Scroll Container (Sticky Header Desktop) -->
+                            <div class="desktop-table-hide-mobile mobile-untrap-scroll">
                             <div class="table-scroll-container">
                                 <table class="table table-hover table-po align-middle mb-0" id="poMainTable">
                                     <thead class="table-light">
@@ -587,6 +703,7 @@ if ($po_result) {
                                     </tbody>
                                 </table>
                             </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -621,9 +738,68 @@ if ($po_result) {
         </div>
     </div>
 
+    <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
+    <script>
+        function openPoMobileSheet(el) {
+            if (!window.MobileCrudList || !el) return;
+            const d = el.dataset;
+            const actions = [
+                {
+                    label: 'Lihat Detail',
+                    icon: 'fas fa-eye',
+                    btnClass: 'btn-info text-white',
+                    onClick: function() { window.location.href = 'view_po_barang.php?id=' + encodeURIComponent(d.id); }
+                },
+                {
+                    label: 'Print',
+                    icon: 'fas fa-print',
+                    btnClass: 'btn-secondary',
+                    onClick: function() {
+                        const btn = document.querySelector('#poMainTable .print-po-btn[data-id="' + d.id + '"]');
+                        if (btn) btn.click();
+                    }
+                }
+            ];
+            if ((d.status || '').toLowerCase() === 'draft') {
+                actions.push({
+                    label: 'Edit',
+                    icon: 'fas fa-edit',
+                    btnClass: 'btn-warning',
+                    onClick: function() { window.location.href = 'edit_po_barang.php?id=' + encodeURIComponent(d.id); }
+                });
+                actions.push({
+                    label: 'Hapus',
+                    icon: 'fas fa-trash',
+                    btnClass: 'btn-danger',
+                    onClick: function() {
+                        const btn = document.querySelector('#poMainTable .delete-po-btn[data-id="' + d.id + '"]');
+                        if (btn) btn.click();
+                    }
+                });
+            }
+            window.MobileCrudList.openDetailSheet({
+                title: d.nomor,
+                subtitle: d.supplier,
+                avatar: '📦',
+                avatarTone: 'tone-indigo',
+                badgeText: d.status,
+                badgeClass: d.statusClass || 'status-muted',
+                fields: [
+                    { label: 'No. PO', value: d.nomor },
+                    { label: 'Tanggal', value: d.tanggal },
+                    { label: 'Supplier', value: d.supplier },
+                    { label: 'Status', value: d.status },
+                    { label: 'Total Barang', value: d.qty },
+                    { label: 'Total Harga', value: d.total, valueClass: 'text-primary fw-bold' }
+                ],
+                actions: actions
+            });
+        }
+    </script>
     <script src="assets/js/modules/delivery/po-barang.js?v=<?php echo time(); ?>"></script>
     
     <script>

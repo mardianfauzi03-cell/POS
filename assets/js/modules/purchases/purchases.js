@@ -727,7 +727,7 @@ function updateCartDisplay() {
         const unitLabel = item.satuan ? `<small class="text-muted d-block">Satuan: ${escapeHtml(item.satuan)}</small>` : '';
         const row = `
             <tr>
-                <td data-label="Produk">${escapeHtml(item.name)}${unitLabel}${taxNote}${changeIndicator}</td>
+                <td class="txn-cell-title" data-label="Produk">${escapeHtml(item.name)}${unitLabel}${taxNote}${changeIndicator}</td>
                 <td data-label="Jumlah" style="text-align: center;">
                     <input type="number" class="form-control form-control-sm qty-input" min="1" step="1"
                         value="${item.qty}" inputmode="numeric"
@@ -776,6 +776,19 @@ function updateCartSummary(totalQty, totalPrice, totalTax = 0) {
 
     if (totalCost) {
         totalCost.textContent = `Rp ${formatNumber(totalPrice)}`;
+    }
+
+    const mobileCartBadge = document.getElementById('mobilePurchaseCartBadge');
+    const mobileTotalCost = document.getElementById('mobilePurchaseTotalCost');
+    const mobileChipCount = document.getElementById('mobilePurchaseChipCount');
+    if (mobileCartBadge) {
+        mobileCartBadge.textContent = `${cart.length} item`;
+    }
+    if (mobileTotalCost) {
+        mobileTotalCost.textContent = `Rp ${formatNumber(totalPrice)}`;
+    }
+    if (mobileChipCount) {
+        mobileChipCount.textContent = String(cart.length);
     }
 }
 
@@ -1100,3 +1113,124 @@ function printWithBrowser(htmlContent, noSj) {
     `);
     printWindow.document.close();
 }
+
+// ============================================================
+// MOBILE KASIR-STYLE CATALOG & STEPPER HELPERS (PEMBELIAN)
+// ============================================================
+function stepPurchaseEntryQty(delta) {
+    const qtyInput = document.getElementById('productQty');
+    if (!qtyInput) return;
+    const current = parseInt(qtyInput.value || '0', 10) || 0;
+    const next = Math.max(1, current + delta);
+    qtyInput.value = next;
+    qtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function focusMobilePurchaseEl(elId) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof el.focus === 'function' && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) {
+        setTimeout(() => el.focus(), 220);
+    }
+}
+
+function renderMobilePurchaseCatalog() {
+    const grid = document.getElementById('mobilePurchaseCatalogGrid');
+    const selectEl = document.getElementById('productSelect');
+    const countBadge = document.getElementById('mobilePurchaseCatalogCount');
+    if (!grid || !selectEl) return;
+
+    const searchEl = document.getElementById('mobilePurchaseCatalogSearch');
+    const query = (searchEl?.value || '').toLowerCase().trim();
+    const selectedId = String(selectEl.value || '');
+
+    const options = Array.from(selectEl.options).filter(opt => opt.value !== '');
+    const filtered = options.filter(opt => {
+        if (!query) return true;
+        const name = (opt.getAttribute('data-name') || opt.textContent || '').toLowerCase();
+        const kode = (opt.getAttribute('data-kode') || '').toLowerCase();
+        const barcode = (opt.getAttribute('data-barcode') || '').toLowerCase();
+        return name.includes(query) || kode.includes(query) || barcode.includes(query);
+    });
+
+    if (countBadge) {
+        countBadge.textContent = String(filtered.length);
+    }
+
+    const visible = filtered.slice(0, 40);
+    if (visible.length === 0) {
+        grid.innerHTML = '<div class="text-center text-muted small py-3" style="grid-column: 1 / -1;">Produk tidak ditemukan</div>';
+        return;
+    }
+
+    grid.innerHTML = visible.map(opt => {
+        const id = String(opt.value);
+        const name = opt.getAttribute('data-name') || opt.textContent || '-';
+        const cost = parseFloat(opt.getAttribute('data-cost') || '0') || 0;
+        const unit = opt.getAttribute('data-unit') || 'pcs';
+        const isSelected = id === selectedId;
+        return `
+            <button type="button" class="pos-txn-prod-card ${isSelected ? 'is-selected' : ''}" data-prod-id="${escapeHtml(id)}">
+                <div class="pos-txn-prod-name">${escapeHtml(name)}</div>
+                <div class="pos-txn-prod-meta">
+                    <span class="pos-txn-prod-price">Rp ${formatNumber(cost)}</span>
+                    <span class="pos-txn-prod-stock">${escapeHtml(unit)}</span>
+                </div>
+            </button>
+        `;
+    }).join('');
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const searchEl = document.getElementById('mobilePurchaseCatalogSearch');
+    const gridEl = document.getElementById('mobilePurchaseCatalogGrid');
+    const selectEl = document.getElementById('productSelect');
+    const modalEl = document.getElementById('addPurchaseModal');
+
+    if (searchEl) {
+        searchEl.addEventListener('input', renderMobilePurchaseCatalog);
+    }
+    if (selectEl) {
+        selectEl.addEventListener('change', renderMobilePurchaseCatalog);
+        // Observe new products added dynamically via #modalTambahProdukPurchase
+        if (typeof MutationObserver !== 'undefined') {
+            const obs = new MutationObserver(() => renderMobilePurchaseCatalog());
+            obs.observe(selectEl, { childList: true });
+        }
+    }
+    if (gridEl && selectEl) {
+        gridEl.addEventListener('click', function (e) {
+            const card = e.target.closest('.pos-txn-prod-card');
+            if (!card) return;
+            const prodId = card.getAttribute('data-prod-id');
+            if (!prodId) return;
+
+            selectEl.value = prodId;
+            const opt = selectEl.options[selectEl.selectedIndex];
+            const searchInput = document.getElementById('productSearchInput');
+            if (searchInput && opt) {
+                searchInput.value = opt.getAttribute('data-name') || opt.textContent || '';
+            }
+            const sugg = document.getElementById('productSuggestions');
+            if (sugg) sugg.style.display = 'none';
+
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+
+            const qtyInput = document.getElementById('productQty');
+            if (qtyInput && (!qtyInput.value || parseInt(qtyInput.value, 10) <= 0)) {
+                qtyInput.value = 1;
+            }
+            renderMobilePurchaseCatalog();
+
+            const addBtn = document.getElementById('addToCartBtn');
+            if (addBtn) {
+                addBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        });
+    }
+    if (modalEl) {
+        modalEl.addEventListener('shown.bs.modal', renderMobilePurchaseCatalog);
+    }
+    renderMobilePurchaseCatalog();
+});

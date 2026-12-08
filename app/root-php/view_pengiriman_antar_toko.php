@@ -74,6 +74,8 @@ if ($result_toko && $result_toko->num_rows > 0) {
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css" rel="stylesheet">
+    <link href="assets/css/modules/mobile-crud-list.css" rel="stylesheet">
+    <link href="assets/css/modules/mobile-pos-txn.css" rel="stylesheet">
 </head>
 <body>
     <?php include 'templates/sidebar.php'; ?>
@@ -108,6 +110,36 @@ if ($result_toko && $result_toko->num_rows > 0) {
                     </div>
 
                     <h5>Detail Barang</h5>
+                    <div class="mobile-only-view mb-3">
+                        <div class="mobile-crud-list">
+                            <?php foreach ($detail_items as $i => $item):
+                                $kg = extractKgFromName($item['nama_produk']);
+                                $hargaModalPerKg = ($kg && $kg > 0 && $item['harga_beli'] > 0)
+                                    ? ('Rp ' . number_format($item['harga_beli'] / $kg, 0, ',', '.'))
+                                    : '-';
+                            ?>
+                            <div class="mobile-crud-item" style="cursor: default;">
+                                <div class="crud-avatar tone-green"><?php echo $i + 1; ?></div>
+                                <div class="crud-body">
+                                    <div class="crud-title-row">
+                                        <span class="crud-title"><?php echo htmlspecialchars($item['nama_produk']); ?></span>
+                                        <span class="crud-pill-tag status-success">Rp <?php echo number_format($item['subtotal'], 0, ',', '.'); ?></span>
+                                    </div>
+                                    <div class="crud-subtitle">Kode: <?php echo htmlspecialchars($item['kode_produk']); ?></div>
+                                    <div class="crud-meta-row">
+                                        <span class="crud-meta-pill">Qty: <?php echo number_format($item['jumlah'], 2, ',', '.'); ?> <?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></span>
+                                        <span class="crud-meta-pill">@ Rp <?php echo number_format($item['harga_per_unit'], 0, ',', '.'); ?></span>
+                                        <?php if ($hargaModalPerKg !== '-'): ?>
+                                        <span class="crud-meta-pill">Modal/kg: <?php echo $hargaModalPerKg; ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="desktop-table-hide-mobile">
                     <div class="table-responsive">
                     <table class="table table-sm table-bordered">
                         <thead class="table-light">
@@ -147,6 +179,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                     </div>
 
                     <?php if ($pengiriman['keterangan']): ?>

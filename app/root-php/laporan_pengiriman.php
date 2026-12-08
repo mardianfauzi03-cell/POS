@@ -131,6 +131,8 @@ if (!empty($pengiriman_data)) {
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css" rel="stylesheet">
+    <link href="assets/css/modules/mobile-crud-list.css" rel="stylesheet">
+    <link href="assets/css/modules/mobile-pos-txn.css" rel="stylesheet">
     <style>
         .summary-card {
             background: white;
@@ -212,11 +214,11 @@ if (!empty($pengiriman_data)) {
                                 <option value="pengiriman" <?php echo $filter_type === 'pengiriman' ? 'selected' : ''; ?>>PENGIRIMAN ANTAR TOKO</option>
                             </select>
                         </div>
-                        <div class="col-md-3 d-flex align-items-end">
+                        <div class="col-md-3 d-flex align-items-end gap-2">
                             <button type="submit" class="btn btn-primary w-100">
                                 <i class="fas fa-filter"></i> Tampilkan
                             </button>
-                            <button type="button" class="btn btn-secondary ms-2" onclick="window.print()">
+                            <button type="button" class="btn btn-secondary" onclick="window.print()">
                                 <i class="fas fa-print"></i> Cetak
                             </button>
                         </div>
@@ -226,26 +228,27 @@ if (!empty($pengiriman_data)) {
 
             <!-- Summary Section -->
             <?php if ($filter_type === 'all' || $filter_type === 'po'): ?>
-            <div class="row mb-4">
-                <div class="col-md-4">
-                    <div class="summary-card po-card">
+            <div class="row g-2 g-md-3 mb-3 mb-md-4">
+                <div class="col-5 col-md-4">
+                    <div class="summary-card po-card h-100 mb-0">
                         <h5>Total PO</h5>
                         <div class="value"><?php echo $po_summary['total_po']; ?></div>
                     </div>
                 </div>
-                <div class="col-md-4">
-                    <div class="summary-card po-card">
+                <div class="col-7 col-md-4">
+                    <div class="summary-card po-card h-100 mb-0">
                         <h5>Total Nominal PO</h5>
-                        <div class="value"><?php echo format_rupiah_id($po_summary['total_nominal']); ?></div>
+                        <div class="value" style="font-size: clamp(1.05rem, 3.8vw, 1.5rem);"><?php echo format_rupiah_id($po_summary['total_nominal']); ?></div>
                     </div>
                 </div>
-                <div class="col-md-4">
-                    <div class="summary-card po-card">
+                <div class="col-12 col-md-4">
+                    <div class="summary-card po-card h-100 mb-0">
                         <h5>Status Breakdown</h5>
-                        <div style="font-size: 0.85rem; margin-top: 5px;">
+                        <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.85rem;">
                             <?php foreach ($po_summary['status_counts'] as $status => $count): ?>
-                                <div><?php echo $status; ?>: <strong><?php echo $count; ?></strong></div>
+                                <span class="badge bg-light text-dark border"><?php echo htmlspecialchars($status); ?>: <strong><?php echo $count; ?></strong></span>
                             <?php endforeach; ?>
+                            <?php if (empty($po_summary['status_counts'])): ?><span class="text-muted">-</span><?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -253,26 +256,27 @@ if (!empty($pengiriman_data)) {
             <?php endif; ?>
 
             <?php if ($filter_type === 'all' || $filter_type === 'pengiriman'): ?>
-            <div class="row mb-4">
-                <div class="col-md-4">
-                    <div class="summary-card pengiriman-card">
+            <div class="row g-2 g-md-3 mb-3 mb-md-4">
+                <div class="col-5 col-md-4">
+                    <div class="summary-card pengiriman-card h-100 mb-0">
                         <h5>Total Pengiriman</h5>
                         <div class="value"><?php echo $pengiriman_summary['total_pengiriman']; ?></div>
                     </div>
                 </div>
-                <div class="col-md-4">
-                    <div class="summary-card pengiriman-card">
+                <div class="col-7 col-md-4">
+                    <div class="summary-card pengiriman-card h-100 mb-0">
                         <h5>Total Nominal Pengiriman</h5>
-                        <div class="value"><?php echo format_rupiah_id($pengiriman_summary['total_nominal']); ?></div>
+                        <div class="value" style="font-size: clamp(1.05rem, 3.8vw, 1.5rem);"><?php echo format_rupiah_id($pengiriman_summary['total_nominal']); ?></div>
                     </div>
                 </div>
-                <div class="col-md-4">
-                    <div class="summary-card pengiriman-card">
+                <div class="col-12 col-md-4">
+                    <div class="summary-card pengiriman-card h-100 mb-0">
                         <h5>Status Breakdown</h5>
-                        <div style="font-size: 0.85rem; margin-top: 5px;">
+                        <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.85rem;">
                             <?php foreach ($pengiriman_summary['status_counts'] as $status => $count): ?>
-                                <div><?php echo $status; ?>: <strong><?php echo $count; ?></strong></div>
+                                <span class="badge bg-light text-dark border"><?php echo htmlspecialchars($status); ?>: <strong><?php echo $count; ?></strong></span>
                             <?php endforeach; ?>
+                            <?php if (empty($pengiriman_summary['status_counts'])): ?><span class="text-muted">-</span><?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -302,7 +306,57 @@ if (!empty($pengiriman_data)) {
                 <!-- PO Tab -->
                 <?php if ($filter_type === 'all' || $filter_type === 'po'): ?>
                 <div class="tab-pane fade show active" id="po-content" role="tabpanel" aria-labelledby="po-tab">
-                    <div class="card">
+                    <div class="mobile-only-view">
+                        <div class="mobile-crud-toolbar" data-mobile-crud-container data-active-filter="all">
+                            <div class="mobile-crud-search-box">
+                                <i class="fas fa-search"></i>
+                                <input type="text" placeholder="Cari No. PO / Supplier..." data-crud-search>
+                                <button type="button" class="btn-clear-search" data-crud-clear style="display: none;" aria-label="Hapus">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            <div class="mobile-crud-list mt-2">
+                                <?php foreach ($po_data as $po):
+                                    $stL = strtolower((string)($po['status'] ?? 'draft'));
+                                    $stClass = $stL === 'diterima' ? 'status-success' : ($stL === 'dikirim' ? 'status-primary' : ($stL === 'dibatalkan' ? 'status-danger' : 'status-warning'));
+                                    $nominal = format_rupiah_id($po['total_harga']);
+                                    $itemLbl = format_item_count_label($po['jumlah_item']);
+                                    $hay = strtolower(($po['nomor_po'] ?? '') . ' ' . ($po['nama_supplier'] ?? '') . ' ' . ($po['status'] ?? ''));
+                                ?>
+                                <div class="mobile-crud-item"
+                                     data-search="<?php echo htmlspecialchars($hay, ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-id="<?php echo (int)$po['id']; ?>"
+                                     data-nomor="<?php echo htmlspecialchars($po['nomor_po'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-tanggal="<?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?>"
+                                     data-supplier="<?php echo htmlspecialchars($po['nama_supplier'] ?? '-', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-items="<?php echo htmlspecialchars($itemLbl, ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-nominal="<?php echo htmlspecialchars($nominal, ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-status="<?php echo htmlspecialchars($po['status'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-status-class="<?php echo $stClass; ?>"
+                                     onclick="openLapPoSheet(this)">
+                                    <div class="crud-avatar tone-indigo"><i class="fas fa-file-invoice"></i></div>
+                                    <div class="crud-body">
+                                        <div class="crud-title-row">
+                                            <span class="crud-title"><?php echo htmlspecialchars($po['nomor_po']); ?></span>
+                                            <span class="crud-pill-tag <?php echo $stClass; ?>"><?php echo htmlspecialchars($po['status']); ?></span>
+                                        </div>
+                                        <div class="crud-subtitle"><?php echo htmlspecialchars($po['nama_supplier'] ?? '-'); ?></div>
+                                        <div class="crud-meta-row">
+                                            <span class="crud-meta-pill"><i class="far fa-calendar-alt me-1"></i><?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?></span>
+                                            <span class="crud-meta-pill text-primary fw-bold"><?php echo htmlspecialchars($nominal); ?></span>
+                                        </div>
+                                    </div>
+                                    <div class="crud-chevron"><i class="fas fa-chevron-right"></i></div>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="mobile-crud-empty" data-crud-empty style="display: <?php echo empty($po_data) ? 'block' : 'none'; ?>;">
+                                <i class="fas fa-file-invoice"></i> Tidak ada data PO.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card desktop-table-hide-mobile">
                         <div class="card-body p-0">
                             <div class="table-responsive">
                             <table class="table table-hover table-report mb-0">
@@ -348,7 +402,58 @@ if (!empty($pengiriman_data)) {
                 <!-- Pengiriman Tab -->
                 <?php if ($filter_type === 'all' || $filter_type === 'pengiriman'): ?>
                 <div class="tab-pane fade <?php echo $filter_type === 'pengiriman' ? 'show active' : ''; ?>" id="pengiriman-content" role="tabpanel" aria-labelledby="pengiriman-tab">
-                    <div class="card">
+                    <div class="mobile-only-view">
+                        <div class="mobile-crud-toolbar" data-mobile-crud-container data-active-filter="all">
+                            <div class="mobile-crud-search-box">
+                                <i class="fas fa-search"></i>
+                                <input type="text" placeholder="Cari No. Pengiriman / Toko..." data-crud-search>
+                                <button type="button" class="btn-clear-search" data-crud-clear style="display: none;" aria-label="Hapus">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            <div class="mobile-crud-list mt-2">
+                                <?php foreach ($pengiriman_data as $pengiriman):
+                                    $stL = strtolower((string)($pengiriman['status'] ?? 'draft'));
+                                    $stClass = $stL === 'diterima' ? 'status-success' : ($stL === 'dikirim' ? 'status-primary' : ($stL === 'dibatalkan' ? 'status-danger' : 'status-warning'));
+                                    $nominal = format_rupiah_id($pengiriman['total_nominal'] ?? 0);
+                                    $itemLbl = format_item_count_label($pengiriman['jumlah_item']);
+                                    $hay = strtolower(($pengiriman['nomor_pengiriman'] ?? '') . ' ' . ($pengiriman['toko_asal'] ?? '') . ' ' . ($pengiriman['toko_tujuan'] ?? '') . ' ' . ($pengiriman['status'] ?? ''));
+                                ?>
+                                <div class="mobile-crud-item"
+                                     data-search="<?php echo htmlspecialchars($hay, ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-id="<?php echo (int)$pengiriman['id']; ?>"
+                                     data-nomor="<?php echo htmlspecialchars($pengiriman['nomor_pengiriman'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-tanggal="<?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?>"
+                                     data-asal="<?php echo htmlspecialchars($pengiriman['toko_asal'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-tujuan="<?php echo htmlspecialchars($pengiriman['toko_tujuan'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-items="<?php echo htmlspecialchars($itemLbl, ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-nominal="<?php echo htmlspecialchars($nominal, ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-status="<?php echo htmlspecialchars($pengiriman['status'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-status-class="<?php echo $stClass; ?>"
+                                     onclick="openLapPengirimanSheet(this)">
+                                    <div class="crud-avatar tone-green"><i class="fas fa-truck"></i></div>
+                                    <div class="crud-body">
+                                        <div class="crud-title-row">
+                                            <span class="crud-title"><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></span>
+                                            <span class="crud-pill-tag <?php echo $stClass; ?>"><?php echo htmlspecialchars($pengiriman['status']); ?></span>
+                                        </div>
+                                        <div class="crud-subtitle"><?php echo htmlspecialchars($pengiriman['toko_asal']); ?> &rarr; <?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></div>
+                                        <div class="crud-meta-row">
+                                            <span class="crud-meta-pill"><i class="far fa-calendar-alt me-1"></i><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></span>
+                                            <span class="crud-meta-pill text-success fw-bold"><?php echo htmlspecialchars($nominal); ?></span>
+                                        </div>
+                                    </div>
+                                    <div class="crud-chevron"><i class="fas fa-chevron-right"></i></div>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="mobile-crud-empty" data-crud-empty style="display: <?php echo empty($pengiriman_data) ? 'block' : 'none'; ?>;">
+                                <i class="fas fa-truck"></i> Tidak ada data pengiriman.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card desktop-table-hide-mobile">
                         <div class="card-body p-0">
                             <div class="table-responsive">
                             <table class="table table-hover table-report mb-0">
@@ -396,8 +501,66 @@ if (!empty($pengiriman_data)) {
         </div>
     </div>
 
+    <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/common.js"></script>
+    <script src="assets/js/modules/mobile-crud-list.js"></script>
+    <script>
+        function openLapPoSheet(el) {
+            if (!window.MobileCrudList || !el) return;
+            const d = el.dataset;
+            window.MobileCrudList.openDetailSheet({
+                title: d.nomor,
+                subtitle: d.supplier,
+                avatar: '📦',
+                avatarTone: 'tone-indigo',
+                badgeText: d.status,
+                badgeClass: d.statusClass || 'status-muted',
+                fields: [
+                    { label: 'Tanggal', value: d.tanggal },
+                    { label: 'Supplier', value: d.supplier },
+                    { label: 'Jumlah Item', value: d.items },
+                    { label: 'Total Nominal', value: d.nominal, valueClass: 'text-primary fw-bold' }
+                ],
+                actions: [
+                    {
+                        label: 'Lihat Detail PO',
+                        icon: 'fas fa-eye',
+                        btnClass: 'btn-primary',
+                        onClick: function() { window.location.href = 'view_po_barang.php?id=' + encodeURIComponent(d.id); }
+                    }
+                ]
+            });
+        }
+
+        function openLapPengirimanSheet(el) {
+            if (!window.MobileCrudList || !el) return;
+            const d = el.dataset;
+            window.MobileCrudList.openDetailSheet({
+                title: d.nomor,
+                subtitle: d.asal + ' -> ' + d.tujuan,
+                avatar: '🚚',
+                avatarTone: 'tone-green',
+                badgeText: d.status,
+                badgeClass: d.statusClass || 'status-muted',
+                fields: [
+                    { label: 'Tanggal', value: d.tanggal },
+                    { label: 'Jumlah Item', value: d.items },
+                    { label: 'Toko Asal', value: d.asal },
+                    { label: 'Toko Tujuan', value: d.tujuan },
+                    { label: 'Total Nominal', value: d.nominal, valueClass: 'text-success fw-bold', fullWidth: true }
+                ],
+                actions: [
+                    {
+                        label: 'Lihat Detail Pengiriman',
+                        icon: 'fas fa-eye',
+                        btnClass: 'btn-success',
+                        onClick: function() { window.location.href = 'view_pengiriman_antar_toko.php?id=' + encodeURIComponent(d.id); }
+                    }
+                ]
+            });
+        }
+    </script>
 </body>
 </html>

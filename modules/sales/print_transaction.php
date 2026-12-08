@@ -40,6 +40,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/sales/sales.css" rel="stylesheet">
     <link href="../../assets/css/print/print-transaction.css" rel="stylesheet">
 
@@ -269,13 +270,18 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 
                     <div id="transactionsContainer" style="display: none;">
                         <div class="card shadow-sm border-0">
-                            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <h5 class="mb-0">Daftar Hasil Penjualan</h5>
                                 <button type="button" id="printSelectedBtn" class="btn btn-success">
                                     <i class="fas fa-print me-1"></i> Cetak Terpilih
                                 </button>
                             </div>
-                            <div class="card-body p-0">
+                            <div class="card-body p-2 p-md-0">
+                                <!-- Mobile Card List View -->
+                                <div class="mobile-only-view">
+                                    <div class="mobile-crud-list" id="mobilePrintTransactionsList"></div>
+                                </div>
+                                <div class="desktop-table-hide-mobile">
                                 <div class="table-responsive">
                                     <table class="table table-hover mb-0" id="transactionsTable">
                                         <thead>
@@ -296,6 +302,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                                         <tbody id="transactionsBody">
                                         </tbody>
                                     </table>
+                                </div>
                                 </div>
                             </div>
                         </div>
@@ -338,7 +345,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             return params.get(name);
         }
 
-        // Auto-load single transaction preview if id is provided
+        // Auto-load single transaction preview if id is provided, otherwise auto-load today's transactions
         document.addEventListener('DOMContentLoaded', function() {
             const txId = getQueryParam('id');
             if (txId) {
@@ -352,6 +359,9 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                         }
                     })
                     .catch(err => console.error('Error loading transaction by id:', err));
+            } else {
+                const loadBtn = document.getElementById('loadTransactionsBtn');
+                if (loadBtn) loadBtn.click();
             }
         });
 
@@ -385,10 +395,15 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 
         function displayTransactions(transactions) {
             const tbody = document.getElementById('transactionsBody');
+            const mobileList = document.getElementById('mobilePrintTransactionsList');
             tbody.innerHTML = '';
+            if (mobileList) mobileList.innerHTML = '';
 
-            if (transactions.length === 0) {
+            if (!Array.isArray(transactions) || transactions.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4">Tidak ada transaksi ditemukan pada periode ini.</td></tr>';
+                if (mobileList) {
+                    mobileList.innerHTML = '<div class="mobile-crud-empty" style="display:block;"><i class="fas fa-receipt"></i>Tidak ada transaksi pada tanggal yang dipilih.</div>';
+                }
                 document.getElementById('transactionsContainer').style.display = 'block';
                 return;
             }
@@ -396,17 +411,19 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             transactions.forEach(t => {
                 const date = new Date(t.sale_date);
                 const formattedDate = date.toLocaleDateString('id-ID') + ' ' + date.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
+                const customerName = t.customer_name || 'Umum';
+                const totalRp = parseInt(t.total || 0, 10).toLocaleString('id-ID');
                 
                 const row = `
                     <tr>
                         <td class="text-center"><input type="checkbox" class="form-check-input transaction-checkbox" name="selected_transactions[]" value="${t.id}"></td>
                         <td>${formattedDate}</td>
                         <td class="fw-bold text-primary">${t.receipt_number}</td>
-                        <td>${t.customer_name || 'umum'}${t.nama_level_pelanggan ? ' <span class="badge bg-light text-secondary border" style="font-size:10.5px;">' + t.nama_level_pelanggan + '</span>' : ''}</td>
+                        <td>${customerName}${t.nama_level_pelanggan ? ' <span class="badge bg-light text-secondary border" style="font-size:10.5px;">' + t.nama_level_pelanggan + '</span>' : ''}</td>
                         <td>${t.product_name}</td>
                         <td class="text-center">${t.quantity}</td>
-                        <td class="text-end fw-bold text-success">Rp ${parseInt(t.total).toLocaleString('id-ID')}</td>
-                        <td class="text-center">${t.kasir_name || '<?php echo $_SESSION['username']; ?>'}</td>
+                        <td class="text-end fw-bold text-success">Rp ${totalRp}</td>
+                        <td class="text-center">${t.kasir_name || '<?php echo htmlspecialchars($_SESSION['username'], ENT_QUOTES); ?>'}</td>
                         <td class="text-center">
                             <button type="button" class="btn btn-sm btn-outline-primary btn-preview" data-id="${t.id}">
                                 <i class="fas fa-receipt me-1"></i> Struk
@@ -415,24 +432,60 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     </tr>
                 `;
                 tbody.innerHTML += row;
+
+                if (mobileList) {
+                    const card = `
+                        <div class="mobile-crud-item">
+                            <div class="pt-1 pe-1">
+                                <input type="checkbox" class="form-check-input transaction-checkbox" value="${t.id}" style="width:20px;height:20px;">
+                            </div>
+                            <div class="crud-info" onclick="generateReceiptsPreview([${t.id}]); receiptModal.show();">
+                                <div class="crud-title">${t.receipt_number}</div>
+                                <div class="crud-sub">${customerName} &bull; ${formattedDate}</div>
+                                <div class="crud-badges">
+                                    <span class="crud-pill-tag status-primary">${t.product_name} (${t.quantity})</span>
+                                </div>
+                            </div>
+                            <div class="crud-meta-right">
+                                <div class="crud-metric-top text-success">Rp ${totalRp}</div>
+                                <button type="button" class="btn btn-sm btn-outline-primary mt-1 btn-preview" data-id="${t.id}" style="min-height:36px;">
+                                    <i class="fas fa-print"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    mobileList.insertAdjacentHTML('beforeend', card);
+                }
             });
 
             document.getElementById('transactionsContainer').style.display = 'block';
 
-            // Select all functionality
-            document.getElementById('selectAll').addEventListener('change', function() {
-                document.querySelectorAll('.transaction-checkbox').forEach(cb => cb.checked = this.checked);
-            });
+            const selectAllEl = document.getElementById('selectAll');
+            if (selectAllEl) {
+                selectAllEl.onchange = function() {
+                    document.querySelectorAll('.transaction-checkbox').forEach(cb => cb.checked = this.checked);
+                };
+            }
 
-            // Preview single receipt via action button
-            document.getElementById('transactionsTable').addEventListener('click', function(e) {
+            if (mobileList) {
+                mobileList.onclick = function(e) {
+                    const btn = e.target.closest('.btn-preview');
+                    if (!btn) return;
+                    const id = btn.getAttribute('data-id');
+                    if (!id) return;
+                    generateReceiptsPreview([id]);
+                    receiptModal.show();
+                };
+            }
+
+            document.getElementById('transactionsTable').onclick = function(e) {
                 const btn = e.target.closest('.btn-preview');
                 if (!btn) return;
                 const id = btn.getAttribute('data-id');
                 if (!id) return;
                 generateReceiptsPreview([id]);
                 receiptModal.show();
-            });
+            };
         }
 
         const receiptModal = new bootstrap.Modal(document.getElementById('receiptPreviewModal'));

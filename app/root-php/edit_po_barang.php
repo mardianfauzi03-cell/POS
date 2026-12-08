@@ -92,6 +92,17 @@ if ($result_toko && $result_toko->num_rows > 0) {
             .po-items-body {
                 max-height: none;
             }
+            .po-item-row .row > div {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .po-item-row .mobile-field-label {
+                display: block;
+                font-size: 0.75rem;
+                font-weight: 600;
+                color: #64748b;
+                margin-bottom: 2px;
+            }
         }
         .po-items-table {
             border: 1px solid #dee2e6;
@@ -201,26 +212,33 @@ if ($result_toko && $result_toko->num_rows > 0) {
                                     <div class="po-item-row" data-item-id="<?php echo $item['id']; ?>">
                                         <div class="row g-2">
                                             <div class="col-md-3">
+                                                <span class="mobile-field-label d-md-none">Produk</span>
                                                 <input type="text" class="form-control" value="<?php echo htmlspecialchars($item['nama_produk'] . ' (' . $item['kode_produk'] . ')'); ?>" readonly>
                                                 <input type="hidden" name="produk_id[]" value="<?php echo $item['produk_id']; ?>">
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-md-2 col-6">
+                                                <span class="mobile-field-label d-md-none">Jumlah</span>
                                                 <input type="number" class="form-control item-jumlah" name="jumlah[]" value="<?php echo $item['jumlah']; ?>" step="0.01" required onchange="updateTotal()">
                                             </div>
-                                            <div class="col-md-1">
+                                            <div class="col-md-1 col-6">
+                                                <span class="mobile-field-label d-md-none">Satuan</span>
                                                 <input type="text" class="form-control" name="satuan[]" value="<?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?>" required style="font-size: 0.9rem;">
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-md-2 col-6">
+                                                <span class="mobile-field-label d-md-none">Harga Modal/kg</span>
                                                 <input type="text" class="form-control" readonly style="background: #f0f0f0; font-size: 0.9rem;">
                                             </div>
-                                            <div class="col-md-2">
+                                            <div class="col-md-2 col-6">
+                                                <span class="mobile-field-label d-md-none">Harga/Unit</span>
                                                 <input type="number" class="form-control item-harga" name="harga_satuan[]" value="<?php echo $item['harga_satuan']; ?>" step="0.01" required onchange="updateTotal()">
                                             </div>
-                                            <div class="col-md-1">
+                                            <div class="col-md-1 col-9">
+                                                <span class="mobile-field-label d-md-none">Subtotal</span>
                                                 <input type="text" class="form-control item-subtotal" value="Rp <?php echo number_format($item['subtotal'], 0, ',', '.'); ?>" readonly style="font-size: 0.9rem;">
                                             </div>
-                                            <div class="col-md-1 text-center">
-                                                <button type="button" class="btn btn-sm btn-danger" onclick="removeItem(this)">
+                                            <div class="col-md-1 col-3 text-center d-flex justify-content-end justify-content-md-center">
+                                                <span class="mobile-field-label d-md-none">&nbsp;</span>
+                                                <button type="button" class="btn btn-sm btn-danger w-100 w-md-auto" onclick="removeItem(this)" style="min-height: 38px;">
                                                     <i class="fas fa-trash"></i>
                                                 </button>
                                             </div>
@@ -354,26 +372,33 @@ if ($result_toko && $result_toko->num_rows > 0) {
                 <div class="po-item-row" data-product-id="${id}">
                     <div class="row g-2">
                         <div class="col-md-3">
+                            <span class="mobile-field-label d-md-none">Produk</span>
                             <input type="text" class="form-control" value="${nama} (${kode})" readonly>
                             <input type="hidden" name="produk_id[]" value="${id}">
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-2 col-6">
+                            <span class="mobile-field-label d-md-none">Jumlah</span>
                             <input type="number" class="form-control item-jumlah" name="jumlah[]" value="1" step="0.01" required onchange="updateTotal()">
                         </div>
-                        <div class="col-md-1">
+                        <div class="col-md-1 col-6">
+                            <span class="mobile-field-label d-md-none">Satuan</span>
                             <input type="text" class="form-control" name="satuan[]" value="unit" required style="font-size: 0.9rem;">
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-2 col-6">
+                            <span class="mobile-field-label d-md-none">Harga Modal/kg</span>
                             <input type="text" class="form-control" value="Rp ${new Intl.NumberFormat('id-ID').format(hargaModal || 0)}" readonly style="background: #f0f0f0; font-size: 0.9rem;">
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-2 col-6">
+                            <span class="mobile-field-label d-md-none">Harga/Unit</span>
                             <input type="number" class="form-control item-harga" name="harga_satuan[]" value="${hargaModal || 0}" step="0.01" required onchange="updateTotal()">
                         </div>
-                        <div class="col-md-1">
+                        <div class="col-md-1 col-9">
+                            <span class="mobile-field-label d-md-none">Subtotal</span>
                             <input type="text" class="form-control item-subtotal" value="Rp 0" readonly style="font-size: 0.9rem;">
                         </div>
-                        <div class="col-md-1 text-center">
-                            <button type="button" class="btn btn-sm btn-danger" onclick="removeItem(this)">
+                        <div class="col-md-1 col-3 text-center d-flex justify-content-end justify-content-md-center">
+                            <span class="mobile-field-label d-md-none">&nbsp;</span>
+                            <button type="button" class="btn btn-sm btn-danger w-100 w-md-auto" onclick="removeItem(this)" style="min-height: 38px;">
                                 <i class="fas fa-trash"></i>
                             </button>
                         </div>
