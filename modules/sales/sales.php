@@ -1309,7 +1309,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
     </style>
     <link href="../../assets/css/modules/sales-kasir-pintar.css?v=4.0" rel="stylesheet">
-    <link href="../../assets/css/modules/sales-mobile.css?v=20261209" rel="stylesheet">
+    <link href="../../assets/css/modules/sales-mobile.css?v=20261209a" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->
@@ -1504,7 +1504,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                      ======================================================== -->
                 <div class="pos-payment-main-column" id="posPaymentMainColumn">
                     <div class="pos-mobile-payment-topbar">
-                        <button type="button" class="btn btn-sm btn-light rounded-pill px-3 fw-bold" style="min-height: 40px;" onclick="closeMobilePaymentScreen()">
+                        <button type="button" class="btn btn-sm btn-light rounded-pill px-3 fw-bold" style="min-height: 40px;" onclick="returnFromPaymentToCart()">
                             <i class="fas fa-arrow-left me-1"></i> Kembali
                         </button>
                         <div class="text-center">
@@ -1785,10 +1785,6 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             <div class="d-flex justify-content-between align-items-center mb-2 d-none" id="mobileRowPajakPenjualan">
                                 <span class="text-muted small" id="mobileLabelPajakPenjualan">Pajak Penjualan:</span>
                                 <strong id="mobileDisplayPajakPenjualan" class="text-dark small">Rp 0</strong>
-                            </div>
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <label for="mobileOngkirInput" class="text-muted small mb-0">Ongkos Kirim:</label>
-                                <input type="number" id="mobileOngkirInput" class="form-control form-control-sm text-end" style="width: 120px;" placeholder="0" min="0" step="1000" onchange="syncMobileOngkir(this.value)">
                             </div>
                             <div class="d-flex justify-content-between align-items-center pt-2 border-top">
                                 <span class="fw-bold">Total Pembayaran:</span>
@@ -4973,6 +4969,15 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             document.body.classList.remove('pos-payment-sheet-open');
         }
 
+        function returnFromPaymentToCart() {
+            closeMobilePaymentScreen();
+            if (Array.isArray(cart) && cart.length > 0 && typeof openMobileCartDrawer === 'function') {
+                setTimeout(function() {
+                    openMobileCartDrawer();
+                }, 80);
+            }
+        }
+
         function bayar() {
             if (cart.length === 0) {
                 alert("Keranjang belanja masih kosong!");
@@ -7260,7 +7265,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         '</div>' +
                         '<strong class="text-primary">Rp ' + itemSubtotal.toLocaleString('id-ID') + '</strong>' +
                     '</div>' +
-                    '<div class="d-flex align-items-center gap-2">' +
+                    '<div class="d-flex align-items-center gap-1">' +
                         '<div class="mobile-cart-stepper">' +
                             '<button type="button" class="mobile-stepper-btn" onclick="stepMobileCartQty(' + index + ', -1)" aria-label="Kurangi">' +
                                 '<i class="fas fa-minus"></i>' +
@@ -7270,7 +7275,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 '<i class="fas fa-plus"></i>' +
                             '</button>' +
                         '</div>' +
-                        '<button type="button" class="btn btn-outline-danger btn-sm d-inline-flex align-items-center justify-content-center" style="width: 38px; height: 38px; min-width: 38px; min-height: 38px; border-radius: 10px;" onclick="removeItem(' + index + ')" title="Hapus" aria-label="Hapus item">' +
+                        '<button type="button" class="btn btn-outline-danger btn-sm d-inline-flex align-items-center justify-content-center mobile-cart-del-btn" onclick="removeItem(' + index + ')" title="Hapus" aria-label="Hapus item">' +
                             '<i class="fas fa-trash-alt"></i>' +
                         '</button>' +
                     '</div>' +
@@ -8350,6 +8355,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             window.stepMobileCartQty = stepMobileCartQty;
             window.openMobileCartDrawer = openMobileCartDrawer;
             window.closeMobilePaymentScreen = closeMobilePaymentScreen;
+            window.returnFromPaymentToCart = returnFromPaymentToCart;
             window.submitPaymentDirect = submitPaymentDirect;
             window.setUangPas = setUangPas;
             window.addPaymentQuickCash = addPaymentQuickCash;

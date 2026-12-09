@@ -481,19 +481,46 @@
         min-height: 46px !important;
     }
 
+    .mobile-cart-stepper {
+        gap: 3px !important;
+    }
+
     .mobile-stepper-btn {
-        width: 38px !important;
-        height: 38px !important;
-        min-width: 38px !important;
-        min-height: 38px !important;
-        border-radius: 10px !important;
-        font-size: 14px !important;
+        width: 28px !important;
+        height: 28px !important;
+        min-width: 28px !important;
+        min-height: 28px !important;
+        border-radius: 7px !important;
+        font-size: 11px !important;
+        padding: 0 !important;
     }
 
     .mobile-stepper-input {
-        width: 48px !important;
-        height: 38px !important;
-        font-size: 16px !important;
+        width: 36px !important;
+        height: 28px !important;
+        min-height: 28px !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        border-radius: 7px !important;
+        padding: 1px 3px !important;
+        text-align: center !important;
+        -moz-appearance: textfield;
+    }
+
+    .mobile-stepper-input::-webkit-outer-spin-button,
+    .mobile-stepper-input::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    .mobile-cart-del-btn {
+        width: 28px !important;
+        height: 28px !important;
+        min-width: 28px !important;
+        min-height: 28px !important;
+        border-radius: 7px !important;
+        font-size: 11px !important;
+        padding: 0 !important;
     }
 
     /* Pembayaran Mobile Full-Screen Sheet (.pos-payment-main-column) */
