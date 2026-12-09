@@ -1308,7 +1308,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         }
 
     </style>
-    <link href="../../assets/css/modules/sales-kasir-pintar.css?v=4.0" rel="stylesheet">
+    <link href="../../assets/css/modules/sales-kasir-pintar.css?v=20261209a" rel="stylesheet">
     <link href="../../assets/css/modules/sales-mobile.css?v=20261209a" rel="stylesheet">
 </head>
 <body>
@@ -1539,26 +1539,28 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
                         <!-- Scrollable Form Pembayaran Body -->
                         <div class="pos-payment-body flex-grow-1 overflow-auto p-3">
-                            <!-- Informasi Customer / Kontak -->
-                            <div class="mb-3">
-                                <div class="d-flex align-items-center justify-content-between mb-1">
-                                    <label class="form-label small fw-semibold text-secondary mb-0">
-                                        Nama Pelanggan <span id="customerRequired" style="color: red; display: none;">* (Wajib untuk Piutang)</span>
-                                    </label>
-                                    <button type="button" class="btn btn-link btn-sm p-0 text-success text-decoration-none" onclick="pickContactForSalesPayment()" title="Ambil Nama & WhatsApp dari Kontak HP">
-                                        <i class="fas fa-address-book me-1"></i> Ambil Kontak
-                                    </button>
+                            <!-- Informasi Customer / Kontak (disembunyikan otomatis saat pelanggan terdaftar dari tabel pelanggan aktif) -->
+                            <div id="posCustomerContactFieldsWrap">
+                                <div class="mb-3">
+                                    <div class="d-flex align-items-center justify-content-between mb-1">
+                                        <label class="form-label small fw-semibold text-secondary mb-0">
+                                            Nama Pelanggan <span id="customerRequired" style="color: red; display: none;">* (Wajib untuk Piutang)</span>
+                                        </label>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-success text-decoration-none" onclick="pickContactForSalesPayment()" title="Ambil Nama & WhatsApp dari Kontak HP">
+                                            <i class="fas fa-address-book me-1"></i> Ambil Kontak
+                                        </button>
+                                    </div>
+                                    <input type="text" class="form-control form-control-sm" id="modalCustomerName" placeholder="Ketik nama pelanggan...">
                                 </div>
-                                <input type="text" class="form-control form-control-sm" id="modalCustomerName" placeholder="Ketik nama pelanggan...">
-                            </div>
 
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold text-secondary mb-1">
-                                    No. WhatsApp <span class="text-muted fw-normal" style="font-size: 11px;">(Opsional, kirim nota digital)</span>
-                                </label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-white text-success border-end-0"><i class="fab fa-whatsapp"></i></span>
-                                    <input type="tel" class="form-control border-start-0 ps-0" id="modalCustomerPhone" placeholder="Contoh: 08123456789">
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold text-secondary mb-1">
+                                        No. WhatsApp <span class="text-muted fw-normal" style="font-size: 11px;">(Opsional, kirim nota digital)</span>
+                                    </label>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text bg-white text-success border-end-0"><i class="fab fa-whatsapp"></i></span>
+                                        <input type="tel" class="form-control border-start-0 ps-0" id="modalCustomerPhone" placeholder="Contoh: 08123456789">
+                                    </div>
                                 </div>
                             </div>
 
@@ -3238,6 +3240,16 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (modalCustPhone) {
                 modalCustPhone.value = window.activeCustomer.telepon || '';
             }
+            // Sembunyikan input Nama Pelanggan & No. WhatsApp jika pelanggan aktif berasal dari tabel pelanggan
+            const contactWrap = document.getElementById('posCustomerContactFieldsWrap');
+            if (contactWrap) {
+                const hasRegisteredCustomer = Boolean(
+                    window.activeCustomer &&
+                    parseInt(window.activeCustomer.id, 10) > 0 &&
+                    (window.activeCustomer.nama || '').trim().toLowerCase() !== 'umum'
+                );
+                contactWrap.style.display = hasRegisteredCustomer ? 'none' : '';
+            }
         }
 
         async function setActiveCustomer(newCust, forceConfirm) {
@@ -4705,6 +4717,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (typeof renderDesktopCartItems === 'function') {
                 renderDesktopCartItems();
             }
+            const overlayModalEl = document.getElementById('modalProductSearchOverlay');
+            if (overlayModalEl && overlayModalEl.classList.contains('show') && typeof window.renderOverlayProducts === 'function') {
+                window.renderOverlayProducts();
+            }
         }
 
         function editItemSatuan(index) {
@@ -4839,8 +4855,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             // Auto-focus field yang relevan sesuai metode pembayaran
             setTimeout(function() {
                 if (method === 'piutang') {
+                    const contactWrap = document.getElementById('posCustomerContactFieldsWrap');
                     const custInp = document.getElementById('modalCustomerName');
-                    if (custInp) custInp.focus();
+                    if (custInp && (!contactWrap || contactWrap.style.display !== 'none')) custInp.focus();
                 } else if (method === 'split') {
                     const splitCash = document.getElementById('splitCashAmount');
                     if (splitCash) splitCash.focus();
@@ -6785,6 +6802,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (typeof renderDesktopCartItems === 'function') {
                 renderDesktopCartItems();
             }
+            const overlayModalEl = document.getElementById('modalProductSearchOverlay');
+            if (overlayModalEl && overlayModalEl.classList.contains('show') && typeof window.renderOverlayProducts === 'function') {
+                window.renderOverlayProducts();
+            }
         }
 
         function renderMobileCategories() {
@@ -8254,6 +8275,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 }
             }
 
+            window.renderOverlayProducts = renderOverlayProducts;
+
             // Bind Overlay events
             const overlaySearchInput = document.getElementById('overlayProductSearchInput');
             const btnClearOverlay = document.getElementById('btnClearOverlaySearch');
@@ -8363,6 +8386,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             // Immediately render desktop cart items so cart list appears right away
             if (typeof renderDesktopCartItems === 'function') {
                 renderDesktopCartItems();
+            }
+            const overlayModalEl = document.getElementById('modalProductSearchOverlay');
+            if (overlayModalEl && overlayModalEl.classList.contains('show') && typeof window.renderOverlayProducts === 'function') {
+                window.renderOverlayProducts();
             }
         });
     </script>
