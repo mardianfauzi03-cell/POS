@@ -72,21 +72,50 @@
 }
 
 @media (max-width: 1024px) {
+    html:has(body.pos-sales-page),
+    body.pos-sales-page {
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-height: 100vh !important;
+        max-height: 100dvh !important;
+        overflow: hidden !important;
+    }
+
+    body.pos-sales-page #menuToggle,
+    body.pos-sales-page .menu-toggle {
+        display: none !important;
+    }
+
     body.pos-sales-page .main-content {
         padding: 0 !important;
         margin-left: 0 !important;
         width: 100% !important;
         max-width: 100% !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-height: 100vh !important;
+        max-height: 100dvh !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
     }
 
     .kp-pos-wrapper {
-        padding: 0 0 calc(86px + env(safe-area-inset-bottom, 0px)) 0 !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 0 !important;
         margin: 0 !important;
         width: 100% !important;
         max-width: 100% !important;
+        overflow: hidden !important;
     }
 
     body.pos-sales-page .top-navbar {
+        flex-shrink: 0 !important;
+        position: relative !important;
+        z-index: 1020 !important;
         padding: 8px 12px !important;
         margin: 0 !important;
         border-radius: 0 !important;
@@ -120,16 +149,20 @@
         display: none !important;
     }
 
-    /* Tampilkan Katalog Mobile & Tablet */
+    /* Tampilkan Katalog Mobile & Tablet: Search & Kategori Tetap di Atas, Produk Scroll di Bawah */
     .pos-mobile-catalog-section {
         display: flex !important;
         flex-direction: column;
         width: 100%;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
     }
 
     .pos-mobile-catalog-bar {
-        position: sticky;
-        top: 0;
+        flex-shrink: 0 !important;
+        position: relative !important;
+        top: auto !important;
         z-index: 1015;
         background: #ffffff;
         padding: 10px 10px 8px 10px;
@@ -228,6 +261,7 @@
 
     /* Category Horizontal Scroll Chips */
     .pos-mobile-category-bar {
+        flex-shrink: 0 !important;
         background: #ffffff;
         padding: 8px 10px;
         border-bottom: 1px solid #e2e8f0;
@@ -237,6 +271,16 @@
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
+    }
+
+    #kpProductList {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+        background: #f1f5f9 !important;
     }
 
     .pos-mobile-category-bar::-webkit-scrollbar {

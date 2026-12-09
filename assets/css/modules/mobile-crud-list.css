@@ -27,6 +27,16 @@
     }
 }
 
+@media print {
+    .mobile-only-view {
+        display: none !important;
+    }
+
+    .desktop-table-hide-mobile {
+        display: block !important;
+    }
+}
+
 @media screen and (max-width: 767.98px) {
     .desktop-table-hide-mobile {
         display: none !important;
@@ -508,6 +518,16 @@
 @media print {
     .mobile-only-view,
     .mobile-crud-sheet {
+        display: none !important;
+    }
+
+    .desktop-table-hide-mobile {
+        display: block !important;
+    }
+}
+
+@media print {
+    .mobile-only-view {
         display: none !important;
     }
 

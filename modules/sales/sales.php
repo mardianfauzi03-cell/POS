@@ -1309,7 +1309,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
     </style>
     <link href="../../assets/css/modules/sales-kasir-pintar.css?v=4.0" rel="stylesheet">
-    <link href="../../assets/css/modules/sales-mobile.css?v=20261201" rel="stylesheet">
+    <link href="../../assets/css/modules/sales-mobile.css?v=20261209" rel="stylesheet">
 </head>
 <body>
     <!-- Sidebar Template -->

@@ -631,6 +631,11 @@
             </html>
         `;
 
+        if (typeof window.printHtmlWithKiosk === 'function') {
+            window.printHtmlWithKiosk(htmlContent, 'Laporan Detail Transaksi');
+            return;
+        }
+
         const printWindow = window.open('', 'PrintReport', 'width=1000,height=800');
         if (printWindow) {
             printWindow.document.open();

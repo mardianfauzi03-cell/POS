@@ -66,8 +66,17 @@
         'overflow: visible !important;',
         'max-height: none !important;',
         '}',
-        'body.report-print-window .no-print {',
+        'body.report-print-window .no-print,',
+        'body.report-print-window .hide-in-print,',
+        'body.report-print-window .mobile-only-view,',
+        'body.report-print-window .mobile-report-container,',
+        'body.report-print-window .btn {',
         'display: none !important;',
+        '}',
+        'body.report-print-window .desktop-table-hide-mobile,',
+        'body.report-print-window .desktop-report-table,',
+        'body.report-print-window .hide-in-mobile {',
+        'display: block !important;',
         '}',
         '@media print {',
         '@page {',
@@ -218,14 +227,168 @@
         }
     }
 
+    function isMobilePrintEnv() {
+        var ua = navigator.userAgent || '';
+        var isMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+        var isStandalone = false;
+        try {
+            isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+        } catch (e) {}
+        return isMobileUa || isStandalone || (window.innerWidth > 0 && window.innerWidth <= 991.98);
+    }
+
+    function extractReportParts(htmlContent) {
+        var styles = [];
+        var sheetHtml = String(htmlContent || '');
+        try {
+            var parser = new DOMParser();
+            var parsedDoc = parser.parseFromString(sheetHtml, 'text/html');
+            if (parsedDoc && parsedDoc.head) {
+                parsedDoc.head.querySelectorAll('style').forEach(function(st) {
+                    styles.push(st.textContent || '');
+                });
+            }
+            if (parsedDoc && parsedDoc.body) {
+                var sheet = parsedDoc.body.querySelector('.report-sheet, .print-container');
+                sheetHtml = sheet ? sheet.outerHTML : parsedDoc.body.innerHTML;
+            }
+        } catch (e) {
+            console.warn('[report-kiosk-print] parse error:', e);
+        }
+        return {
+            styles: styles.join('\n'),
+            bodyHtml: sheetHtml
+        };
+    }
+
+    function ensureDirectPrintStyle() {
+        if (document.getElementById('posDirectReportPrintStyle')) return;
+        var st = document.createElement('style');
+        st.id = 'posDirectReportPrintStyle';
+        st.textContent = [
+            '#posDirectReportPrintRoot { display: none; }',
+            '#posDirectReportPrintRoot .hide-in-print,',
+            '#posDirectReportPrintRoot .mobile-only-view,',
+            '#posDirectReportPrintRoot .mobile-report-container,',
+            '#posDirectReportPrintRoot .no-print,',
+            '#posDirectReportPrintRoot .btn { display: none !important; }',
+            '#posDirectReportPrintRoot .desktop-table-hide-mobile,',
+            '#posDirectReportPrintRoot .desktop-report-table,',
+            '#posDirectReportPrintRoot .hide-in-mobile { display: block !important; }',
+            '#posDirectReportPrintRoot .table-scroll-container { max-height: none !important; overflow: visible !important; }',
+            '#posDirectReportPrintRoot table { width: 100% !important; border-collapse: collapse !important; margin-top: 8px; }',
+            '#posDirectReportPrintRoot th, #posDirectReportPrintRoot td { border: 1px solid #222 !important; padding: 5px 6px !important; font-size: 11px !important; color: #111 !important; white-space: normal !important; word-break: break-word; }',
+            '#posDirectReportPrintRoot th { background: #f1f5f9 !important; font-weight: 700 !important; }',
+            '#posDirectReportPrintRoot h2 { text-align: center; font-size: 17px; font-weight: 700; margin: 0 0 10px; }',
+            '#posMobileReportPrintOverlay { position: fixed; inset: 0; z-index: 2050; background: #f1f5f9; display: flex; flex-direction: column; }',
+            '#posMobileReportPrintOverlay .mpr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px 12px; background: #1e293b; color: #fff; flex-shrink: 0; }',
+            '#posMobileReportPrintOverlay .mpr-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px; -webkit-overflow-scrolling: touch; }',
+            '#posMobileReportPrintOverlay .mpr-paper { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; min-width: 100%; width: max-content; max-width: none; color: #111; }',
+            '#posMobileReportPrintOverlay .mpr-paper .hide-in-print, #posMobileReportPrintOverlay .mpr-paper .mobile-only-view, #posMobileReportPrintOverlay .mpr-paper .mobile-report-container, #posMobileReportPrintOverlay .mpr-paper .no-print, #posMobileReportPrintOverlay .mpr-paper .btn { display: none !important; }',
+            '#posMobileReportPrintOverlay .mpr-paper .desktop-table-hide-mobile, #posMobileReportPrintOverlay .mpr-paper .desktop-report-table, #posMobileReportPrintOverlay .mpr-paper .hide-in-mobile { display: block !important; }',
+            '#posMobileReportPrintOverlay .mpr-paper .table-scroll-container { max-height: none !important; overflow: visible !important; }',
+            '#posMobileReportPrintOverlay .mpr-paper table { width: 100%; border-collapse: collapse; font-size: 11.5px; }',
+            '#posMobileReportPrintOverlay .mpr-paper th, #posMobileReportPrintOverlay .mpr-paper td { border: 1px solid #334155 !important; padding: 5px 7px !important; color: #111 !important; white-space: normal !important; display: table-cell !important; width: auto !important; text-align: left !important; }',
+            '#posMobileReportPrintOverlay .mpr-paper table thead { display: table-header-group !important; }',
+            '#posMobileReportPrintOverlay .mpr-paper table tbody { display: table-row-group !important; }',
+            '#posMobileReportPrintOverlay .mpr-paper table tr { display: table-row !important; border: none !important; padding: 0 !important; margin: 0 !important; }',
+            '#posMobileReportPrintOverlay .mpr-paper table td[data-label]::before { display: none !important; }',
+            '#posMobileReportPrintOverlay .mpr-foot { display: flex; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)) 12px; background: #fff; border-top: 1px solid #cbd5e1; flex-shrink: 0; }',
+            '@media print {',
+            'html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; height: auto !important; overflow: visible !important; }',
+            'body > *:not(#posDirectReportPrintRoot) { display: none !important; visibility: hidden !important; }',
+            '#posDirectReportPrintRoot { display: block !important; visibility: visible !important; width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; }',
+            '#posDirectReportPrintRoot * { visibility: visible !important; }',
+            '#posDirectReportPrintRoot table { display: table !important; }',
+            '#posDirectReportPrintRoot thead { display: table-header-group !important; }',
+            '#posDirectReportPrintRoot tbody { display: table-row-group !important; }',
+            '#posDirectReportPrintRoot tfoot { display: table-footer-group !important; }',
+            '#posDirectReportPrintRoot tr { display: table-row !important; }',
+            '#posDirectReportPrintRoot th, #posDirectReportPrintRoot td { display: table-cell !important; width: auto !important; }',
+            '#posDirectReportPrintRoot td[data-label]::before { display: none !important; }',
+            '}'
+        ].join('\n');
+        document.head.appendChild(st);
+    }
+
+    function printViaDirectTopDocument(parts, htmlContent) {
+        ensureDirectPrintStyle();
+        var oldRoot = document.getElementById('posDirectReportPrintRoot');
+        if (oldRoot && oldRoot.parentNode) oldRoot.parentNode.removeChild(oldRoot);
+
+        var root = document.createElement('div');
+        root.id = 'posDirectReportPrintRoot';
+        root.innerHTML = parts.bodyHtml;
+        document.body.appendChild(root);
+
+        var cleaned = false;
+        var cleanup = function() {
+            if (cleaned) return;
+            cleaned = true;
+            window.removeEventListener('afterprint', cleanup);
+            if (root && root.parentNode) root.parentNode.removeChild(root);
+        };
+        window.addEventListener('afterprint', cleanup);
+        setTimeout(cleanup, 20000);
+
+        setTimeout(function() {
+            try {
+                window.print();
+            } catch (err) {
+                console.warn('[report-kiosk-print] window.print() error:', err);
+                cleanup();
+                printViaPopup(htmlContent, 'Cetak Laporan', function() {});
+            }
+        }, 150);
+    }
+
+    function showMobilePrintPreview(htmlContent, title, resolve) {
+        ensureDirectPrintStyle();
+        var existing = document.getElementById('posMobileReportPrintOverlay');
+        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+        var parts = extractReportParts(htmlContent);
+        var overlay = document.createElement('div');
+        overlay.id = 'posMobileReportPrintOverlay';
+        overlay.innerHTML = [
+            '<div class="mpr-head">',
+            '  <div class="fw-bold text-truncate" style="font-size:15px;"><i class="fas fa-print me-2"></i>' + escHtml(title) + '</div>',
+            '  <button type="button" class="btn-close btn-close-white" id="mprCloseTop" aria-label="Tutup"></button>',
+            '</div>',
+            '<div class="mpr-body">',
+            '  <div class="mpr-paper">' + parts.bodyHtml + '</div>',
+            '</div>',
+            '<div class="mpr-foot">',
+            '  <button type="button" class="btn btn-outline-secondary flex-shrink-0" id="mprCloseBtn" style="min-height:44px;">Tutup</button>',
+            '  <button type="button" class="btn btn-success fw-bold flex-grow-1" id="mprPrintBtn" style="min-height:44px;"><i class="fas fa-print me-1"></i> Cetak / Simpan PDF</button>',
+            '</div>'
+        ].join('');
+
+        document.body.appendChild(overlay);
+
+        var closeOverlay = function(resultVal) {
+            if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+            resolve(!!resultVal);
+        };
+
+        overlay.querySelector('#mprCloseTop').addEventListener('click', function() { closeOverlay(false); });
+        overlay.querySelector('#mprCloseBtn').addEventListener('click', function() { closeOverlay(false); });
+        overlay.querySelector('#mprPrintBtn').addEventListener('click', function() {
+            printViaDirectTopDocument(parts, htmlContent);
+            resolve(true);
+        });
+    }
+
     function printViaIframe(htmlContent, resolve) {
         const iframe = document.createElement('iframe');
         iframe.style.position = 'fixed';
-        iframe.style.right = '0';
-        iframe.style.bottom = '0';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
+        iframe.style.left = '-9999px';
+        iframe.style.top = '0';
+        iframe.style.width = '210mm';
+        iframe.style.height = '297mm';
         iframe.style.border = '0';
+        iframe.style.opacity = '0';
+        iframe.style.pointerEvents = 'none';
         iframe.setAttribute('aria-hidden', 'true');
         document.body.appendChild(iframe);
 
@@ -239,15 +402,20 @@
                 cleanupIframe(iframe);
                 resolve(true);
             };
-
-            try {
-                iframe.contentWindow.focus();
-                iframe.contentWindow.print();
-            } catch (err) {
-                console.warn('[report-kiosk-print] iframe print() error:', err);
+            setTimeout(function() {
                 cleanupIframe(iframe);
-                resolve(false);
-            }
+            }, 60000);
+
+            setTimeout(function() {
+                try {
+                    iframe.contentWindow.focus();
+                    iframe.contentWindow.print();
+                } catch (err) {
+                    console.warn('[report-kiosk-print] iframe print() error:', err);
+                    cleanupIframe(iframe);
+                    resolve(false);
+                }
+            }, 300);
         } catch (err) {
             console.warn('[report-kiosk-print] iframe write error:', err);
             cleanupIframe(iframe);
@@ -263,6 +431,10 @@
             }
 
             const title = titleText || 'Cetak Laporan';
+            if (isMobilePrintEnv()) {
+                showMobilePrintPreview(htmlContent, title, resolve);
+                return;
+            }
             const popupReady = printViaPopup(htmlContent, title, resolve);
             if (!popupReady) {
                 printViaIframe(htmlContent, resolve);
