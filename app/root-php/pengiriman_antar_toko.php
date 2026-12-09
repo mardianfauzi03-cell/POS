@@ -328,30 +328,6 @@ function get_app_setting($key, $default = '') {
                         <div class="card-body">
                             <form id="pengiriman-form" method="POST" action="process_pengiriman_antar_toko.php">
                                 <input type="hidden" name="items_json" id="pengiriman_items_json" value="[]">
-                                <!-- Mobile Kasir-Style Single Search & Katalog Produk -->
-                                <div class="pos-txn-mobile-only">
-                                    <div class="pos-txn-sticky-bar">
-                                        <div class="pos-txn-search-row">
-                                            <div class="pos-txn-search-box">
-                                                <i class="fas fa-search text-muted"></i>
-                                                <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
-                                            </div>
-                                            <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanDeliveryProduct" title="Scan Barcode Kamera">
-                                                <i class="fas fa-barcode"></i>
-                                            </button>
-                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobileDeliveryEl('mobileDeliveryCartSection')" title="Lihat Keranjang">
-                                                <i class="fas fa-pallet text-success"></i>
-                                            </button>
-                                        </div>
-                                        <div class="pos-txn-catalog-wrap" id="mobileDeliveryCatalogWrap" style="display: none;">
-                                            <div class="pos-txn-catalog-header">
-                                                <span class="small fw-bold text-dark"><i class="fas fa-list text-success me-1"></i>Hasil Pencarian (<span id="mobileDeliveryCatalogCount">0</span>)</span>
-                                                <a href="#mobileDeliveryCartSection" class="badge bg-success text-decoration-none">Keranjang: <span id="mobileDeliveryChipCount">0</span></a>
-                                            </div>
-                                            <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
-                                        </div>
-                                    </div>
-                                </div>
                                 <!-- Header Info Toko Asal, Tujuan, Tanggal -->
                                 <div class="row g-2 mb-3">
                                     <div class="col-6 col-md-4">
@@ -376,8 +352,32 @@ function get_app_setting($key, $default = '') {
                                         <strong><i class="fas fa-box-open me-1"></i> Detail Item Pengiriman</strong>
                                     </div>
                                     <div class="card-body">
-                                        <div class="pos-txn-selected-pill theme-green d-md-none" id="mobileSelectedDeliveryBanner">
-                                            <span id="mobileSelectedDeliveryText"><i class="fas fa-search me-1"></i>Cari produk di kolom atas</span>
+                                        <!-- Mobile Pencarian Produk dipindahkan ke dalam Detail Item (di bawah info Toko & Tanggal) -->
+                                        <div class="pos-txn-mobile-only">
+                                            <div class="pos-txn-sticky-bar">
+                                                <div class="pos-txn-search-row">
+                                                    <div class="pos-txn-search-box">
+                                                        <i class="fas fa-search text-muted"></i>
+                                                        <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
+                                                    </div>
+                                                    <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanDeliveryProduct" title="Scan Barcode Kamera">
+                                                        <i class="fas fa-barcode"></i>
+                                                    </button>
+                                                    <button type="button" class="pos-txn-tool-btn" onclick="focusMobileDeliveryEl('mobileDeliveryCartSection')" title="Lihat Keranjang">
+                                                        <i class="fas fa-pallet text-success"></i>
+                                                    </button>
+                                                </div>
+                                                <div class="pos-txn-catalog-wrap" id="mobileDeliveryCatalogWrap" style="display: none;">
+                                                    <div class="pos-txn-catalog-header">
+                                                        <span class="small fw-bold text-dark"><i class="fas fa-list text-success me-1"></i>Hasil Pencarian (<span id="mobileDeliveryCatalogCount">0</span>)</span>
+                                                        <a href="#mobileDeliveryCartSection" class="badge bg-success text-decoration-none">Keranjang: <span id="mobileDeliveryChipCount">0</span></a>
+                                                    </div>
+                                                    <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="pos-txn-selected-pill theme-green d-md-none" id="mobileSelectedDeliveryBanner" style="display: none;">
+                                            <span id="mobileSelectedDeliveryText"></span>
                                         </div>
                                         <div class="row g-2">
                                             <div class="col-md-4 d-none d-md-block">

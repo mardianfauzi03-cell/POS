@@ -523,6 +523,8 @@ function addEntryToCart() {
     $('#entryDeliveryStockInfo').text('');
     $('#entryDeliveryPriceInfo').text('');
     $('#entryDeliveryUnit').empty().append('<option value="">-- Satuan --</option>');
+    $('#mobileSelectedDeliveryBanner').hide();
+    $('#mobileSelectedDeliveryText').empty();
 }
 
 function syncPengirimanItemsJson() {
@@ -870,6 +872,7 @@ function selectDeliveryProductObj(p) {
         .data('selected-id', p.id)
         .data('selected-name', p.nama);
     $('#mobileSelectedDeliveryText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
+    $('#mobileSelectedDeliveryBanner').css('display', 'flex');
     const $select = $('#entryDeliveryProductSelect');
     if ($select.find(`option[value="${p.id}"]`).length === 0) {
         $select.append(new Option(p.nama, p.id, true, true));

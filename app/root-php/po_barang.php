@@ -324,30 +324,6 @@ if ($po_result) {
                         <div class="card-body">
                             <form id="po-form" method="POST" action="process_po_barang.php">
                                 <input type="hidden" name="items_json" id="po_items_json" value="[]">
-                                <!-- Mobile Kasir-Style Single Search & Katalog Produk -->
-                                <div class="pos-txn-mobile-only">
-                                    <div class="pos-txn-sticky-bar">
-                                        <div class="pos-txn-search-row">
-                                            <div class="pos-txn-search-box">
-                                                <i class="fas fa-search text-muted"></i>
-                                                <input type="text" id="mobilePoCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
-                                            </div>
-                                            <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanPoProduct" title="Scan Barcode Kamera">
-                                                <i class="fas fa-barcode"></i>
-                                            </button>
-                                            <button type="button" class="pos-txn-tool-btn" onclick="focusMobilePoEl('mobilePoCartSection')" title="Lihat Keranjang PO">
-                                                <i class="fas fa-shopping-basket text-primary"></i>
-                                            </button>
-                                        </div>
-                                        <div class="pos-txn-catalog-wrap" id="mobilePoCatalogWrap" style="display: none;">
-                                            <div class="pos-txn-catalog-header">
-                                                <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePoCatalogCount">0</span>)</span>
-                                                <a href="#mobilePoCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePoChipCount">0</span></a>
-                                            </div>
-                                            <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
-                                        </div>
-                                    </div>
-                                </div>
                                 <!-- Header Info -->
                                 <div class="row g-2 mb-3">
                                     <div class="col-6 col-md-6">
@@ -373,8 +349,32 @@ if ($po_result) {
                                         <strong><i class="fas fa-box-open me-1"></i> Detail Item PO</strong>
                                     </div>
                                     <div class="card-body">
-                                        <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPoBanner">
-                                            <span id="mobileSelectedPoText"><i class="fas fa-search me-1"></i>Cari produk di kolom atas</span>
+                                        <!-- Mobile Pencarian Produk dipindahkan ke dalam Detail Item (di bawah info Supplier & Tanggal) -->
+                                        <div class="pos-txn-mobile-only">
+                                            <div class="pos-txn-sticky-bar">
+                                                <div class="pos-txn-search-row">
+                                                    <div class="pos-txn-search-box">
+                                                        <i class="fas fa-search text-muted"></i>
+                                                        <input type="text" id="mobilePoCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
+                                                    </div>
+                                                    <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanPoProduct" title="Scan Barcode Kamera">
+                                                        <i class="fas fa-barcode"></i>
+                                                    </button>
+                                                    <button type="button" class="pos-txn-tool-btn" onclick="focusMobilePoEl('mobilePoCartSection')" title="Lihat Keranjang PO">
+                                                        <i class="fas fa-shopping-basket text-primary"></i>
+                                                    </button>
+                                                </div>
+                                                <div class="pos-txn-catalog-wrap" id="mobilePoCatalogWrap" style="display: none;">
+                                                    <div class="pos-txn-catalog-header">
+                                                        <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePoCatalogCount">0</span>)</span>
+                                                        <a href="#mobilePoCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePoChipCount">0</span></a>
+                                                    </div>
+                                                    <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPoBanner" style="display: none;">
+                                            <span id="mobileSelectedPoText"></span>
                                         </div>
                                         <div class="row g-2">
                                             <div class="col-md-4 d-none d-md-block">

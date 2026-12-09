@@ -456,6 +456,8 @@ function addEntryToCart() {
     $('#entryPoPrice').val('');
     $('#entryPoPriceInfo').text('');
     $('#entryPoUnit').empty().append('<option value="">-- Satuan --</option>');
+    $('#mobileSelectedPoBanner').hide();
+    $('#mobileSelectedPoText').empty();
 }
 
 function syncPoItemsJson() {
@@ -781,6 +783,7 @@ function selectPoProductObj(p) {
         .data('selected-id', p.id)
         .data('selected-name', p.nama);
     $('#mobileSelectedPoText').html(`<i class="fas fa-check-circle me-1"></i>${$('<div>').text(p.nama).html()}`);
+    $('#mobileSelectedPoBanner').css('display', 'flex');
     const $select = $('#entryPoProductSelect');
     if ($select.find(`option[value="${p.id}"]`).length === 0) {
         $select.append(new Option(p.nama, p.id, true, true));

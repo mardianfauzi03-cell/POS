@@ -473,30 +473,6 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 </div>
                 <div class="modal-body">
                     <form id="purchaseForm">
-                        <!-- Mobile Kasir-Style Single Search & Katalog Produk -->
-                        <div class="pos-txn-mobile-only">
-                            <div class="pos-txn-sticky-bar">
-                                <div class="pos-txn-search-row">
-                                    <div class="pos-txn-search-box">
-                                        <i class="fas fa-search text-muted"></i>
-                                        <input type="text" id="mobilePurchaseCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
-                                    </div>
-                                    <button type="button" class="pos-txn-tool-btn btn-scan" onclick="document.getElementById('btnScanPurchaseProduct')?.click()" title="Scan Barcode Kamera">
-                                        <i class="fas fa-barcode"></i>
-                                    </button>
-                                    <button type="button" class="pos-txn-tool-btn" data-bs-toggle="modal" data-bs-target="#modalTambahProdukPurchase" title="Tambah Produk Baru">
-                                        <i class="fas fa-plus"></i>
-                                    </button>
-                                </div>
-                                <div class="pos-txn-catalog-wrap" id="mobilePurchaseCatalogWrap" style="display: none;">
-                                    <div class="pos-txn-catalog-header">
-                                        <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePurchaseCatalogCount">0</span>)</span>
-                                        <a href="#mobilePurchaseCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePurchaseChipCount">0</span></a>
-                                    </div>
-                                    <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
-                                </div>
-                            </div>
-                        </div>
                         <!-- Header Info -->
                         <div class="row g-2 mb-3">
                             <div class="col-7 col-md-4">
@@ -546,8 +522,32 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 <strong>Detail Item Dibeli</strong>
                             </div>
                             <div class="card-body">
-                                <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPurchaseBanner">
-                                    <span id="mobileSelectedPurchaseText"><i class="fas fa-search me-1"></i>Cari produk di kolom atas</span>
+                                <!-- Mobile Pencarian Produk dipindahkan ke dalam Detail Item (di bawah info No SJ/Supplier) -->
+                                <div class="pos-txn-mobile-only">
+                                    <div class="pos-txn-sticky-bar">
+                                        <div class="pos-txn-search-row">
+                                            <div class="pos-txn-search-box">
+                                                <i class="fas fa-search text-muted"></i>
+                                                <input type="text" id="mobilePurchaseCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
+                                            </div>
+                                            <button type="button" class="pos-txn-tool-btn btn-scan" onclick="document.getElementById('btnScanPurchaseProduct')?.click()" title="Scan Barcode Kamera">
+                                                <i class="fas fa-barcode"></i>
+                                            </button>
+                                            <button type="button" class="pos-txn-tool-btn" data-bs-toggle="modal" data-bs-target="#modalTambahProdukPurchase" title="Tambah Produk Baru">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        </div>
+                                        <div class="pos-txn-catalog-wrap" id="mobilePurchaseCatalogWrap" style="display: none;">
+                                            <div class="pos-txn-catalog-header">
+                                                <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePurchaseCatalogCount">0</span>)</span>
+                                                <a href="#mobilePurchaseCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePurchaseChipCount">0</span></a>
+                                            </div>
+                                            <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPurchaseBanner" style="display: none;">
+                                    <span id="mobileSelectedPurchaseText"></span>
                                 </div>
                                 <div class="row g-2">
                                     <div class="col-md-3 d-none d-md-block">

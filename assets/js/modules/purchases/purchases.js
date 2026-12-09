@@ -680,6 +680,10 @@ function resetForm() {
     }
     document.getElementById('productCost').value = '';
     document.getElementById('productSell').value = '';
+    const mobileBanner = document.getElementById('mobileSelectedPurchaseBanner');
+    if (mobileBanner) mobileBanner.style.display = 'none';
+    const mobileText = document.getElementById('mobileSelectedPurchaseText');
+    if (mobileText) mobileText.innerHTML = '';
 }
 
 /**
@@ -1265,13 +1269,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     if (selectEl) {
         const updateSelectedBanner = () => {
+            const bannerWrap = document.getElementById('mobileSelectedPurchaseBanner');
             const bannerText = document.getElementById('mobileSelectedPurchaseText');
             if (!bannerText) return;
             const opt = selectEl.options[selectEl.selectedIndex];
             if (selectEl.value && opt) {
                 bannerText.innerHTML = `<i class="fas fa-check-circle me-1"></i>${escapeHtml(opt.getAttribute('data-name') || opt.textContent || '')}`;
+                if (bannerWrap) bannerWrap.style.display = 'flex';
             } else {
-                bannerText.innerHTML = `<i class="fas fa-search me-1"></i>Cari produk di kolom atas`;
+                bannerText.innerHTML = '';
+                if (bannerWrap) bannerWrap.style.display = 'none';
             }
         };
         selectEl.addEventListener('change', function () {
