@@ -51,6 +51,7 @@
         var elKategori = document.getElementById('stockModalKategori');
         var elPerKg = document.getElementById('stockModalPerKg');
         var elStok = document.getElementById('stockModalStok');
+        var elStokSub = document.getElementById('stockModalStokSub');
         var elHargaJual = document.getElementById('stockModalHargaJual');
         var elHargaBeli = document.getElementById('stockModalHargaBeli');
         var elMargin = document.getElementById('stockModalMargin');
@@ -72,8 +73,21 @@
         if (elKategori) elKategori.textContent = kategori;
         if (elPerKg) elPerKg.textContent = pricePerKg !== '' ? pricePerKg : '-';
 
-        var stokFormatted = Number(stok).toLocaleString('id-ID', { maximumFractionDigits: 3 }) + ' ' + satuan;
+        var stokMulti = (element.getAttribute('data-stok-multisatuan') || '').trim();
+        var stokMultiSub = (element.getAttribute('data-stok-multisatuan-sub') || '').trim();
+        var stokFormatted = stokMulti !== ''
+            ? stokMulti
+            : (Number(stok).toLocaleString('id-ID', { maximumFractionDigits: 3 }) + ' ' + satuan);
         if (elStok) elStok.textContent = stokFormatted;
+        if (elStokSub) {
+            if (stokMultiSub !== '') {
+                elStokSub.textContent = stokMultiSub;
+                elStokSub.style.display = 'block';
+            } else {
+                elStokSub.textContent = '';
+                elStokSub.style.display = 'none';
+            }
+        }
         if (elHargaJual) elHargaJual.textContent = formatRupiah(hargaJual);
         if (elHargaBeli) elHargaBeli.textContent = formatRupiah(hargaBeli);
 

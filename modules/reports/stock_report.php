@@ -105,6 +105,126 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 $has_kat_table = true;
             }
 
+            $produk_satuan_map = [];
+            $checkPs = $conn->query("SHOW TABLES LIKE 'produk_satuan'");
+            $checkSat = $conn->query("SHOW TABLES LIKE 'satuan'");
+            if ($checkPs && $checkPs->num_rows > 0 && $checkSat && $checkSat->num_rows > 0) {
+                $colOverride = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
+                $hasKonvOverride = ($colOverride && $colOverride->num_rows > 0);
+                $konvExpr = $hasKonvOverride
+                    ? "COALESCE(ps.konversi_override, s.konversi, 1)"
+                    : "COALESCE(s.konversi, 1)";
+                $psSql = "SELECT ps.produk_id, s.nama_satuan, {$konvExpr} AS konversi_aktif
+                          FROM produk_satuan ps
+                          JOIN satuan s ON ps.satuan_id = s.id
+                          ORDER BY konversi_aktif DESC, s.nama_satuan ASC";
+                $psRes = $conn->query($psSql);
+                if ($psRes) {
+                    while ($psRow = $psRes->fetch_assoc()) {
+                        $pid = (int)($psRow['produk_id'] ?? 0);
+                        if ($pid <= 0) continue;
+                        if (!isset($produk_satuan_map[$pid])) {
+                            $produk_satuan_map[$pid] = [];
+                        }
+                        $produk_satuan_map[$pid][] = [
+                            'nama_satuan' => trim((string)($psRow['nama_satuan'] ?? '')),
+                            'konversi' => (float)($psRow['konversi_aktif'] ?? 1)
+                        ];
+                    }
+                }
+            }
+
+            if (!function_exists('formatMultisatuanStock')) {
+                function formatMultisatuanStock($stokBase, $satuanDefault, $unitList) {
+                    $fmtQty = function($val) {
+                        $s = number_format((float)$val, 3, ',', '.');
+                        if (strpos($s, ',') !== false) {
+                            $s = rtrim(rtrim($s, '0'), ',');
+                        }
+                        return $s;
+                    };
+
+                    $baseUnit = trim((string)$satuanDefault);
+                    if ($baseUnit === '') $baseUnit = 'pcs';
+                    $effectiveBaseUnit = $baseUnit;
+
+                    $largerUnits = [];
+                    $seenKonv = [];
+                    foreach ((array)$unitList as $u) {
+                        $name = trim((string)($u['nama_satuan'] ?? ''));
+                        $konv = (float)($u['konversi'] ?? 1);
+                        if ($name === '' || $konv <= 0) continue;
+                        if (abs($konv - 1.0) <= 0.0001) {
+                            $effectiveBaseUnit = $name;
+                            continue;
+                        }
+                        if ($konv > 1.0001) {
+                            $kKey = number_format($konv, 4, '.', '');
+                            if (!isset($seenKonv[$kKey])) {
+                                $seenKonv[$kKey] = true;
+                                $largerUnits[] = [
+                                    'nama_satuan' => $name,
+                                    'konversi' => $konv
+                                ];
+                            }
+                        }
+                    }
+
+                    if (empty($largerUnits)) {
+                        return [
+                            'display' => $fmtQty($stokBase) . ' ' . $effectiveBaseUnit,
+                            'sub' => '',
+                            'base_unit' => $effectiveBaseUnit
+                        ];
+                    }
+
+                    usort($largerUnits, function($a, $b) {
+                        return $b['konversi'] <=> $a['konversi'];
+                    });
+
+                    $rem = (float)$stokBase;
+                    if ($rem <= 0.0001) {
+                        return [
+                            'display' => $fmtQty($rem) . ' ' . $effectiveBaseUnit,
+                            'sub' => '',
+                            'base_unit' => $effectiveBaseUnit
+                        ];
+                    }
+
+                    $parts = [];
+                    $infoParts = [];
+                    foreach ($largerUnits as $u) {
+                        $konv = (float)$u['konversi'];
+                        $uName = $u['nama_satuan'];
+                        $infoParts[] = '1 ' . $uName . ' = ' . $fmtQty($konv) . ' ' . $effectiveBaseUnit;
+                        if (($rem + 1e-6) >= $konv) {
+                            $whole = (int)floor(($rem + 1e-6) / $konv);
+                            if ($whole > 0) {
+                                $parts[] = number_format($whole, 0, ',', '.') . ' ' . $uName;
+                                $rem -= ($whole * $konv);
+                                if ($rem < 0) $rem = 0.0;
+                            }
+                        }
+                    }
+
+                    if ($rem > 0.0001 || empty($parts)) {
+                        $parts[] = $fmtQty($rem) . ' ' . $effectiveBaseUnit;
+                    }
+
+                    $display = implode(' ', $parts);
+                    $sub = 'Total: ' . $fmtQty($stokBase) . ' ' . $effectiveBaseUnit;
+                    if (!empty($infoParts)) {
+                        $sub .= ' (' . implode(', ', $infoParts) . ')';
+                    }
+
+                    return [
+                        'display' => $display,
+                        'sub' => $sub,
+                        'base_unit' => $effectiveBaseUnit
+                    ];
+                }
+            }
+
             if ($has_kat_table) {
                 $sql = "SELECT p.*, k.nama AS kategori_nama 
                         FROM produk p 
@@ -141,6 +261,13 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     $total_stok += (float)$row['stok'];
                     $total_modal += $jumlah_rupiah;
 
+                    $pid = (int)($row['id'] ?? 0);
+                    $satInfo = formatMultisatuanStock(
+                        (float)$row['stok'],
+                        $row['satuan_default'] ?? 'pcs',
+                        $produk_satuan_map[$pid] ?? []
+                    );
+
                     $row['status_stok'] = $status;
                     $row['price_per_kg'] = $price_per_kg;
                     $row['jumlah_rupiah'] = $jumlah_rupiah;
@@ -148,6 +275,9 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     $row['potensi_laba'] = $potensi_laba;
                     $row['margin_unit'] = $margin_unit;
                     $row['margin_pct'] = $margin_pct;
+                    $row['stok_multisatuan'] = $satInfo['display'];
+                    $row['stok_multisatuan_sub'] = $satInfo['sub'];
+                    $row['satuan_dasar_efektif'] = $satInfo['base_unit'];
                     $stock_rows[] = $row;
                 }
             }
@@ -231,10 +361,12 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                          data-kode="<?php echo htmlspecialchars($row['kode']); ?>"
                          data-barcode="<?php echo htmlspecialchars($row['kode_bar'] ?? ''); ?>"
                          data-kategori="<?php echo htmlspecialchars($row['kategori_nama'] ?? '-'); ?>"
-                         data-satuan="<?php echo htmlspecialchars($row['satuan_default'] ?? 'pcs'); ?>"
+                         data-satuan="<?php echo htmlspecialchars($row['satuan_dasar_efektif'] ?? $row['satuan_default'] ?? 'pcs'); ?>"
                          data-harga-beli="<?php echo $row['harga_beli']; ?>"
                          data-harga-jual="<?php echo $row['harga_jual']; ?>"
                          data-stok="<?php echo $row['stok']; ?>"
+                         data-stok-multisatuan="<?php echo htmlspecialchars($row['stok_multisatuan'] ?? ''); ?>"
+                         data-stok-multisatuan-sub="<?php echo htmlspecialchars($row['stok_multisatuan_sub'] ?? ''); ?>"
                          data-jumlah-rupiah="<?php echo $row['jumlah_rupiah']; ?>"
                          data-potensi-omset="<?php echo $row['potensi_omset']; ?>"
                          data-potensi-laba="<?php echo $row['potensi_laba']; ?>"
@@ -308,10 +440,12 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                                 data-kode="<?php echo htmlspecialchars($row['kode']); ?>"
                                 data-barcode="<?php echo htmlspecialchars($row['kode_bar'] ?? ''); ?>"
                                 data-kategori="<?php echo htmlspecialchars($row['kategori_nama'] ?? '-'); ?>"
-                                data-satuan="<?php echo htmlspecialchars($row['satuan_default'] ?? 'pcs'); ?>"
+                                data-satuan="<?php echo htmlspecialchars($row['satuan_dasar_efektif'] ?? $row['satuan_default'] ?? 'pcs'); ?>"
                                 data-harga-beli="<?php echo $row['harga_beli']; ?>"
                                 data-harga-jual="<?php echo $row['harga_jual']; ?>"
                                 data-stok="<?php echo $row['stok']; ?>"
+                                data-stok-multisatuan="<?php echo htmlspecialchars($row['stok_multisatuan'] ?? ''); ?>"
+                                data-stok-multisatuan-sub="<?php echo htmlspecialchars($row['stok_multisatuan_sub'] ?? ''); ?>"
                                 data-jumlah-rupiah="<?php echo $row['jumlah_rupiah']; ?>"
                                 data-potensi-omset="<?php echo $row['potensi_omset']; ?>"
                                 data-potensi-laba="<?php echo $row['potensi_laba']; ?>"
@@ -429,6 +563,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                                     <div class="stat-highlight-box bg-stock">
                                         <div class="stat-highlight-label">Sisa Stok Fisik</div>
                                         <div class="stat-highlight-value text-success" id="stockModalStok">0</div>
+                                        <div class="text-muted mt-1" id="stockModalStokSub" style="display: none; font-size: 11px; line-height: 1.25;"></div>
                                     </div>
                                 </div>
                                 <div class="col-6">

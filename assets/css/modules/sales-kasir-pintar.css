@@ -1205,9 +1205,9 @@
 #overlayProductList .card.overlay-product-item:focus-visible,
 #overlayProductList .card.overlay-product-item.overlay-kb-active {
     outline: none !important;
-    border: 2px solid #4f46e5 !important;
-    background: #eef2ff !important;
-    box-shadow: 0 8px 22px rgba(79, 70, 229, 0.22) !important;
+    border: 2.5px solid #2563eb !important;
+    background: #dbeafe !important;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.28) !important;
     transform: translateY(-2px);
 }
 
@@ -1219,15 +1219,16 @@
 
 #overlayProductTable tbody tr.overlay-product-item:focus td,
 #overlayProductTable tbody tr.overlay-product-item:focus-visible td,
-#overlayProductTable tbody tr.overlay-product-item.overlay-kb-active td {
-    background-color: #eef2ff !important;
-    border-bottom-color: #a5b4fc !important;
+#overlayProductTable tbody tr.overlay-product-item.overlay-kb-active td,
+#overlayProductTable tbody tr.overlay-product-item.overlay-kb-active:hover td {
+    background-color: #dbeafe !important;
+    border-bottom-color: #60a5fa !important;
 }
 
 #overlayProductTable tbody tr.overlay-product-item:focus td:first-child,
 #overlayProductTable tbody tr.overlay-product-item:focus-visible td:first-child,
 #overlayProductTable tbody tr.overlay-product-item.overlay-kb-active td:first-child {
-    box-shadow: inset 4px 0 0 #4f46e5;
+    box-shadow: inset 5px 0 0 #2563eb;
 }
 
 @keyframes posPaymentPanelFocusPulse {

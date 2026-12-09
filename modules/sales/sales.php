@@ -961,12 +961,18 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             color: #000 !important;
             line-height: 1.25 !important;
             box-sizing: border-box !important;
+            height: auto !important;
+            min-height: fit-content !important;
+            overflow: visible !important;
+            display: block !important;
         }
 
         #previewReceiptContent {
             max-width: 100%;
             width: 100%;
+            height: auto !important;
             margin: 0 auto;
+            display: block !important;
         }
 
         #autoPrintReceiptContainer {
@@ -1308,7 +1314,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         }
 
     </style>
-    <link href="../../assets/css/modules/sales-kasir-pintar.css?v=20261209b" rel="stylesheet">
+    <link href="../../assets/css/modules/sales-kasir-pintar.css?v=20261209c" rel="stylesheet">
     <link href="../../assets/css/modules/sales-mobile.css?v=20261209a" rel="stylesheet">
 </head>
 <body>
@@ -2186,8 +2192,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 <button type="button" class="btn-close btn-close-white ms-1" onclick="closePreviewModal()"></button>
                             </div>
                         </div>
-                        <div class="modal-body p-3" style="max-height: 72vh; overflow-y: auto; background: #e2e8f0; display: flex; justify-content: center;">
-                            <div id="previewReceiptContent" style="width: 100%; display: flex; justify-content: center;">
+                        <div class="modal-body p-3" style="max-height: 72vh; overflow-y: auto; background: #e2e8f0; display: block;">
+                            <div id="previewReceiptContent" style="width: 100%; height: auto; display: block;">
                                 <!-- Receipt content dynamically injected here -->
                             </div>
                         </div>
