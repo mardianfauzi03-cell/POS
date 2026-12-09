@@ -1201,6 +1201,45 @@
     background-color: #f8fafc !important;
 }
 
+#overlayProductList .card.overlay-product-item:focus,
+#overlayProductList .card.overlay-product-item:focus-visible,
+#overlayProductList .card.overlay-product-item.overlay-kb-active {
+    outline: none !important;
+    border: 2px solid #4f46e5 !important;
+    background: #eef2ff !important;
+    box-shadow: 0 8px 22px rgba(79, 70, 229, 0.22) !important;
+    transform: translateY(-2px);
+}
+
+#overlayProductTable tbody tr.overlay-product-item:focus,
+#overlayProductTable tbody tr.overlay-product-item:focus-visible,
+#overlayProductTable tbody tr.overlay-product-item.overlay-kb-active {
+    outline: none !important;
+}
+
+#overlayProductTable tbody tr.overlay-product-item:focus td,
+#overlayProductTable tbody tr.overlay-product-item:focus-visible td,
+#overlayProductTable tbody tr.overlay-product-item.overlay-kb-active td {
+    background-color: #eef2ff !important;
+    border-bottom-color: #a5b4fc !important;
+}
+
+#overlayProductTable tbody tr.overlay-product-item:focus td:first-child,
+#overlayProductTable tbody tr.overlay-product-item:focus-visible td:first-child,
+#overlayProductTable tbody tr.overlay-product-item.overlay-kb-active td:first-child {
+    box-shadow: inset 4px 0 0 #4f46e5;
+}
+
+@keyframes posPaymentPanelFocusPulse {
+    0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.45); border-radius: 16px; }
+    70% { box-shadow: 0 0 0 8px rgba(79, 70, 229, 0); border-radius: 16px; }
+    100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); border-radius: 16px; }
+}
+
+.pos-payment-f5-flash .pos-payment-card {
+    animation: posPaymentPanelFocusPulse 0.65s ease-out;
+}
+
 /* ============================================================
    MOBILE VIEW (<= 768px)
    ============================================================ */

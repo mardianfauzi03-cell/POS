@@ -1308,7 +1308,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         }
 
     </style>
-    <link href="../../assets/css/modules/sales-kasir-pintar.css?v=20261209a" rel="stylesheet">
+    <link href="../../assets/css/modules/sales-kasir-pintar.css?v=20261209b" rel="stylesheet">
     <link href="../../assets/css/modules/sales-mobile.css?v=20261209a" rel="stylesheet">
 </head>
 <body>
@@ -1449,7 +1449,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill ms-1 px-2 py-0.5 fw-bold" id="posCartItemBadge" style="font-size: 11px;">0 Item</span>
                             </div>
                             <div class="small text-muted d-none d-md-block" style="font-size: 11.5px;">
-                                <i class="fas fa-keyboard me-1 text-primary"></i> <kbd>F1</kbd> Katalog &bull; <kbd>F2</kbd> Bayar &bull; <kbd>ESC</kbd> Tutup
+                                <i class="fas fa-keyboard me-1 text-primary"></i> <kbd>F1</kbd> Katalog &bull; <kbd>F5</kbd> Pelanggan &bull; <kbd>F2</kbd> Bayar &bull; <kbd>ESC</kbd> Tutup
                             </div>
                         </div>
 
@@ -1531,7 +1531,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                         </div>
                                     </div>
                                 </div>
-                                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 fw-semibold" onclick="openCustomerSelectionModal()" style="font-size: 12px;">
+                                <button type="button" id="btnChangeActiveCustomer" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 fw-semibold" onclick="openCustomerSelectionModal()" style="font-size: 12px;">
                                     <i class="fas fa-user-edit me-1"></i> Ubah
                                 </button>
                             </div>
@@ -1883,7 +1883,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
                     <div class="modal-footer bg-light border-top py-2 px-4 d-flex justify-content-between align-items-center">
                         <small class="text-muted">
-                            <i class="fas fa-info-circle text-primary me-1"></i> Klik produk untuk menambahkan ke keranjang. <strong>Katalog tetap terbuka</strong> untuk memilih banyak item berturut-turut. Tekan <kbd>ESC</kbd> untuk menutup.
+                            <i class="fas fa-info-circle text-primary me-1"></i> Gunakan <kbd>Panah</kbd> / <kbd>Tab</kbd> untuk memilih produk, <kbd>Enter</kbd> untuk tambah ke keranjang. Tekan <kbd>F5</kbd> ke kolom pelanggan atau <kbd>ESC</kbd> tutup.
                         </small>
                         <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">
                             <i class="fas fa-times me-1"></i> Tutup Katalog (ESC)
@@ -4384,6 +4384,12 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 }
                 pendingCartItem = null;
                 lastSelectedItem = null;
+                const ovEl = document.getElementById('modalProductSearchOverlay');
+                if (ovEl && ovEl.classList.contains('show') && typeof window.restoreOverlayKeyboardFocus === 'function') {
+                    setTimeout(function() {
+                        window.restoreOverlayKeyboardFocus();
+                    }, 30);
+                }
             }, { once: true });
 
             modalEl.addEventListener('shown.bs.modal', function focusFirstSatuanOption() {
@@ -8025,6 +8031,64 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             let overlayActiveCategory = 'Semua';
             let overlaySearchTerm = '';
             let catalogOverlayViewMode = localStorage.getItem('pos_catalog_overlay_mode') || 'grid';
+            let overlaySelectedIndex = -1;
+            let overlaySuppressReturnFocus = false;
+
+            function getOverlayResultItems() {
+                const selector = catalogOverlayViewMode === 'grid'
+                    ? '#overlayProductList .overlay-product-item'
+                    : '#overlayProductTableBody tr.overlay-product-item';
+                return Array.from(document.querySelectorAll(selector));
+            }
+
+            function setOverlayActiveItem(index, shouldFocus) {
+                const items = getOverlayResultItems();
+                items.forEach(function(el) {
+                    el.classList.remove('overlay-kb-active');
+                });
+                if (index < 0 || items.length === 0) {
+                    overlaySelectedIndex = -1;
+                    if (shouldFocus) {
+                        const inp = document.getElementById('overlayProductSearchInput');
+                        if (inp) inp.focus();
+                    }
+                    return;
+                }
+                const clamped = Math.max(0, Math.min(index, items.length - 1));
+                overlaySelectedIndex = clamped;
+                const target = items[clamped];
+                target.classList.add('overlay-kb-active');
+                target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                if (shouldFocus) {
+                    target.focus({ preventScroll: true });
+                }
+            }
+
+            function getOverlayGridColumnsCount(items) {
+                if (!items || items.length <= 1) return 1;
+                const firstCard = items[0].closest('.col-xl-3, .col-lg-4, .col-md-6, .col-sm-6') || items[0];
+                const firstTop = firstCard.offsetTop;
+                let cols = 0;
+                for (let i = 0; i < items.length; i++) {
+                    const colEl = items[i].closest('.col-xl-3, .col-lg-4, .col-md-6, .col-sm-6') || items[i];
+                    if (Math.abs(colEl.offsetTop - firstTop) <= 8) {
+                        cols++;
+                    } else {
+                        break;
+                    }
+                }
+                return Math.max(1, cols);
+            }
+
+            window.restoreOverlayKeyboardFocus = function() {
+                const items = getOverlayResultItems();
+                if (items.length > 0 && overlaySelectedIndex >= 0) {
+                    setOverlayActiveItem(Math.min(overlaySelectedIndex, items.length - 1), true);
+                } else {
+                    const inp = document.getElementById('overlayProductSearchInput');
+                    if (inp) inp.focus();
+                }
+            };
 
             window.setCatalogOverlayViewMode = function(mode) {
                 catalogOverlayViewMode = mode;
@@ -8075,6 +8139,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const overlayModalEl = document.getElementById('modalProductSearchOverlay');
             if (overlayModalEl) {
                 overlayModalEl.addEventListener('shown.bs.modal', function() {
+                    overlaySelectedIndex = -1;
+                    overlaySuppressReturnFocus = false;
                     const inp = document.getElementById('overlayProductSearchInput');
                     if (inp) {
                         inp.focus();
@@ -8082,9 +8148,102 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     }
                 });
                 overlayModalEl.addEventListener('hidden.bs.modal', function() {
-                    const mainSearch = document.getElementById('product_search');
-                    if (mainSearch && !isMobileDevice()) {
-                        mainSearch.focus();
+                    const suppress = overlaySuppressReturnFocus;
+                    overlaySuppressReturnFocus = false;
+                    overlaySelectedIndex = -1;
+                    if (!suppress) {
+                        const mainSearch = document.getElementById('product_search');
+                        if (mainSearch && !isMobileDevice()) {
+                            mainSearch.focus();
+                        }
+                    }
+                });
+                overlayModalEl.addEventListener('focusin', function(e) {
+                    const itemEl = e.target && e.target.closest ? e.target.closest('.overlay-product-item') : null;
+                    if (itemEl) {
+                        const idxAttr = parseInt(itemEl.getAttribute('data-overlay-index'), 10);
+                        if (!isNaN(idxAttr)) {
+                            setOverlayActiveItem(idxAttr, false);
+                        }
+                    } else if (e.target && e.target.id === 'overlayProductSearchInput') {
+                        setOverlayActiveItem(-1, false);
+                    }
+                });
+                overlayModalEl.addEventListener('keydown', function(e) {
+                    const satuanModal = document.getElementById('satuanSelectionModal');
+                    if (satuanModal && satuanModal.classList.contains('show')) return;
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+                    const items = getOverlayResultItems();
+                    const activeEl = document.activeElement;
+                    const activeItem = activeEl && activeEl.closest ? activeEl.closest('.overlay-product-item') : null;
+                    const searchEl = document.getElementById('overlayProductSearchInput');
+
+                    if (activeEl === searchEl) {
+                        if (e.key === 'ArrowDown' && items.length > 0) {
+                            e.preventDefault();
+                            setOverlayActiveItem(0, true);
+                        } else if (e.key === 'ArrowUp' && items.length > 0) {
+                            e.preventDefault();
+                            setOverlayActiveItem(items.length - 1, true);
+                        }
+                        return;
+                    }
+
+                    if (!activeItem || items.length === 0) return;
+
+                    const idx = items.indexOf(activeItem);
+                    if (idx === -1) return;
+
+                    if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        if (catalogOverlayViewMode === 'grid') {
+                            const cols = getOverlayGridColumnsCount(items);
+                            const nextIdx = idx + cols;
+                            if (nextIdx < items.length) {
+                                setOverlayActiveItem(nextIdx, true);
+                            } else if (idx < items.length - 1) {
+                                setOverlayActiveItem(items.length - 1, true);
+                            } else {
+                                setOverlayActiveItem(0, true);
+                            }
+                        } else {
+                            setOverlayActiveItem((idx + 1) % items.length, true);
+                        }
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        if (catalogOverlayViewMode === 'grid') {
+                            const cols = getOverlayGridColumnsCount(items);
+                            const prevIdx = idx - cols;
+                            if (prevIdx >= 0) {
+                                setOverlayActiveItem(prevIdx, true);
+                            } else {
+                                setOverlayActiveItem(-1, true);
+                            }
+                        } else {
+                            if (idx > 0) {
+                                setOverlayActiveItem(idx - 1, true);
+                            } else {
+                                setOverlayActiveItem(-1, true);
+                            }
+                        }
+                    } else if (e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        setOverlayActiveItem((idx + 1) % items.length, true);
+                    } else if (e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        if (idx > 0) {
+                            setOverlayActiveItem(idx - 1, true);
+                        } else {
+                            setOverlayActiveItem(-1, true);
+                        }
+                    } else if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const kode = activeItem.getAttribute('data-kode');
+                        if (kode) {
+                            selectProductFromOverlay(kode, { keepItemFocus: true });
+                        }
                     }
                 });
             }
@@ -8097,11 +8256,18 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             };
 
             // Consecutive selection: Pilih produk TETAP DI KATALOG (tidak langsung menutup)
-            window.selectProductFromOverlay = function(kode) {
+            window.selectProductFromOverlay = function(kode, opts) {
+                const keepFocus = opts && opts.keepItemFocus;
+                const prevIdx = overlaySelectedIndex;
                 handleMobileProductTap(kode);
                 playPosBeepSound();
                 // Render ulang badge keranjang pada katalog tanpa menutup modal
                 renderOverlayProducts();
+                const satuanModal = document.getElementById('satuanSelectionModal');
+                const satuanShown = satuanModal && satuanModal.classList.contains('show');
+                if (keepFocus && !satuanShown && prevIdx >= 0) {
+                    setOverlayActiveItem(prevIdx, true);
+                }
             };
 
             function populateOverlayCategories() {
@@ -8117,7 +8283,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 let html = '';
                 cats.forEach(function(cat) {
                     const activeClass = (cat === overlayActiveCategory) ? 'btn-primary' : 'btn-outline-secondary';
-                    html += '<button type="button" class="btn btn-sm ' + activeClass + ' rounded-pill px-3 py-1 flex-shrink-0" onclick="setOverlayCategory(\'' + escapeHtml(cat) + '\')">' + escapeHtml(cat) + '</button>';
+                    html += '<button type="button" tabindex="-1" class="btn btn-sm ' + activeClass + ' rounded-pill px-3 py-1 flex-shrink-0" onclick="setOverlayCategory(\'' + escapeHtml(cat) + '\')">' + escapeHtml(cat) + '</button>';
                 });
                 chipsContainer.innerHTML = html;
             }
@@ -8171,7 +8337,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     tableWrapper.style.display = 'none';
 
                     let html = '';
-                    filtered.forEach(function(barang) {
+                    filtered.forEach(function(barang, idx) {
                         const stok = parseInt(barang.stok || 0);
                         const defaultSatuan = barang.default_satuan || (barang.satuan_list && barang.satuan_list[0]) || {};
                         const konversi = parseInt(defaultSatuan.konversi || 1);
@@ -8190,9 +8356,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         const isLowStock = (effective_stok <= (window.LOW_STOCK_THRESHOLD || 5));
                         const stockClass = isLowStock ? 'text-danger fw-bold' : 'text-muted';
                         const bOverlayMeta = getBundleBadgeHtml(barang, false);
+                        const activeCls = (idx === overlaySelectedIndex) ? ' overlay-kb-active' : '';
 
                         html += '<div class="col-xl-3 col-lg-4 col-md-6 col-sm-6">' +
-                            '<div class="card h-100 shadow-sm border-0 position-relative" style="border-radius: 12px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; background: #fff;" onclick="selectProductFromOverlay(\'' + escapeHtml(barang.kode) + '\')" onmouseover="this.style.transform=\'translateY(-3px)\'; this.style.boxShadow=\'0 8px 20px rgba(0,0,0,0.08)\'" onmouseout="this.style.transform=\'none\'; this.style.boxShadow=\'\'">' +
+                            '<div class="card h-100 shadow-sm border-0 position-relative overlay-product-item' + activeCls + '" tabindex="0" data-overlay-index="' + idx + '" data-kode="' + escapeHtml(barang.kode) + '" style="border-radius: 12px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; background: #fff;" onclick="selectProductFromOverlay(\'' + escapeHtml(barang.kode) + '\')" onmouseover="this.style.transform=\'translateY(-3px)\'; this.style.boxShadow=\'0 8px 20px rgba(0,0,0,0.08)\'" onmouseout="this.style.transform=\'none\'; this.style.boxShadow=\'\'">' +
                                 (inCartQty > 0 ? '<span class="badge bg-success position-absolute top-0 end-0 m-2 rounded-pill px-2 py-1 fs-7 shadow-sm"><i class="fas fa-shopping-cart me-1"></i>' + inCartQty + '</span>' : '') +
                                 '<div class="card-body p-3 d-flex flex-column justify-content-between">' +
                                     '<div class="d-flex align-items-start gap-2 mb-2">' +
@@ -8212,7 +8379,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                             '<div>' + bOverlayMeta.strike + '<span class="fw-bold text-primary fs-6">Rp ' + formattedHarga + '</span></div>' +
                                             '<div class="small ' + stockClass + '" style="font-size: 11px;">Stok: ' + effective_stok + ' ' + escapeHtml(defaultSatuan.nama_satuan || barang.satuan || 'pcs') + '</div>' +
                                         '</div>' +
-                                        '<button type="button" class="btn btn-sm btn-primary rounded-circle shadow-sm" style="width: 32px; height: 32px; padding: 0;" title="Tambah ke Keranjang">' +
+                                        '<button type="button" tabindex="-1" class="btn btn-sm btn-primary rounded-circle shadow-sm" style="width: 32px; height: 32px; padding: 0;" title="Tambah ke Keranjang">' +
                                             '<i class="fas fa-plus"></i>' +
                                         '</button>' +
                                     '</div>' +
@@ -8243,8 +8410,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">' + effective_stok + '</span>'
                             : '<span class="badge bg-light text-dark border">' + effective_stok + '</span>';
                         const bTblMeta = getBundleBadgeHtml(barang, true);
+                        const activeCls = (idx === overlaySelectedIndex) ? ' overlay-kb-active' : '';
 
-                        tableHtml += '<tr style="cursor: pointer;" onclick="selectProductFromOverlay(\'' + escapeHtml(barang.kode) + '\')">' +
+                        tableHtml += '<tr class="overlay-product-item' + activeCls + '" tabindex="0" data-overlay-index="' + idx + '" data-kode="' + escapeHtml(barang.kode) + '" style="cursor: pointer;" onclick="selectProductFromOverlay(\'' + escapeHtml(barang.kode) + '\')">' +
                             '<td class="text-center text-muted fw-bold" style="font-size: 11.5px;">' + (idx + 1) + '</td>' +
                             '<td>' +
                                 '<span class="badge bg-light text-secondary border font-monospace me-1" style="font-size: 10px; padding: 2px 4px;">' + escapeHtml(barang.kode) + '</span>' +
@@ -8261,7 +8429,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             '<td><span class="text-muted" style="font-size: 11.5px;">' + escapeHtml(defaultSatuan.nama_satuan || barang.satuan || 'pcs') + '</span></td>' +
                             '<td class="text-end fw-bold text-primary font-monospace" style="font-size: 12.5px;">Rp ' + formattedHarga + '</td>' +
                             '<td class="text-center">' +
-                                '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 11.5px;" title="Tambah ke Keranjang">' +
+                                '<button type="button" tabindex="-1" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 11.5px;" title="Tambah ke Keranjang">' +
                                     '<i class="fas fa-plus me-1"></i> Pilih' +
                                 '</button>' +
                             '</td>' +
@@ -8279,6 +8447,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (overlaySearchInput) {
                 overlaySearchInput.addEventListener('input', function() {
                     overlaySearchTerm = (this.value || '').trim();
+                    overlaySelectedIndex = -1;
                     if (btnClearOverlay) {
                         btnClearOverlay.style.display = overlaySearchTerm ? 'block' : 'none';
                     }
@@ -8297,9 +8466,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         if (exact) {
                             selectProductFromOverlay(exact.kode);
                         } else {
-                            // Ambil item pertama dari hasil filter
-                            const firstSelectBtn = document.querySelector('#overlayProductList .card, #overlayProductTable tbody tr');
-                            if (firstSelectBtn) firstSelectBtn.click();
+                            // Ambil item terpilih atau item pertama dari hasil filter
+                            const activeEl = document.querySelector('#overlayProductList .overlay-product-item.overlay-kb-active, #overlayProductTableBody tr.overlay-product-item.overlay-kb-active, #overlayProductList .card, #overlayProductTable tbody tr');
+                            if (activeEl) activeEl.click();
                         }
                     }
                 });
@@ -8344,7 +8513,50 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 });
             }
 
-            // Global Shortcuts: F1 (Toggle Overlay Katalog) & F2 (Submit Bayar)
+            // Shortcut F5 Desktop: Lompat langsung ke panel pembayaran kanan -> kolom pelanggan
+            window.focusPaymentCustomerColumn = function() {
+                const overlayEl = document.getElementById('modalProductSearchOverlay');
+                if (overlayEl && (overlayEl.classList.contains('show') || overlayEl.style.display === 'block')) {
+                    overlaySuppressReturnFocus = true;
+                    closeSearchOverlay();
+                }
+
+                if (window.innerWidth <= 768 && typeof openPaymentFromMobile === 'function') {
+                    openPaymentFromMobile();
+                }
+
+                const paymentCol = document.getElementById('posPaymentMainColumn');
+                const paymentBody = paymentCol ? paymentCol.querySelector('.pos-payment-body') : null;
+                if (paymentBody) {
+                    paymentBody.scrollTop = 0;
+                }
+
+                const contactWrap = document.getElementById('posCustomerContactFieldsWrap');
+                const custNameInput = document.getElementById('modalCustomerName');
+                const changeCustBtn = document.getElementById('btnChangeActiveCustomer');
+                const isContactVisible = custNameInput && (!contactWrap || contactWrap.style.display !== 'none') && custNameInput.offsetParent !== null;
+
+                setTimeout(function() {
+                    if (isContactVisible) {
+                        custNameInput.focus();
+                        if (typeof custNameInput.select === 'function') {
+                            custNameInput.select();
+                        }
+                    } else if (changeCustBtn) {
+                        changeCustBtn.focus();
+                    } else if (paymentCol) {
+                        const fallbackTarget = document.getElementById('modalPaymentAmount') || document.getElementById('paymentMethod');
+                        if (fallbackTarget) fallbackTarget.focus();
+                    }
+                    if (paymentCol) {
+                        paymentCol.classList.remove('pos-payment-f5-flash');
+                        void paymentCol.offsetWidth;
+                        paymentCol.classList.add('pos-payment-f5-flash');
+                    }
+                }, 40);
+            };
+
+            // Global Shortcuts: F1 (Toggle Overlay Katalog), F5 (Kolom Pelanggan Pembayaran), & F2 (Submit Bayar)
             document.addEventListener('keydown', function(e) {
                 if (e.key === 'F1') {
                     e.preventDefault();
@@ -8355,6 +8567,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     } else {
                         openSearchOverlay();
                     }
+                } else if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    e.preventDefault();
+                    window.focusPaymentCustomerColumn();
                 } else if (e.key === 'F2') {
                     e.preventDefault();
                     if (typeof submitPaymentDirect === 'function') {
