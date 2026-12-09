@@ -95,6 +95,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     <link href="../../assets/css/modules/purchases/purchases.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-crud-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-pos-txn.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         /* Cart table styling dengan scroll container */
@@ -339,65 +340,65 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     $purchaseRows[] = $r;
                 }
             }
+            $purDateGroups = [];
+            foreach ($purchaseRows as $row) {
+                $ts = strtotime($row['tanggal_pembelian']);
+                $dKey = $ts ? date('Y-m-d', $ts) : 'unknown';
+                $dLabel = $ts ? date('d/m/Y', $ts) : '-';
+                $dayNum = $ts ? date('d', $ts) : '--';
+                $timeStr = $ts ? date('H:i', $ts) : '';
+                $statusVal = (string)($row['status_pembayaran'] ?? 'pending');
+                $statusText = $statusVal === 'paid' ? 'Lunas' : ($statusVal === 'partial' ? 'Sebagian' : 'Pending');
+                $noSjRaw = (string)($row['nomor_pembelian'] ?? '');
+                $supRaw = (string)(($row['supplier'] ?? '') !== '' ? $row['supplier'] : 'Tanpa Supplier');
+                $totalCost = (float)($row['total_cost'] ?? 0);
+
+                if (!isset($purDateGroups[$dKey])) {
+                    $purDateGroups[$dKey] = [
+                        'dateKey' => $dKey,
+                        'dateLabel' => $dLabel,
+                        'dayNum' => $dayNum,
+                        'invoices' => []
+                    ];
+                }
+                $purDateGroups[$dKey]['invoices'][] = [
+                    'no_sj' => $noSjRaw,
+                    'supplier' => $supRaw,
+                    'total_cost' => $totalCost,
+                    'status' => $statusVal,
+                    'status_text' => $statusText,
+                    'time' => $timeStr,
+                    'search' => strtolower($noSjRaw . ' ' . $supRaw . ' ' . $statusText . ' ' . $dLabel)
+                ];
+            }
             ?>
 
-            <!-- Mobile Card List View -->
+            <!-- Mobile Simple Drilldown (Tanggal tgl/bln/thn -> No SJ & Supplier -> Detail + Cetak) -->
             <div class="mobile-only-view mb-3">
-                <div class="mobile-crud-list" id="mobilePurchaseList">
-                    <?php foreach ($purchaseRows as $row):
-                        $status_val = (string)($row['status_pembayaran'] ?? 'pending');
-                        $status_class = $status_val == 'paid' ? 'success' : ($status_val == 'partial' ? 'warning' : 'danger');
-                        $status_text = $status_val == 'paid' ? 'Lunas' : ($status_val == 'partial' ? 'Sebagian' : 'Pending');
-                        $qty_summary = format_purchase_summary_qty(
-                            $row['total_qty_original'] ?? 0,
-                            $row['total_unit_types'] ?? 0,
-                            $row['unit_name'] ?? '',
-                            $row['total_qty_converted'] ?? 0,
-                            $row['total_items'] ?? 0
-                        );
-                        $noSjRaw = (string)($row['nomor_pembelian'] ?? '');
-                        $noSjJs = htmlspecialchars(json_encode($noSjRaw), ENT_QUOTES, 'UTF-8');
-                        $searchBlob = strtolower($noSjRaw . ' ' . ($row['supplier'] ?? '') . ' ' . $status_text . ' ' . date('d/m/Y', strtotime($row['tanggal_pembelian'])));
-                    ?>
-                    <article class="mobile-crud-item"
-                        data-status="<?php echo htmlspecialchars($status_val); ?>"
-                        data-search="<?php echo htmlspecialchars($searchBlob); ?>">
-                        <div class="mobile-crud-card-top">
-                            <div class="mobile-crud-card-main">
-                                <div class="mobile-crud-card-title"><?php echo htmlspecialchars($noSjRaw); ?></div>
-                                <div class="mobile-crud-card-subtitle">
-                                    <i class="fas fa-truck me-1"></i><?php echo htmlspecialchars($row['supplier'] ?: 'Tanpa Supplier'); ?>
-                                </div>
-                            </div>
-                            <span class="badge bg-<?php echo $status_class; ?>"><?php echo $status_text; ?></span>
+                <div class="mobile-report-container" id="mobilePurchaseDrilldown">
+                    <div id="purViewDates">
+                        <div class="mobile-report-list" id="purDatesList"></div>
+                        <div class="mobile-empty-state" id="purDatesEmpty" style="display: none;">
+                            <i class="fas fa-calendar-times"></i>
+                            <h6>Belum ada pembelian</h6>
+                            <p class="small text-muted mb-0">Tidak ada data pembelian yang sesuai filter.</p>
                         </div>
+                    </div>
 
-                        <div class="mobile-crud-card-meta">
-                            <span><i class="far fa-calendar-alt me-1 text-muted"></i><?php echo date('d/m/Y H:i', strtotime($row['tanggal_pembelian'])); ?></span>
-                            <span><i class="fas fa-cubes me-1 text-muted"></i><?php echo htmlspecialchars($qty_summary); ?></span>
-                        </div>
-
-                        <div class="mobile-crud-metric-row">
-                            <div>
-                                <div class="mobile-crud-metric-label">Total Pembelian</div>
-                                <div class="mobile-crud-metric-value text-primary">Rp <?php echo number_format($row['total_cost'], 0, ',', '.'); ?></div>
-                            </div>
-                        </div>
-
-                        <div class="mobile-crud-actions">
-                            <button type="button" class="btn btn-outline-info btn-sm flex-fill" onclick="viewPurchaseDetail(<?php echo $noSjJs; ?>)">
-                                <i class="fas fa-eye me-1"></i>Detail
+                    <div id="purViewInvoices" style="display: none;">
+                        <div class="td-drill-header">
+                            <button type="button" class="td-back-btn" id="purBtnBackToDates">
+                                <i class="fas fa-arrow-left"></i> Tanggal
                             </button>
-                            <button type="button" class="btn btn-success btn-sm flex-fill" onclick="printExisting(<?php echo $noSjJs; ?>)">
-                                <i class="fas fa-print me-1"></i>Cetak
-                            </button>
+                            <span class="td-drill-date-pill" id="purSelectedDateLabel">-</span>
                         </div>
-                    </article>
-                    <?php endforeach; ?>
-                </div>
-                <div id="mobilePurchaseEmpty" class="mobile-crud-empty" style="display: <?php echo empty($purchaseRows) ? 'block' : 'none'; ?>;">
-                    <i class="fas fa-shopping-bag"></i>
-                    Belum ada pembelian yang cocok.
+                        <div class="mobile-report-list" id="purInvoicesList"></div>
+                        <div class="mobile-empty-state" id="purInvoicesEmpty" style="display: none;">
+                            <i class="fas fa-file-invoice"></i>
+                            <h6>Data pembelian kosong</h6>
+                            <p class="small text-muted mb-0">Tidak ada transaksi pembelian di tanggal ini.</p>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -767,7 +768,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
 
     <!-- Modal Detail Pembelian -->
     <div class="modal fade" id="detailModal" tabindex="-1" aria-labelledby="detailModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-info text-white">
                     <h5 class="modal-title" id="detailModalLabel">Detail Pembelian</h5>
@@ -779,6 +780,12 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                             <span class="visually-hidden">Loading...</span>
                         </div>
                     </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    <button type="button" class="btn btn-success" id="btnPrintFromDetailModal" onclick="if (window.CURRENT_DETAIL_NO_SJ) printExisting(window.CURRENT_DETAIL_NO_SJ);">
+                        <i class="fas fa-print me-1"></i> Cetak
+                    </button>
                 </div>
             </div>
         </div>
@@ -1461,6 +1468,142 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             const statusPills = document.querySelectorAll('#purchaseStatusPills .mobile-crud-pill');
             let activeStatusFilter = '';
 
+            window.PURCHASE_DATE_GROUPS = <?php echo json_encode(array_values($purDateGroups), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
+            let activeDateKey = null;
+
+            function formatRpPur(val) {
+                return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Number(val) || 0);
+            }
+
+            function escPur(s) {
+                return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+                    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c];
+                });
+            }
+
+            function getFilteredDateGroups(filter) {
+                const groups = Array.isArray(window.PURCHASE_DATE_GROUPS) ? window.PURCHASE_DATE_GROUPS : [];
+                return groups.map(function(g) {
+                    const matched = (g.invoices || []).filter(function(inv) {
+                        const matchQ = !filter || (inv.search || '').indexOf(filter) !== -1;
+                        const matchS = !activeStatusFilter || inv.status === activeStatusFilter;
+                        return matchQ && matchS;
+                    });
+                    if (matched.length === 0) return null;
+                    const sum = matched.reduce(function(acc, inv) { return acc + (Number(inv.total_cost) || 0); }, 0);
+                    return {
+                        dateKey: g.dateKey,
+                        dateLabel: g.dateLabel,
+                        dayNum: g.dayNum,
+                        totalCost: sum,
+                        invoices: matched
+                    };
+                }).filter(Boolean);
+            }
+
+            function renderMobilePurchaseDrilldown(filter) {
+                const viewDates = document.getElementById('purViewDates');
+                const viewInvoices = document.getElementById('purViewInvoices');
+                const datesList = document.getElementById('purDatesList');
+                const datesEmpty = document.getElementById('purDatesEmpty');
+                const invoicesList = document.getElementById('purInvoicesList');
+                const invoicesEmpty = document.getElementById('purInvoicesEmpty');
+                const dateLabelEl = document.getElementById('purSelectedDateLabel');
+                if (!viewDates || !viewInvoices || !datesList || !invoicesList) return;
+
+                const filteredGroups = getFilteredDateGroups(filter);
+
+                // Render daftar tanggal (Tahap 1)
+                if (filteredGroups.length === 0) {
+                    datesList.innerHTML = '';
+                    if (datesEmpty) datesEmpty.style.display = 'block';
+                } else {
+                    if (datesEmpty) datesEmpty.style.display = 'none';
+                    datesList.innerHTML = filteredGroups.map(function(g) {
+                        return `
+                            <div class="mobile-report-item" data-pur-date-key="${escPur(g.dateKey)}">
+                                <div class="report-avatar">${escPur(g.dayNum)}</div>
+                                <div class="report-info">
+                                    <div class="report-title">${escPur(g.dateLabel)}</div>
+                                    <div class="report-sub-badge">${g.invoices.length} pembelian</div>
+                                </div>
+                                <div class="report-meta-right">
+                                    <div class="report-metric-top" style="color: #4f46e5;">${formatRpPur(g.totalCost)}</div>
+                                    <div class="report-metric-bottom" style="font-size: 11.5px; color: #64748b;">Lihat <i class="fas fa-chevron-right ms-1"></i></div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+
+                // Jika sedang membuka tanggal tertentu (Tahap 2)
+                if (activeDateKey) {
+                    const currentGroup = filteredGroups.find(function(g) { return g.dateKey === activeDateKey; });
+                    viewDates.style.display = 'none';
+                    viewInvoices.style.display = 'block';
+                    if (dateLabelEl) {
+                        const rawGroup = (window.PURCHASE_DATE_GROUPS || []).find(function(g) { return g.dateKey === activeDateKey; });
+                        dateLabelEl.textContent = currentGroup ? currentGroup.dateLabel : (rawGroup ? rawGroup.dateLabel : activeDateKey);
+                    }
+                    if (!currentGroup || currentGroup.invoices.length === 0) {
+                        invoicesList.innerHTML = '';
+                        if (invoicesEmpty) invoicesEmpty.style.display = 'block';
+                    } else {
+                        if (invoicesEmpty) invoicesEmpty.style.display = 'none';
+                        invoicesList.innerHTML = currentGroup.invoices.map(function(inv) {
+                            const initials = escPur((inv.supplier || 'SP').substring(0, 2).toUpperCase());
+                            const toneClass = inv.status === 'paid' ? 'tone-success' : (inv.status === 'partial' ? 'tone-warning' : 'tone-danger');
+                            return `
+                                <div class="mobile-report-item" data-pur-no-sj="${escPur(inv.no_sj)}">
+                                    <div class="report-avatar ${toneClass}">${initials}</div>
+                                    <div class="report-info">
+                                        <div class="report-title">${escPur(inv.no_sj)}</div>
+                                        <div class="report-sub-badge">${escPur(inv.supplier)} &bull; ${escPur(inv.status_text)}</div>
+                                    </div>
+                                    <div class="report-meta-right">
+                                        <div class="report-metric-top" style="color: #4f46e5;">${formatRpPur(inv.total_cost)}</div>
+                                        <div class="report-metric-bottom" style="font-size: 11.5px; color: #64748b;">${escPur(inv.time)} <i class="fas fa-chevron-right ms-1"></i></div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                } else {
+                    viewDates.style.display = 'block';
+                    viewInvoices.style.display = 'none';
+                }
+            }
+
+            const datesListEl = document.getElementById('purDatesList');
+            if (datesListEl) {
+                datesListEl.addEventListener('click', function(e) {
+                    const row = e.target.closest('[data-pur-date-key]');
+                    if (!row) return;
+                    activeDateKey = row.getAttribute('data-pur-date-key');
+                    filterPurchases();
+                });
+            }
+
+            const invoicesListEl = document.getElementById('purInvoicesList');
+            if (invoicesListEl) {
+                invoicesListEl.addEventListener('click', function(e) {
+                    const row = e.target.closest('[data-pur-no-sj]');
+                    if (!row) return;
+                    const noSj = row.getAttribute('data-pur-no-sj');
+                    if (noSj && typeof viewPurchaseDetail === 'function') {
+                        viewPurchaseDetail(noSj);
+                    }
+                });
+            }
+
+            const backToDatesBtn = document.getElementById('purBtnBackToDates');
+            if (backToDatesBtn) {
+                backToDatesBtn.addEventListener('click', function() {
+                    activeDateKey = null;
+                    filterPurchases();
+                });
+            }
+
             function filterPurchases(query) {
                 const filter = (query !== undefined ? query : (searchInput ? searchInput.value : '') || '').toLowerCase().trim();
                 if (mainTable) {
@@ -1474,26 +1617,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     });
                 }
 
-                const mobileList = document.getElementById('mobilePurchaseList');
-                if (mobileList) {
-                    const cards = mobileList.querySelectorAll('.mobile-crud-item');
-                    let visible = 0;
-                    cards.forEach(card => {
-                        const hay = (card.getAttribute('data-search') || '').toLowerCase();
-                        const st = card.getAttribute('data-status') || '';
-                        const matchQuery = !filter || hay.indexOf(filter) !== -1;
-                        const matchStatus = !activeStatusFilter || st === activeStatusFilter;
-                        if (matchQuery && matchStatus) {
-                            card.style.display = '';
-                            visible++;
-                        } else {
-                            card.style.display = 'none';
-                        }
-                    });
-                    const emptyEl = document.getElementById('mobilePurchaseEmpty');
-                    if (emptyEl) emptyEl.style.display = visible === 0 ? 'block' : 'none';
-                }
+                renderMobilePurchaseDrilldown(filter);
             }
+
+            renderMobilePurchaseDrilldown('');
 
             statusPills.forEach(pill => {
                 pill.addEventListener('click', function() {

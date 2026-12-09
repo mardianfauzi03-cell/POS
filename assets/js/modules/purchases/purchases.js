@@ -1077,6 +1077,7 @@ function escapeHtml(text) {
 
 // ---------- Detail & Print ----------
 function viewPurchaseDetail(noSj) {
+    window.CURRENT_DETAIL_NO_SJ = noSj;
     const detailModalEl = document.getElementById('detailModal');
     const detailContent = document.getElementById('detailContent');
     if (!detailModalEl || !detailContent) return;
