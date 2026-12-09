@@ -4,7 +4,7 @@
  * without intercepting dynamic form submissions or API mutations.
  */
 
-const CACHE_NAME = 'pos-beras-v26';
+const CACHE_NAME = 'pos-beras-v27';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 

@@ -6802,10 +6802,6 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (typeof renderDesktopCartItems === 'function') {
                 renderDesktopCartItems();
             }
-            const overlayModalEl = document.getElementById('modalProductSearchOverlay');
-            if (overlayModalEl && overlayModalEl.classList.contains('show') && typeof window.renderOverlayProducts === 'function') {
-                window.renderOverlayProducts();
-            }
         }
 
         function renderMobileCategories() {
@@ -8386,10 +8382,6 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             // Immediately render desktop cart items so cart list appears right away
             if (typeof renderDesktopCartItems === 'function') {
                 renderDesktopCartItems();
-            }
-            const overlayModalEl = document.getElementById('modalProductSearchOverlay');
-            if (overlayModalEl && overlayModalEl.classList.contains('show') && typeof window.renderOverlayProducts === 'function') {
-                window.renderOverlayProducts();
             }
         });
     </script>
