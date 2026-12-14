@@ -166,35 +166,48 @@ body {
     background: rgba(255,255,255,0.1);
 }
 
-.sidebar-menu .dropdown-toggle {
+.sidebar .sidebar-menu .dropdown-toggle {
     cursor: pointer;
     position: relative;
     display: flex;
     align-items: center;
 }
 
-.sidebar-menu .dropdown-toggle.active {
+.sidebar .sidebar-menu .dropdown-toggle.active {
     background: rgba(255,255,255,0.16);
 }
 
-.sidebar-menu .dropdown-toggle::after {
-    content: '\f107';
-    font-family: 'Font Awesome 6 Free';
-    font-weight: 900;
-    margin-left: auto;
+.sidebar .sidebar-menu .dropdown-toggle::after {
+    content: '\f107' !important;
+    font-family: 'Font Awesome 6 Free' !important;
+    font-weight: 900 !important;
+    border: none !important;
+    width: auto !important;
+    height: auto !important;
+    vertical-align: middle !important;
+    margin-left: auto !important;
     padding-left: 8px;
     transition: transform 0.25s ease;
 }
 
-.sidebar-menu .dropdown.open .dropdown-toggle::after {
+.sidebar .sidebar-menu .dropdown.open > .dropdown-toggle::after {
     transform: rotate(180deg);
 }
 
-.sidebar-menu .dropdown {
+.sidebar .sidebar-menu .dropdown {
     position: relative;
 }
 
-.sidebar-menu .dropdown-menu {
+.sidebar .sidebar-menu .dropdown-menu {
+    position: static !important;
+    float: none !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
     list-style: none;
     padding: 0;
     margin: 0;
@@ -207,18 +220,18 @@ body {
     transition: max-height 0.28s ease, opacity 0.22s ease, padding 0.22s ease;
 }
 
-.sidebar-menu .dropdown.open > .dropdown-menu {
+.sidebar .sidebar-menu .dropdown.open > .dropdown-menu {
     max-height: 900px;
     opacity: 1;
     visibility: visible;
     padding: 4px 0;
 }
 
-.sidebar-menu .dropdown-menu li {
+.sidebar .sidebar-menu .dropdown-menu li {
     position: relative;
 }
 
-.sidebar-menu .dropdown-menu a {
+.sidebar .sidebar-menu .dropdown-menu a {
     padding: 9px 16px 9px 18px;
     margin-left: 22px;
     border-left: 2px solid rgba(255, 255, 255, 0.22);
@@ -233,8 +246,8 @@ body {
     transition: background 0.18s ease, border-color 0.18s ease;
 }
 
-.sidebar-menu .dropdown-menu a:hover,
-.sidebar-menu .dropdown-menu a.active {
+.sidebar .sidebar-menu .dropdown-menu a:hover,
+.sidebar .sidebar-menu .dropdown-menu a.active {
     background: rgba(255, 255, 255, 0.16);
     border-left-color: #ffffff;
     font-weight: 700;
