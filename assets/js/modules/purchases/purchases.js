@@ -1343,6 +1343,188 @@ window.printPurchaseHtmlSafe = async function (htmlContent, noSj, redirectAfter 
     return true;
 };
 
+function openPurchasePreviewModal(noSj) {
+    if (!noSj) {
+        alert('Nomor SJ pembelian tidak ditemukan.');
+        return;
+    }
+    window.CURRENT_PREVIEW_PURCHASE_NO_SJ = noSj;
+    const detailModalEl = document.getElementById('detailModal');
+    if (detailModalEl) {
+        const inst = bootstrap.Modal.getInstance(detailModalEl);
+        if (inst) inst.hide();
+    }
+
+    const previewContent = document.getElementById('printPreviewContent');
+    const modalEl = document.getElementById('printPreviewModal');
+    if (!previewContent || !modalEl) return;
+
+    previewContent.innerHTML = '<div class="text-center py-4 text-muted small"><i class="fas fa-spinner fa-spin me-1"></i> Memuat preview pembelian...</div>';
+    const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+    modal.show();
+
+    fetch(`purchase_receipt.php?no_sj=${encodeURIComponent(noSj)}`)
+        .then(resp => {
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            return resp.text();
+        })
+        .then(html => {
+            previewContent.innerHTML = html;
+        })
+        .catch(err => {
+            previewContent.innerHTML = `<div class="alert alert-danger mb-0">Gagal memuat preview: ${escapeHtml(err.message)}</div>`;
+        });
+}
+
+function printCurrentPurchasePreview() {
+    const noSj = window.CURRENT_PREVIEW_PURCHASE_NO_SJ || '';
+    const previewContent = document.getElementById('printPreviewContent');
+    const htmlContent = previewContent ? previewContent.innerHTML : '';
+    if (!htmlContent.trim()) {
+        if (typeof printPurchaseReceipt === 'function') printPurchaseReceipt();
+        return;
+    }
+    const btn = document.getElementById('btnPrintFromPreviewModal');
+    if (typeof window.printPurchaseHtmlSafe === 'function') {
+        window.printPurchaseHtmlSafe(htmlContent, noSj, false, btn);
+    } else if (typeof printPurchaseReceipt === 'function') {
+        printPurchaseReceipt();
+    }
+}
+
+async function capturePurchasePreviewBlob() {
+    const srcEl = document.getElementById('printPreviewContent');
+    if (!srcEl || !srcEl.innerHTML.trim()) {
+        throw new Error('Konten preview pembelian kosong.');
+    }
+    if (typeof window.html2canvas === 'undefined') {
+        throw new Error('Pustaka html2canvas belum dimuat.');
+    }
+
+    const clone = srcEl.cloneNode(true);
+    clone.style.position = 'fixed';
+    clone.style.left = '0';
+    clone.style.top = '0';
+    clone.style.zIndex = '-1';
+    clone.style.background = '#ffffff';
+    clone.style.padding = '14px';
+    clone.style.maxHeight = 'none';
+    clone.style.overflow = 'visible';
+    clone.style.width = Math.max(srcEl.scrollWidth || 320, 320) + 'px';
+    document.body.appendChild(clone);
+
+    try {
+        const imgs = Array.from(clone.querySelectorAll('img'));
+        await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
+            img.onload = res;
+            img.onerror = res;
+        })));
+        const canvas = await window.html2canvas(clone, {
+            scale: 2,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            logging: false
+        });
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('Gagal membuat gambar struk.');
+        return { blob, dataUrl: canvas.toDataURL('image/png') };
+    } finally {
+        if (clone.parentNode) clone.parentNode.removeChild(clone);
+    }
+}
+
+async function downloadPurchasePreviewImage() {
+    const btn = document.getElementById('btnDownloadPurchasePhoto');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>...'; }
+    try {
+        const { blob } = await capturePurchasePreviewBlob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const noSj = (window.CURRENT_PREVIEW_PURCHASE_NO_SJ || 'Pembelian').replace(/[^a-zA-Z0-9_-]/g, '_');
+        a.href = url;
+        a.download = `Struk_Pembelian_${noSj}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+        alert('Gagal mengunduh gambar: ' + (err.message || err));
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+}
+
+async function sharePurchasePreviewImage() {
+    const btn = document.getElementById('btnSharePurchasePhoto');
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>...'; }
+    try {
+        const { blob } = await capturePurchasePreviewBlob();
+        const noSj = (window.CURRENT_PREVIEW_PURCHASE_NO_SJ || 'Pembelian').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const file = new File([blob], `Struk_Pembelian_${noSj}.png`, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+            await navigator.share({
+                files: [file],
+                title: `Bukti Pembelian ${window.CURRENT_PREVIEW_PURCHASE_NO_SJ || ''}`
+            });
+        } else {
+            openPurchaseWaModal();
+        }
+    } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        openPurchaseWaModal();
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+}
+
+async function openPurchaseWaModal() {
+    const modalEl = document.getElementById('purchaseWaModal');
+    if (!modalEl) return;
+    const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+    modal.show();
+
+    const loadingEl = document.getElementById('purchaseWaImageLoading');
+    const wrapEl = document.getElementById('purchaseWaImageWrap');
+    const imgEl = document.getElementById('purchaseWaImagePreview');
+    const textEl = document.getElementById('purchaseWaTextPreview');
+    const previewContent = document.getElementById('printPreviewContent');
+
+    if (textEl && previewContent) {
+        textEl.value = (previewContent.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    if (loadingEl) loadingEl.style.display = 'block';
+    if (wrapEl) wrapEl.style.display = 'none';
+
+    try {
+        const { dataUrl } = await capturePurchasePreviewBlob();
+        if (imgEl) imgEl.src = dataUrl;
+        if (loadingEl) loadingEl.style.display = 'none';
+        if (wrapEl) wrapEl.style.display = 'block';
+    } catch (err) {
+        if (loadingEl) loadingEl.innerHTML = '<span class="text-danger">Gagal membuat foto struk. Gunakan tab Teks Struk.</span>';
+    }
+}
+
+function sendPurchaseWa() {
+    const phoneRaw = (document.getElementById('purchaseWaPhoneInput')?.value || '').replace(/[^0-9]/g, '');
+    let phone = phoneRaw;
+    if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+    const text = (document.getElementById('purchaseWaTextPreview')?.value || '').trim();
+    const url = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+}
+
+window.openPurchasePreviewModal = openPurchasePreviewModal;
+window.printCurrentPurchasePreview = printCurrentPurchasePreview;
+window.downloadPurchasePreviewImage = downloadPurchasePreviewImage;
+window.sharePurchasePreviewImage = sharePurchasePreviewImage;
+window.openPurchaseWaModal = openPurchaseWaModal;
+window.sendPurchaseWa = sendPurchaseWa;
+
 function printExisting(noSj) {
     if (!noSj) {
         alert('Nomor SJ pembelian tidak ditemukan.');

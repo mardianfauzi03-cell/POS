@@ -586,6 +586,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 </tbody>
             </table>
         </div>
+        </div>
 
         <?php
         $thermal_paper_mm = 58;
@@ -595,13 +596,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $thermal_paper_mm = $parsedMm;
             }
         }
-        $thermal_logo_html = !empty($store_settings_report['logo_toko'])
-            ? renderStoreLogoReceiptHtml($store_settings_report['logo_toko'], '42px', '130px')
+        $thermal_printable_mm = ($thermal_paper_mm >= 75) ? 72 : 48;
+        $thermal_logo_html = !empty($settings['logo_toko'])
+            ? renderStoreLogoReceiptHtml($settings['logo_toko'], '42px', '130px')
             : '';
         $thermal_periode_text = ($is_reset ? '-' : date('d/m/Y', strtotime($start_date))) . ' - ' . ($is_reset ? '-' : date('d/m/Y', strtotime($end_date)));
         ?>
         <!-- Thermal Printer Container (58mm/80mm) - Hidden by default -->
-        <div id="slip-thermal-container" data-paper-width-mm="<?php echo $thermal_paper_mm; ?>" data-periode="<?php echo htmlspecialchars($thermal_periode_text, ENT_QUOTES, 'UTF-8'); ?>" style="display: none; width: <?php echo $thermal_paper_mm; ?>mm; margin: 20px auto; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.4; padding: 4mm; background: white;">
+        <div id="slip-thermal-container" data-paper-width-mm="<?php echo $thermal_paper_mm; ?>" data-printable-mm="<?php echo $thermal_printable_mm; ?>" data-periode="<?php echo htmlspecialchars($thermal_periode_text, ENT_QUOTES, 'UTF-8'); ?>" style="display: none; width: <?php echo $thermal_printable_mm; ?>mm; max-width: 100%; margin: 0 auto; font-family: 'Courier New', monospace; font-size: 10px; line-height: 1.35; padding: 1mm 2mm; background: white;">
             <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 10px;">
                 <?php if ($thermal_logo_html !== ''): ?>
                     <?php echo $thermal_logo_html; ?>
@@ -664,7 +666,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 <div style="margin-top: 3px;">================================</div>
             </div>
         </div>
-
     </div>
 
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
@@ -721,6 +722,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             const thermalContent = thermalContainer.innerHTML;
 
             const paperWidthMm = parseInt(thermalContainer.getAttribute('data-paper-width-mm') || '58', 10) || 58;
+            const printableMm = parseInt(thermalContainer.getAttribute('data-printable-mm') || String(paperWidthMm >= 75 ? 72 : 48), 10) || 48;
             const periodeText = thermalContainer.getAttribute('data-periode') || '';
 
             // Wrap dengan CSS untuk thermal printer sesuai lebar kertas
@@ -743,7 +745,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         
         body {
             font-family: 'Courier New', monospace;
-            width: ${paperWidthMm}mm;
+            width: ${printableMm}mm;
+            max-width: 100%;
             margin: 0 auto;
             padding: 0;
             background: white;
@@ -763,10 +766,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
         
         @media print {
-            body {
-                width: ${paperWidthMm}mm;
+            html, body {
+                width: ${printableMm}mm;
+                max-width: 100%;
                 margin: 0;
-                padding: 2mm;
+                padding: 1mm 2mm;
             }
         }
     </style>

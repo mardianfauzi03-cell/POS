@@ -819,6 +819,9 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         <i class="fas fa-ban me-1"></i> Batalkan Pembelian
                     </button>
                     <?php endif; ?>
+                    <button type="button" class="btn btn-primary" id="btnPreviewShareFromDetailModal" onclick="if (window.CURRENT_DETAIL_NO_SJ) openPurchasePreviewModal(window.CURRENT_DETAIL_NO_SJ);">
+                        <i class="fas fa-share-alt me-1"></i> Preview &amp; Bagikan
+                    </button>
                     <button type="button" class="btn btn-success" id="btnPrintFromDetailModal" onclick="if (window.CURRENT_DETAIL_NO_SJ) printExisting(window.CURRENT_DETAIL_NO_SJ);">
                         <i class="fas fa-print me-1"></i> Cetak
                     </button>
@@ -827,23 +830,92 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
         </div>
     </div>
 
-    <!-- Modal Preview Cetak Pembelian -->
-    <div class="modal fade" id="printPreviewModal" tabindex="-1" aria-labelledby="printPreviewModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header bg-success text-white">
-                    <h5 class="modal-title" id="printPreviewModalLabel">
-                        <i class="fas fa-print"></i> Pratinjau Cetak Pembelian
+    <!-- Modal Preview Pembelian & Bagikan (Gaya Transaksi Detail Penjualan) -->
+    <div class="modal fade" id="printPreviewModal" tabindex="-1" aria-labelledby="printPreviewModalLabel" aria-hidden="true" style="z-index: 1060;">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+            <div class="modal-content" style="border-radius: 15px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.2); overflow: hidden;">
+                <div class="modal-header d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 15px 15px 0 0; padding: 12px 16px;">
+                    <h5 class="modal-title text-white mb-0" id="printPreviewModalLabel" style="font-size: 15.5px; font-weight: 700;">
+                        <i class="fas fa-receipt me-2"></i> Preview Pembelian
                     </h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="btnDownloadPurchasePhoto" onclick="downloadPurchasePreviewImage()" style="border-radius: 8px; font-size: 12px; padding: 5px 10px;">
+                            <i class="fas fa-download me-1"></i> Download
+                        </button>
+                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnSharePurchasePhoto" onclick="sharePurchasePreviewImage()" style="border-radius: 8px; font-size: 12px; padding: 5px 10px;">
+                            <i class="fas fa-share-alt me-1"></i> Bagikan
+                        </button>
+                        <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                </div>
+                <div class="modal-body p-3" style="max-height: 70vh; overflow-y: auto; background: #e2e8f0; display: flex; flex-direction: column; align-items: center;">
+                    <div id="printPreviewContent" style="background: #fff; padding: 10px; border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); max-width: 100%;"></div>
+                </div>
+                <div class="modal-footer justify-content-center flex-wrap gap-2" style="border-top: 1px solid #e9ecef; padding: 10px 12px; background: #ffffff;">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2" data-bs-dismiss="modal" style="border-radius: 8px;">
+                        <i class="fas fa-times me-1"></i> Tutup
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm px-3 py-2 fw-bold" id="btnOpenPurchaseWaModal" onclick="openPurchaseWaModal()" style="background-color: #25D366; border-color: #25D366; border-radius: 8px;">
+                        <i class="fab fa-whatsapp me-1"></i> Kirim WA
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-bold" id="btnPrintFromPreviewModal" onclick="printCurrentPurchasePreview()" style="border-radius: 8px;">
+                        <i class="fas fa-print me-1"></i> Cetak
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Bagikan Pembelian via WhatsApp (Foto / Teks) -->
+    <div class="modal fade" id="purchaseWaModal" tabindex="-1" aria-hidden="true" style="z-index: 1068;">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+            <div class="modal-content" style="border-radius: 16px; border: none; box-shadow: 0 15px 35px rgba(0,0,0,0.22); overflow: hidden;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #25D366 0%, #128C7E 100%); padding: 12px 16px;">
+                    <h6 class="modal-title mb-0 fw-bold"><i class="fab fa-whatsapp me-2"></i> Kirim / Bagikan Struk Pembelian</h6>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
-                    <div id="printPreviewContent" class="cart-scroll-wrapper" style="max-height: 70vh; overflow-y: auto;"></div>
+                <div class="modal-body p-3">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted mb-1">Nomor WhatsApp Tujuan (Opsional)</label>
+                        <input type="tel" class="form-control form-control-sm" id="purchaseWaPhoneInput" placeholder="Contoh: 081234567890">
+                    </div>
+
+                    <ul class="nav nav-pills nav-fill mb-3 small" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active py-1" id="pur-wa-photo-tab" data-bs-toggle="pill" data-bs-target="#purWaPhotoPane" type="button" role="tab">
+                                <i class="fas fa-image me-1"></i> Foto Struk
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-1" id="pur-wa-text-tab" data-bs-toggle="pill" data-bs-target="#purWaTextPane" type="button" role="tab">
+                                <i class="fas fa-align-left me-1"></i> Teks Struk
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content">
+                        <div class="tab-pane fade show active text-center" id="purWaPhotoPane" role="tabpanel">
+                            <div id="purchaseWaImageLoading" class="py-4 text-muted small">
+                                <i class="fas fa-spinner fa-spin fa-2x mb-2 text-success"></i>
+                                <div>Membuat gambar foto struk pembelian...</div>
+                            </div>
+                            <div id="purchaseWaImageWrap" style="display:none;">
+                                <img id="purchaseWaImagePreview" src="" alt="Preview Foto Pembelian" style="max-width: 100%; max-height: 260px; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+                            </div>
+                        </div>
+                        <div class="tab-pane fade" id="purWaTextPane" role="tabpanel">
+                            <textarea id="purchaseWaTextPreview" class="form-control form-control-sm font-monospace" rows="8" style="font-size: 11.5px;"></textarea>
+                        </div>
+                    </div>
+
+                    <div id="purchaseWaAlert" class="alert alert-success py-1 px-2 mt-2 mb-0 small text-center" style="display:none;"></div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
-                    <button type="button" class="btn btn-success" onclick="printPurchaseReceipt()">
-                        <i class="fas fa-print"></i> Cetak
+                <div class="modal-footer p-2 border-top d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" onclick="downloadPurchasePreviewImage()">
+                        <i class="fas fa-download me-1"></i> Download Foto
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm flex-fill fw-bold" onclick="sendPurchaseWa()">
+                        <i class="fab fa-whatsapp me-1"></i> Kirim WhatsApp
                     </button>
                 </div>
             </div>
@@ -1269,6 +1341,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             if (urlParams.get('show_print') === '1') {
                 const receiptContent = document.getElementById('receiptPurchase');
                 const previewContent = document.getElementById('printPreviewContent');
+                window.CURRENT_PREVIEW_PURCHASE_NO_SJ = <?php echo json_encode($receipt_data['nomor_pembelian'] ?? ''); ?>;
                 if (receiptContent && previewContent) {
                     previewContent.innerHTML = receiptContent.innerHTML;
                     const modalEl = document.getElementById('printPreviewModal');
@@ -1907,7 +1980,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     <script>
         window.POS_PURCHASE_TAX_CONFIG = <?php echo json_encode($globalPurchaseTax); ?>;
     </script>
-    <!-- Barcode Scanner Dependencies & Implementation -->
+    <!-- Barcode Scanner & Image Share Dependencies -->
+    <script src="../../assets/vendor/html2canvas/html2canvas.min.js"></script>
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
 </body>
