@@ -53,8 +53,45 @@ function format_qty_no_trailing($value) {
     return $formatted === '' ? '0' : $formatted;
 }
 
-// Get daftar toko (mengambil dari pengaturan atau hardcode)
-$toko_list = array_filter(preg_split('/\s*,\s*/', get_app_setting('daftar_toko', 'Toko A,Toko B,Toko C')));
+// Get daftar toko nyata dari pengaturan toko, riwayat pengiriman_antar_toko, dan daftar_toko (tanpa dummy Toko A/B/C)
+$toko_map = [];
+$dummy_toko = ['toko a', 'toko b', 'toko c'];
+$add_toko = function ($name) use (&$toko_map, $dummy_toko) {
+    $clean = trim((string)$name);
+    if ($clean === '') return;
+    $lower = strtolower($clean);
+    if (in_array($lower, $dummy_toko, true)) return;
+    if (!isset($toko_map[$lower])) {
+        $toko_map[$lower] = $clean;
+    }
+};
+
+$cfg_toko = get_app_setting('daftar_toko', '');
+if ($cfg_toko !== '') {
+    foreach (preg_split('/\s*,\s*/', $cfg_toko) as $t) {
+        $add_toko($t);
+    }
+}
+
+$res_store = @$conn->query("SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1");
+if ($res_store && ($sr = $res_store->fetch_assoc())) {
+    $add_toko($sr['nama_toko'] ?? '');
+}
+
+$res_hist = @$conn->query("
+    SELECT DISTINCT TRIM(toko_asal) AS nama_toko FROM pengiriman_antar_toko WHERE toko_asal IS NOT NULL AND TRIM(toko_asal) != ''
+    UNION
+    SELECT DISTINCT TRIM(toko_tujuan) AS nama_toko FROM pengiriman_antar_toko WHERE toko_tujuan IS NOT NULL AND TRIM(toko_tujuan) != ''
+");
+if ($res_hist) {
+    while ($hr = $res_hist->fetch_assoc()) {
+        $add_toko($hr['nama_toko'] ?? '');
+    }
+}
+
+$toko_list = array_values($toko_map);
+natcasesort($toko_list);
+$toko_list = array_values($toko_list);
 
 // Get produk untuk dropdown
 $products = [];
@@ -809,7 +846,7 @@ function get_app_setting($key, $default = '') {
     </script>
     <script>
         // Pass toko list to JavaScript
-        const tokoList = <?php echo json_encode($toko_list); ?>;
+        const tokoList = <?php echo json_encode(array_values($toko_list), JSON_UNESCAPED_UNICODE); ?>;
     </script>
     <script src="assets/js/modules/delivery/pengiriman-antar-toko.js?v=<?php echo time(); ?>"></script>
 

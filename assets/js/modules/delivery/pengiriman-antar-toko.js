@@ -94,7 +94,7 @@ function clearDeliveryDraftStorage() {
 }
 
 function discardDeliveryDraft() {
-    const doReset = function() {
+    const doReset = function () {
         deliveryCart = [];
         window.deliveryCart = deliveryCart;
         clearDeliveryDraftStorage();
@@ -123,7 +123,7 @@ function discardDeliveryDraft() {
             title: 'Konfirmasi Batal Transaksi',
             confirmText: 'Ya, Hapus Draft',
             tone: 'danger'
-        }).then(function(confirmed) {
+        }).then(function (confirmed) {
             if (confirmed) doReset();
         });
     } else {
@@ -283,7 +283,7 @@ $(document).ready(function () {
     loadDeliveryDraftStorage();
 
     // Simpan perubahan header ke draft jika keranjang berisi
-    $('#toko_asal, #toko_tujuan, #tanggal_pengiriman, #keterangan').on('input change', function() {
+    $('#toko_asal, #toko_tujuan, #tanggal_pengiriman, #keterangan').on('input change', function () {
         if (Array.isArray(deliveryCart) && deliveryCart.length > 0) {
             saveDeliveryDraftStorage();
         }
@@ -334,7 +334,7 @@ $(document).ready(function () {
     });
 
     // Reset Form (dengan konfirmasi jika draft berisi)
-    $('#reset-pengiriman-btn').on('click', function() {
+    $('#reset-pengiriman-btn').on('click', function () {
         discardDeliveryDraft();
     });
 
@@ -422,44 +422,104 @@ $(document).ready(function () {
     });
 });
 
+const TOKO_HISTORY_STORAGE_KEY = 'pos_pengiriman_toko_history';
+
+function loadRememberedTokoList() {
+    if (typeof tokoList === 'undefined' || !Array.isArray(tokoList)) return [];
+    const dummy = new Set(['toko a', 'toko b', 'toko c']);
+    const seen = new Set();
+    const merged = [];
+
+    function pushName(raw) {
+        const val = String(raw || '').trim();
+        if (!val) return;
+        const low = val.toLowerCase();
+        if (dummy.has(low) || seen.has(low)) return;
+        seen.add(low);
+        merged.push(val);
+    }
+
+    tokoList.forEach(pushName);
+    try {
+        const saved = JSON.parse(localStorage.getItem(TOKO_HISTORY_STORAGE_KEY) || '[]');
+        if (Array.isArray(saved)) saved.forEach(pushName);
+    } catch (e) {}
+
+    merged.sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+    tokoList.length = 0;
+    merged.forEach(t => tokoList.push(t));
+    return tokoList;
+}
+
+function rememberTokoName(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return;
+    const low = val.toLowerCase();
+    if (low === 'toko a' || low === 'toko b' || low === 'toko c') return;
+
+    if (typeof tokoList !== 'undefined' && Array.isArray(tokoList)) {
+        const exists = tokoList.some(t => String(t).trim().toLowerCase() === low);
+        if (!exists) {
+            tokoList.push(val);
+            tokoList.sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+        }
+    }
+    try {
+        const saved = JSON.parse(localStorage.getItem(TOKO_HISTORY_STORAGE_KEY) || '[]');
+        const list = Array.isArray(saved) ? saved : [];
+        if (!list.some(t => String(t).trim().toLowerCase() === low)) {
+            list.push(val);
+            localStorage.setItem(TOKO_HISTORY_STORAGE_KEY, JSON.stringify(list));
+        }
+    } catch (e) {}
+}
+
 function setupTokoAutocomplete() {
     if (typeof tokoList === 'undefined' || !Array.isArray(tokoList)) return;
+    loadRememberedTokoList();
+
+    function buildSource(excludeSelector) {
+        return function (request, response) {
+            const term = (request.term || '').trim().toLowerCase();
+            const otherVal = excludeSelector ? ($(excludeSelector).val() || '').trim().toLowerCase() : '';
+            const matches = tokoList.filter(function (toko) {
+                const low = String(toko).toLowerCase();
+                if (otherVal && low === otherVal) return false;
+                return term === '' || low.indexOf(term) >= 0;
+            });
+            response(matches);
+        };
+    }
 
     $('#toko_asal').autocomplete({
-        source: function (request, response) {
-            const term = request.term.toLowerCase();
-            const matches = tokoList.filter(function (toko) {
-                return toko.toLowerCase().indexOf(term) >= 0;
-            });
-            response(matches.length > 0 ? matches : [request.term]);
-        },
+        source: buildSource('#toko_tujuan'),
         minLength: 0,
         select: function (event, ui) {
-            $('#toko_asal').val(ui.item.value);
+            $('#toko_asal').val(ui.item.value).trigger('change');
+            rememberTokoName(ui.item.value);
             return false;
         }
     });
 
     $('#toko_tujuan').autocomplete({
-        source: function (request, response) {
-            const term = request.term.toLowerCase();
-            const matches = tokoList.filter(function (toko) {
-                return toko.toLowerCase().indexOf(term) >= 0;
-            });
-            response(matches.length > 0 ? matches : [request.term]);
-        },
+        source: buildSource('#toko_asal'),
         minLength: 0,
         select: function (event, ui) {
-            $('#toko_tujuan').val(ui.item.value);
+            $('#toko_tujuan').val(ui.item.value).trigger('change');
+            rememberTokoName(ui.item.value);
             return false;
         }
     });
 
-    $('#toko_asal, #toko_tujuan').on('focus', function () {
-        if ($(this).data('ui-autocomplete')) {
-            $(this).autocomplete('search', $(this).val());
-        }
-    });
+    $('#toko_asal, #toko_tujuan')
+        .on('focus', function () {
+            if ($(this).data('ui-autocomplete')) {
+                $(this).autocomplete('search', $(this).val());
+            }
+        })
+        .on('blur', function () {
+            rememberTokoName($(this).val());
+        });
 }
 
 function setupProductTypeahead() {
@@ -1038,6 +1098,8 @@ $(function () {
             },
             success: function (response) {
                 if (response.success) {
+                    rememberTokoName(tokoAsal);
+                    rememberTokoName(tokoTujuan);
                     window.currentPengirimanData = response;
                     clearDeliveryDraftStorage();
                     window.currentPengirimanData = response;
@@ -1083,7 +1145,7 @@ $(function () {
     });
 
     // Mobile catalog bindings for Pengiriman Antar Toko (hanya 'input' agar tidak me-render ulang DOM saat blur di tap pertama)
-    $(document).on('input', '#mobileDeliveryCatalogSearch', function() {
+    $(document).on('input', '#mobileDeliveryCatalogSearch', function () {
         $('#entryDeliverySearchInput').val($(this).val());
         renderMobileDeliveryCatalog();
     });
@@ -1115,17 +1177,17 @@ $(function () {
         window.openCameraBarcodeScanner({
             title: 'Scan Barcode Produk (Pengiriman)',
             allowModeSwitch: true,
-            restoreFocusTo: function() {
+            restoreFocusTo: function () {
                 if (lastDeliveryScanMatched) return document.getElementById('entryDeliveryQty');
                 const mob = document.getElementById('mobileDeliveryCatalogSearch');
                 if (mob && mob.offsetParent !== null) return mob;
                 return document.getElementById('entryDeliverySearchInput');
             },
-            onScan: function(barcode, _res, meta) {
+            onScan: function (barcode, _res, meta) {
                 const cleanCode = (barcode || '').trim().toLowerCase();
                 if (!cleanCode) return;
-                fetchDeliveryProdukList().then(function(products) {
-                    const matched = (products || []).find(function(p) {
+                fetchDeliveryProdukList().then(function (products) {
+                    const matched = (products || []).find(function (p) {
                         const bCode = (p.kode_bar || '').toLowerCase();
                         const kCode = (p.kode || '').toLowerCase();
                         return bCode === cleanCode || kCode === cleanCode;
