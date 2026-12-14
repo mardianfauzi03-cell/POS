@@ -221,6 +221,7 @@ body {
 }
 
 .sidebar .sidebar-menu .dropdown.open > .dropdown-menu {
+    display: block !important;
     max-height: 900px;
     opacity: 1;
     visibility: visible;

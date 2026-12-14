@@ -119,7 +119,7 @@ $is_retur_active = (
 // Dapatkan base path & URL dinamis sesuai folder aplikasi
 $base_path = getAppBasePath();
 $base_url = getAppBaseUrl();
-$asset_ver = '20261214b';
+$asset_ver = '20261214c';
 ?>
 <link rel="stylesheet" href="<?php echo htmlspecialchars($base_url . '/assets/css/mobile-nav.css?v=' . $asset_ver); ?>">
 <script>

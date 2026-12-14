@@ -99,8 +99,9 @@
         });
 
         // If common.js wasn't loaded, attach fallback toggle & independent accordion controls
-        if (!window.dropdownListenersAttached) {
+        if (!window.dropdownListenersAttached && !(window.POSSidebar && typeof window.POSSidebar.init === 'function')) {
             document.addEventListener('click', function (e) {
+                if (window.POSSidebar && window.POSSidebar._initialized) return;
                 const toggleBtn = e.target.closest('#menuToggle, .menu-toggle, .menu-toggle-mobile, [data-toggle="sidebar"]');
                 if (toggleBtn) {
                     e.preventDefault();

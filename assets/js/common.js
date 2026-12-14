@@ -3,6 +3,7 @@
  */
 
 // Unified Single Responsive Sidebar Controller
+window.dropdownListenersAttached = true;
 window.POSSidebar = window.POSSidebar || (function() {
     const STORAGE_KEY = 'pos_sidebar_open_groups';
 
