@@ -25,17 +25,17 @@ function format_rupiah_dash($val) {
 }
 
 // 1. Omzet hari ini (transaksi_detail)
-$omset_query = "SELECT COALESCE(SUM(subtotal), 0) as omset FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
+$omset_query = "SELECT COALESCE(SUM(td.subtotal), 0) as omset FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) = CURDATE() AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')";
 $omset_result = $conn->query($omset_query);
 $omset = ($omset_result && $omset_result->num_rows > 0) ? (float)$omset_result->fetch_assoc()['omset'] : 0;
 
 // 2. Jumlah transaksi hari ini
-$count_trx_query = "SELECT COUNT(DISTINCT nomor_struk) as count_trx FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
+$count_trx_query = "SELECT COUNT(DISTINCT td.nomor_struk) as count_trx FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) = CURDATE() AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')";
 $count_trx_result = $conn->query($count_trx_query);
 $count_trx = ($count_trx_result && $count_trx_result->num_rows > 0) ? (int)$count_trx_result->fetch_assoc()['count_trx'] : 0;
 
 // 3. Laba kotor hari ini
-$profit_query = "SELECT COALESCE(SUM(keuntungan), 0) AS keuntungan FROM transaksi_detail WHERE DATE(tanggal_transaksi) = CURDATE()";
+$profit_query = "SELECT COALESCE(SUM(td.keuntungan), 0) AS keuntungan FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) = CURDATE() AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')";
 $profit_result = $conn->query($profit_query);
 $profit = ($profit_result && $profit_result->num_rows > 0) ? (float)$profit_result->fetch_assoc()['keuntungan'] : 0;
 
@@ -59,7 +59,7 @@ $nominal_overdue = (float)($overdue_data['nominal_overdue'] ?? 0);
 $metode_list = [];
 $metode_sql = "SELECT COALESCE(metode_pembayaran, 'Tunai') as metode, COUNT(DISTINCT nomor_struk) as jml, SUM(total) as total_nominal 
                FROM penjualan 
-               WHERE DATE(tanggal_penjualan) = CURDATE() 
+               WHERE DATE(tanggal_penjualan) = CURDATE() AND COALESCE(status, 'completed') != 'cancelled'
                GROUP BY metode_pembayaran 
                ORDER BY total_nominal DESC";
 $metode_res = $conn->query($metode_sql);
@@ -88,10 +88,11 @@ for ($i = 6; $i >= 0; $i--) {
     $d = date('Y-m-d', strtotime("-{$i} days"));
     $chart_map[$d] = 0.0;
 }
-$chart_sql = "SELECT DATE(tanggal_transaksi) as tgl, COALESCE(SUM(subtotal), 0) as total_omset
-              FROM transaksi_detail
-              WHERE DATE(tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-              GROUP BY DATE(tanggal_transaksi)
+$chart_sql = "SELECT DATE(td.tanggal_transaksi) as tgl, COALESCE(SUM(td.subtotal), 0) as total_omset
+              FROM transaksi_detail td
+              WHERE DATE(td.tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+                AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+              GROUP BY DATE(td.tanggal_transaksi)
               ORDER BY tgl ASC";
 $chart_res = $conn->query($chart_sql);
 if ($chart_res) {
@@ -112,6 +113,7 @@ $best_sellers_query = "SELECT p.id, p.nama, p.kode, SUM(td.jumlah) as total_terj
                        FROM transaksi_detail td 
                        JOIN produk p ON td.produk_id = p.id 
                        WHERE DATE(td.tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+                         AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
                        GROUP BY p.id, p.nama, p.kode 
                        ORDER BY total_terjual DESC 
                        LIMIT 8";

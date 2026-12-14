@@ -35,7 +35,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Cetak Transaksi - <?php echo htmlspecialchars($settings['nama_toko']); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -502,7 +502,50 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             receiptModal.show();
         });
 
-        document.getElementById('modalPrintBtn').addEventListener('click', function() {
+        let currentPreviewStrukList = [];
+
+        document.getElementById('modalPrintBtn').addEventListener('click', async function() {
+            const btn = this;
+            if (typeof window.PrintServiceClient !== 'undefined' && typeof window.PrintServiceClient.printDocument === 'function' && currentPreviewStrukList.length > 0) {
+                const status = await window.PrintServiceClient.getLiveStatus();
+                const useHardware = status && status.print_mode !== 'browser' && (
+                    status.android_print_strategy === 'android_bluetooth' ||
+                    status.android_print_strategy === 'android_bridge' ||
+                    status.lan_printer_ip ||
+                    (status.printer_name && status.printer_installed !== false)
+                );
+                if (useHardware) {
+                    const origHtml = btn.innerHTML;
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Mencetak...';
+                    let okCount = 0;
+                    const errList = [];
+                    try {
+                        for (const nomor of currentPreviewStrukList) {
+                            const r = await window.PrintServiceClient.printDocument({
+                                docType: 'reprint',
+                                docRef: nomor,
+                                preflight: true
+                            });
+                            if (r && r.success) {
+                                okCount++;
+                            } else {
+                                errList.push(nomor + ': ' + ((r && r.error) || 'gagal'));
+                            }
+                        }
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = origHtml;
+                    }
+                    if (errList.length === 0) {
+                        alert(okCount + ' struk berhasil dicetak.');
+                    } else {
+                        alert('Berhasil: ' + okCount + '. Gagal:\n' + errList.join('\n'));
+                    }
+                    return;
+                }
+            }
+
             const dynamicPrinterCss = <?php echo json_encode($dynamic_printer_css); ?>;
             const dynamicFontCss = <?php echo json_encode($dynamic_font_css); ?>;
             const paperWidth = <?php echo json_encode($printer_layout['kertas_width'] . 'mm'); ?>;
@@ -636,13 +679,17 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 
             const seenStruk = new Set();
             const blocks = [];
+            currentPreviewStrukList = [];
 
             for (const id of ids) {
                 const t = allTransactions.find(item => item.id == id);
                 if (!t) continue;
                 const nomorStruk = (t.receipt_number || '').trim();
                 if (nomorStruk && seenStruk.has(nomorStruk)) continue;
-                if (nomorStruk) seenStruk.add(nomorStruk);
+                if (nomorStruk) {
+                    seenStruk.add(nomorStruk);
+                    currentPreviewStrukList.push(nomorStruk);
+                }
 
                 let html = '';
                 if (nomorStruk) {
@@ -669,5 +716,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             printArea.innerHTML = combined;
         }
     </script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
 </body>
 </html>

@@ -33,6 +33,7 @@ try {
     require_once '../../../config/db.php';
     require_once '../../../helpers/menu_access_helper.php';
     require_once '../../../helpers/log_helper.php';
+    require_once '../../../helpers/stock_mutation_helper.php';
     
     // Check menu access
     if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
@@ -80,7 +81,10 @@ try {
     
     $retur = $result->fetch_assoc();
     $stmt->close();
-    
+
+    $prevStatus = strtolower((string)($retur['status'] ?? 'pending'));
+    $conn->begin_transaction();
+
     // Update status retur using prepared statement
     $update_stmt = $conn->prepare("UPDATE retur_pembelian 
             SET status = ?, 
@@ -91,6 +95,7 @@ try {
             WHERE id = ?");
     
     if (!$update_stmt) {
+        $conn->rollback();
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
         exit;
     }
@@ -98,6 +103,23 @@ try {
     $update_stmt->bind_param('sisi', $status, $user_id, $keterangan_persetujuan, $id);
     
     if ($update_stmt->execute()) {
+        $update_stmt->close();
+        // Jika retur pembelian DITOLAK (sebelumnya belum rejected), kembalikan stok yang tadi dikurangi saat pengajuan
+        if ($status === 'rejected' && $prevStatus !== 'rejected') {
+            $retQty = (int)($retur['jumlah_retur'] ?? 0);
+            $prodId = (int)($retur['produk_id'] ?? 0);
+            if ($retQty > 0 && $prodId > 0) {
+                $upStk = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
+                $upStk->bind_param('ii', $retQty, $prodId);
+                $upStk->execute();
+                $upStk->close();
+                if (function_exists('logStockMutation')) {
+                    $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $prodId)->fetch_assoc();
+                    logStockMutation($conn, $prodId, 'penyesuaian_stok', $retur['nomor_retur'], (float)$retQty, 0, (float)($sRes['stok'] ?? 0), $sRes['sat'] ?? 'pcs', "Penolakan retur pembelian {$retur['nomor_retur']}", $user_id, $_SESSION['username'] ?? 'Admin');
+                }
+            }
+        }
+        $conn->commit();
         // Log activity
         if ($user_id > 0) {
             try {
@@ -115,8 +137,8 @@ try {
             'message' => "Retur berhasil " . ($status === 'approved' ? 'disetujui' : 'ditolak'),
             'status' => $status
         ]);
-        $update_stmt->close();
     } else {
+        $conn->rollback();
         echo json_encode(['success' => false, 'message' => 'Gagal mengupdate status: ' . $update_stmt->error]);
         $update_stmt->close();
     }

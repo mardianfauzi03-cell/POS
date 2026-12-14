@@ -86,7 +86,7 @@ while ($row = $reasons_result->fetch_assoc()) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Laporan Retur Penjualan - <?php echo htmlspecialchars($settings['nama_toko'] ?? 'POS Toko Beras'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -251,8 +251,8 @@ while ($row = $reasons_result->fetch_assoc()) {
             <?php endif; ?>
             
             <!-- Print Button -->
-            <div class="no-print mb-3">
-                <button class="btn btn-secondary" onclick="window.print()">
+            <div class="no-print mb-3 d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-secondary" onclick="printReturReport(this)">
                     <i class="fas fa-print"></i> Cetak
                 </button>
             </div>
@@ -308,7 +308,52 @@ while ($row = $reasons_result->fetch_assoc()) {
     
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
     <script>
+        function printReturReport(btn) {
+            if (typeof window.PrintServiceClient !== 'undefined' && typeof window.PrintServiceClient.printDocument === 'function') {
+                const rows = [];
+                document.querySelectorAll('.print-container tbody tr').forEach(function(tr) {
+                    const tds = tr.querySelectorAll('td');
+                    if (tds.length >= 7) {
+                        rows.push({
+                            label: (tds[0].textContent || '').trim() + ' - ' + (tds[3].textContent || '').trim(),
+                            detail: (tds[4].textContent || '').trim() + ' | ' + (tds[5].textContent || '').trim(),
+                            value: (tds[6].textContent || '').trim()
+                        });
+                    }
+                });
+                window.PrintServiceClient.printDocument({
+                    docType: 'report',
+                    docRef: 'RETUR-JUAL-' + <?php echo json_encode($date_from . '_' . $date_to); ?>,
+                    docData: {
+                        title: 'LAPORAN RETUR PENJUALAN',
+                        subtitle: <?php echo json_encode($date_from . ' s/d ' . $date_to); ?>,
+                        meta: [
+                            { label: 'Total Retur', value: String(<?php echo (int)$total_retur; ?>) }
+                        ],
+                        rows: rows.slice(0, 40),
+                        totals: [
+                            { label: 'TOTAL NILAI', value: 'Rp <?php echo number_format($total_nilai, 0, ',', '.'); ?>', bold: true }
+                        ]
+                    },
+                    triggerButton: btn || null,
+                    allowBrowserFallback: true,
+                    browserPrintFn: function() { window.print(); },
+                    onSuccess: function(res) {
+                        if (res && res.mode !== 'browser_print') {
+                            alert(res.message || 'Laporan retur dikirim ke printer.');
+                        }
+                    },
+                    onError: function(errMsg) {
+                        alert(errMsg || 'Gagal mencetak laporan retur.');
+                    }
+                });
+                return;
+            }
+            window.print();
+        }
         window.addEventListener('afterprint', () => {
             window.close();
         });

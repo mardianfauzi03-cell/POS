@@ -17,9 +17,12 @@ ensureTaxBundlePrintSchema($conn);
 
 ob_start();
 
-function respond_json($success, $message, $extra = []) {
+function respond_json($success, $message, $extra = [], $httpCode = 200) {
     if (ob_get_length() > 0) {
         ob_end_clean();
+    }
+    if ($httpCode !== 200) {
+        http_response_code($httpCode);
     }
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -29,6 +32,43 @@ function respond_json($success, $message, $extra = []) {
     $response = array_merge(['success' => $success, 'message' => $message], $extra);
     echo json_encode($response, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+function ensureOfflineSalesSyncSchema($conn) {
+    if (!empty($_SESSION['__offline_sales_schema_ok'])) {
+        return;
+    }
+    @$conn->query("CREATE TABLE IF NOT EXISTS penjualan_offline_sync (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        client_tx_id VARCHAR(80) NOT NULL,
+        nomor_struk VARCHAR(30) NOT NULL,
+        total DECIMAL(15,2) NOT NULL DEFAULT 0,
+        needs_stock_opname TINYINT(1) NOT NULL DEFAULT 0,
+        negative_stock_note TEXT NULL,
+        kasir_id INT NULL,
+        offline_created_at DATETIME NULL,
+        synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_client_tx_id (client_tx_id),
+        KEY idx_nomor_struk (nomor_struk)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $cols = [
+        'client_tx_id' => 'VARCHAR(80) NULL AFTER nomor_struk',
+        'offline_created_at' => 'DATETIME NULL AFTER tanggal_penjualan',
+        'is_offline_sync' => 'TINYINT(1) NOT NULL DEFAULT 0 AFTER offline_created_at',
+        'needs_stock_opname' => 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_offline_sync'
+    ];
+    foreach ($cols as $c => $def) {
+        $chk = @$conn->query("SHOW COLUMNS FROM penjualan LIKE '{$c}'");
+        if (!$chk || $chk->num_rows === 0) {
+            @$conn->query("ALTER TABLE penjualan ADD COLUMN {$c} {$def}");
+        }
+    }
+    $ix = @$conn->query("SHOW INDEX FROM penjualan WHERE Key_name = 'idx_penjualan_client_tx_id'");
+    if (!$ix || $ix->num_rows === 0) {
+        @$conn->query("ALTER TABLE penjualan ADD INDEX idx_penjualan_client_tx_id (client_tx_id)");
+    }
+    $_SESSION['__offline_sales_schema_ok'] = true;
 }
 
 // Keep legacy runtime schema guards intact
@@ -66,11 +106,39 @@ if ($check_metode_nontunai && $check_metode_nontunai->num_rows == 0) {
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $action = $_POST['action'] ?? '';
-    $expects_json = !empty($action);
+    $expects_json = !empty($action) || !empty($_POST['cart']);
 
-    // Idempotency check for offline transaction sync retries
+    if (empty($_SESSION['loggedin'])) {
+        if ($expects_json) {
+            respond_json(false, 'Sesi berakhir. Silakan login kembali lalu sinkronkan ulang.', ['error' => 'unauthenticated'], 401);
+        }
+        header('Location: ../../auth/login.php');
+        exit;
+    }
+
+    ensureOfflineSalesSyncSchema($conn);
+
+    // Atomic DB + file idempotency check for offline transaction sync retries
     $client_tx_id_raw = trim((string)($_POST['client_tx_id'] ?? ''));
     $client_tx_id = preg_replace('/[^a-zA-Z0-9_-]/', '', $client_tx_id_raw);
+    if ($client_tx_id !== '') {
+        $dbIdemStmt = $conn->prepare("SELECT nomor_struk, total, needs_stock_opname, negative_stock_note FROM penjualan_offline_sync WHERE client_tx_id = ? LIMIT 1");
+        if ($dbIdemStmt) {
+            $dbIdemStmt->bind_param('s', $client_tx_id);
+            $dbIdemStmt->execute();
+            $exSync = $dbIdemStmt->get_result()->fetch_assoc();
+            $dbIdemStmt->close();
+            if ($exSync && !empty($exSync['nomor_struk'])) {
+                respond_json(true, 'Transaksi offline sudah tersinkronisasi sebelumnya (duplikat dicegah).', [
+                    'receipt_number' => $exSync['nomor_struk'],
+                    'total' => (float)$exSync['total'],
+                    'deduplicated' => true,
+                    'needs_stock_opname' => ((int)($exSync['needs_stock_opname'] ?? 0) === 1),
+                    'negative_stock_note' => $exSync['negative_stock_note'] ?? ''
+                ]);
+            }
+        }
+    }
     $idempotency_file = '';
     if ($client_tx_id !== '') {
         $idem_dir = dirname(__DIR__, 2) . '/logs/offline_idempotency';
@@ -81,6 +149,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         if (is_file($idempotency_file)) {
             $cached_payload = @json_decode((string)@file_get_contents($idempotency_file), true);
             if (is_array($cached_payload) && !empty($cached_payload['receipt_number'])) {
+                $cached_payload['deduplicated'] = true;
                 respond_json(true, ($action == 'save_print') ? 'Penjualan berhasil! Struk siap dicetak.' : 'Penjualan berhasil disimpan.', $cached_payload);
             }
         }
@@ -108,8 +177,22 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         $globalTax = getGlobalTaxSettings($conn, true);
         $allowNegativeStock = ((int)($globalTax['allow_negative_stock'] ?? 0) === 1);
+        $isOfflineSync = ((int)($_POST['is_offline_sync'] ?? 0) === 1) ? 1 : 0;
+        $offlineCreatedAtRaw = trim((string)($_POST['offline_created_at'] ?? ''));
+        $offlineCreatedAt = null;
+        if ($offlineCreatedAtRaw !== '') {
+            $ts = strtotime($offlineCreatedAtRaw);
+            if ($ts !== false) {
+                $offlineCreatedAt = date('Y-m-d H:i:s', $ts);
+            }
+        }
+        // Policy: when kasir offline syncs a sale whose server stock depleted, allow negative stock + flag opname
+        $effectiveAllowNegativeStock = ($allowNegativeStock || $isOfflineSync === 1);
+        $needsStockOpname = 0;
+        $negativeStockItems = [];
 
         $inTransaction = false;
+        $receiptLockAcquired = false;
 
         try {
             if (empty($cart) || !is_array($cart)) {
@@ -156,7 +239,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 }
             }
 
-            $receipt_number = 'STR' . date('Ymd') . str_pad($conn->query("SELECT COUNT(*) as count FROM penjualan WHERE DATE(tanggal_penjualan) = CURDATE()")->fetch_assoc()['count'] + 1, 4, '0', STR_PAD_LEFT);
+            $lockRes = @$conn->query("SELECT GET_LOCK('pos_receipt_seq_lock', 5) AS locked");
+            if ($lockRes && ($lr = $lockRes->fetch_assoc()) && (int)($lr['locked'] ?? 0) === 1) {
+                $receiptLockAcquired = true;
+            }
+            $todayPrefix = 'STR' . date('Ymd');
+            $seqSql = $conn->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING(nomor_struk, 12, 4) AS UNSIGNED)), 0) AS max_seq FROM penjualan WHERE nomor_struk LIKE CONCAT(?, '%')");
+            $nextSeq = 1;
+            if ($seqSql) {
+                $seqSql->bind_param('s', $todayPrefix);
+                $seqSql->execute();
+                $seqRow = $seqSql->get_result()->fetch_assoc();
+                $nextSeq = ((int)($seqRow['max_seq'] ?? 0)) + 1;
+                $seqSql->close();
+            }
+            $receipt_number = $todayPrefix . str_pad((string)$nextSeq, 4, '0', STR_PAD_LEFT);
             $effective_level = resolveCustomerLevel($conn, $customer_id, $customer_name);
             $customer_level_id = (int)($effective_level['id'] ?? 1);
             $customer_level_name = (string)($effective_level['nama'] ?? $effective_level['nama_level'] ?? 'Eceran');
@@ -320,14 +417,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                 $needed = (float)$requiredPhysicalStock[$lid]['qty'];
                 $avail = (float)$lRow['stok'];
-                if (!$allowNegativeStock && $needed > $avail) {
-                    $bCtx = $requiredPhysicalStock[$lid]['bundle_context'];
-                    if ($bCtx) {
-                        throw new Exception(
-                            "{$bCtx['bundle_name']} tidak dapat dijual sebanyak {$bCtx['bundle_qty']} paket.\nPenyebab: Stok {$lRow['nama']} hanya tersedia {$avail} {$lRow['satuan_default']} (total dibutuhkan {$needed} {$lRow['satuan_default']})."
-                        );
+                if ($needed > $avail) {
+                    if (!$effectiveAllowNegativeStock) {
+                        $bCtx = $requiredPhysicalStock[$lid]['bundle_context'];
+                        if ($bCtx) {
+                            throw new Exception(
+                                "{$bCtx['bundle_name']} tidak dapat dijual sebanyak {$bCtx['bundle_qty']} paket.\nPenyebab: Stok {$lRow['nama']} hanya tersedia {$avail} {$lRow['satuan_default']} (total dibutuhkan {$needed} {$lRow['satuan_default']})."
+                            );
+                        }
+                        throw new Exception("Stok tidak cukup untuk produk {$lRow['nama']}! Stok tersedia: {$avail} {$lRow['satuan_default']}, dibutuhkan: {$needed} {$lRow['satuan_default']}");
                     }
-                    throw new Exception("Stok tidak cukup untuk produk {$lRow['nama']}! Stok tersedia: {$avail} {$lRow['satuan_default']}, dibutuhkan: {$needed} {$lRow['satuan_default']}");
+                    if ($isOfflineSync === 1) {
+                        $needsStockOpname = 1;
+                        $negativeStockItems[] = "{$lRow['nama']} (butuh {$needed}, tersedia {$avail} {$lRow['satuan_default']})";
+                    }
                 }
 
                 $lockedStockMap[$lid] = [
@@ -406,28 +509,33 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $pajakRateLabel = $pajakPersen > 0 ? (rtrim(rtrim(number_format($pajakPersen, 2, '.', ''), '0'), '.') . '%') : '0%';
 
                 // Step 5: Save penjualan row (prepared statement)
+                $clientTxDbVal = ($client_tx_id !== '') ? $client_tx_id : null;
                 if ($payment_method === 'split') {
                     $insPj = $conn->prepare("INSERT INTO penjualan
                         (produk_id, jumlah, total, tax, dpp_total, pajak_persen_summary, pajak_status_inklusif,
-                         nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id,
+                         nomor_struk, client_tx_id, offline_created_at, is_offline_sync, needs_stock_opname,
+                         nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id,
                          metode_pembayaran, satuan_digunakan, biaya_ongkir, uang_tunai, uang_non_tunai, metode_non_tunai, diskon_transaksi)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     $insPj->bind_param(
-                        'iidddssssisiissdddsd',
+                        'iidddsssssiisisiissdddsd',
                         $product_id, $quantity, $totalLineInclTax, $pajakNominal, $dpp, $pajakRateLabel, $pajakMode,
-                        $receipt_number, $customer_name, $customer_level_id, $customer_level_name, $kasir_id, $shift_id_val,
+                        $receipt_number, $clientTxDbVal, $offlineCreatedAt, $isOfflineSync, $needsStockOpname,
+                        $customer_name, $customer_level_id, $customer_level_name, $kasir_id, $shift_id_val,
                         $payment_method, $satuan_digunakan, $biaya_ongkir, $split_cash, $split_non_tunai, $split_method, $diskon_transaksi
                     );
                 } else {
                     $insPj = $conn->prepare("INSERT INTO penjualan
                         (produk_id, jumlah, total, tax, dpp_total, pajak_persen_summary, pajak_status_inklusif,
-                         nomor_struk, nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id,
+                         nomor_struk, client_tx_id, offline_created_at, is_offline_sync, needs_stock_opname,
+                         nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id,
                          metode_pembayaran, satuan_digunakan, biaya_ongkir, diskon_transaksi)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     $insPj->bind_param(
-                        'iidddssssisiissdd',
+                        'iidddsssssiisisiissdd',
                         $product_id, $quantity, $totalLineInclTax, $pajakNominal, $dpp, $pajakRateLabel, $pajakMode,
-                        $receipt_number, $customer_name, $customer_level_id, $customer_level_name, $kasir_id, $shift_id_val,
+                        $receipt_number, $clientTxDbVal, $offlineCreatedAt, $isOfflineSync, $needsStockOpname,
+                        $customer_name, $customer_level_id, $customer_level_name, $kasir_id, $shift_id_val,
                         $payment_method, $satuan_digunakan, $biaya_ongkir, $diskon_transaksi
                     );
                 }
@@ -486,6 +594,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $newCompStock = $lockedStockMap[$compId]['stok'] - $qtySoldBase;
                         $lockedStockMap[$compId]['stok'] = $newCompStock;
                         $newStockInt = (int)round($newCompStock);
+                        if ($newStockInt < 0) {
+                            $needsStockOpname = 1;
+                        }
 
                         $upStk = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ?");
                         $upStk->bind_param('ii', $newStockInt, $compId);
@@ -519,6 +630,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $new_stock = $lockedStockMap[$product_id]['stok'] - $qty_berkurang;
                     $lockedStockMap[$product_id]['stok'] = $new_stock;
                     $newStockInt = (int)round($new_stock);
+                    if ($newStockInt < 0) {
+                        $needsStockOpname = 1;
+                    }
 
                     $updStockStmt = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ?");
                     $updStockStmt->bind_param("ii", $newStockInt, $product_id);
@@ -577,17 +691,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $taxModesUnique = array_values(array_unique($taxModesUsed));
             $pajakStatusOverall = count($taxModesUnique) === 1 ? $taxModesUnique[0] : (in_array('inclusive', $taxModesUnique, true) ? 'inclusive' : 'exclusive');
 
-            // Update shift kasir
+            // Update shift kasir safely via prepared statements
             if ($active_shift) {
                 $act_shift_id = (int)$active_shift['id'];
                 if ($payment_method === 'cash') {
-                    $conn->query("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + $total_transaction, kas_seharusnya = kas_seharusnya + $total_transaction WHERE id = $act_shift_id");
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + ?, kas_seharusnya = kas_seharusnya + ? WHERE id = ?");
+                    if ($shSt) { $shSt->bind_param('ddi', $total_transaction, $total_transaction, $act_shift_id); $shSt->execute(); $shSt->close(); }
                 } elseif ($payment_method === 'split') {
-                    $conn->query("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + $split_cash, total_penjualan_transfer = total_penjualan_transfer + $split_non_tunai, kas_seharusnya = kas_seharusnya + $split_cash WHERE id = $act_shift_id");
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + ?, total_penjualan_transfer = total_penjualan_transfer + ?, kas_seharusnya = kas_seharusnya + ? WHERE id = ?");
+                    if ($shSt) { $shSt->bind_param('dddi', $split_cash, $split_non_tunai, $split_cash, $act_shift_id); $shSt->execute(); $shSt->close(); }
                 } elseif ($payment_method === 'piutang') {
-                    $conn->query("UPDATE shift_kasir SET total_penjualan_piutang = total_penjualan_piutang + $total_transaction WHERE id = $act_shift_id");
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_piutang = total_penjualan_piutang + ? WHERE id = ?");
+                    if ($shSt) { $shSt->bind_param('di', $total_transaction, $act_shift_id); $shSt->execute(); $shSt->close(); }
                 } else {
-                    $conn->query("UPDATE shift_kasir SET total_penjualan_transfer = total_penjualan_transfer + $total_transaction WHERE id = $act_shift_id");
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_transfer = total_penjualan_transfer + ? WHERE id = ?");
+                    if ($shSt) { $shSt->bind_param('di', $total_transaction, $act_shift_id); $shSt->execute(); $shSt->close(); }
                 }
             }
 
@@ -621,12 +739,41 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 }
             }
 
+            // Record atomic idempotency row for offline sync inside the SAME transaction
+            $negNoteStr = !empty($negativeStockItems) ? implode('; ', $negativeStockItems) : '';
+            if ($client_tx_id !== '') {
+                $idemStmt = $conn->prepare("INSERT INTO penjualan_offline_sync (client_tx_id, nomor_struk, total, needs_stock_opname, negative_stock_note, kasir_id, offline_created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                if ($idemStmt) {
+                    $idemStmt->bind_param('ssdisis', $client_tx_id, $receipt_number, $total_rounded, $needsStockOpname, $negNoteStr, $kasir_id, $offlineCreatedAt);
+                    if (!$idemStmt->execute()) {
+                        $errNo = $idemStmt->errno ?: $conn->errno;
+                        $errMsg = $idemStmt->error ?: $conn->error;
+                        $idemStmt->close();
+                        throw new Exception($errMsg, (int)$errNo);
+                    }
+                    $idemStmt->close();
+                }
+            }
+
             // Step 10: COMMIT ACID Transaction before loyalty points/logs/response
             $conn->commit();
             $inTransaction = false;
+            if ($receiptLockAcquired) {
+                @$conn->query("SELECT RELEASE_LOCK('pos_receipt_seq_lock')");
+                $receiptLockAcquired = false;
+            }
 
             if ($kasir_id) {
                 logSale($conn, $kasir_id, $receipt_number, $total_rounded);
+                if ($needsStockOpname === 1 && !empty($negativeStockItems) && function_exists('logActivity')) {
+                    logActivity(
+                        $conn,
+                        $kasir_id,
+                        "PERINGATAN OPNAME (Sync Offline): Struk {$receipt_number} masuk dengan stok minus pada: " . $negNoteStr,
+                        'penjualan',
+                        $sale_ids[0] ?? null
+                    );
+                }
             }
 
             // Loyalty points
@@ -700,7 +847,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 'payment_method' => $payment_method,
                 'customer_phone' => $customer_phone,
                 'poin_didapat' => $points_awarded,
-                'customer_total_poin' => $total_customer_points
+                'customer_total_poin' => $total_customer_points,
+                'deduplicated' => false,
+                'is_offline_sync' => ($isOfflineSync === 1),
+                'needs_stock_opname' => ($needsStockOpname === 1),
+                'negative_stock_items' => $negativeStockItems
             ];
             if ($payment_method === 'split') {
                 $response_data['split_cash'] = $split_cash;
@@ -716,6 +867,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         } catch (Throwable $e) {
             if ($inTransaction) {
                 @$conn->rollback();
+            }
+            if (!empty($receiptLockAcquired)) {
+                @$conn->query("SELECT RELEASE_LOCK('pos_receipt_seq_lock')");
+            }
+            if ($client_tx_id !== '' && ((int)$e->getCode() === 1062 || stripos($e->getMessage(), 'uniq_client_tx_id') !== false || stripos($e->getMessage(), 'Duplicate entry') !== false)) {
+                $dupStmt = $conn->prepare("SELECT nomor_struk, total, needs_stock_opname, negative_stock_note FROM penjualan_offline_sync WHERE client_tx_id = ? LIMIT 1");
+                if ($dupStmt) {
+                    $dupStmt->bind_param('s', $client_tx_id);
+                    $dupStmt->execute();
+                    $dupRow = $dupStmt->get_result()->fetch_assoc();
+                    $dupStmt->close();
+                    if ($dupRow && !empty($dupRow['nomor_struk'])) {
+                        respond_json(true, 'Transaksi offline sudah tersinkronisasi sebelumnya (duplikat dicegah).', [
+                            'receipt_number' => $dupRow['nomor_struk'],
+                            'total' => (float)$dupRow['total'],
+                            'deduplicated' => true,
+                            'needs_stock_opname' => ((int)($dupRow['needs_stock_opname'] ?? 0) === 1),
+                            'negative_stock_note' => $dupRow['negative_stock_note'] ?? ''
+                        ]);
+                    }
+                }
             }
             respond_json(false, $e->getMessage(), [
                 'error' => (strpos(strtolower($e->getMessage()), 'stok') !== false) ? 'stock_not_enough' : 'transaction_failed'

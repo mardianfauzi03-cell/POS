@@ -371,7 +371,7 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
     .page-header {
         padding: 1.5rem 0;
     }

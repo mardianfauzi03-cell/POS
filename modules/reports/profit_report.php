@@ -25,7 +25,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Laporan Keuntungan - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -158,7 +158,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 </div>
             </div>
             <?php
-            $where_profit = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+            $where_profit = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date' AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.status = 'cancelled')";
             if ($selected_level_id !== null) {
                 $where_profit .= " AND level_pelanggan_id = $selected_level_id";
             }

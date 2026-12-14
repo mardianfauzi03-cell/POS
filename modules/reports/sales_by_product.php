@@ -68,7 +68,10 @@ if ($prod_opt_res) {
 $start_date_esc = $conn->real_escape_string($start_date);
 $end_date_esc = $conn->real_escape_string($end_date);
 
-$where = ["DATE(td.tanggal_transaksi) BETWEEN '$start_date_esc' AND '$end_date_esc'"];
+$where = [
+    "DATE(td.tanggal_transaksi) BETWEEN '$start_date_esc' AND '$end_date_esc'",
+    "NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')"
+];
 
 if ($search_nama !== '') {
     $search_esc = $conn->real_escape_string($search_nama);
@@ -181,7 +184,7 @@ if ($res) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Laporan Penjualan per Produk - <?php echo htmlspecialchars($nama_toko_report); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">

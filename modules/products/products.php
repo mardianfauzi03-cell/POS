@@ -176,6 +176,9 @@ if (!function_exists('getProductInitials')) {
                         <a href="bundles.php" class="btn btn-warning text-dark fw-semibold">
                             <i class="fas fa-boxes-stacked me-1"></i> Paket Bundling
                         </a>
+                        <a href="price_labels.php" class="btn btn-info text-white fw-semibold">
+                            <i class="fas fa-tags me-1"></i> Label Harga
+                        </a>
                     </div>
                 </div>
 
@@ -533,6 +536,7 @@ if (!function_exists('getProductInitials')) {
                     <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="mobileMenuMore" style="border-radius: 10px; font-size: 14px;">
                         <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="toggleSidebarMenuMobile()"><i class="fas fa-bars me-2 text-primary"></i> Menu Utama (Sidebar)</a></li>
                         <li><hr class="dropdown-divider my-1"></li>
+                        <li><a class="dropdown-item py-2" href="price_labels.php"><i class="fas fa-tags me-2 text-info"></i> Cetak Label Harga</a></li>
                         <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="exportDataBarang()"><i class="fas fa-file-excel me-2 text-success"></i> Export Excel</a></li>
                         <li><a class="dropdown-item py-2" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#modalImportExcel"><i class="fas fa-file-import me-2 text-primary"></i> Import Excel</a></li>
                         <li><hr class="dropdown-divider my-1"></li>
@@ -1484,7 +1488,7 @@ if (!function_exists('getProductInitials')) {
     <script src="../../assets/js/modules/products/products.js?v=<?php echo time(); ?>"></script>
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="../../assets/js/barcode-scanner.js?v=3.0"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
     <!-- SheetJS Excel Library & Product Excel Handler -->
     <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
     <script src="../../assets/js/modules/products/product-excel-handler.js"></script>

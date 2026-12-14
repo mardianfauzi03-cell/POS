@@ -7,6 +7,8 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 
 // Check menu access untuk pengiriman_antar_toko
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
@@ -157,6 +159,80 @@ try {
         
         $_SESSION['alert'] = ['type' => 'success', 'message' => 'Pengiriman berhasil dihapus'];
         header("Location: pengiriman_antar_toko.php");
+        exit;
+    } elseif ($action === 'cancel') {
+        header('Content-Type: application/json; charset=utf-8');
+        ensureCancelTransactionSchema($conn);
+        $auth = verifyAdminForCancellation($conn);
+        if (!$auth['ok']) {
+            http_response_code($auth['code']);
+            echo json_encode(['success' => false, 'message' => $auth['message']]);
+            exit;
+        }
+        $raw = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($raw)) $raw = $_POST;
+        $pengiriman_id = intval($raw['id'] ?? ($_GET['id'] ?? 0));
+        $reason = trim((string)($raw['cancel_reason'] ?? ''));
+        if ($pengiriman_id <= 0 || mb_strlen($reason, 'UTF-8') < 3) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'ID pengiriman dan alasan pembatalan (min. 3 karakter) wajib diisi.']);
+            exit;
+        }
+        $conn->begin_transaction();
+        try {
+            $chk = $conn->prepare("SELECT * FROM pengiriman_antar_toko WHERE id = ? FOR UPDATE");
+            $chk->bind_param('i', $pengiriman_id);
+            $chk->execute();
+            $deliv = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if (!$deliv) throw new Exception('Pengiriman tidak ditemukan.');
+            if ($deliv['status'] === 'Dibatalkan') throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' sudah dibatalkan sebelumnya.');
+            if ($deliv['status'] === 'Diterima') throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' sudah diterima oleh toko tujuan.');
+
+            $dStmt = $conn->prepare("SELECT * FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ?");
+            $dStmt->bind_param('i', $pengiriman_id);
+            $dStmt->execute();
+            $dRows = $dStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $dStmt->close();
+
+            $totalNominal = 0.0;
+            $restored = 0;
+            foreach ($dRows as $dr) {
+                $totalNominal += (float)($dr['subtotal'] ?? 0);
+                if ($deliv['status'] === 'Dikirim') {
+                    $pid = (int)($dr['produk_id'] ?? 0);
+                    $qtyKonv = (float)($dr['jumlah_konversi'] ?? 0);
+                    if ($qtyKonv <= 0) {
+                        $qtyKonv = (float)($dr['jumlah'] ?? 0) * max(0.001, (float)($dr['konversi_satuan'] ?? 1));
+                    }
+                    $qtyInt = (int)round($qtyKonv);
+                    if ($pid > 0 && $qtyInt > 0) {
+                        $upS = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
+                        $upS->bind_param('ii', $qtyInt, $pid);
+                        $upS->execute();
+                        $upS->close();
+                        $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $pid)->fetch_assoc();
+                        logStockMutation($conn, $pid, 'penyesuaian_stok', $deliv['nomor_pengiriman'], (float)$qtyInt, 0, (float)($sRes['stok'] ?? 0), (string)($dr['satuan'] ?? ($sRes['sat'] ?? 'pcs')), "Batal Pengiriman #{$deliv['nomor_pengiriman']}: {$reason}", $auth['user_id'], $auth['display_name']);
+                        $restored++;
+                    }
+                }
+            }
+
+            $up = $conn->prepare("UPDATE pengiriman_antar_toko SET status = 'Dibatalkan', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ?, diupdate_pada = NOW() WHERE id = ?");
+            $up->bind_param('issi', $auth['user_id'], $auth['display_name'], $reason, $pengiriman_id);
+            $up->execute();
+            $up->close();
+
+            $revNote = $deliv['status'] === 'Dikirim' ? "Stok dipulihkan ({$restored} item pengiriman)" : "Pengiriman Draft dibatalkan";
+            recordTransactionCancellation($conn, 'delivery', $deliv['nomor_pengiriman'], $totalNominal, $reason, $auth['user_id'], $auth['display_name'], $revNote);
+            $conn->commit();
+            logActivity($conn, $auth['user_id'], "BATAL PENGIRIMAN #{$deliv['nomor_pengiriman']} — Alasan: {$reason} | {$revNote}", 'pengiriman_antar_toko', $pengiriman_id);
+            echo json_encode(['success' => true, 'message' => "Pengiriman #{$deliv['nomor_pengiriman']} berhasil dibatalkan. {$revNote}"]);
+        } catch (Throwable $ce) {
+            $conn->rollback();
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => $ce->getMessage()]);
+        }
         exit;
     } 
     else if ($_SERVER['REQUEST_METHOD'] === 'POST') {

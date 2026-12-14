@@ -308,7 +308,14 @@ if ($action === 'job_status') {
 
 if ($action === 'enqueue_and_print') {
     $nomorStruk = trim((string)($rawInput['nomor_struk'] ?? ($_POST['nomor_struk'] ?? '')));
-    $jobType = in_array($rawInput['job_type'] ?? 'receipt', ['receipt', 'test', 'reprint'], true) ? $rawInput['job_type'] : 'receipt';
+    $docRef = trim((string)($rawInput['doc_ref'] ?? ($rawInput['document_ref'] ?? ($_POST['doc_ref'] ?? $nomorStruk))));
+    $docData = is_array($rawInput['doc_data'] ?? null) ? $rawInput['doc_data'] : [];
+    $allowedJobTypes = ['receipt', 'test', 'reprint', 'purchase', 'po', 'delivery', 'retur', 'piutang', 'shift', 'setoran', 'report', 'label'];
+    $requestedJobType = strtolower(trim((string)($rawInput['job_type'] ?? 'receipt')));
+    $jobType = in_array($requestedJobType, $allowedJobTypes, true) ? $requestedJobType : 'receipt';
+    if ($nomorStruk === '' && $docRef !== '' && in_array($jobType, ['purchase', 'po', 'delivery', 'retur', 'piutang', 'shift', 'setoran', 'report', 'label'], true)) {
+        $nomorStruk = strtoupper($jobType) . '-' . substr(preg_replace('/[^A-Za-z0-9\-_]/', '', $docRef), 0, 40);
+    }
     $clientDevice = trim((string)($rawInput['client_device'] ?? 'desktop'));
     $reqDeviceUid = androidPrinterSanitizeDeviceUid($rawInput['device_uid'] ?? '');
     $terminalKey = androidPrinterSanitizeTerminalKey($rawInput['terminal_key'] ?? '');
@@ -344,17 +351,24 @@ if ($action === 'enqueue_and_print') {
             ], 409);
         }
         $btDevice = $btResolved['device'];
-        if (empty($btDevice['printer_address']) && $jobType !== 'test') {
-            // Still allow queuing if device reports printer shortly, or inform user clearly if disconnected
-            if (($btDevice['connection_status'] ?? '') !== 'connected') {
-                pj_send([
-                    'success' => false,
-                    'status' => 'failed',
-                    'target_mode' => 'android_bluetooth',
-                    'device_uid' => $btDevice['device_uid'],
-                    'error' => 'HP Android (' . ($btDevice['device_name'] ?: $btDevice['device_uid']) . ') belum terhubung ke printer Bluetooth. Buka aplikasi POS Universal Bluetooth Printer lalu hubungkan printer.'
-                ], 409);
-            }
+        $btOnline = function_exists('androidPrinterIsDeviceOnline') ? androidPrinterIsDeviceOnline($btDevice, 45) : true;
+        if (!$btOnline) {
+            pj_send([
+                'success' => false,
+                'status' => 'failed',
+                'target_mode' => 'android_bluetooth',
+                'device_uid' => $btDevice['device_uid'],
+                'error' => 'Aplikasi Android Bluetooth Printer (' . ($btDevice['device_name'] ?: $btDevice['device_uid']) . ') sedang offline. Buka aplikasi printer di HP Android terlebih dahulu.'
+            ], 409);
+        }
+        if (($btDevice['connection_status'] ?? '') !== 'connected') {
+            pj_send([
+                'success' => false,
+                'status' => 'failed',
+                'target_mode' => 'android_bluetooth',
+                'device_uid' => $btDevice['device_uid'],
+                'error' => 'HP Android (' . ($btDevice['device_name'] ?: $btDevice['device_uid']) . ') belum terhubung ke printer Bluetooth. Buka aplikasi POS Universal Bluetooth Printer lalu hubungkan printer.'
+            ], 409);
         }
     }
 
@@ -390,7 +404,7 @@ if ($action === 'enqueue_and_print') {
                     'job_uid' => $exJob['job_uid'],
                     'status' => 'uncertain',
                     'error' => $exJob['uncertain_reason'] ?: 'Status cetak sebelumnya belum pasti (terputus saat kirim). Periksa struk fisik sebelum menekan Cetak Ulang Manual.'
-                ]);
+                ], 409);
             }
             pj_send([
                 'success' => true,
@@ -401,11 +415,42 @@ if ($action === 'enqueue_and_print') {
                 'message' => 'Cetak otomatis sudah tercatat (' . $exJob['status'] . '), dicegah dari cetak ganda.'
             ]);
         }
+    } elseif ($jobType === 'reprint' && $nomorStruk !== '' && empty($rawInput['confirm_reprint_uncertain'])) {
+        $uChk = $conn->prepare("SELECT job_uid, uncertain_reason FROM print_jobs WHERE nomor_struk = ? AND status = 'uncertain' ORDER BY id DESC LIMIT 1");
+        if ($uChk) {
+            $uChk->bind_param('s', $nomorStruk);
+            $uChk->execute();
+            $uncJob = $uChk->get_result()->fetch_assoc();
+            $uChk->close();
+            if ($uncJob) {
+                pj_send([
+                    'success' => false,
+                    'uncertain' => true,
+                    'job_uid' => $uncJob['job_uid'],
+                    'status' => 'uncertain',
+                    'error' => $uncJob['uncertain_reason'] ?: 'Terdapat percobaan cetak sebelumnya yang statusnya belum pasti. Periksa kertas struk sebelum mencetak ulang.'
+                ], 409);
+            }
+        }
+    }
+
+    if (!in_array((int)$paperWidth, [50, 53, 58, 65, 80], true)) {
+        $pw = (int)$paperWidth;
+        if ($pw <= 51) { $paperWidth = 50; }
+        elseif ($pw <= 55) { $paperWidth = 53; }
+        elseif ($pw <= 61) { $paperWidth = 58; }
+        elseif ($pw <= 72) { $paperWidth = 65; }
+        else { $paperWidth = 80; }
     }
 
     // Build ESC/POS binary using unified helpers/receipt_formatter.php
     if ($jobType === 'test') {
         $rawEscPos = buildEscPosTestBinary($settings['nama_toko'] ?? 'POS Toko Beras', $printerName ?: ($lanIp ?: 'Default'), $paperWidth, $autoCut);
+    } elseif (in_array($jobType, ['purchase', 'po', 'delivery', 'retur', 'piutang', 'shift', 'setoran', 'report', 'label'], true)) {
+        $rawEscPos = buildEscPosDocumentBinary($conn, $jobType, $docRef, $settings, $docData, $paperWidth, $copies, $autoCut);
+        if (!$rawEscPos) {
+            pj_send(['success' => false, 'error' => 'Data dokumen cetak (' . $jobType . ') tidak ditemukan atau kosong'], 404);
+        }
     } else {
         if ($nomorStruk === '') {
             pj_send(['success' => false, 'error' => 'Nomor struk wajib diisi'], 400);
@@ -588,6 +633,25 @@ if ($action === 'retry_job') {
             pj_send(['success' => false, 'status' => 'failed', 'error' => $btResolved['error']], 409);
         }
         $btDev = $btResolved['device'];
+        $btOnline = function_exists('androidPrinterIsDeviceOnline') ? androidPrinterIsDeviceOnline($btDev, 45) : true;
+        if (!$btOnline) {
+            pj_send([
+                'success' => false,
+                'status' => 'failed',
+                'target_mode' => 'android_bluetooth',
+                'device_uid' => $btDev['device_uid'],
+                'error' => 'Aplikasi Android Bluetooth Printer (' . ($btDev['device_name'] ?: $btDev['device_uid']) . ') sedang offline. Buka aplikasi printer di HP Android terlebih dahulu.'
+            ], 409);
+        }
+        if (($btDev['connection_status'] ?? '') !== 'connected') {
+            pj_send([
+                'success' => false,
+                'status' => 'failed',
+                'target_mode' => 'android_bluetooth',
+                'device_uid' => $btDev['device_uid'],
+                'error' => 'HP Android (' . ($btDev['device_name'] ?: $btDev['device_uid']) . ') belum terhubung ke printer Bluetooth.'
+            ], 409);
+        }
         $up = $conn->prepare("UPDATE print_jobs SET status='queued', device_id=?, device_uid=?, printer_name=?, printer_address=?, printer_protocol=?, lease_token=NULL, leased_until=NULL, retry_count=retry_count+1, error_message=NULL, uncertain_reason=NULL, updated_at=NOW() WHERE job_uid=?");
         $pName = $btDev['printer_name'] ?: ($btDev['device_name'] ?: 'Android Bluetooth');
         $up->bind_param('isssss', $btDev['id'], $btDev['device_uid'], $pName, $btDev['printer_address'], $btDev['printer_protocol'], $jobUid);

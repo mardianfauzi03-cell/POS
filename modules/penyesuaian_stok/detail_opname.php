@@ -113,12 +113,12 @@ while ($row = $result_detail->fetch_assoc()) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Detail Stok Opname - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
-    <link href="../../assets/css/barcode-scanner.css" rel="stylesheet">
+    <link href="../../assets/css/barcode-scanner.css?v=20261214" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         @media (max-width: 1024px) { .main-content { margin-left: 0; } }
@@ -1033,7 +1033,7 @@ while ($row = $result_detail->fetch_assoc()) {
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="../../assets/js/barcode-scanner.js?v=3.2"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
     <script>
         const opnameHeaderInfo = {
             nomor: <?php echo json_encode($opname['nomor_opname'] ?? '-'); ?>,
@@ -1827,9 +1827,13 @@ while ($row = $result_detail->fetch_assoc()) {
                 if (e) e.preventDefault();
                 const scanOptions = {
                     title: 'Scan Barcode Produk (Stok Opname)',
-                    closeOnScan: true,
-                    onScan: function(decodedText) {
-                        handleScannedBarcode(decodedText);
+                    allowModeSwitch: true,
+                    onScan: function(decodedText, _res, meta) {
+                        if (meta && meta.mode === 'single' && typeof meta.runAfterClose === 'function') {
+                            meta.runAfterClose(function() { handleScannedBarcode(decodedText); });
+                        } else {
+                            handleScannedBarcode(decodedText);
+                        }
                     }
                 };
 
@@ -2258,9 +2262,13 @@ while ($row = $result_detail->fetch_assoc()) {
                         setTimeout(() => {
                             const scanOptions = {
                                 title: 'Scan Barcode Produk (Stok Opname)',
-                                closeOnScan: true,
-                                onScan: function(decodedText) {
-                                    handleScannedBarcode(decodedText);
+                                allowModeSwitch: true,
+                                onScan: function(decodedText, _res, meta) {
+                                    if (meta && meta.mode === 'single' && typeof meta.runAfterClose === 'function') {
+                                        meta.runAfterClose(function() { handleScannedBarcode(decodedText); });
+                                    } else {
+                                        handleScannedBarcode(decodedText);
+                                    }
                                 }
                             };
                             if (typeof window.openCameraBarcodeScanner === 'function') {

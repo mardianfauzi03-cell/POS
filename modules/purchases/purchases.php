@@ -7,6 +7,8 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/cancel_transaction_helper.php';
+ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'purchases'
 enforceMenuAccess($conn, 'purchases');
@@ -84,7 +86,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Pembelian - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -295,6 +297,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         <button type="button" class="mobile-crud-pill" data-status-filter="paid">Lunas</button>
                         <button type="button" class="mobile-crud-pill" data-status-filter="partial">Sebagian</button>
                         <button type="button" class="mobile-crud-pill" data-status-filter="pending">Pending</button>
+                        <button type="button" class="mobile-crud-pill" data-status-filter="cancelled">Dibatalkan</button>
+                        <button type="button" class="mobile-crud-pill" onclick="if(window.POSCancelTx) POSCancelTx.openHistoryModal('pembelian');"><i class="fas fa-history me-1"></i>Riwayat Batal</button>
                     </div>
                 </div>
             </div>
@@ -326,7 +330,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         {$unit_count_expr} as total_unit_types,
                         {$unit_name_expr} as unit_name,
                         SUM(p.total_biaya) as total_cost,
-                        p.status_pembayaran as status_pembayaran
+                        p.status_pembayaran as status_pembayaran,
+                        COALESCE(MAX(p.status), 'completed') as pur_status,
+                        MAX(p.cancel_reason) as cancel_reason,
+                        MAX(p.cancelled_by_name) as cancelled_by_name,
+                        MAX(p.cancelled_at) as cancelled_at
                     FROM pembelian p 
                     LEFT JOIN pemasok s ON p.pemasok_id = s.id 
                     WHERE p.nomor_pembelian IS NOT NULL
@@ -347,8 +355,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 $dLabel = $ts ? date('d/m/Y', $ts) : '-';
                 $dayNum = $ts ? date('d', $ts) : '--';
                 $timeStr = $ts ? date('H:i', $ts) : '';
-                $statusVal = (string)($row['status_pembayaran'] ?? 'pending');
-                $statusText = $statusVal === 'paid' ? 'Lunas' : ($statusVal === 'partial' ? 'Sebagian' : 'Pending');
+                $purStatus = strtolower((string)($row['pur_status'] ?? 'completed'));
+                $isCancelled = ($purStatus === 'cancelled');
+                $statusVal = $isCancelled ? 'cancelled' : (string)($row['status_pembayaran'] ?? 'pending');
+                $statusText = $isCancelled ? 'Dibatalkan' : ($statusVal === 'paid' ? 'Lunas' : ($statusVal === 'partial' ? 'Sebagian' : 'Pending'));
                 $noSjRaw = (string)($row['nomor_pembelian'] ?? '');
                 $supRaw = (string)(($row['supplier'] ?? '') !== '' ? $row['supplier'] : 'Tanpa Supplier');
                 $totalCost = (float)($row['total_cost'] ?? 0);
@@ -366,9 +376,13 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     'supplier' => $supRaw,
                     'total_cost' => $totalCost,
                     'status' => $statusVal,
+                    'is_cancelled' => $isCancelled,
+                    'cancel_reason' => (string)($row['cancel_reason'] ?? ''),
+                    'cancelled_by_name' => (string)($row['cancelled_by_name'] ?? ''),
+                    'cancelled_at' => (string)($row['cancelled_at'] ?? ''),
                     'status_text' => $statusText,
                     'time' => $timeStr,
-                    'search' => strtolower($noSjRaw . ' ' . $supRaw . ' ' . $statusText . ' ' . $dLabel)
+                    'search' => strtolower($noSjRaw . ' ' . $supRaw . ' ' . $statusText . ' ' . $dLabel . ($isCancelled ? ' dibatalkan cancelled' : ''))
                 ];
             }
             ?>
@@ -420,8 +434,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     <?php
                     if (!empty($purchaseRows)) {
                         foreach ($purchaseRows as $row) {
-                            $status_class = $row['status_pembayaran'] == 'paid' ? 'success' : ($row['status_pembayaran'] == 'partial' ? 'warning' : 'danger');
-                            $status_text = $row['status_pembayaran'] == 'paid' ? 'Lunas' : ($row['status_pembayaran'] == 'partial' ? 'Sebagian' : 'Pending');
+                            $isPurCancelled = (strtolower((string)($row['pur_status'] ?? 'completed')) === 'cancelled');
+                            $status_class = $isPurCancelled ? 'danger' : ($row['status_pembayaran'] == 'paid' ? 'success' : ($row['status_pembayaran'] == 'partial' ? 'warning' : 'danger'));
+                            $status_text = $isPurCancelled ? 'Dibatalkan' : ($row['status_pembayaran'] == 'paid' ? 'Lunas' : ($row['status_pembayaran'] == 'partial' ? 'Sebagian' : 'Pending'));
+                            $data_status = $isPurCancelled ? 'cancelled' : (string)($row['status_pembayaran'] ?? 'pending');
                             $qty_summary = format_purchase_summary_qty(
                                 $row['total_qty_original'] ?? 0,
                                 $row['total_unit_types'] ?? 0,
@@ -432,12 +448,12 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                             $qty_breakdown = build_purchase_unit_breakdown($conn, $row['nomor_pembelian'] ?? '', $has_satuan_digunakan);
                             $tooltip_text = $qty_breakdown !== '' ? ('Detail satuan: ' . $qty_breakdown) : ('Ringkasan qty: ' . $qty_summary);
                             
-                            echo "<tr data-status='" . htmlspecialchars((string)($row['status_pembayaran'] ?? 'pending')) . "'>";
+                            echo "<tr data-status='" . htmlspecialchars($data_status) . "'" . ($isPurCancelled ? " class='table-secondary opacity-75'" : "") . ">";
                             echo "<td data-label='No SJ'><strong>" . htmlspecialchars($row["nomor_pembelian"]) . "</strong></td>";
                             echo "<td data-label='Tanggal'>" . date('d/m/Y H:i:s', strtotime($row["tanggal_pembelian"])) . "</td>";
                             echo "<td data-label='Supplier'>" . htmlspecialchars($row["supplier"]) . "</td>";
                             echo "<td data-label='Total Item'><span class='qty-summary-hover' data-bs-toggle='tooltip' data-bs-placement='top' data-bs-title='" . htmlspecialchars($tooltip_text, ENT_QUOTES, 'UTF-8') . "'>" . htmlspecialchars($qty_summary) . "</span></td>";
-                            echo "<td data-label='Total Biaya'><strong style='color: #4f46e5;'>Rp " . number_format($row["total_cost"], 0, ',', '.') . "</strong></td>";
+                            echo "<td data-label='Total Biaya'><strong style='color: " . ($isPurCancelled ? "#64748b; text-decoration: line-through;" : "#4f46e5;") . "'>Rp " . number_format($row["total_cost"], 0, ',', '.') . "</strong></td>";
                             echo "<td data-label='Status'><span class='badge bg-{$status_class}'>{$status_text}</span></td>";
                             echo "<td data-label='Action'>
                                     <div class='btn-group'>
@@ -474,9 +490,21 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 </div>
                 <div class="modal-body">
                     <form id="purchaseForm">
+                        <!-- Notifikasi Draft Belum Diselesaikan -->
+                        <div class="pos-txn-draft-banner" id="purchaseDraftBanner" style="display: none;">
+                            <div>
+                                <i class="fas fa-history me-1 text-warning"></i>
+                                <span id="purchaseDraftBannerText">Ada draft transaksi pembelian yang belum diselesaikan.</span>
+                            </div>
+                            <div class="draft-actions">
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="discardPurchaseDraft()" title="Hapus draft">
+                                    <i class="fas fa-trash-alt me-1"></i>Hapus Draft
+                                </button>
+                            </div>
+                        </div>
                         <!-- Header Info -->
                         <div class="row g-2 mb-3">
-                            <div class="col-7 col-md-4">
+                            <div class="col-7 col-md-4" id="purchaseNoSjGroup">
                                 <label class="form-label mb-1"><strong>No SJ</strong> <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control form-control-sm" id="noSJ" name="no_sj" placeholder="SJ-..." required>
                                 <small class="text-info d-none d-md-block">✓ Nomor digunakan apa adanya. Pastikan UNIK!</small>
@@ -485,7 +513,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     <label class="form-check-label small" for="autoNoSJ">Otomatis</label>
                                 </div>
                             </div>
-                            <div class="col-5 col-md-4">
+                            <div class="col-5 col-md-4" id="purchaseDateGroup">
                                 <label class="form-label mb-1"><strong>Tanggal</strong></label>
                                 <input type="datetime-local" class="form-control form-control-sm" id="purchaseDate" name="purchase_date" value="<?php echo date('Y-m-d\TH:i:s'); ?>" step="1" required>
                             </div>
@@ -621,11 +649,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                             <option value="">-- Pilih Satuan --</option>
                                         </select>
                                     </div>
-                                    <div class="col-6 col-md-2">
+                                    <div class="col-6 col-md-2 pos-txn-desktop-only-field" id="purchaseCostCol">
                                         <label class="form-label mb-1">Harga Beli</label>
                                         <input type="number" class="form-control" id="productCost" placeholder="0" min="0" step="0.01">
                                     </div>
-                                    <div class="col-6 col-md-2">
+                                    <div class="col-6 col-md-2 pos-txn-desktop-only-field" id="purchaseSellCol">
                                         <label class="form-label mb-1">Harga Jual</label>
                                         <input type="number" class="form-control" id="productSell" placeholder="0" min="0" step="0.01">
                                     </div>
@@ -647,7 +675,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 </div>
                                 <div class="row mt-2">
                                     <div class="col-12 col-md-3 ms-auto">
-                                        <button type="button" class="btn btn-success w-100" id="addToCartBtn" onclick="addToCart()" style="min-height: 40px;">
+                                        <button type="button" class="btn btn-success w-100" id="addToCartBtn" style="min-height: 40px;">
                                             <i class="fas fa-plus me-1"></i> Tambah ke Keranjang
                                         </button>
                                     </div>
@@ -757,7 +785,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                             <i class="fas fa-shopping-cart me-1"></i>Lihat Item
                         </button>
                     </div>
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-outline-danger" id="btnResetPurchaseDraft" onclick="discardPurchaseDraft()">
+                        <i class="fas fa-trash-alt me-1"></i> Reset
+                    </button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
                     <button type="button" class="btn btn-primary" id="btnSubmitPurchase" onclick="submitPurchase()">
                         <i class="fas fa-save"></i> Simpan Pembelian
                     </button>
@@ -781,8 +812,13 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer flex-wrap gap-2">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    <?php if (strtolower((string)($_SESSION['role'] ?? '')) === 'admin'): ?>
+                    <button type="button" class="btn btn-danger" id="btnCancelPurchaseModal" style="display:none;">
+                        <i class="fas fa-ban me-1"></i> Batalkan Pembelian
+                    </button>
+                    <?php endif; ?>
                     <button type="button" class="btn btn-success" id="btnPrintFromDetailModal" onclick="if (window.CURRENT_DETAIL_NO_SJ) printExisting(window.CURRENT_DETAIL_NO_SJ);">
                         <i class="fas fa-print me-1"></i> Cetak
                     </button>
@@ -1250,26 +1286,20 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             }
             
             const htmlContent = receiptContent.innerHTML;
-            const printerName = window.PRINTER_CONFIG_PURCHASE.printerName;
-            const printerType = window.PRINTER_CONFIG_PURCHASE.printerType;
+            const noSjEl = receiptContent.textContent ? receiptContent.textContent.match(/SJ-[A-Za-z0-9\-]+/) : null;
+            const noSj = noSjEl ? noSjEl[0] : '';
 
-            if (printerType === 'large' && !printerName) {
-                alert('Nama printer besar belum dipilih di Pengaturan Printer. Silakan pilih printer besar terlebih dahulu.');
+            const printBtn = document.querySelector('#receiptPurchaseModal button[onclick*="printPurchaseReceipt"]');
+            if (typeof window.printPurchaseHtmlSafe === 'function') {
+                window.printPurchaseHtmlSafe(htmlContent, noSj, true, printBtn);
                 return;
             }
 
-            if (typeof PrintServiceClient !== 'undefined' && printerName) {
-                console.log('[printPurchaseReceipt] Sending to PrintServiceClient');
-                PrintServiceClient.sendToPrinter({
-                    printerName: printerName,
-                    htmlContent: htmlContent,
-                    printerType: printerType
-                });
+            if (typeof PrintServiceClient !== 'undefined' && typeof PrintServiceClient.printViaBrowser === 'function') {
+                PrintServiceClient.printViaBrowser(htmlContent);
                 return;
             }
-            
-            // PrintServiceClient not available - use browser print fallback
-            console.log('[printPurchaseReceipt] PrintServiceClient not available, using browser print');
+
             fallbackBrowserPrintPurchase(htmlContent);
         }
         
@@ -1359,7 +1389,9 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     
     <script src="../../assets/js/common.js"></script>
-    <script src="../../assets/js/print-service-client.js"></script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
+    <script src="../../assets/js/cancel-transaction-modal.js?v=20261214"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
@@ -1424,9 +1456,17 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 btnScanProduct.addEventListener('click', function(e) {
                     e.preventDefault();
                     if (typeof window.openCameraBarcodeScanner === 'function') {
+                        let lastScanMatched = false;
                         window.openCameraBarcodeScanner({
-                            closeOnScan: true,
-                            onScan: function(barcode) {
+                            title: 'Scan Barcode Produk Pembelian',
+                            allowModeSwitch: true,
+                            restoreFocusTo: function() {
+                                if (lastScanMatched) return document.getElementById('productQty');
+                                const mobSearch = document.getElementById('mobilePurchaseCatalogSearch');
+                                if (mobSearch && mobSearch.offsetParent !== null) return mobSearch;
+                                return document.getElementById('productSearchInput');
+                            },
+                            onScan: function(barcode, _res, meta) {
                                 const cleanBarcode = (barcode || '').trim().toLowerCase();
                                 const selectEl = document.getElementById('productSelect');
                                 if (!selectEl) return;
@@ -1436,24 +1476,31 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     const opt = selectEl.options[i];
                                     const bCode = (opt.getAttribute('data-barcode') || '').toLowerCase();
                                     const kCode = (opt.getAttribute('data-kode') || '').toLowerCase();
-                                    const text = (opt.textContent || '').toLowerCase();
-
-                                    if (bCode === cleanBarcode || kCode === cleanBarcode || text.indexOf(cleanBarcode) !== -1) {
+                                    if (bCode === cleanBarcode || kCode === cleanBarcode) {
                                         matchedOption = opt;
                                         break;
                                     }
                                 }
 
                                 if (matchedOption) {
+                                    lastScanMatched = true;
                                     selectEl.value = matchedOption.value;
                                     selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                                    const sugg = document.getElementById('productSuggestions');
+                                    if (sugg) sugg.style.display = 'none';
+                                    const mobSearch = document.getElementById('mobilePurchaseCatalogSearch');
+                                    if (mobSearch) mobSearch.value = '';
+                                    if (typeof renderMobilePurchaseCatalog === 'function') renderMobilePurchaseCatalog();
+
                                     const qtyInput = document.getElementById('productQty');
                                     if (qtyInput) {
                                         qtyInput.value = '';
-                                        qtyInput.focus();
                                     }
                                 } else {
-                                    alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                                    lastScanMatched = false;
+                                    const showNotFound = () => alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                                    if (meta && typeof meta.runAfterClose === 'function') meta.runAfterClose(showNotFound);
+                                    else showNotFound();
                                 }
                             }
                         });
@@ -1490,7 +1537,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         return matchQ && matchS;
                     });
                     if (matched.length === 0) return null;
-                    const sum = matched.reduce(function(acc, inv) { return acc + (Number(inv.total_cost) || 0); }, 0);
+                    const sum = matched.reduce(function(acc, inv) {
+                        if (inv.is_cancelled && activeStatusFilter !== 'cancelled') return acc;
+                        return acc + (Number(inv.total_cost) || 0);
+                    }, 0);
                     return {
                         dateKey: g.dateKey,
                         dateLabel: g.dateLabel,
@@ -1552,16 +1602,16 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         if (invoicesEmpty) invoicesEmpty.style.display = 'none';
                         invoicesList.innerHTML = currentGroup.invoices.map(function(inv) {
                             const initials = escPur((inv.supplier || 'SP').substring(0, 2).toUpperCase());
-                            const toneClass = inv.status === 'paid' ? 'tone-success' : (inv.status === 'partial' ? 'tone-warning' : 'tone-danger');
+                            const toneClass = inv.is_cancelled ? 'tone-danger' : (inv.status === 'paid' ? 'tone-success' : (inv.status === 'partial' ? 'tone-warning' : 'tone-danger'));
                             return `
-                                <div class="mobile-report-item" data-pur-no-sj="${escPur(inv.no_sj)}">
+                                <div class="mobile-report-item ${inv.is_cancelled ? 'opacity-75' : ''}" data-pur-no-sj="${escPur(inv.no_sj)}">
                                     <div class="report-avatar ${toneClass}">${initials}</div>
                                     <div class="report-info">
-                                        <div class="report-title">${escPur(inv.no_sj)}</div>
+                                        <div class="report-title">${escPur(inv.no_sj)} ${inv.is_cancelled ? '<span class="badge bg-danger ms-1" style="font-size:10px;">DIBATALKAN</span>' : ''}</div>
                                         <div class="report-sub-badge">${escPur(inv.supplier)} &bull; ${escPur(inv.status_text)}</div>
                                     </div>
                                     <div class="report-meta-right">
-                                        <div class="report-metric-top" style="color: #4f46e5;">${formatRpPur(inv.total_cost)}</div>
+                                        <div class="report-metric-top" style="color: ${inv.is_cancelled ? '#64748b; text-decoration: line-through;' : '#4f46e5'};">${formatRpPur(inv.total_cost)}</div>
                                         <div class="report-metric-bottom" style="font-size: 11.5px; color: #64748b;">${escPur(inv.time)} <i class="fas fa-chevron-right ms-1"></i></div>
                                     </div>
                                 </div>
@@ -1642,8 +1692,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     e.preventDefault();
                     if (typeof window.openCameraBarcodeScanner === 'function') {
                         window.openCameraBarcodeScanner({
+                            title: 'Scan Cari Pembelian',
                             targetInput: '#searchPurchaseTable',
-                            closeOnScan: true,
+                            allowModeSwitch: false,
+                            restoreFocusTo: '#searchPurchaseTable',
                             onScan: function(code) {
                                 if (searchInput) {
                                     searchInput.value = code;
@@ -1857,6 +1909,6 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     </script>
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="../../assets/js/barcode-scanner.js?v=3.0"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
 </body>
 </html>

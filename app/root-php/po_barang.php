@@ -323,6 +323,18 @@ if ($po_result) {
                         </div>
                         <div class="card-body">
                             <form id="po-form" method="POST" action="process_po_barang.php">
+                                <!-- Notifikasi Draft PO Belum Diselesaikan -->
+                                <div class="pos-txn-draft-banner" id="poDraftBanner" style="display: none;">
+                                    <div>
+                                        <i class="fas fa-history me-1 text-warning"></i>
+                                        <span id="poDraftBannerText">Ada draft PO barang yang belum diselesaikan.</span>
+                                    </div>
+                                    <div class="draft-actions">
+                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="discardPoDraft()" title="Hapus draft">
+                                            <i class="fas fa-trash-alt me-1"></i>Hapus Draft
+                                        </button>
+                                    </div>
+                                </div>
                                 <input type="hidden" name="items_json" id="po_items_json" value="[]">
                                 <!-- Header Info -->
                                 <div class="row g-2 mb-3">
@@ -850,138 +862,7 @@ if ($po_result) {
             }
         }
 
-        function buildPoItemsFromForm() {
-            if (typeof poCart !== 'undefined' && Array.isArray(poCart) && poCart.length > 0) {
-                return poCart.map(function(item) {
-                    const konversi = parsePoNumber(item.konversi_satuan, 1);
-                    const qty = parsePoNumber(item.jumlah, 0);
-                    const price = parsePoNumber(item.harga_satuan, 0);
-                    return {
-                        produk_id: parseInt(item.produk_id, 10),
-                        nama_produk: item.nama_produk || '',
-                        jumlah: qty,
-                        satuan: item.satuan || 'unit',
-                        satuan_id: item.satuan_id ? parseInt(item.satuan_id, 10) : null,
-                        produk_satuan_id: item.produk_satuan_id ? parseInt(item.produk_satuan_id, 10) : null,
-                        konversi_satuan: konversi > 0 ? konversi : 1,
-                        jumlah_konversi: parsePoNumber(item.jumlah_konversi, qty * (konversi > 0 ? konversi : 1)),
-                        harga_satuan: price,
-                        subtotal: parsePoNumber(item.subtotal, qty * price)
-                    };
-                });
-            }
-
-            const items = [];
-
-            $('#po-items-container').find('.po-item-row').each(function() {
-                const produkId = $(this).find('.produk-select').val();
-                const jumlah = parsePoNumber($(this).find('.jumlah-input').val(), 0);
-                const $satuanOption = $(this).find('.satuan-input option:selected');
-                const satuan = $satuanOption.val() || '';
-                const satuanIdRaw = $satuanOption.data('satuan-id');
-                const satuanId = (satuanIdRaw === '' || typeof satuanIdRaw === 'undefined' || satuanIdRaw === null) ? null : parseInt(satuanIdRaw, 10);
-                const konversi = parsePoNumber($satuanOption.data('konversi'), 1);
-                const hargaSatuan = parsePoNumber($(this).find('.harga-satuan-input').val(), 0);
-
-                if (produkId && jumlah > 0 && hargaSatuan > 0) {
-                    items.push({
-                        produk_id: parseInt(produkId, 10),
-                        jumlah: jumlah,
-                        satuan: satuan,
-                        satuan_id: Number.isFinite(satuanId) ? satuanId : null,
-                        konversi_satuan: konversi > 0 ? konversi : 1,
-                        jumlah_konversi: jumlah * (konversi > 0 ? konversi : 1),
-                        harga_satuan: hargaSatuan,
-                        subtotal: jumlah * hargaSatuan
-                    });
-                }
-            });
-
-            return items;
-        }
-        
-        // Override form submission untuk AJAX
-        $(function() {
-            $('#po-form').off('submit').on('submit', function(e) {
-                e.preventDefault();
-
-                if (isPoSubmitting) {
-                    return;
-                }
-
-                const items = buildPoItemsFromForm();
-                if (items.length === 0) {
-                    alert('❌ Lengkapi data produk (produk, jumlah, dan harga satuan wajib diisi)!');
-                    return;
-                }
-
-                isPoSubmitting = true;
-                const $submitBtn = $('#simpan-po-btn');
-                $submitBtn.prop('disabled', true);
-
-                $(this).find('input[name="items_json"]').remove();
-                $(this).append(
-                    $('<input>', {
-                        type: 'hidden',
-                        name: 'items_json',
-                        value: JSON.stringify(items)
-                    })
-                );
-            
-                const formData = new FormData(this);
-            
-                $.ajax({
-                    url: 'process_po_barang.php',
-                    type: 'POST',
-                    dataType: 'json',
-                    data: formData,
-                    processData: false,
-                    contentType: false,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    success: function(response) {
-                        if (response.success) {
-                            currentPoData = response;
-                            showPrintModal(response.po, response.items);
-                            
-                            // Reset form & cart setelah sukses simpan
-                            if (typeof poCart !== 'undefined') {
-                                poCart = [];
-                                if (typeof renderPoCart === 'function') {
-                                    renderPoCart();
-                                }
-                            }
-                            $('#po-form')[0].reset();
-                            $('#tanggal_po').val(new Date().toISOString().slice(0, 10));
-                            $('#entryPoSearchInput').val('').removeData('selected-id').removeData('selected-name');
-                            $('#entryPoProductSelect').val('');
-                            $('#entryPoUnit').empty().append('<option value="">-- Satuan --</option>');
-                            $('#entryPoPriceInfo').text('');
-                            $('#poTotalSummary').text('Rp 0');
-                            $('#total_harga').val('0');
-
-                            // Show success message
-                            alert('✅ ' + response.message);
-                        } else {
-                            alert('❌ Error: ' + response.message);
-                        }
-                    },
-                    error: function(xhr) {
-                        let errorMsg = 'Terjadi kesalahan saat menyimpan PO';
-                        try {
-                            const response = JSON.parse(xhr.responseText);
-                            errorMsg = response.message || errorMsg;
-                        } catch(e) {}
-                        alert('❌ ' + errorMsg);
-                    },
-                    complete: function() {
-                        isPoSubmitting = false;
-                        $submitBtn.prop('disabled', false);
-                    }
-                });
-            });
-        });
+        // Submit handler & draft PO dikelola terpusat di assets/js/modules/delivery/po-barang.js
 
         // Print dari daftar PO
         $(document).on('click', '.print-po-btn', function(e) {
@@ -1183,6 +1064,6 @@ if ($po_result) {
         });
     </script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="assets/js/barcode-scanner.js?v=3.0"></script>
+    <script src="assets/js/barcode-scanner.js?v=20261214"></script>
 </body>
 </html>

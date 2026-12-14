@@ -15,6 +15,8 @@ require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/app/root-php/migrate_add_printer_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/layout_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+ensureCancelTransactionSchema($conn);
 
 function column_exists($conn, $table_name, $column_name) {
     $table = $conn->real_escape_string($table_name);
@@ -61,7 +63,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Laporan Detail Transaksi - <?php echo htmlspecialchars($settings['nama_toko'] ?? 'POS Toko Beras'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -193,6 +195,9 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                                 <a href="" class="btn btn-secondary flex-fill">
                                     <i class="fas fa-redo"></i> Reset
                                 </a>
+                                <button type="button" class="btn btn-outline-danger flex-fill" onclick="if(window.POSCancelTx) POSCancelTx.openHistoryModal('penjualan');" title="Riwayat Pembatalan Penjualan">
+                                    <i class="fas fa-history"></i> Batal
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -208,26 +213,27 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             $diskon_total_expr = $has_diskon_column ? 'SUM(COALESCE(diskon, 0))' : '0';
             $diskon_detail_expr = $has_diskon_column ? 'COALESCE(td.diskon, 0)' : '0';
 
-            // Get total summary
+            // Get total summary (exclude cancelled sales so cancelled receipts don't inflate KPIs)
             $total_query = "SELECT 
-                            COUNT(DISTINCT nomor_struk) as total_transaksi,
-                            SUM(jumlah * CASE 
-                                WHEN berat_kg_satuan IS NULL OR berat_kg_satuan <= 0 THEN 1 
-                                ELSE berat_kg_satuan 
+                            COUNT(DISTINCT td.nomor_struk) as total_transaksi,
+                            SUM(td.jumlah * CASE 
+                                WHEN td.berat_kg_satuan IS NULL OR td.berat_kg_satuan <= 0 THEN 1 
+                                ELSE td.berat_kg_satuan 
                             END) as total_qty,
-                            SUM(subtotal) as total_penjualan,
-                            {$diskon_total_expr} as total_diskon,
-                            SUM(harga_beli * jumlah * CASE 
-                                WHEN berat_kg_satuan IS NULL OR berat_kg_satuan <= 0 THEN 1 
-                                ELSE berat_kg_satuan 
+                            SUM(td.subtotal) as total_penjualan,
+                            SUM(COALESCE(td.diskon, 0)) as total_diskon,
+                            SUM(td.harga_beli * td.jumlah * CASE 
+                                WHEN td.berat_kg_satuan IS NULL OR td.berat_kg_satuan <= 0 THEN 1 
+                                ELSE td.berat_kg_satuan 
                             END) as total_modal,
-                            SUM(keuntungan) as total_keuntungan
-                            FROM transaksi_detail
-                            WHERE DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+                            SUM(td.keuntungan) as total_keuntungan
+                            FROM transaksi_detail td
+                            WHERE DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
+                              AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')";
             
             if (!empty($nomor_struk)) {
                 $nomor_struk = $conn->real_escape_string($nomor_struk);
-                $total_query .= " AND nomor_struk LIKE '%$nomor_struk%'";
+                $total_query .= " AND td.nomor_struk LIKE '%$nomor_struk%'";
             }
             
             $total_result = $conn->query($total_query);
@@ -268,8 +274,21 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                             END) as jumlah_konversi,
                             td.subtotal,
                             td.keuntungan,
-                            td.nama_kasir AS kasir_name
+                            td.nama_kasir AS kasir_name,
+                            COALESCE(pj_s.sale_status, 'completed') AS sale_status,
+                            pj_s.cancel_reason AS cancel_reason,
+                            pj_s.cancelled_by_name AS cancelled_by_name,
+                            pj_s.cancelled_at AS cancelled_at
                             FROM transaksi_detail td
+                            LEFT JOIN (
+                                SELECT nomor_struk,
+                                       MAX(COALESCE(status, 'completed')) AS sale_status,
+                                       MAX(cancel_reason) AS cancel_reason,
+                                       MAX(cancelled_by_name) AS cancelled_by_name,
+                                       MAX(cancelled_at) AS cancelled_at
+                                FROM penjualan
+                                GROUP BY nomor_struk
+                            ) pj_s ON pj_s.nomor_struk = td.nomor_struk
                             WHERE DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
 
             if (!empty($nomor_struk)) {
@@ -308,6 +327,9 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     $subVal = (float)($row['subtotal'] ?? 0);
                     $profVal = (float)($row['keuntungan'] ?? 0);
 
+                    $saleStatus = strtolower((string)($row['sale_status'] ?? 'completed'));
+                    $isCancelled = ($saleStatus === 'cancelled');
+
                     if (!isset($td_date_groups[$dateKey])) {
                         $td_date_groups[$dateKey] = [
                             'dateKey' => $dateKey,
@@ -322,8 +344,10 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     }
 
                     $td_date_groups[$dateKey]['itemCount']++;
-                    $td_date_groups[$dateKey]['totalSales'] += $subVal;
-                    $td_date_groups[$dateKey]['totalProfit'] += $profVal;
+                    if (!$isCancelled) {
+                        $td_date_groups[$dateKey]['totalSales'] += $subVal;
+                        $td_date_groups[$dateKey]['totalProfit'] += $profVal;
+                    }
                     $td_date_groups[$dateKey]['searchTerms'][] = $noStruk;
                     $td_date_groups[$dateKey]['searchTerms'][] = $kasirRaw;
                     $td_date_groups[$dateKey]['searchTerms'][] = (string)$row['nama_produk'];
@@ -333,10 +357,14 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                             'nomor_struk' => $noStruk,
                             'timeLabel' => $timeLabel,
                             'kasir' => $kasirRaw,
+                            'status' => $saleStatus,
+                            'cancel_reason' => (string)($row['cancel_reason'] ?? ''),
+                            'cancelled_by_name' => (string)($row['cancelled_by_name'] ?? ''),
+                            'cancelled_at' => (string)($row['cancelled_at'] ?? ''),
                             'itemCount' => 0,
                             'total' => 0.0,
                             'profit' => 0.0,
-                            'searchTerms' => [$noStruk, $kasirRaw]
+                            'searchTerms' => [$noStruk, $kasirRaw, ($isCancelled ? 'dibatalkan cancelled' : '')]
                         ];
                     }
                     $td_date_groups[$dateKey]['receipts'][$noStruk]['itemCount']++;
@@ -354,6 +382,10 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                         'nomor_struk' => $recInfo['nomor_struk'],
                         'timeLabel' => $recInfo['timeLabel'],
                         'kasir' => $recInfo['kasir'],
+                        'status' => $recInfo['status'],
+                        'cancel_reason' => $recInfo['cancel_reason'],
+                        'cancelled_by_name' => $recInfo['cancelled_by_name'],
+                        'cancelled_at' => $recInfo['cancelled_at'],
                         'itemCount' => $recInfo['itemCount'],
                         'total' => $recInfo['total'],
                         'profit' => $recInfo['profit'],
@@ -554,12 +586,13 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                         <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                 </div>
-                <div class="modal-body p-3" style="max-height: 70vh; overflow-y: auto; background: #e2e8f0; display: flex; justify-content: center;">
+                <div class="modal-body p-3" style="max-height: 70vh; overflow-y: auto; background: #e2e8f0; display: flex; flex-direction: column; align-items: center;">
+                    <div id="tdCancelStatusBanner" class="alert alert-danger w-100 small py-2 mb-2" style="display:none;"></div>
                     <div id="tdPreviewReceiptContent">
                         <div class="text-center py-4 text-muted small"><i class="fas fa-spinner fa-spin me-1"></i> Memuat struk...</div>
                     </div>
                 </div>
-                <div class="modal-footer justify-content-center gap-2" style="border-top: 1px solid #e9ecef; padding: 10px 12px; background: #ffffff;">
+                <div class="modal-footer justify-content-center flex-wrap gap-2" style="border-top: 1px solid #e9ecef; padding: 10px 12px; background: #ffffff;">
                     <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2" data-bs-dismiss="modal" style="border-radius: 8px;">
                         <i class="fas fa-times me-1"></i> Tutup
                     </button>
@@ -569,6 +602,11 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-bold" id="tdBtnModalReprint" style="border-radius: 8px;">
                         <i class="fas fa-print me-1"></i> Cetak Ulang
                     </button>
+                    <?php if (strtolower((string)($_SESSION['role'] ?? '')) === 'admin'): ?>
+                    <button type="button" class="btn btn-danger btn-sm px-3 py-2 fw-bold" id="tdBtnCancelSaleModal" style="border-radius: 8px; display:none;">
+                        <i class="fas fa-ban me-1"></i> Batalkan
+                    </button>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -646,6 +684,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     <!-- Print Service Client for silent printer support -->
     <script src="../../assets/js/android-bluetooth-client.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/print-service-client.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/cancel-transaction-modal.js?v=20261214"></script>
     <script>
         window.TD_MOBILE_GROUPS = <?php echo json_encode($td_mobile_payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
         window.TD_INITIAL_FILTER_NOMOR_STRUK = <?php echo json_encode((string)($_GET['nomor_struk'] ?? '')); ?>;

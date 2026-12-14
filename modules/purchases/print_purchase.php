@@ -274,9 +274,10 @@ function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
         <?php endif; ?>
     </style>
 </head>
-<body onload="window.print()">
+<body>
     <div class="no-print">
-        <button class="btn btn-primary" onclick="window.print()">Cetak</button>
+        <button type="button" class="btn btn-primary" onclick="printPurchaseDirect(this)">Cetak (Thermal / Printer)</button>
+        <button type="button" class="btn" onclick="window.print()">Cetak Browser / PDF</button>
         <a href="purchases.php" class="btn">Kembali</a>
         <hr>
         <strong>Format:</strong>
@@ -422,5 +423,40 @@ function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
         <div class="footer"><?php echo nl2br(htmlspecialchars($settings['footer_struk'] ?? 'Terima Kasih')); ?></div>
     </div>
     <?php endif; ?>
+    <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
+    <script>
+        function printPurchaseDirect(btn) {
+            if (typeof window.PrintServiceClient === 'undefined' || typeof window.PrintServiceClient.printDocument !== 'function') {
+                window.print();
+                return;
+            }
+            window.PrintServiceClient.printDocument({
+                docType: 'purchase',
+                docRef: <?php echo json_encode($no_sj); ?>,
+                triggerButton: btn || null,
+                allowBrowserFallback: true,
+                browserPrintFn: function() { window.print(); },
+                onSuccess: function(res) {
+                    if (res && res.mode !== 'browser_print') {
+                        alert(res.message || 'Bukti pembelian berhasil dikirim ke printer.');
+                    }
+                },
+                onError: function(errMsg) {
+                    alert(errMsg || 'Gagal mencetak bukti pembelian.');
+                }
+            });
+        }
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof window.PrintServiceClient !== 'undefined' && window.PrintServiceClient.detectClientDevice() === 'desktop') {
+                // Keep manual/desktop onload behavior only when using browser mode
+                window.PrintServiceClient.getLiveStatus().then(function(st) {
+                    if (!st || st.print_mode === 'browser' || (!st.lan_printer_ip && !st.printer_name && st.android_print_strategy !== 'android_bluetooth')) {
+                        setTimeout(function() { window.print(); }, 200);
+                    }
+                });
+            }
+        });
+    </script>
 </body>
 </html>

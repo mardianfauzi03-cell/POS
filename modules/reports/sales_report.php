@@ -21,7 +21,7 @@ function format_rupiah_id($value) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Laporan Penjualan - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -112,6 +112,7 @@ function format_rupiah_id($value) {
                                      SUM(COALESCE(diskon, 0)) as total_diskon
                               FROM transaksi_detail
                               WHERE DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
+                                AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.status = 'cancelled')
                               GROUP BY level_nama
                               ORDER BY total_omzet DESC";
         $res_level_summary = $conn->query($sql_level_summary);
@@ -173,7 +174,7 @@ function format_rupiah_id($value) {
             $conn->query("ALTER TABLE transaksi_detail ADD COLUMN berat_kg_satuan DECIMAL(10,3) DEFAULT 1");
         }
 
-        $where_sql = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+        $where_sql = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date' AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.status = 'cancelled')";
         if ($selected_level_id !== null) {
             $where_sql .= " AND level_pelanggan_id = $selected_level_id";
         }

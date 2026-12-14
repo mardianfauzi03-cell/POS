@@ -133,12 +133,12 @@
         }
 
         return {
-            success: true,
+            success: false,
             status: 'queued',
             pending: true,
             mode: 'android_bluetooth',
             job_uid: jobUid,
-            message: 'Struk masuk antrean HP Android. Pastikan aplikasi POS Universal Bluetooth Printer sedang aktif & printer terhubung.'
+            error: 'Waktu tunggu konfirmasi habis: HP Android belum menyelesaikan cetak. Periksa aplikasi printer & status Bluetooth sebelum mencetak ulang.'
         };
     }
 
@@ -655,8 +655,26 @@
             return;
         }
         const btn = document.getElementById('btnAndroidBtTestPrint');
-        if (btn) btn.disabled = true;
+        if (btn) {
+            if (btn.disabled) return;
+            btn.disabled = true;
+        }
         try {
+            await refreshDevices();
+            const d = cachedDevices.find(x => x.device_uid === uid);
+            if (!d) {
+                alert('Perangkat Android tidak ditemukan.');
+                return;
+            }
+            if (!d.is_online) {
+                alert('Aplikasi Android "' + (d.device_name || d.device_uid) + '" sedang Offline. Buka aplikasi printer di HP Android terlebih dahulu.');
+                return;
+            }
+            if (d.connection_status !== 'connected') {
+                alert('HP Android online, namun printer Bluetooth belum terhubung (' + d.connection_status + '). Hubungkan printer di aplikasi HP Android.');
+                return;
+            }
+
             const res = await global.PrintServiceClient.printReceiptJob('', {
                 jobType: 'test',
                 targetMode: 'android_bluetooth',

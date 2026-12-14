@@ -327,6 +327,18 @@ function get_app_setting($key, $default = '') {
                         </div>
                         <div class="card-body">
                             <form id="pengiriman-form" method="POST" action="process_pengiriman_antar_toko.php">
+                                <!-- Notifikasi Draft Belum Diselesaikan -->
+                                <div class="pos-txn-draft-banner" id="deliveryDraftBanner" style="display: none;">
+                                    <div>
+                                        <i class="fas fa-history me-1 text-warning"></i>
+                                        <span id="deliveryDraftBannerText">Ada draft pengiriman yang belum diselesaikan.</span>
+                                    </div>
+                                    <div class="draft-actions">
+                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="discardDeliveryDraft()" title="Hapus draft">
+                                            <i class="fas fa-trash-alt me-1"></i>Hapus Draft
+                                        </button>
+                                    </div>
+                                </div>
                                 <input type="hidden" name="items_json" id="pengiriman_items_json" value="[]">
                                 <!-- Header Info Toko Asal, Tujuan, Tanggal -->
                                 <div class="row g-2 mb-3">
@@ -831,6 +843,10 @@ function get_app_setting($key, $default = '') {
 
             if (typeof deliveryCart !== 'undefined') {
                 deliveryCart = [];
+                window.deliveryCart = deliveryCart;
+                if (typeof clearDeliveryDraftStorage === 'function') {
+                    clearDeliveryDraftStorage();
+                }
                 if (typeof renderDeliveryCart === 'function') {
                     renderDeliveryCart();
                 }
@@ -889,123 +905,7 @@ function get_app_setting($key, $default = '') {
             }
         }
 
-        function buildPengirimanItemsFromForm() {
-            if (typeof deliveryCart !== 'undefined' && Array.isArray(deliveryCart) && deliveryCart.length > 0) {
-                return deliveryCart.map(function(item) {
-                    const konversi = parsePengirimanNumber(item.konversi_satuan, 1);
-                    const qty = parsePengirimanNumber(item.jumlah, 0);
-                    const price = parsePengirimanNumber(item.harga_per_unit, 0);
-                    return {
-                        produk_id: parseInt(item.produk_id, 10),
-                        nama_produk: item.nama_produk || '',
-                        jumlah: qty,
-                        satuan: item.satuan || 'unit',
-                        satuan_id: item.satuan_id ? parseInt(item.satuan_id, 10) : null,
-                        produk_satuan_id: item.produk_satuan_id ? parseInt(item.produk_satuan_id, 10) : null,
-                        konversi_satuan: konversi > 0 ? konversi : 1,
-                        jumlah_konversi: parsePengirimanNumber(item.jumlah_konversi, qty * (konversi > 0 ? konversi : 1)),
-                        harga_per_unit: price,
-                        subtotal: parsePengirimanNumber(item.subtotal, qty * price)
-                    };
-                });
-            }
-
-            const items = [];
-
-            $('#items-container').find('.item-row').each(function() {
-                const produkId = $(this).find('.produk-select').val();
-                const jumlah = parsePengirimanNumber($(this).find('.jumlah-input').val(), 0);
-                const $satuanOption = $(this).find('.satuan-input option:selected');
-                const satuan = $satuanOption.val() || '';
-                const satuanIdRaw = $satuanOption.data('satuan-id');
-                const satuanId = (satuanIdRaw === '' || typeof satuanIdRaw === 'undefined' || satuanIdRaw === null) ? null : parseInt(satuanIdRaw, 10);
-                const konversi = parsePengirimanNumber($satuanOption.data('konversi'), 1);
-                const hargaPerUnit = parsePengirimanNumber($(this).find('.harga-unit-input').val(), 0);
-
-                if (produkId && jumlah > 0) {
-                    items.push({
-                        produk_id: parseInt(produkId, 10),
-                        jumlah: jumlah,
-                        satuan: satuan,
-                        satuan_id: Number.isFinite(satuanId) ? satuanId : null,
-                        konversi_satuan: konversi > 0 ? konversi : 1,
-                        jumlah_konversi: jumlah * (konversi > 0 ? konversi : 1),
-                        harga_per_unit: hargaPerUnit,
-                        subtotal: jumlah * hargaPerUnit
-                    });
-                }
-            });
-
-            return items;
-        }
-        
-        // Override form submission untuk AJAX
-        $(function() {
-            $('#pengiriman-form').off('submit').on('submit', function(e) {
-                e.preventDefault();
-
-                if (isPengirimanSubmitting) {
-                    return;
-                }
-
-                const items = buildPengirimanItemsFromForm();
-                if (items.length === 0) {
-                    alert('❌ Lengkapi data produk (produk dan jumlah wajib diisi)!');
-                    return;
-                }
-
-                isPengirimanSubmitting = true;
-                const $submitBtn = $('#simpan-pengiriman-btn');
-                $submitBtn.prop('disabled', true);
-
-                $(this).find('input[name="items_json"]').remove();
-                $(this).append(
-                    $('<input>', {
-                        type: 'hidden',
-                        name: 'items_json',
-                        value: JSON.stringify(items)
-                    })
-                );
-            
-                const formData = new FormData(this);
-            
-                $.ajax({
-                    url: 'process_pengiriman_antar_toko.php',
-                    type: 'POST',
-                    dataType: 'json',
-                    data: formData,
-                    processData: false,
-                    contentType: false,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    success: function(response) {
-                        if (response.success) {
-                            currentPengirimanData = response;
-                            showPrintModal(response.pengiriman, response.items);
-                            resetPengirimanFormAfterSuccess();
-                            
-                            // Show success message
-                            alert('✅ ' + response.message);
-                        } else {
-                            alert('❌ Error: ' + response.message);
-                        }
-                    },
-                    error: function(xhr) {
-                        let errorMsg = 'Terjadi kesalahan saat menyimpan pengiriman';
-                        try {
-                            const response = JSON.parse(xhr.responseText);
-                            errorMsg = response.message || errorMsg;
-                        } catch(e) {}
-                        alert('❌ ' + errorMsg);
-                    },
-                    complete: function() {
-                        isPengirimanSubmitting = false;
-                        $submitBtn.prop('disabled', false);
-                    }
-                });
-            });
-        });
+        // Submit handler dikelola terpusat di assets/js/modules/delivery/pengiriman-antar-toko.js
 
         // Print dari daftar pengiriman
         $(document).on('click', '.print-pengiriman-btn', function(e) {
@@ -1183,6 +1083,6 @@ function get_app_setting($key, $default = '') {
         });
     </script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="assets/js/barcode-scanner.js?v=3.0"></script>
+    <script src="assets/js/barcode-scanner.js?v=20261214"></script>
 </body>
 </html>

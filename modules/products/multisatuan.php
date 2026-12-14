@@ -20,7 +20,7 @@ try {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Multisatuan - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="../../assets/vendor/fontawesome/css/all.min.css">
@@ -55,6 +55,19 @@ try {
             <?php unset($_SESSION['alert']); ?>
         <?php endif; ?>
         
+        <!-- Excel Export / Import Multisatuan Toolbar -->
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="btn btn-outline-success btn-sm" onclick="MultisatuanExcel.exportExcel(this)">
+                <i class="fas fa-file-excel me-1"></i> Export Excel
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="MultisatuanExcel.downloadTemplate()">
+                <i class="fas fa-download me-1"></i> Template Excel
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportMultisatuan">
+                <i class="fas fa-file-import me-1"></i> Import Excel
+            </button>
+        </div>
+
         <!-- Add Unit Form -->
         <div class="card mb-4">
             <div class="card-header">
@@ -382,9 +395,70 @@ try {
         </div>
     </div>
 
+    <!-- Modal Import Excel Multisatuan (dengan Preview & Persetujuan Konflik) -->
+    <div class="modal fade mobile-management-modal" id="modalImportMultisatuan" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="fas fa-file-import me-2"></i>Import Excel Multisatuan</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-light border small mb-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span>Unduh template resmi agar format kolom <strong>Master Satuan</strong> &amp; <strong>Harga Multisatuan Produk</strong> sesuai.</span>
+                            <button type="button" class="btn btn-sm btn-outline-success" onclick="MultisatuanExcel.downloadTemplate()">
+                                <i class="fas fa-download me-1"></i> Unduh Template (.xlsx)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="msImportFileInput">Pilih File Excel (.xlsx, .xls, .csv)</label>
+                        <input type="file" class="form-control" id="msImportFileInput" accept=".xlsx,.xls,.csv">
+                    </div>
+
+                    <div id="msPreviewContainer" style="display: none;">
+                        <div class="mb-2" id="msPreviewSummary"></div>
+                        <div class="table-responsive border rounded mb-2" style="max-height: 260px;">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Baris</th>
+                                        <th>Data</th>
+                                        <th>Status</th>
+                                        <th>Keterangan Validasi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="msPreviewTableBody"></tbody>
+                            </table>
+                        </div>
+                        <div class="alert alert-warning py-2 small" id="msConflictApprovalBox" style="display: none;">
+                            <div class="fw-bold mb-1"><i class="fas fa-exclamation-triangle me-1"></i> Peringatan Satuan Sudah Digunakan dalam Transaksi</div>
+                            <label class="form-check-label d-flex align-items-start gap-2">
+                                <input type="checkbox" class="form-check-input mt-1 flex-shrink-0" id="msApproveTxConversionChk">
+                                <span>Saya menyetujui perubahan nilai konversi pada satuan yang sudah pernah digunakan dalam transaksi (jika tidak dicentang, baris konflik akan dilewati/ditolak demi keamanan data).</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="msResultContainer" style="display: none;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    <button type="button" class="btn btn-primary fw-bold" id="msBtnCommitImport" disabled>
+                        <i class="fas fa-check me-1"></i> Proses Import Data Valid
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/products/multisatuan.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/products/multisatuan-excel.js?v=20261214"></script>
 </body>
 </html>

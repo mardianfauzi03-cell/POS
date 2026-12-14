@@ -19,7 +19,7 @@ $settings = $settings_result->fetch_assoc() ?? [];
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Riwayat Transaksi - <?php echo htmlspecialchars($settings['nama_toko'] ?? 'POS Toko Beras'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -48,10 +48,11 @@ $settings = $settings_result->fetch_assoc() ?? [];
         
         <div class="container-fluid mt-4">
             <?php
-            $sql = "SELECT pj.id, pj.nomor_struk, p.nama, pj.jumlah, pj.total, pg.nama_lengkap, pj.tanggal_penjualan 
+            $sql = "SELECT pj.id, pj.nomor_struk, COALESCE(pj.status, 'completed') AS sale_status, p.nama, pj.jumlah, pj.total, pg.nama_lengkap, pj.tanggal_penjualan 
                     FROM penjualan pj 
                     LEFT JOIN produk p ON pj.produk_id = p.id 
                     LEFT JOIN pengguna pg ON pj.kasir_id = pg.id 
+                    WHERE COALESCE(pj.status, 'completed') != 'cancelled'
                     ORDER BY pj.tanggal_penjualan DESC";
             $result = $conn->query($sql);
             $trx_rows = [];

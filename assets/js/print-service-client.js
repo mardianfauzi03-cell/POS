@@ -65,6 +65,71 @@ const PrintServiceClient = {
      * Enqueue and execute silent print job (Desktop Windows Spooler, LAN TCP 9100, or Android Print Bridge).
      * Never opens window.print() dialog in auto mode.
      */
+    pollJobCompletion: async function(jobUid, timeoutMs = 18000) {
+        const baseUrl = this.getBaseUrl();
+        const deadline = Date.now() + Math.max(4000, timeoutMs || 18000);
+        while (Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 900));
+            try {
+                const r = await fetch(baseUrl + '/api/print-jobs.php?action=job_status&job_uid=' + encodeURIComponent(jobUid), { cache: 'no-store' });
+                if (!r.ok) continue;
+                const d = await r.json();
+                const st = (d && d.job) ? d.job : null;
+                if (!st) continue;
+                if (st.status === 'success') {
+                    return {
+                        success: true,
+                        status: 'success',
+                        mode: st.target_mode || 'android_bluetooth',
+                        job_uid: jobUid,
+                        printer_name: st.printer_name || '',
+                        message: 'Berhasil dicetak' + (st.printer_name ? (' via ' + st.printer_name) : '.')
+                    };
+                }
+                if (st.status === 'failed') {
+                    return {
+                        success: false,
+                        status: 'failed',
+                        mode: st.target_mode || 'android_bluetooth',
+                        job_uid: jobUid,
+                        error: st.error_message || 'Printer gagal mencetak dokumen.'
+                    };
+                }
+                if (st.status === 'uncertain') {
+                    return {
+                        success: false,
+                        status: 'uncertain',
+                        uncertain: true,
+                        mode: st.target_mode || 'android_bluetooth',
+                        job_uid: jobUid,
+                        error: st.uncertain_reason || 'Status cetak sebelumnya belum pasti (terputus saat kirim). Periksa hasil fisik sebelum cetak ulang.'
+                    };
+                }
+            } catch (e) {
+                // Retry silently while within deadline
+            }
+        }
+        return {
+            success: false,
+            status: 'queued',
+            pending: true,
+            mode: 'android_bluetooth',
+            job_uid: jobUid,
+            error: 'Waktu tunggu cetak habis: HP Android belum mengonfirmasi hasil cetak.'
+        };
+    },
+
+    getLiveStatus: async function() {
+        const baseUrl = this.getBaseUrl();
+        try {
+            const r = await fetch(baseUrl + '/api/print-jobs.php?action=status', { cache: 'no-store' });
+            if (!r.ok) return null;
+            return await r.json();
+        } catch (e) {
+            return null;
+        }
+    },
+
     printReceiptJob: async function(nomorStruk, options = {}) {
         const baseUrl = this.getBaseUrl();
         const jobType = options.jobType || 'receipt';
@@ -80,6 +145,8 @@ const PrintServiceClient = {
                 body: JSON.stringify({
                     action: 'enqueue_and_print',
                     nomor_struk: nomorStruk || '',
+                    doc_ref: options.docRef || nomorStruk || '',
+                    doc_data: options.docData || undefined,
                     job_type: jobType,
                     client_device: clientDevice,
                     target_mode: options.targetMode || undefined,
@@ -87,7 +154,8 @@ const PrintServiceClient = {
                     terminal_key: terminalKey || undefined,
                     printer_name: options.printerName || undefined,
                     paper_width: options.paperWidth || undefined,
-                    copies: options.copies || undefined
+                    copies: options.copies || undefined,
+                    confirm_reprint_uncertain: options.confirmReprintUncertain ? 1 : undefined
                 })
             });
 
@@ -95,10 +163,20 @@ const PrintServiceClient = {
 
             // Skenario Android Universal Bluetooth Printer (HTTPS queue -> companion app -> Bluetooth ESC/POS)
             if (data && data.queued_for_device && data.job_uid) {
-                if (btHelper && typeof btHelper.waitForJobCompletion === 'function' && options.waitForCompletion !== false) {
-                    return await btHelper.waitForJobCompletion(data.job_uid, { timeoutMs: options.timeoutMs || 18000 });
+                if (options.waitForCompletion !== false) {
+                    if (btHelper && typeof btHelper.waitForJobCompletion === 'function') {
+                        return await btHelper.waitForJobCompletion(data.job_uid, { timeoutMs: options.timeoutMs || 18000 });
+                    }
+                    return await this.pollJobCompletion(data.job_uid, options.timeoutMs || 18000);
                 }
-                return data;
+                return {
+                    success: false,
+                    status: 'queued',
+                    pending: true,
+                    mode: 'android_bluetooth',
+                    job_uid: data.job_uid,
+                    error: 'Job masuk antrean cetak dan menunggu konfirmasi.'
+                };
             }
 
             // Skenario A: Android Print Bridge lokal di perangkat Android
@@ -140,6 +218,8 @@ const PrintServiceClient = {
             return {
                 success: false,
                 status: (data && data.status) || 'failed',
+                uncertain: !!(data && data.uncertain),
+                target_mode: data ? data.target_mode : null,
                 job_uid: data ? data.job_uid : null,
                 error: (data && (data.error || data.message)) || ('HTTP ' + resp.status)
             };
@@ -225,27 +305,171 @@ const PrintServiceClient = {
         return this.printReceiptJob('', { jobType: 'test' });
     },
 
-    sendToPrinter: async function(options = {}) {
-        const { nomorStruk, htmlContent, onSuccess = null, onError = null, allowBrowserFallback = false } = options;
-        if (nomorStruk) {
-            const res = await this.printReceiptJob(nomorStruk, options);
-            if (res.success) {
+    printDocument: async function(options = {}) {
+        const docType = options.docType || options.jobType || 'receipt';
+        const docRef = options.docRef || options.nomorStruk || '';
+        const docData = options.docData || null;
+        const lockKey = options.lockKey || (docType + ':' + (docRef || 'default'));
+        const triggerBtn = options.triggerButton || null;
+        const confirmUncertain = options.confirmUncertain !== false;
+        const allowBrowserFallback = !!options.allowBrowserFallback;
+        const onSuccess = typeof options.onSuccess === 'function' ? options.onSuccess : null;
+        const onError = typeof options.onError === 'function' ? options.onError : null;
+
+        this._inFlightLocks = this._inFlightLocks || new Set();
+        if (this._inFlightLocks.has(lockKey)) {
+            const busyMsg = 'Permintaan cetak masih diproses. Harap tunggu hingga selesai.';
+            return { success: false, duplicate_blocked: true, error: busyMsg };
+        }
+        this._inFlightLocks.add(lockKey);
+
+        let origBtnHtml = null;
+        let origBtnDisabled = false;
+        if (triggerBtn) {
+            origBtnDisabled = !!triggerBtn.disabled;
+            origBtnHtml = triggerBtn.innerHTML;
+            triggerBtn.disabled = true;
+            triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Mencetak...';
+        }
+
+        try {
+            const clientDevice = this.detectClientDevice();
+            let liveStatus = null;
+            if (options.preflight !== false) {
+                liveStatus = await this.getLiveStatus();
+            }
+
+            // On pure desktop with browser print mode or zero thermal target configured, use HTML/browser print cleanly when allowed
+            const hasHardwarePrinter = liveStatus ? (
+                (clientDevice === 'android' && (liveStatus.android_print_strategy === 'android_bluetooth' || liveStatus.android_print_strategy === 'server_bridge')) ||
+                (liveStatus.target_mode === 'android_bluetooth') ||
+                (!!liveStatus.android_bluetooth_device) ||
+                (!!liveStatus.lan_printer_ip) ||
+                (!!liveStatus.printer_name && liveStatus.printer_installed !== false)
+            ) : true;
+
+            if (liveStatus && (liveStatus.print_mode === 'browser' || (!hasHardwarePrinter && allowBrowserFallback && !options.targetMode))) {
+                if (options.htmlContent) {
+                    const printed = this.printViaBrowser(options.htmlContent);
+                    const resBrowser = printed
+                        ? { success: true, mode: 'browser_print', message: 'Dialog cetak browser dibuka.' }
+                        : { success: false, mode: 'browser_print', error: 'Popup cetak browser diblokir.' };
+                    if (resBrowser.success && onSuccess) onSuccess(resBrowser);
+                    if (!resBrowser.success && onError) onError(resBrowser.error, resBrowser);
+                    return resBrowser;
+                }
+                if (options.browserPrintFn && typeof options.browserPrintFn === 'function') {
+                    options.browserPrintFn();
+                    const resFn = { success: true, mode: 'browser_print', message: 'Dialog cetak browser dibuka.' };
+                    if (onSuccess) onSuccess(resFn);
+                    return resFn;
+                }
+            }
+
+            // Explicit Android Bluetooth readiness check before sending job
+            if (liveStatus && (liveStatus.android_print_strategy === 'android_bluetooth' || options.targetMode === 'android_bluetooth')) {
+                const dev = liveStatus.android_bluetooth_device;
+                if (!dev) {
+                    const msg = liveStatus.android_bluetooth_error || 'Printer Bluetooth Android belum terhubung. Buka Pengaturan -> Printer Android untuk pairing terlebih dahulu.';
+                    if (onError) onError(msg, { success: false, status: 'failed', error: msg });
+                    return { success: false, status: 'failed', error: msg };
+                }
+                if (!dev.is_online) {
+                    const msg = 'Aplikasi Android Bluetooth Printer (' + (dev.device_name || dev.device_uid) + ') sedang offline. Pastikan aplikasi printer aktif di HP.';
+                    if (onError) onError(msg, { success: false, status: 'failed', error: msg });
+                    return { success: false, status: 'failed', error: msg };
+                }
+                if (dev.connection_status !== 'connected') {
+                    const msg = 'Printer Bluetooth pada ' + (dev.device_name || dev.device_uid) + ' belum tersambung (' + dev.connection_status + '). Hubungkan printer terlebih dahulu.';
+                    if (onError) onError(msg, { success: false, status: 'failed', error: msg });
+                    return { success: false, status: 'failed', error: msg };
+                }
+            }
+
+            let res = await this.printReceiptJob(docRef, {
+                jobType: docType,
+                docRef: docRef,
+                docData: docData,
+                targetMode: options.targetMode,
+                deviceUid: options.deviceUid,
+                printerName: options.printerName,
+                paperWidth: options.paperWidth,
+                copies: options.copies,
+                timeoutMs: options.timeoutMs || 20000,
+                confirmReprintUncertain: !!options.confirmReprintUncertain
+            });
+
+            if (!res.success && res.uncertain && confirmUncertain) {
+                const proceed = window.confirm(
+                    (res.error || 'Hasil cetak sebelumnya belum pasti (koneksi terputus saat mencetak).') +
+                    '\n\nPeriksa kertas struk fisik terlebih dahulu. Yakin ingin Cetak Ulang Manual?'
+                );
+                if (proceed) {
+                    if (res.job_uid) {
+                        res = await this.retryJob(res.job_uid, { confirmReprintUncertain: true, timeoutMs: options.timeoutMs || 20000 });
+                    } else {
+                        res = await this.printReceiptJob(docRef, {
+                            jobType: docType,
+                            docRef: docRef,
+                            docData: docData,
+                            targetMode: options.targetMode,
+                            deviceUid: options.deviceUid,
+                            printerName: options.printerName,
+                            paperWidth: options.paperWidth,
+                            copies: options.copies,
+                            timeoutMs: options.timeoutMs || 20000,
+                            confirmReprintUncertain: true
+                        });
+                    }
+                }
+            }
+
+            if (res && res.success) {
                 if (onSuccess) onSuccess(res);
-                return true;
+                return res;
             }
-            if (allowBrowserFallback && htmlContent) {
-                const printed = this.printViaBrowser(htmlContent);
-                if (printed && onSuccess) onSuccess({ success: true, mode: 'browser_manual' });
-                return printed;
+
+            const errMsg = (res && res.error) || 'Cetak gagal.';
+            if (onError) onError(errMsg, res);
+            return res;
+        } finally {
+            this._inFlightLocks.delete(lockKey);
+            if (triggerBtn) {
+                triggerBtn.disabled = origBtnDisabled;
+                if (origBtnHtml !== null) triggerBtn.innerHTML = origBtnHtml;
             }
-            if (onError) onError(res.error || 'Gagal mencetak');
-            return false;
+        }
+    },
+
+    sendToPrinter: async function(options = {}) {
+        const nomorStruk = options.nomorStruk || options.docRef || '';
+        const htmlContent = options.htmlContent || options.html_content || '';
+        const printerName = options.printerName || options.printer_name || '';
+        const jobType = options.jobType || options.docType || (nomorStruk ? 'receipt' : 'report');
+        const allowBrowserFallback = options.allowBrowserFallback !== false;
+
+        if (nomorStruk || options.docData) {
+            const res = await this.printDocument({
+                docType: jobType,
+                docRef: nomorStruk,
+                docData: options.docData || null,
+                printerName: printerName,
+                htmlContent: htmlContent,
+                allowBrowserFallback: !!options.allowBrowserFallback,
+                onSuccess: options.onSuccess || null,
+                onError: options.onError || null
+            });
+            return res;
         }
         if (allowBrowserFallback && htmlContent) {
-            return this.printViaBrowser(htmlContent);
+            const ok = this.printViaBrowser(htmlContent);
+            const result = ok ? { success: true, mode: 'browser_manual' } : { success: false, error: 'Gagal membuka dialog cetak' };
+            if (ok && options.onSuccess) options.onSuccess(result);
+            if (!ok && options.onError) options.onError(result.error);
+            return result;
         }
-        if (onError) onError('Nomor struk diperlukan untuk silent print.');
-        return false;
+        if (options.onError) options.onError('Nomor dokumen diperlukan untuk silent print.');
+        return { success: false, error: 'Nomor dokumen diperlukan untuk silent print.' };
     }
 };
 

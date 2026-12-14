@@ -11,6 +11,132 @@ window.poCart = poCart;
 window.globalProdukList = globalProdukList;
 window.isPoSubmitting = isPoSubmitting;
 
+function getPoDraftUserScope() {
+    if (typeof window.POS_CURRENT_USER_ID !== 'undefined' && Number(window.POS_CURRENT_USER_ID) > 0) {
+        return 'u_' + String(window.POS_CURRENT_USER_ID);
+    }
+    if (typeof window.POS_CURRENT_USERNAME === 'string' && window.POS_CURRENT_USERNAME.trim() !== '') {
+        return 'u_' + window.POS_CURRENT_USERNAME.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    }
+    return 'u_guest';
+}
+
+const PO_DRAFT_STORAGE_KEY = 'pos_draft_po_' + getPoDraftUserScope();
+
+function updatePoDraftBanner() {
+    const banner = document.getElementById('poDraftBanner');
+    const textEl = document.getElementById('poDraftBannerText');
+    if (!banner) return;
+    if (Array.isArray(poCart) && poCart.length > 0) {
+        if (textEl) {
+            textEl.textContent = `Draft PO barang belum diselesaikan (${poCart.length} item di keranjang).`;
+        }
+        banner.style.display = 'flex';
+    } else {
+        banner.style.display = 'none';
+    }
+}
+
+function savePoDraftStorage() {
+    try {
+        if (!Array.isArray(poCart) || poCart.length === 0) {
+            localStorage.removeItem(PO_DRAFT_STORAGE_KEY);
+            updatePoDraftBanner();
+            return;
+        }
+        const payload = {
+            cart: poCart,
+            supplier_id: ($('#supplier_id').val() || ''),
+            tanggal_po: ($('#tanggal_po').val() || ''),
+            keterangan: ($('#keterangan').val() || ''),
+            biaya_sopir: ($('#biaya_sopir').val() || '0'),
+            biaya_kuli: ($('#biaya_kuli').val() || '0'),
+            dp: ($('#dp').val() || '0'),
+            updatedAt: new Date().toISOString()
+        };
+        localStorage.setItem(PO_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+        updatePoDraftBanner();
+    } catch (e) {
+        console.warn('Gagal menyimpan draft PO:', e);
+    }
+}
+
+function loadPoDraftStorage() {
+    try {
+        const raw = localStorage.getItem(PO_DRAFT_STORAGE_KEY);
+        if (!raw) {
+            updatePoDraftBanner();
+            return;
+        }
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.cart) && parsed.cart.length > 0) {
+            poCart = parsed.cart;
+            window.poCart = poCart;
+            if (parsed.supplier_id) $('#supplier_id').val(parsed.supplier_id);
+            if (typeof parsed.tanggal_po === 'string' && parsed.tanggal_po !== '') $('#tanggal_po').val(parsed.tanggal_po);
+            if (typeof parsed.keterangan === 'string' && parsed.keterangan !== '') $('#keterangan').val(parsed.keterangan);
+            if (parsed.biaya_sopir !== undefined) $('#biaya_sopir').val(parsed.biaya_sopir);
+            if (parsed.biaya_kuli !== undefined) $('#biaya_kuli').val(parsed.biaya_kuli);
+            if (parsed.dp !== undefined) $('#dp').val(parsed.dp);
+            renderPoCart();
+        }
+        updatePoDraftBanner();
+    } catch (e) {
+        console.warn('Gagal memulihkan draft PO:', e);
+        updatePoDraftBanner();
+    }
+}
+
+function clearPoDraftStorage() {
+    try {
+        localStorage.removeItem(PO_DRAFT_STORAGE_KEY);
+        updatePoDraftBanner();
+    } catch (e) {
+        console.warn('Gagal menghapus draft PO:', e);
+    }
+}
+
+function discardPoDraft() {
+    const doReset = function() {
+        poCart = [];
+        window.poCart = poCart;
+        clearPoDraftStorage();
+        renderPoCart();
+        if ($('#po-form').length && $('#po-form')[0]) {
+            $('#po-form')[0].reset();
+        }
+        $('#tanggal_po').val(new Date().toISOString().slice(0, 10));
+        $('#entryPoSearchInput').val('').removeData('selected-id').removeData('selected-name');
+        $('#entryPoProductSelect').val('');
+        $('#entryPoUnit').empty().append('<option value="">-- Satuan --</option>');
+        $('#entryPoPriceInfo').text('');
+        $('#mobileSelectedPoBanner').hide();
+        $('#mobileSelectedPoText').empty();
+    };
+
+    if (Array.isArray(poCart) && poCart.length > 0) {
+        const ask = (message, options) => {
+            if (typeof showConfirmDialog === 'function') {
+                return showConfirmDialog(message, options);
+            }
+            return Promise.resolve(confirm(message));
+        };
+        ask(`Batalkan transaksi dan hapus draft PO (${poCart.length} item)?`, {
+            title: 'Konfirmasi Batal Transaksi',
+            confirmText: 'Ya, Hapus Draft',
+            tone: 'danger'
+        }).then(function(confirmed) {
+            if (confirmed) doReset();
+        });
+    } else {
+        doReset();
+    }
+}
+
+window.savePoDraftStorage = savePoDraftStorage;
+window.clearPoDraftStorage = clearPoDraftStorage;
+window.discardPoDraft = discardPoDraft;
+
 function parseNumber(value, fallback = 0) {
     const parsed = parseFloat(value);
     return Number.isFinite(parsed) ? parsed : fallback;
@@ -57,6 +183,16 @@ function fetchProdukList() {
 
 $(document).ready(function () {
     console.log('PO Barang JS initialized');
+
+    // Pulihkan draft PO per akun jika tersedia
+    loadPoDraftStorage();
+
+    // Simpan perubahan header ke draft jika keranjang PO berisi
+    $('#supplier_id, #tanggal_po, #keterangan, #biaya_sopir, #biaya_kuli, #dp').on('input change', function () {
+        if (Array.isArray(poCart) && poCart.length > 0) {
+            savePoDraftStorage();
+        }
+    });
 
     // Auto open list tab if url parameter tab=list
     const urlParams = new URLSearchParams(window.location.search);
@@ -109,16 +245,9 @@ $(document).ready(function () {
         }
     });
 
-    // Reset Form
+    // Reset Form (dengan konfirmasi jika draft berisi)
     $('#reset-po-btn').on('click', function () {
-        poCart = [];
-        renderPoCart();
-        $('#po-form')[0].reset();
-        $('#tanggal_po').val(new Date().toISOString().slice(0, 10));
-        $('#entryPoSearchInput').val('');
-        $('#entryPoProductSelect').val('');
-        $('#entryPoUnit').empty().append('<option value="">-- Satuan --</option>');
-        $('#entryPoPriceInfo').text('');
+        discardPoDraft();
     });
 
     // Delete button in list
@@ -491,6 +620,7 @@ function renderPoCart() {
         $('#mobilePoChipCount').text('0');
         $('#mobilePoBottomTotal').text('Rp 0');
         syncPoItemsJson();
+        savePoDraftStorage();
         return;
     }
 
@@ -594,6 +724,7 @@ function renderPoCart() {
 
     calculatePoTotal();
     syncPoItemsJson();
+    savePoDraftStorage();
 }
 
 function stepPoCartQty(idx, delta) {
@@ -696,10 +827,13 @@ $(function () {
             },
             success: function (response) {
                 if (response.success) {
+                    window.currentPoData = response;
+                    clearPoDraftStorage();
                     if (typeof showPrintModal === 'function' && response.po && response.items) {
                         showPrintModal(response.po, response.items);
                     }
                     poCart = [];
+                    window.poCart = poCart;
                     renderPoCart();
                     $('#po-form')[0].reset();
                     $('#tanggal_po').val(new Date().toISOString().slice(0, 10));
@@ -730,8 +864,8 @@ $(function () {
         });
     });
 
-    // Mobile catalog bindings for PO Barang (delegated agar selalu responsif saat mengetik)
-    $(document).on('input keyup search change', '#mobilePoCatalogSearch', function () {
+    // Mobile catalog bindings for PO Barang (hanya 'input' agar blur tidak menghancurkan DOM pada ketukan pertama)
+    $(document).on('input', '#mobilePoCatalogSearch', function () {
         $('#entryPoSearchInput').val($(this).val());
         renderMobilePoCatalog();
     });
@@ -752,23 +886,34 @@ $(function () {
             alert('Fitur kamera scanner belum tersedia di halaman ini.');
             return;
         }
+        let lastPoScanMatched = false;
         window.openCameraBarcodeScanner({
-            closeOnScan: true,
-            onScan: function (barcode) {
+            title: 'Scan Barcode Produk (PO)',
+            allowModeSwitch: true,
+            restoreFocusTo: function () {
+                if (lastPoScanMatched) return document.getElementById('entryPoQty');
+                const mob = document.getElementById('mobilePoCatalogSearch');
+                if (mob && mob.offsetParent !== null) return mob;
+                return document.getElementById('entryPoSearchInput');
+            },
+            onScan: function (barcode, _res, meta) {
                 const cleanCode = (barcode || '').trim().toLowerCase();
                 if (!cleanCode) return;
                 fetchProdukList().then(function (products) {
                     const matched = (products || []).find(function (p) {
                         const bCode = (p.kode_bar || '').toLowerCase();
                         const kCode = (p.kode || '').toLowerCase();
-                        const pName = (p.nama || '').toLowerCase();
-                        return bCode === cleanCode || kCode === cleanCode || pName.indexOf(cleanCode) !== -1;
+                        return bCode === cleanCode || kCode === cleanCode;
                     });
 
                     if (matched) {
+                        lastPoScanMatched = true;
                         selectPoProductObj(matched);
                     } else {
-                        alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                        lastPoScanMatched = false;
+                        const warn = () => alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                        if (meta && typeof meta.runAfterClose === 'function') meta.runAfterClose(warn);
+                        else warn();
                     }
                 });
             }

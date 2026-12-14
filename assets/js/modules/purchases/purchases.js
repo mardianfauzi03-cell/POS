@@ -11,61 +11,179 @@ let currentProductUnitList = [];
 let currentProductBaseCost = 0;
 let currentProductBaseSell = 0;
 
-const PURCHASE_CART_STORAGE_KEY = 'purchase_cart_' + new Date().toISOString().split('T')[0]; // Unique key per day
+function getPurchaseDraftUserScope() {
+    if (typeof window.POS_CURRENT_USER_ID !== 'undefined' && Number(window.POS_CURRENT_USER_ID) > 0) {
+        return 'u_' + String(window.POS_CURRENT_USER_ID);
+    }
+    if (typeof window.POS_CURRENT_USERNAME === 'string' && window.POS_CURRENT_USERNAME.trim() !== '') {
+        return 'u_' + window.POS_CURRENT_USERNAME.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    }
+    return 'u_guest';
+}
+
+const PURCHASE_CART_STORAGE_KEY = 'pos_draft_pembelian_' + getPurchaseDraftUserScope();
+
+function updatePurchaseDraftBanner() {
+    const banner = document.getElementById('purchaseDraftBanner');
+    const textEl = document.getElementById('purchaseDraftBannerText');
+    if (!banner) return;
+    if (Array.isArray(cart) && cart.length > 0) {
+        if (textEl) {
+            textEl.textContent = `Draft pembelian belum disimpan (${cart.length} item di keranjang).`;
+        }
+        banner.style.display = 'flex';
+    } else {
+        banner.style.display = 'none';
+    }
+}
+
+function syncMobilePurchaseHeaderVisibility() {
+    const noSjGroup = document.getElementById('purchaseNoSjGroup');
+    const autoNoSj = document.getElementById('autoNoSJ');
+    const noSjInput = document.getElementById('noSJ');
+    if (noSjGroup) {
+        const autoFilledNoSj = !!(autoNoSj && autoNoSj.checked && noSjInput && noSjInput.value.trim() !== '');
+        noSjGroup.classList.toggle('mobile-auto-hidden', autoFilledNoSj);
+    }
+
+    const dateGroup = document.getElementById('purchaseDateGroup');
+    const dateInput = document.getElementById('purchaseDate');
+    if (dateGroup) {
+        const autoFilledDate = !!(dateInput && dateInput.value.trim() !== '');
+        dateGroup.classList.toggle('mobile-auto-hidden', autoFilledDate);
+    }
+}
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function () {
     console.log('Page loaded, initializing purchases module');
-    loadCartFromStorage(); // Load cart dari localStorage
+    loadCartFromStorage(); // Load draft dari localStorage per user
     initializePurchaseForm();
     setupEventListeners();
+    syncMobilePurchaseHeaderVisibility();
 });
 
 /**
- * Load cart from localStorage
+ * Load draft (cart & header) from localStorage
  */
 function loadCartFromStorage() {
     try {
-        const savedCart = localStorage.getItem(PURCHASE_CART_STORAGE_KEY);
-        if (savedCart) {
-            cart = JSON.parse(savedCart);
-            cart = (Array.isArray(cart) ? cart : []).map(item => ({
+        let rawDraft = localStorage.getItem(PURCHASE_CART_STORAGE_KEY);
+        if (!rawDraft) {
+            const legacyKey = 'purchase_cart_' + new Date().toISOString().split('T')[0];
+            rawDraft = localStorage.getItem(legacyKey);
+        }
+        if (rawDraft) {
+            const parsed = JSON.parse(rawDraft);
+            const rawItems = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.cart) ? parsed.cart : []);
+            cart = rawItems.map(item => ({
                 ...item,
                 konversi: item.konversi ?? 1,
                 qty_konversi: item.qty_konversi ?? ((item.qty ?? 0) * (item.konversi ?? 1)),
                 original_price: item.original_price ?? item.price,
-                original_sell_price: item.original_sell_price ?? item.sell_price
+                original_sell_price: item.original_sell_price ?? item.sell_price,
+                ms_price: item.ms_price ?? item.sell_price
             }));
-            console.log('Purchase cart restored from localStorage:', cart);
+            if (parsed && !Array.isArray(parsed)) {
+                const supplierEl = document.getElementById('supplierId');
+                const payStatusEl = document.getElementById('paymentStatus');
+                const notesEl = document.getElementById('notes');
+                const sopirEl = document.getElementById('biayaSopir');
+                const kuliEl = document.getElementById('biayaKuli');
+                const dpEl = document.getElementById('dp');
+                if (supplierEl && parsed.supplier_id) supplierEl.value = parsed.supplier_id;
+                if (payStatusEl && parsed.payment_status) payStatusEl.value = parsed.payment_status;
+                if (notesEl && typeof parsed.notes === 'string') notesEl.value = parsed.notes;
+                if (sopirEl && parsed.biaya_sopir !== undefined) sopirEl.value = parsed.biaya_sopir;
+                if (kuliEl && parsed.biaya_kuli !== undefined) kuliEl.value = parsed.biaya_kuli;
+                if (dpEl && parsed.dp !== undefined) dpEl.value = parsed.dp;
+            }
+            console.log('Purchase draft restored:', cart.length, 'items');
             updateCartDisplay();
         }
+        updatePurchaseDraftBanner();
     } catch (e) {
         console.error('Failed to load purchase cart:', e);
         cart = [];
+        updatePurchaseDraftBanner();
     }
 }
 
 /**
- * Save cart to localStorage
+ * Save draft (cart & header) to localStorage
  */
 function saveCartToStorage() {
     try {
-        localStorage.setItem(PURCHASE_CART_STORAGE_KEY, JSON.stringify(cart));
-        console.log('Purchase cart saved to localStorage');
+        if (!Array.isArray(cart) || cart.length === 0) {
+            localStorage.removeItem(PURCHASE_CART_STORAGE_KEY);
+            updatePurchaseDraftBanner();
+            return;
+        }
+        const draftPayload = {
+            cart: cart,
+            supplier_id: document.getElementById('supplierId')?.value || '',
+            payment_status: document.getElementById('paymentStatus')?.value || 'paid',
+            notes: document.getElementById('notes')?.value || '',
+            biaya_sopir: document.getElementById('biayaSopir')?.value || '0',
+            biaya_kuli: document.getElementById('biayaKuli')?.value || '0',
+            dp: document.getElementById('dp')?.value || '0',
+            updatedAt: new Date().toISOString()
+        };
+        localStorage.setItem(PURCHASE_CART_STORAGE_KEY, JSON.stringify(draftPayload));
+        updatePurchaseDraftBanner();
     } catch (e) {
         console.error('Failed to save purchase cart:', e);
     }
 }
 
 /**
- * Clear cart from localStorage
+ * Clear draft from localStorage
  */
 function clearCartFromStorage() {
     try {
         localStorage.removeItem(PURCHASE_CART_STORAGE_KEY);
-        console.log('Purchase cart cleared from localStorage');
+        const legacyKey = 'purchase_cart_' + new Date().toISOString().split('T')[0];
+        localStorage.removeItem(legacyKey);
+        updatePurchaseDraftBanner();
     } catch (e) {
         console.error('Failed to clear purchase cart:', e);
+    }
+}
+
+function discardPurchaseDraft() {
+    const doClear = () => {
+        cart = [];
+        clearCartFromStorage();
+        updateCartDisplay();
+        resetForm();
+        const supplierEl = document.getElementById('supplierId');
+        const payStatusEl = document.getElementById('paymentStatus');
+        const notesEl = document.getElementById('notes');
+        const sopirEl = document.getElementById('biayaSopir');
+        const kuliEl = document.getElementById('biayaKuli');
+        const dpEl = document.getElementById('dp');
+        if (supplierEl) supplierEl.value = '';
+        if (payStatusEl) payStatusEl.value = 'paid';
+        if (notesEl) notesEl.value = '';
+        if (sopirEl) sopirEl.value = '0';
+        if (kuliEl) kuliEl.value = '0';
+        if (dpEl) dpEl.value = '0';
+        syncMobilePurchaseHeaderVisibility();
+    };
+
+    if (Array.isArray(cart) && cart.length > 0) {
+        const ask = (msg, opts) => (typeof showConfirmDialog === 'function')
+            ? showConfirmDialog(msg, opts)
+            : Promise.resolve(confirm(msg));
+        ask(`Batalkan transaksi dan hapus draft keranjang pembelian (${cart.length} item)?`, {
+            title: 'Konfirmasi Hapus Draft',
+            confirmText: 'Ya, Hapus Draft',
+            tone: 'danger'
+        }).then(ok => {
+            if (ok) doClear();
+        });
+    } else {
+        doClear();
     }
 }
 
@@ -116,6 +234,7 @@ function initializeAutoNoSj() {
 
             const hasValue = (noSjInput.value || '').trim() !== '';
             if (!shouldGenerate && hasValue) {
+                syncMobilePurchaseHeaderVisibility();
                 return;
             }
 
@@ -134,16 +253,19 @@ function initializeAutoNoSj() {
                         noSjInput.value = fallbackNoSj;
                         console.warn('Generate No SJ dari API gagal, pakai fallback lokal:', fallbackNoSj, data);
                     }
+                    syncMobilePurchaseHeaderVisibility();
                 })
                 .catch(err => {
                     console.error('Auto No SJ error:', err);
                     const fallbackNoSj = generateLocalNoSj();
                     noSjInput.value = fallbackNoSj;
+                    syncMobilePurchaseHeaderVisibility();
                     console.warn('Generate No SJ fallback lokal dipakai:', fallbackNoSj);
                 });
         } else {
             noSjInput.readOnly = false;
             noSjInput.value = '';
+            syncMobilePurchaseHeaderVisibility();
         }
     };
 
@@ -153,6 +275,7 @@ function initializeAutoNoSj() {
     checkbox.addEventListener('change', function () {
         applyAutoNoSjState(true);
     });
+    noSjInput.addEventListener('input', syncMobilePurchaseHeaderVisibility);
 }
 /**
  * Setup event listeners
@@ -334,8 +457,19 @@ function setupEventListeners() {
                 autoNoSj.checked = true;
                 autoNoSj.dispatchEvent(new Event('change'));
             }
+            syncMobilePurchaseHeaderVisibility();
         });
     }
+
+    ['supplierId', 'paymentStatus', 'notes', 'biayaSopir', 'biayaKuli', 'dp'].forEach(fieldId => {
+        const el = document.getElementById(fieldId);
+        if (el) {
+            el.addEventListener('change', saveCartToStorage);
+            if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+                el.addEventListener('input', saveCartToStorage);
+            }
+        }
+    });
 }
 
 function setPurchaseDateToNow(dateInput) {
@@ -343,6 +477,7 @@ function setPurchaseDateToNow(dateInput) {
     const tzOffset = now.getTimezoneOffset() * 60000;
     const localISO = new Date(now - tzOffset).toISOString().slice(0, 19);
     dateInput.value = localISO;
+    syncMobilePurchaseHeaderVisibility();
 }
 
 /**
@@ -478,6 +613,7 @@ function populateProductUnitOptions(unitList) {
         option.dataset.konversi = String(konversi);
         option.dataset.satuanId = unit.satuan_id ?? '';
         option.dataset.produkSatuanId = unit.produk_satuan_id ?? '';
+        option.dataset.hargaJual = String(unit.harga_jual ?? 0);
         option.dataset.isDefault = unit.is_default ? '1' : '0';
         if (unit.is_default) option.selected = true;
         unitSelect.appendChild(option);
@@ -496,9 +632,10 @@ function applySelectedUnitPricing() {
 
     const selected = unitSelect.options[unitSelect.selectedIndex];
     const konversi = selected ? (parseFloat(selected.dataset.konversi || '1') || 1) : 1;
+    const unitHargaJual = selected ? (parseFloat(selected.dataset.hargaJual || '0') || 0) : 0;
 
     const costByUnit = currentProductBaseCost * konversi;
-    const sellByUnit = currentProductBaseSell * konversi;
+    const sellByUnit = unitHargaJual > 0 ? unitHargaJual : (currentProductBaseSell * konversi);
 
     productCost.value = formatInputNumber(costByUnit);
     productSell.value = formatInputNumber(sellByUnit);
@@ -590,6 +727,8 @@ function addToCart() {
 
     // Validate price
     if (price <= 0) {
+        const costCol = document.getElementById('purchaseCostCol');
+        if (costCol) costCol.classList.remove('pos-txn-desktop-only-field');
         alert('Harga beli harus lebih besar dari 0!');
         costInput.focus();
         return;
@@ -597,6 +736,8 @@ function addToCart() {
 
     // Validate sell price
     if (sell_price <= 0) {
+        const sellCol = document.getElementById('purchaseSellCol');
+        if (sellCol) sellCol.classList.remove('pos-txn-desktop-only-field');
         alert('Harga jual harus lebih besar dari 0!');
         sellInput.focus();
         return;
@@ -627,6 +768,7 @@ function addToCart() {
         cart[existingIndex].ps_id = ps_id;
         cart[existingIndex].ms_price = sell_price;
         cart[existingIndex].tax_rate = taxPreview.rate;
+        cart[existingIndex].tax_is_incl = taxPol.isIncl ? 1 : 0;
         cart[existingIndex].tax_per_unit = taxPreview.tax;
         cart[existingIndex].post_tax_price = taxPreview.post;
         cart[existingIndex].apply_default_sell = applyDefaultSell;
@@ -649,6 +791,7 @@ function addToCart() {
             original_price: price,
             original_sell_price: sell_price,
             tax_rate: taxPreview.rate,
+            tax_is_incl: taxPol.isIncl ? 1 : 0,
             tax_per_unit: taxPreview.tax,
             post_tax_price: taxPreview.post,
             apply_default_sell: applyDefaultSell,
@@ -768,12 +911,16 @@ function updateCartDisplay() {
             const taxText = Number(item.tax_rate || 0) > 0
                 ? `<div class="cart-card-sub text-success">Pajak ${item.tax_rate}%: +Rp ${formatNumber(lineTax)}</div>`
                 : '';
+            const mobileChangeNote = changeIndicator
+                ? `<div class="cart-card-sub">${changeIndicator.replace(/<small[^>]*>|<\/small>/gi, '')}</div>`
+                : '';
             mobileHtml += `
                 <div class="pos-txn-cart-card">
                     <div class="cart-card-top">
                         <div class="cart-card-info">
                             <div class="cart-card-title">${escapeHtml(item.name)}</div>
                             ${taxText}
+                            ${mobileChangeNote}
                         </div>
                         <div class="cart-card-right">
                             <span class="cart-card-subtotal">Rp ${formatNumber(subtotal)}</span>
@@ -782,7 +929,7 @@ function updateCartDisplay() {
                             </button>
                         </div>
                     </div>
-                    <div class="cart-fields-grid cols-4">
+                    <div class="cart-fields-grid cols-2-2">
                         <label class="cart-grid-field is-qty">
                             <span>Jumlah</span>
                             <input type="number" min="1" step="1" inputmode="numeric" value="${item.qty}" onchange="updateQtyDirect(${index}, this.value)">
@@ -793,11 +940,11 @@ function updateCartDisplay() {
                         </div>
                         <label class="cart-grid-field">
                             <span>Harga Beli</span>
-                            <input type="number" min="1" step="0.01" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
+                            <input type="number" min="1" step="0.01" inputmode="decimal" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
                         </label>
                         <label class="cart-grid-field">
                             <span>Harga Jual</span>
-                            <input type="number" min="1" step="0.01" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
+                            <input type="number" min="1" step="0.01" inputmode="decimal" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
                         </label>
                     </div>
                 </div>
@@ -903,7 +1050,14 @@ function updatePriceDirect(index, value) {
         return;
     }
 
-    cart[index].price = newPrice;
+    const item = cart[index];
+    item.price = newPrice;
+    const rate = parseFloat(item.tax_rate || 0) || 0;
+    const isIncl = Number(item.tax_is_incl || 0) === 1;
+    const taxPreview = calcPurchaseTaxPreview(newPrice, rate, isIncl);
+    item.tax_per_unit = taxPreview.tax;
+    item.post_tax_price = taxPreview.post;
+
     updateCartDisplay();
     saveCartToStorage();
 }
@@ -922,6 +1076,7 @@ function updateSellPriceDirect(index, value) {
     }
 
     cart[index].sell_price = newSellPrice;
+    cart[index].ms_price = newSellPrice;
     cart[index].sell_changed = true;
     updateCartDisplay();
     saveCartToStorage();
@@ -1076,11 +1231,37 @@ function escapeHtml(text) {
 }
 
 // ---------- Detail & Print ----------
+function findPurchaseMeta(noSj) {
+    const groups = Array.isArray(window.PURCHASE_DATE_GROUPS) ? window.PURCHASE_DATE_GROUPS : [];
+    for (const g of groups) {
+        const hit = (g.invoices || []).find(inv => inv.no_sj === noSj);
+        if (hit) return hit;
+    }
+    return null;
+}
+
 function viewPurchaseDetail(noSj) {
     window.CURRENT_DETAIL_NO_SJ = noSj;
     const detailModalEl = document.getElementById('detailModal');
     const detailContent = document.getElementById('detailContent');
     if (!detailModalEl || !detailContent) return;
+
+    const meta = findPurchaseMeta(noSj);
+    const isCancelled = !!(meta && meta.is_cancelled);
+    const cancelBtn = document.getElementById('btnCancelPurchaseModal');
+    if (cancelBtn) {
+        const isAdmin = String(window.POS_CURRENT_ROLE || '').toLowerCase() === 'admin';
+        cancelBtn.style.display = (isAdmin && !isCancelled) ? '' : 'none';
+        cancelBtn.onclick = function() {
+            if (typeof window.POSCancelTx === 'undefined') return;
+            window.POSCancelTx.prompt({
+                endpoint: 'cancel_purchase.php',
+                payload: { nomor_pembelian: noSj },
+                docLabel: 'Pembelian #' + noSj,
+                title: 'Batalkan Transaksi Pembelian'
+            });
+        };
+    }
 
     detailContent.innerHTML = '<div class="text-center py-3"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div></div>';
     const modal = new bootstrap.Modal(detailModalEl);
@@ -1089,54 +1270,104 @@ function viewPurchaseDetail(noSj) {
     fetch(`purchase_detail.php?no_sj=${encodeURIComponent(noSj)}`)
         .then(resp => resp.text())
         .then(html => {
-            detailContent.innerHTML = html;
+            const banner = isCancelled
+                ? `<div class="alert alert-danger small mb-3"><strong><i class="fas fa-ban me-1"></i>PEMBELIAN DIBATALKAN</strong>${meta.cancelled_by_name ? ' oleh ' + escapeHtml(meta.cancelled_by_name) : ''}${meta.cancelled_at ? ' (' + escapeHtml(meta.cancelled_at) + ')' : ''}${meta.cancel_reason ? '<br>Alasan: ' + escapeHtml(meta.cancel_reason) : ''}</div>`
+                : '';
+            detailContent.innerHTML = banner + html;
         })
         .catch(err => {
             detailContent.innerHTML = `<div class="alert alert-danger mb-0">Gagal memuat detail: ${escapeHtml(err.message)}</div>`;
         });
 }
 
+window.printPurchaseHtmlSafe = async function (htmlContent, noSj, redirectAfter = false, triggerBtn = null) {
+    const cleanTitle = noSj ? `Struk Pembelian - ${noSj}` : 'Struk Pembelian';
+    const fullDocHtml = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>${escapeHtml(cleanTitle)}</title>
+            <style>
+                body { font-family: "Courier New", Courier, monospace; margin: 12px; color: #000; background: #fff; }
+                @media print { body { margin: 0; } }
+            </style>
+        </head>
+        <body>${htmlContent}</body>
+        </html>
+    `;
+
+    if (noSj && typeof window.PrintServiceClient !== 'undefined' && typeof window.PrintServiceClient.printDocument === 'function') {
+        const res = await window.PrintServiceClient.printDocument({
+            docType: 'purchase',
+            docRef: noSj,
+            triggerButton: triggerBtn || document.getElementById('btnPrintFromDetailModal') || null,
+            allowBrowserFallback: false,
+            htmlContent: fullDocHtml
+        });
+        if (res && res.duplicate_blocked) return false;
+        if (res && res.success && res.mode !== 'browser_print') {
+            alert(res.message || ('Bukti pembelian ' + noSj + ' berhasil dicetak.'));
+            if (redirectAfter) {
+                setTimeout(() => { window.location.href = 'purchases.php'; }, 800);
+            }
+            return true;
+        }
+        // Only fall back to browser print preview when NOT explicitly a Bluetooth failure or on desktop browser mode
+        const statusInfo = await window.PrintServiceClient.getLiveStatus();
+        const isBtMode = statusInfo && statusInfo.android_print_strategy === 'android_bluetooth';
+        if (isBtMode) {
+            alert((res && res.error) || 'Printer Bluetooth gagal mencetak bukti pembelian.');
+            return false;
+        }
+    }
+
+    if (typeof window.printHtmlWithKiosk === 'function') {
+        window.printHtmlWithKiosk(fullDocHtml, { title: cleanTitle });
+        if (redirectAfter) {
+            setTimeout(() => { window.location.href = 'purchases.php'; }, 800);
+        }
+        return true;
+    }
+
+    if (typeof PrintServiceClient !== 'undefined' && typeof PrintServiceClient.printViaBrowser === 'function') {
+        const ok = PrintServiceClient.printViaBrowser(fullDocHtml);
+        if (redirectAfter && ok) {
+            setTimeout(() => { window.location.href = 'purchases.php'; }, 800);
+        }
+        return ok;
+    }
+
+    printWithBrowser(htmlContent, noSj);
+    return true;
+};
+
 function printExisting(noSj) {
+    if (!noSj) {
+        alert('Nomor SJ pembelian tidak ditemukan.');
+        return;
+    }
+    const btn = document.getElementById('btnPrintFromDetailModal');
+    if (btn) btn.disabled = true;
+
     fetch(`purchase_receipt.php?no_sj=${encodeURIComponent(noSj)}`)
-        .then(resp => resp.text())
+        .then(resp => {
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            return resp.text();
+        })
         .then(htmlContent => {
-            const printerName = window.PRINTER_CONFIG_PURCHASE?.printerName || '';
-            const printerType = window.PRINTER_CONFIG_PURCHASE?.printerType || '';
-
-            if (printerType === 'large' && !printerName) {
-                alert('Nama printer besar belum dipilih di Pengaturan Printer. Silakan pilih printer besar terlebih dahulu.');
-                return;
+            if (!htmlContent || !htmlContent.trim()) {
+                throw new Error('Konten struk pembelian kosong.');
             }
-
-            if (typeof PrintServiceClient !== 'undefined' && printerName) {
-                PrintServiceClient.sendToPrinter({
-                    printerName: printerName,
-                    htmlContent: htmlContent,
-                    printerType: printerType || 'large'
-                });
-                return;
-            }
-
-            // PrintServiceClient tidak tersedia - fallback ke browser print
-            const ask = (message, options) => {
-                if (typeof showConfirmDialog === 'function') {
-                    return showConfirmDialog(message, options);
-                }
-                return Promise.resolve(confirm(message));
-            };
-
-            ask('Cetak tidak dapat langsung ke printer. Lanjutkan dengan browser print dialog?', {
-                title: 'Konfirmasi Cetak',
-                confirmText: 'Ya, Cetak',
-                tone: 'warning'
-            }).then((confirmed) => {
-                if (!confirmed) return;
-                printWithBrowser(htmlContent, noSj);
-            });
+            window.printPurchaseHtmlSafe(htmlContent, noSj, false, btn);
         })
         .catch(err => {
             console.error('Gagal memuat struk:', err);
-            alert('Gagal memuat struk pembelian.');
+            alert('Gagal mencetak struk pembelian: ' + (err.message || 'kesalahan server'));
+        })
+        .finally(() => {
+            if (btn) btn.disabled = false;
         });
 }
 

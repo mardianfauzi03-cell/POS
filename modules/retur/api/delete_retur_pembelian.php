@@ -34,7 +34,7 @@ if ($id <= 0) {
 }
 
 // Get retur details for logging and stok reversal
-$stmt = $conn->prepare("SELECT nomor_retur, nomor_pembelian, produk_id, jumlah_retur FROM retur_pembelian WHERE id = ?");
+$stmt = $conn->prepare("SELECT nomor_retur, nomor_pembelian, produk_id, jumlah_retur, status FROM retur_pembelian WHERE id = ?");
 $stmt->bind_param('i', $id);
 $stmt->execute();
 $result = $stmt->get_result();
@@ -48,36 +48,34 @@ if ($result->num_rows === 0) {
 $retur = $result->fetch_assoc();
 $stmt->close();
 
-// Delete retur
-$stmt = $conn->prepare("DELETE FROM retur_pembelian WHERE id = ?");
-$stmt->bind_param('i', $id);
-
-if (!$stmt->execute()) {
-    $stmt->close();
-    echo json_encode(['success' => false, 'message' => 'Gagal menghapus retur']);
-    exit;
-}
-$stmt->close();
-
-// CRITICAL: Reverse stok that was removed when retur was created
-// Retur pembelian: create mengurangi stok, delete harus menambah balik stok
-$jumlah_retur = (int)($retur['jumlah_retur'] ?? 0);
-$produk_id = (int)($retur['produk_id'] ?? 0);
-
-if ($jumlah_retur > 0 && $produk_id > 0) {
-    $reverse_stmt = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
-    if ($reverse_stmt) {
-        $reverse_stmt->bind_param('ii', $jumlah_retur, $produk_id);
-        $reverse_stmt->execute();
-        $reverse_stmt->close();
+$conn->begin_transaction();
+try {
+    $delStmt = $conn->prepare("DELETE FROM retur_pembelian WHERE id = ?");
+    $delStmt->bind_param('i', $id);
+    if (!$delStmt->execute()) {
+        throw new Exception('Gagal menghapus retur');
     }
-}
+    $delStmt->close();
 
-// Log activity
-if ($user_id) {
-    $desc = "Hapus retur pembelian - {$retur['nomor_retur']} dari nomor {$retur['nomor_pembelian']} | Stok +{$jumlah_retur}";
-    logActivity($conn, $user_id, $desc, "retur_pembelian", $id);
+    // Only reverse stock if status !== rejected
+    $jumlah_retur = (int)($retur['jumlah_retur'] ?? 0);
+    $produk_id = (int)($retur['produk_id'] ?? 0);
+    if (strtolower((string)($retur['status'] ?? 'pending')) !== 'rejected' && $jumlah_retur > 0 && $produk_id > 0) {
+        $reverse_stmt = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
+        if ($reverse_stmt) {
+            $reverse_stmt->bind_param('ii', $jumlah_retur, $produk_id);
+            $reverse_stmt->execute();
+            $reverse_stmt->close();
+        }
+    }
+    $conn->commit();
+    if ($user_id) {
+        $desc = "Hapus retur pembelian - {$retur['nomor_retur']} dari nomor {$retur['nomor_pembelian']}";
+        logActivity($conn, $user_id, $desc, "retur_pembelian", $id);
+    }
+    echo json_encode(['success' => true, 'message' => 'Retur berhasil dihapus']);
+} catch (Throwable $e) {
+    $conn->rollback();
+    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 }
-
-echo json_encode(['success' => true, 'message' => 'Retur berhasil dihapus']);
 ?>

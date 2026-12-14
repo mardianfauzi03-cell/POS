@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
@@ -94,19 +95,23 @@ try {
     $user_id = get_current_user_id($conn);
 
     if ($action === 'delete') {
-        // Hapus PO
+        // Hapus PO (hanya boleh jika masih Draft)
         $po_id = intval($_GET['id'] ?? 0);
         
         // Get PO data for logging
-        $get_po_query = "SELECT nomor_po FROM po_barang WHERE id = ?";
+        $get_po_query = "SELECT nomor_po, status FROM po_barang WHERE id = ?";
         $stmt = $conn->prepare($get_po_query);
         $stmt->bind_param("i", $po_id);
         $stmt->execute();
         $result = $stmt->get_result();
         $po_data = $result->fetch_assoc();
+        $stmt->close();
         
         if (!$po_data) {
             throw new Exception("PO tidak ditemukan");
+        }
+        if (($po_data['status'] ?? 'Draft') !== 'Draft') {
+            throw new Exception("Hanya PO berstatus Draft yang boleh dihapus. Gunakan Batalkan PO untuk PO aktif.");
         }
         
         $nomor_po = $po_data['nomor_po'];
@@ -137,6 +142,50 @@ try {
         
         $_SESSION['alert'] = ['type' => 'success', 'message' => 'PO berhasil dihapus'];
         header("Location: po_barang.php");
+        exit;
+    } elseif ($action === 'cancel') {
+        header('Content-Type: application/json; charset=utf-8');
+        ensureCancelTransactionSchema($conn);
+        $auth = verifyAdminForCancellation($conn);
+        if (!$auth['ok']) {
+            http_response_code($auth['code']);
+            echo json_encode(['success' => false, 'message' => $auth['message']]);
+            exit;
+        }
+        $raw = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($raw)) $raw = $_POST;
+        $po_id = intval($raw['id'] ?? ($_GET['id'] ?? 0));
+        $reason = trim((string)($raw['cancel_reason'] ?? ''));
+        if ($po_id <= 0 || mb_strlen($reason, 'UTF-8') < 3) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'ID PO dan alasan pembatalan (min. 3 karakter) wajib diisi.']);
+            exit;
+        }
+        $conn->begin_transaction();
+        try {
+            $chk = $conn->prepare("SELECT id, nomor_po, status, total_harga FROM po_barang WHERE id = ? FOR UPDATE");
+            $chk->bind_param('i', $po_id);
+            $chk->execute();
+            $po = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if (!$po) throw new Exception('PO tidak ditemukan.');
+            if ($po['status'] === 'Cancelled') throw new Exception('PO #' . $po['nomor_po'] . ' sudah dibatalkan sebelumnya.');
+            if ($po['status'] === 'Received') throw new Exception('PO #' . $po['nomor_po'] . ' sudah berstatus Received dan tidak dapat dibatalkan dari menu PO.');
+
+            $up = $conn->prepare("UPDATE po_barang SET status = 'Cancelled', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ?, diupdate_pada = NOW() WHERE id = ?");
+            $up->bind_param('issi', $auth['user_id'], $auth['display_name'], $reason, $po_id);
+            $up->execute();
+            $up->close();
+
+            recordTransactionCancellation($conn, 'po', $po['nomor_po'], (float)($po['total_harga'] ?? 0), $reason, $auth['user_id'], $auth['display_name'], 'Status PO diubah menjadi Cancelled');
+            $conn->commit();
+            logActivity($conn, $auth['user_id'], "BATAL PO #{$po['nomor_po']} — Alasan: {$reason}", 'po_barang', $po_id);
+            echo json_encode(['success' => true, 'message' => "PO #{$po['nomor_po']} berhasil dibatalkan."]);
+        } catch (Throwable $ce) {
+            $conn->rollback();
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => $ce->getMessage()]);
+        }
         exit;
     }
     else if ($_SERVER['REQUEST_METHOD'] === 'POST') {

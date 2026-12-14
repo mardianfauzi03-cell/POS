@@ -26,22 +26,26 @@ try {
     $today = date('Ymd');
     $prefix = 'SJ-' . $today . '-';
 
-    $stmt = $conn->prepare("SELECT nomor_pembelian FROM pembelian WHERE nomor_pembelian LIKE CONCAT(?, '%') ORDER BY nomor_pembelian DESC LIMIT 1");
+    $stmt = $conn->prepare("SELECT nomor_pembelian FROM pembelian WHERE nomor_pembelian LIKE CONCAT(?, '%')");
     $stmt->bind_param('s', $prefix);
     $stmt->execute();
     $result = $stmt->get_result();
 
-    $next = 1;
-    if ($row = $result->fetch_assoc()) {
-        $last = $row['nomor_pembelian'];
-        $parts = explode('-', $last);
-        $lastNum = (int)end($parts);
-        if ($lastNum > 0) {
-            $next = $lastNum + 1;
+    $maxSeq = 0;
+    while ($row = $result->fetch_assoc()) {
+        $last = trim((string)($row['nomor_pembelian'] ?? ''));
+        $suffix = substr($last, strlen($prefix));
+        // Abaikan fallback lokal berformat HHMMSS (6 digit) agar nomor urut harian tidak meloncat
+        if ($suffix !== '' && ctype_digit($suffix) && strlen($suffix) <= 4) {
+            $num = (int)$suffix;
+            if ($num > $maxSeq) {
+                $maxSeq = $num;
+            }
         }
     }
     $stmt->close();
 
+    $next = $maxSeq + 1;
     $no_sj = $prefix . str_pad((string)$next, 3, '0', STR_PAD_LEFT);
 
     echo json_encode(['success' => true, 'no_sj' => $no_sj]);

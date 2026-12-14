@@ -6,6 +6,8 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
@@ -202,7 +204,24 @@ if ($result_toko && $result_toko->num_rows > 0) {
                     </div>
                     <?php endif; ?>
 
-                    <div class="mt-4">
+                    <?php if ($po['status'] === 'Cancelled'): ?>
+                    <div class="alert alert-danger">
+                        <strong><i class="fas fa-ban me-1"></i>PO DIBATALKAN</strong>
+                        <?php if (!empty($po['cancelled_by_name'])): ?> oleh <?php echo htmlspecialchars($po['cancelled_by_name']); ?><?php endif; ?>
+                        <?php if (!empty($po['cancelled_at'])): ?> pada <?php echo htmlspecialchars(date('d/m/Y H:i', strtotime($po['cancelled_at']))); ?><?php endif; ?>
+                        <?php if (!empty($po['cancel_reason'])): ?><br>Alasan: <?php echo htmlspecialchars($po['cancel_reason']); ?><?php endif; ?>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="mt-4 d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-primary" onclick="printPoDoc(this)">
+                            <i class="fas fa-print me-1"></i> Cetak PO
+                        </button>
+                        <?php if (strtolower((string)($_SESSION['role'] ?? '')) === 'admin' && !in_array($po['status'], ['Cancelled', 'Received'], true)): ?>
+                        <button type="button" class="btn btn-danger" onclick="cancelPoDoc()">
+                            <i class="fas fa-ban me-1"></i> Batalkan PO
+                        </button>
+                        <?php endif; ?>
                         <a href="po_barang.php" class="btn btn-secondary">← Kembali</a>
                     </div>
                 </div>
@@ -213,5 +232,40 @@ if ($result_toko && $result_toko->num_rows > 0) {
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/common.js"></script>
+    <script src="assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="assets/js/print-service-client.js?v=20261214"></script>
+    <script src="assets/js/cancel-transaction-modal.js?v=20261214"></script>
+    <script>
+        function cancelPoDoc() {
+            if (typeof window.POSCancelTx === 'undefined') return;
+            window.POSCancelTx.prompt({
+                endpoint: 'process_po_barang.php?action=cancel',
+                payload: { id: <?php echo (int)$po['id']; ?> },
+                docLabel: 'PO #' + <?php echo json_encode((string)$po['nomor_po']); ?>,
+                title: 'Batalkan Purchase Order'
+            });
+        }
+        function printPoDoc(btn) {
+            if (typeof window.PrintServiceClient === 'undefined' || typeof window.PrintServiceClient.printDocument !== 'function') {
+                window.print();
+                return;
+            }
+            window.PrintServiceClient.printDocument({
+                docType: 'po',
+                docRef: <?php echo json_encode((string)$po['nomor_po']); ?>,
+                triggerButton: btn || null,
+                allowBrowserFallback: true,
+                browserPrintFn: function() { window.print(); },
+                onSuccess: function(res) {
+                    if (res && res.mode !== 'browser_print') {
+                        alert(res.message || 'PO berhasil dikirim ke printer.');
+                    }
+                },
+                onError: function(errMsg) {
+                    alert(errMsg || 'Gagal mencetak PO.');
+                }
+            });
+        }
+    </script>
 </body>
 </html>

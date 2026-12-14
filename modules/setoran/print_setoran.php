@@ -93,7 +93,7 @@ if (!$setoran) {
 
 <div class="container py-3">
     <div class="no-print text-center mb-3">
-        <button class="btn btn-primary px-4 me-2" onclick="window.print()"><i class="fas fa-print me-1"></i> Cetak Bukti Setoran</button>
+        <button type="button" class="btn btn-primary px-4 me-2" onclick="printSetoranDoc(this)"><i class="fas fa-print me-1"></i> Cetak Bukti Setoran</button>
         <button class="btn btn-secondary px-3" onclick="window.close()"><i class="fas fa-times me-1"></i> Tutup</button>
     </div>
 
@@ -167,6 +167,31 @@ if (!$setoran) {
     </div>
 </div>
 
+<script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+<script src="../../assets/js/print-service-client.js?v=20261214"></script>
+<script>
+function printSetoranDoc(btn) {
+    if (typeof window.PrintServiceClient === 'undefined' || typeof window.PrintServiceClient.printDocument !== 'function') {
+        window.print();
+        return;
+    }
+    window.PrintServiceClient.printDocument({
+        docType: 'setoran',
+        docRef: <?php echo json_encode((string)$setoran['id']); ?>,
+        triggerButton: btn || null,
+        allowBrowserFallback: true,
+        browserPrintFn: function() { window.print(); },
+        onSuccess: function(res) {
+            if (res && res.mode !== 'browser_print') {
+                alert(res.message || 'Bukti setoran berhasil dikirim ke printer.');
+            }
+        },
+        onError: function(errMsg) {
+            alert(errMsg || 'Gagal mencetak bukti setoran.');
+        }
+    });
+}
+</script>
 </body>
 </html>
 

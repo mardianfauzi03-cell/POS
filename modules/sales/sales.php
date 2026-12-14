@@ -672,7 +672,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
     <link href="../../assets/vendor/jquery-ui/jquery-ui.css" rel="stylesheet">
     <!-- Common CSS -->
     <link href="../../assets/css/common.css" rel="stylesheet">
-    <link href="../../assets/css/barcode-scanner.css" rel="stylesheet">
+    <link href="../../assets/css/barcode-scanner.css?v=20261214" rel="stylesheet">
 
     <!-- PRINTER LAYOUT & FONT SETTINGS - Dynamic CSS dari Pengaturan Transaksi -->
     <style>
@@ -3390,45 +3390,65 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     }
 
                     customerSearchTimeout = setTimeout(function() {
-                        fetch('get_customers.php?term=' + encodeURIComponent(term))
-                            .then(function(res) { return res.json(); })
-                            .then(function(data) {
-                                if (!Array.isArray(data) || data.length === 0) {
-                                    resultsDiv.innerHTML = '<div class="list-group-item text-muted small py-2">Tidak ada pelanggan ditemukan</div>';
-                                    resultsDiv.style.display = 'block';
-                                    return;
-                                }
+                        const renderCustomerList = function(data) {
+                            if (!Array.isArray(data) || data.length === 0) {
+                                resultsDiv.innerHTML = '<div class="list-group-item text-muted small py-2">Tidak ada pelanggan ditemukan</div>';
+                                resultsDiv.style.display = 'block';
+                                return;
+                            }
 
-                                resultsDiv.innerHTML = '';
-                                data.forEach(function(cust) {
-                                    const custId = cust.id || '';
-                                    const custNama = cust.nama || cust.value || '';
-                                    const custPhone = cust.telepon || '';
-                                    const levelId = cust.level_id || (window.DEFAULT_CUSTOMER_LEVEL ? window.DEFAULT_CUSTOMER_LEVEL.id : 1);
-                                    const levelNama = cust.nama_level || 'Eceran';
-                                    const levelKode = cust.kode_level || 'ECERAN';
+                            resultsDiv.innerHTML = '';
+                            data.forEach(function(cust) {
+                                const custId = cust.id || '';
+                                const custNama = cust.nama || cust.value || '';
+                                const custPhone = cust.telepon || '';
+                                const levelId = cust.level_id || (window.DEFAULT_CUSTOMER_LEVEL ? window.DEFAULT_CUSTOMER_LEVEL.id : 1);
+                                const levelNama = cust.nama_level || 'Eceran';
+                                const levelKode = cust.kode_level || 'ECERAN';
 
-                                    const itemA = document.createElement('a');
-                                    itemA.href = 'javascript:void(0)';
-                                    itemA.className = 'list-group-item list-group-item-action py-2 px-3 d-flex justify-content-between align-items-center';
-                                    itemA.innerHTML = '<div>' +
-                                        '<div class="fw-bold text-dark small"><i class="fas fa-user text-primary me-1"></i> ' + escapeHtml(custNama) + '</div>' +
-                                        (custPhone ? '<div class="text-muted" style="font-size: 11px;"><i class="fas fa-phone-alt me-1"></i>' + escapeHtml(custPhone) + '</div>' : '') +
-                                        '</div>' +
-                                        '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">' + escapeHtml(levelNama) + '</span>';
+                                const itemA = document.createElement('a');
+                                itemA.href = 'javascript:void(0)';
+                                itemA.className = 'list-group-item list-group-item-action py-2 px-3 d-flex justify-content-between align-items-center';
+                                itemA.innerHTML = '<div>' +
+                                    '<div class="fw-bold text-dark small"><i class="fas fa-user text-primary me-1"></i> ' + escapeHtml(custNama) + '</div>' +
+                                    (custPhone ? '<div class="text-muted" style="font-size: 11px;"><i class="fas fa-phone-alt me-1"></i>' + escapeHtml(custPhone) + '</div>' : '') +
+                                    '</div>' +
+                                    '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">' + escapeHtml(levelNama) + '</span>';
 
-                                    itemA.addEventListener('click', function(e) {
-                                        e.preventDefault();
-                                        handleCustomerSearchResultClick(custId, custNama, custPhone, levelId, levelNama, levelKode);
-                                    });
-
-                                    resultsDiv.appendChild(itemA);
+                                itemA.addEventListener('click', function(e) {
+                                    e.preventDefault();
+                                    handleCustomerSearchResultClick(custId, custNama, custPhone, levelId, levelNama, levelKode);
                                 });
 
-                                resultsDiv.style.display = 'block';
+                                resultsDiv.appendChild(itemA);
+                            });
+
+                            resultsDiv.style.display = 'block';
+                        };
+
+                        fetch('get_customers.php?term=' + encodeURIComponent(term))
+                            .then(function(res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+                            .then(function(data) {
+                                if (Array.isArray(data) && window.POSOfflineSnapshots) {
+                                    const prev = window.POSOfflineSnapshots.loadSync('customers_cache') || [];
+                                    const byKey = new Map();
+                                    prev.forEach(c => byKey.set(String(c.id || c.nama || ''), c));
+                                    data.forEach(c => byKey.set(String(c.id || c.nama || ''), c));
+                                    window.POSOfflineSnapshots.save('customers_cache', Array.from(byKey.values()).slice(0, 300));
+                                }
+                                renderCustomerList(data);
                             })
-                            .catch(function(err) {
-                                console.warn('Customer search error:', err);
+                            .catch(async function(err) {
+                                console.warn('Customer search fallback offline:', err);
+                                if (window.POSOfflineSnapshots) {
+                                    const cached = (await window.POSOfflineSnapshots.load('customers_cache')) || [];
+                                    const qLower = term.toLowerCase();
+                                    const filtered = cached.filter(c =>
+                                        String(c.nama || '').toLowerCase().includes(qLower) ||
+                                        String(c.telepon || '').toLowerCase().includes(qLower)
+                                    ).slice(0, 25);
+                                    renderCustomerList(filtered);
+                                }
                             });
                     }, 200);
                 });
@@ -3595,6 +3615,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 success: function(data) {
                     console.log('Products loaded:', data);
                     dataBarang = data;
+                    if (window.POSOfflineSnapshots && Array.isArray(data)) {
+                        window.POSOfflineSnapshots.save('catalog_products', data);
+                    }
                     syncCartSatuanDefaults();
                     recalculateAllCartPrices(false);
                     if (typeof autoApplyActiveDiscountsToCart === 'function') {
@@ -3608,9 +3631,22 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         renderDesktopCartItems();
                     }
                 },
-                error: function(xhr, status, error) {
-                    console.error('Failed to load products:', error);
-                    alert('Gagal memuat data produk. Silakan refresh halaman.');
+                error: async function(xhr, status, error) {
+                    console.warn('Products load failed, checking offline snapshot:', error);
+                    const cached = window.POSOfflineSnapshots ? await window.POSOfflineSnapshots.load('catalog_products') : null;
+                    if (Array.isArray(cached) && cached.length > 0) {
+                        dataBarang = cached;
+                        syncCartSatuanDefaults();
+                        recalculateAllCartPrices(false);
+                        setupAutocomplete();
+                        if (typeof initMobileKasirPintar === 'function') initMobileKasirPintar();
+                        if (typeof renderDesktopCartItems === 'function') renderDesktopCartItems();
+                        if (typeof showPosToast === 'function') {
+                            showPosToast('Mode Offline: Menggunakan katalog produk tersimpan (' + cached.length + ' item).', 'warning');
+                        }
+                    } else {
+                        alert('Gagal memuat data produk dan belum ada data offline tersimpan. Silakan hubungkan internet.');
+                    }
                 }
             });
 
@@ -4258,6 +4294,17 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
             lastSelectedItem = null;
             inputEl.value = "";
+            mobileSearchTerm = '';
+            const mCatSearch = document.getElementById('kpMobileCatalogSearch');
+            if (mCatSearch) mCatSearch.value = '';
+            const cBtn = document.getElementById('btnKpClearSearch');
+            if (cBtn) cBtn.style.display = 'none';
+            const mcBtn = document.getElementById('btnKpMobileClearSearch');
+            if (mcBtn) mcBtn.style.display = 'none';
+            if (typeof $ !== 'undefined' && $('#product_search').data('ui-autocomplete')) {
+                try { $('#product_search').autocomplete('close'); } catch (e) {}
+            }
+            if (typeof renderMobileProductList === 'function') renderMobileProductList();
             if (!isMobileDevice()) {
                 inputEl.focus();
             } else {
@@ -4527,6 +4574,17 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const inputEl = document.getElementById("product_search");
             lastSelectedItem = null;
             inputEl.value = "";
+            mobileSearchTerm = '';
+            const mCatSearch = document.getElementById('kpMobileCatalogSearch');
+            if (mCatSearch) mCatSearch.value = '';
+            const cBtn = document.getElementById('btnKpClearSearch');
+            if (cBtn) cBtn.style.display = 'none';
+            const mcBtn = document.getElementById('btnKpMobileClearSearch');
+            if (mcBtn) mcBtn.style.display = 'none';
+            if (typeof $ !== 'undefined' && $('#product_search').data('ui-autocomplete')) {
+                try { $('#product_search').autocomplete('close'); } catch (e) {}
+            }
+            if (typeof renderMobileProductList === 'function') renderMobileProductList();
             if (!isMobileDevice()) {
                 inputEl.focus();
             } else {
@@ -5578,7 +5636,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
             
             // Submit form via AJAX to handle JSON responses
-            const submittedTotalRaw = parseInt(document.getElementById('totalRawInput')?.value || 0, 10);
+            const submittedTotalRaw = Number(totalFinal) || parseInt(document.getElementById('totalRawInput')?.value || 0, 10);
             const submittedMethod = document.getElementById('paymentMethodInput')?.value || 'cash';
             const submittedCustName = document.getElementById('customerNameInput')?.value || 'Umum';
             const submittedItemCount = Array.isArray(cart) ? cart.length : 0;
@@ -5589,9 +5647,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const paymentFormEl = document.getElementById('paymentForm');
             let formData = new FormData(paymentFormEl);
 
-            function handleOfflineQueueFallback() {
+            async function handleOfflineQueueFallback() {
                 if (!window.POSOfflineQueue || !paymentFormEl) return false;
-                const queued = window.POSOfflineQueue.enqueueFromForm(paymentFormEl, {
+                const queued = await window.POSOfflineQueue.enqueueFromForm(paymentFormEl, {
                     total: submittedTotalRaw,
                     customerName: submittedCustName,
                     method: submittedMethod,
@@ -5617,16 +5675,18 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 });
                 resetPaymentInputsToDefault();
                 renderCart();
+                const offlineNotice = 'DISIMPAN SECARA LOKAL (BELUM MASUK SERVER) — ID: ' + queued.clientTxId + '. Akan otomatis disinkronkan saat koneksi online kembali.';
                 if (typeof showPosToast === 'function') {
-                    showPosToast('Mode Offline: Transaksi disimpan ke antrean lokal dan akan disinkronkan otomatis saat online.', 'warning');
+                    showPosToast(offlineNotice, 'warning');
                 } else {
-                    alert('Mode Offline: Transaksi disimpan ke antrean lokal (' + queued.clientTxId + ') dan akan otomatis dikirim saat online.', { tone: 'warning', title: 'Disimpan di Antrean Offline' });
+                    alert(offlineNotice, { tone: 'warning', title: 'Mode Offline: Antrean Lokal' });
                 }
                 return true;
             }
 
             if (typeof navigator !== 'undefined' && !navigator.onLine) {
-                if (handleOfflineQueueFallback()) return;
+                handleOfflineQueueFallback();
+                return;
             }
             
             fetch('process_sale.php', {
@@ -5634,12 +5694,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 body: formData
             })
             .then(function(response) {
+                if (!response.ok && (response.status >= 500 || response.status === 503 || response.status === 0)) {
+                    const offlineErr = new Error('Server offline atau tidak terjangkau (HTTP ' + response.status + ').');
+                    offlineErr.isNetworkOrOffline = true;
+                    throw offlineErr;
+                }
                 return response.text().then(function(text) {
                     try {
                         return JSON.parse(text);
                     } catch (e) {
                         console.error('Invalid JSON response from process_sale.php:', text);
-                        throw new Error('Gagal memproses pembayaran: Respon server bukan JSON valid.');
+                        const parseErr = new Error('Gagal memproses pembayaran: Respon server bukan JSON valid.');
+                        parseErr.isNetworkOrOffline = (typeof navigator !== 'undefined' && !navigator.onLine);
+                        throw parseErr;
                     }
                 });
             })
@@ -5739,11 +5806,11 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     }
                 }
             })
-            .catch(function(error) {
+            .catch(async function(error) {
                 console.error('Error:', error);
-                const isNetworkErr = (error && (error.name === 'TypeError' || /Failed to fetch|NetworkError/i.test(error.message || '')));
+                const isNetworkErr = (error && (error.isNetworkOrOffline || error.name === 'TypeError' || /Failed to fetch|NetworkError/i.test(error.message || '')));
                 if ((typeof navigator !== 'undefined' && !navigator.onLine) || isNetworkErr) {
-                    if (typeof handleOfflineQueueFallback === 'function' && handleOfflineQueueFallback()) {
+                    if (typeof handleOfflineQueueFallback === 'function' && await handleOfflineQueueFallback()) {
                         return;
                     }
                 }
@@ -5815,10 +5882,27 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
 
             if (typeof window.PrintServiceClient !== 'undefined' && targetReceipt) {
+                const execFn = (typeof window.PrintServiceClient.printDocument === 'function')
+                    ? function() {
+                        return window.PrintServiceClient.printDocument({
+                            docType: isManualRetry ? 'reprint' : 'receipt',
+                            docRef: targetReceipt,
+                            confirmUncertain: !!isManualRetry,
+                            preflight: true,
+                            triggerButton: isManualRetry ? document.querySelector('#previewReceiptModal button[onclick*="printReceiptFromModal"], button[onclick*="autoPrintReceipt(true)"]') : null
+                        });
+                    }
+                    : function() {
+                        return window.PrintServiceClient.printReceiptJob(targetReceipt, {
+                            jobType: isManualRetry ? 'reprint' : 'receipt'
+                        });
+                    };
+
                 updateSalesPrintBadge('printing', 'Mengirim struk ' + targetReceipt + ' ke printer...');
-                window.PrintServiceClient.printReceiptJob(targetReceipt, {
-                    jobType: isManualRetry ? 'reprint' : 'receipt'
-                }).then(function(res) {
+                execFn().then(function(res) {
+                    if (res && res.duplicate_blocked) {
+                        return;
+                    }
                     if (res && res.success) {
                         updateSalesPrintBadge('success', res.message || 'Struk tercetak otomatis tanpa dialog.');
                     } else if (res && (res.uncertain || res.status === 'uncertain')) {
@@ -6760,7 +6844,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="../../assets/js/barcode-scanner.js?v=3.0"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
     <script>
         // ==========================================
         // MOBILE KASIR PINTAR IMPLEMENTATION
@@ -7009,8 +7093,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 searchInput.value = "";
                 searchInput.blur();
             }
+            mobileSearchTerm = '';
+            const mobileCatSearch = document.getElementById('kpMobileCatalogSearch');
+            if (mobileCatSearch) mobileCatSearch.value = '';
+            const clearSearchBtn = document.getElementById('btnKpClearSearch');
+            if (clearSearchBtn) clearSearchBtn.style.display = 'none';
+            const mobileCatClear = document.getElementById('btnKpMobileClearSearch');
+            if (mobileCatClear) mobileCatClear.style.display = 'none';
+            if (typeof $ !== 'undefined' && $('#product_search').data('ui-autocomplete')) {
+                try { $('#product_search').autocomplete('close'); } catch (e) {}
+            }
 
             tambahBarang();
+            renderMobileProductList();
         }
 
         function updateMobileKasirPintarCart(totals, totalWithOngkir, grossSubtotal, txDiscountAmount, taxSummaryObj) {
@@ -7424,16 +7519,27 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             try {
                 const discBase = (typeof window.POS_BASE_PATH !== 'undefined' ? window.POS_BASE_PATH : '/pos');
                 const res = await fetch(discBase + '/modules/discounts/process_discount.php?action=get_active_discounts');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
                 const result = await res.json();
                 if (result.status === 'success') {
                     activeDiscountsList = result.data || [];
+                    if (window.POSOfflineSnapshots) {
+                        window.POSOfflineSnapshots.save('active_discounts', activeDiscountsList);
+                    }
                     console.log('[Discounts] Promo aktif terdeteksi:', activeDiscountsList.length, 'aturan.');
                     if (cart.length > 0) {
                         autoApplyActiveDiscountsToCart();
                     }
                 }
             } catch (e) {
-                console.warn('[Discounts] Gagal mengambil aturan promo otomatis:', e);
+                console.warn('[Discounts] Fallback promo offline:', e);
+                if (window.POSOfflineSnapshots) {
+                    const cached = await window.POSOfflineSnapshots.load('active_discounts');
+                    if (Array.isArray(cached) && cached.length > 0) {
+                        activeDiscountsList = cached;
+                        if (cart.length > 0) autoApplyActiveDiscountsToCart();
+                    }
+                }
             }
         }
 
@@ -7827,12 +7933,23 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 dataType: 'json',
                 success: function(data) {
                     dataBarang = data;
+                    if (window.POSOfflineSnapshots && Array.isArray(data)) {
+                        window.POSOfflineSnapshots.save('catalog_products', data);
+                    }
                     syncCartSatuanDefaults();
                     setupAutocomplete();
                     initMobileKasirPintar();
                 },
-                error: function() {
-                    alert('Gagal memuat ulang data produk.');
+                error: async function() {
+                    const cached = window.POSOfflineSnapshots ? await window.POSOfflineSnapshots.load('catalog_products') : null;
+                    if (Array.isArray(cached) && cached.length > 0) {
+                        dataBarang = cached;
+                        syncCartSatuanDefaults();
+                        setupAutocomplete();
+                        initMobileKasirPintar();
+                    } else {
+                        alert('Gagal memuat ulang data produk.');
+                    }
                 }
             });
         }
@@ -7920,25 +8037,35 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 };
             }
 
-            // Mobile Barcode Scan Handler (shared by desktop toolbar button & mobile catalog bar button)
+            // Mobile & Desktop Barcode Scan Handler
             function triggerCameraBarcodeScan(e) {
                 if (e) e.preventDefault();
                 if (typeof window.openCameraBarcodeScanner === 'function') {
                     window.openCameraBarcodeScanner({
-                        targetInput: '#product_search',
-                        closeOnScan: true,
-                        onScan: function(barcode) {
+                        title: 'Scan Barcode Produk (Penjualan)',
+                        allowModeSwitch: true,
+                        restoreFocusTo: function() {
+                            return !isMobileDevice() ? document.getElementById('product_search') : null;
+                        },
+                        onScan: function(barcode, _res, meta) {
                             var cleanBarcode = (barcode || '').trim().toLowerCase();
                             var found = dataBarang.find(function(b) {
                                 return ((b.kode_bar || '').toLowerCase() === cleanBarcode) ||
                                        ((b.kode || '').toLowerCase() === cleanBarcode);
                             });
-                            var sInput = document.getElementById('product_search');
                             if (found) {
                                 handleMobileProductTap(found.kode);
                             } else {
-                                if (sInput) sInput.value = barcode;
-                                tambahBarang();
+                                var runWarn = function() {
+                                    var sInput = document.getElementById('product_search');
+                                    if (sInput) sInput.value = barcode;
+                                    tambahBarang();
+                                };
+                                if (meta && typeof meta.runAfterClose === 'function') {
+                                    meta.runAfterClose(runWarn);
+                                } else {
+                                    runWarn();
+                                }
                             }
                         }
                     });
@@ -7974,41 +8101,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
         }
 
-        // Setup desktop barcode scan button
         document.addEventListener('DOMContentLoaded', function() {
-            var scanBtn = document.getElementById('btnScanSalesBarcode');
-            if (scanBtn) {
-                scanBtn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    if (typeof window.openCameraBarcodeScanner === 'function') {
-                        window.openCameraBarcodeScanner({
-                            targetInput: '#product_search',
-                            closeOnScan: true,
-                            onScan: function(barcode) {
-                                var cleanBarcode = (barcode || '').trim().toLowerCase();
-                                var found = dataBarang.find(function(b) {
-                                    return ((b.kode_bar || '').toLowerCase() === cleanBarcode) ||
-                                           ((b.kode || '').toLowerCase() === cleanBarcode);
-                                });
-                                var searchInput = document.getElementById('product_search');
-                                if (found) {
-                                    lastSelectedItem = {
-                                        code: found.kode,
-                                        name: found.nama,
-                                        price: found.harga_jual,
-                                        stok: found.stok ?? 0
-                                    };
-                                    if (searchInput) searchInput.value = found.nama;
-                                    tambahBarang();
-                                } else {
-                                    if (searchInput) searchInput.value = barcode;
-                                    tambahBarang();
-                                }
-                            }
-                        });
-                    }
-                });
-            }
 
             // ========================================================
             // Fitur Audio Beep POS (Web Audio API Standar)
@@ -8496,21 +8589,29 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 btnOverlayScan.addEventListener('click', function() {
                     if (typeof window.openCameraBarcodeScanner === 'function') {
                         window.openCameraBarcodeScanner({
-                            targetInput: '#overlayProductSearchInput',
-                            closeOnScan: true,
-                            onScan: function(barcode) {
+                            title: 'Scan Barcode Katalog Produk',
+                            allowModeSwitch: true,
+                            restoreFocusTo: '#overlayProductSearchInput',
+                            onScan: function(barcode, _res, meta) {
                                 const cleanBarcode = (barcode || '').trim().toLowerCase();
                                 const found = (dataBarang || []).find(function(b) {
                                     return ((b.kode_bar || '').toLowerCase() === cleanBarcode) ||
                                            ((b.kode || '').toLowerCase() === cleanBarcode);
                                 });
                                 if (found) {
+                                    if (overlaySearchInput) overlaySearchInput.value = '';
+                                    overlaySearchTerm = '';
+                                    if (btnClearOverlay) btnClearOverlay.style.display = 'none';
                                     selectProductFromOverlay(found.kode);
                                 } else {
                                     if (overlaySearchInput) {
                                         overlaySearchInput.value = barcode;
                                         overlaySearchTerm = barcode;
+                                        if (btnClearOverlay) btnClearOverlay.style.display = 'block';
                                         renderOverlayProducts();
+                                    }
+                                    if (meta && meta.mode === 'continuous') {
+                                        alert('Produk dengan barcode "' + barcode + '" tidak ditemukan.');
                                     }
                                 }
                             }
@@ -8564,8 +8665,14 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
             // Global Shortcuts: F1 (Toggle Overlay Katalog), F5 (Kolom Pelanggan Pembayaran), & F2 (Submit Bayar)
             document.addEventListener('keydown', function(e) {
+                const scannerModalEl = document.getElementById('cameraBarcodeScannerModal');
+                const isScannerOpen = scannerModalEl && scannerModalEl.classList.contains('show');
+
                 if (e.key === 'F1') {
                     e.preventDefault();
+                    if (isScannerOpen && typeof window.BarcodeScannerModule !== 'undefined') {
+                        window.BarcodeScannerModule.close();
+                    }
                     const overlayEl = document.getElementById('modalProductSearchOverlay');
                     const isShown = overlayEl && (overlayEl.classList.contains('show') || overlayEl.style.display === 'block');
                     if (isShown) {
@@ -8575,9 +8682,15 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     }
                 } else if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey) {
                     e.preventDefault();
+                    if (isScannerOpen && typeof window.BarcodeScannerModule !== 'undefined') {
+                        window.BarcodeScannerModule.close();
+                    }
                     window.focusPaymentCustomerColumn();
                 } else if (e.key === 'F2') {
                     e.preventDefault();
+                    if (isScannerOpen && typeof window.BarcodeScannerModule !== 'undefined') {
+                        window.BarcodeScannerModule.close();
+                    }
                     if (typeof submitPaymentDirect === 'function') {
                         submitPaymentDirect();
                     } else {

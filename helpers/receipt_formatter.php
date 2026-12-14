@@ -220,9 +220,586 @@ if (!function_exists('escposLinePair')) {
     }
 }
 
+if (!function_exists('getEscPosColumnsForPaper')) {
+    function getEscPosColumnsForPaper($paperWidthMm = 58) {
+        $w = (int)$paperWidthMm;
+        if ($w >= 80) {
+            return 48;
+        }
+        if ($w >= 65) {
+            return 38;
+        }
+        if ($w >= 58) {
+            return 32;
+        }
+        if ($w >= 53) {
+            return 30;
+        }
+        return 28;
+    }
+}
+
+if (!function_exists('escposNormalizeDocText')) {
+    function escposNormalizeDocText($text) {
+        if (function_exists('escposNormalizeIndonesianText')) {
+            return escposNormalizeIndonesianText($text);
+        }
+        $clean = trim((string)$text);
+        $clean = preg_replace('/[^\x20-\x7E]/', ' ', $clean);
+        return $clean === null ? '' : $clean;
+    }
+}
+
+if (!function_exists('escposWrapLines')) {
+    function escposWrapLines($text, $cols) {
+        $clean = escposNormalizeDocText($text);
+        if ($clean === '') {
+            return [''];
+        }
+        $wrapped = wordwrap($clean, max(8, (int)$cols), "\n", true);
+        return explode("\n", $wrapped);
+    }
+}
+
+if (!function_exists('escposDocPair')) {
+    function escposDocPair($left, $right, $cols = 32) {
+        if (function_exists('escposLinePair')) {
+            return escposLinePair($left, $right, $cols);
+        }
+        $l = escposNormalizeDocText($left);
+        $r = escposNormalizeDocText($right);
+        $space = max(1, (int)$cols - strlen($l) - strlen($r));
+        if (strlen($l) + strlen($r) + 1 > (int)$cols) {
+            $maxLeft = max(4, (int)$cols - strlen($r) - 1);
+            $l = substr($l, 0, $maxLeft);
+            $space = 1;
+        }
+        return $l . str_repeat(' ', $space) . $r . "\n";
+    }
+}
+
+if (!function_exists('escposFormatMoneyId')) {
+    function escposFormatMoneyId($amount) {
+        return 'Rp ' . number_format((float)$amount, 0, ',', '.');
+    }
+}
+
+if (!function_exists('escposFormatQtyId')) {
+    function escposFormatQtyId($qty) {
+        $formatted = number_format((float)$qty, 3, ',', '.');
+        $formatted = rtrim(rtrim($formatted, '0'), ',');
+        return $formatted === '' ? '0' : $formatted;
+    }
+}
+
+if (!function_exists('buildEscPosGenericReportBinary')) {
+    function buildEscPosGenericReportBinary($docData, $settings, $paperWidthMm = 58, $copies = 1, $autoCut = true) {
+        $cols = getEscPosColumnsForPaper($paperWidthMm);
+        $sepDash = str_repeat('-', $cols) . "\n";
+        $sepEq = str_repeat('=', $cols) . "\n";
+        $copies = max(1, min(5, (int)$copies));
+
+        $ESC = "\x1B";
+        $GS = "\x1D";
+        $INIT = $ESC . "@";
+        $ALIGN_LEFT = $ESC . "a\x00";
+        $ALIGN_CENTER = $ESC . "a\x01";
+        $BOLD_ON = $ESC . "E\x01";
+        $BOLD_OFF = $ESC . "E\x00";
+        $CUT = $GS . "V\x42\x00";
+
+        $storeNama = escposNormalizeDocText($settings['nama_toko'] ?? 'POS Toko Beras');
+        $storeAlamat = escposNormalizeDocText($settings['alamat_toko'] ?? '');
+        $title = escposNormalizeDocText($docData['title'] ?? 'LAPORAN');
+        $subtitle = escposNormalizeDocText($docData['subtitle'] ?? '');
+        $meta = is_array($docData['meta'] ?? null) ? $docData['meta'] : [];
+        $rows = is_array($docData['rows'] ?? null) ? $docData['rows'] : [];
+        $totals = is_array($docData['totals'] ?? null) ? $docData['totals'] : [];
+        $footer = escposNormalizeDocText($docData['footer'] ?? ('Dicetak: ' . date('d/m/Y H:i')));
+
+        $single = '';
+        $single .= $INIT;
+        $single .= $ALIGN_CENTER . $BOLD_ON . $storeNama . "\n" . $BOLD_OFF;
+        if ($storeAlamat !== '') {
+            foreach (escposWrapLines($storeAlamat, $cols) as $line) {
+                $single .= $line . "\n";
+            }
+        }
+        $single .= $sepEq;
+        $single .= $BOLD_ON . $title . "\n" . $BOLD_OFF;
+        if ($subtitle !== '') {
+            foreach (escposWrapLines($subtitle, $cols) as $line) {
+                $single .= $line . "\n";
+            }
+        }
+        $single .= $ALIGN_LEFT . $sepDash;
+
+        foreach ($meta as $m) {
+            if (is_array($m) && isset($m['label'])) {
+                $single .= escposDocPair($m['label'], $m['value'] ?? '', $cols);
+            }
+        }
+        if (!empty($meta)) {
+            $single .= $sepDash;
+        }
+
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                foreach (escposWrapLines((string)$row, $cols) as $line) {
+                    $single .= $line . "\n";
+                }
+                continue;
+            }
+            $label = escposNormalizeDocText($row['label'] ?? ($row['name'] ?? ''));
+            $detail = escposNormalizeDocText($row['detail'] ?? '');
+            $value = escposNormalizeDocText($row['value'] ?? '');
+            if ($label !== '' && $value !== '' && $detail === '') {
+                $single .= escposDocPair($label, $value, $cols);
+            } else {
+                if ($label !== '') {
+                    foreach (escposWrapLines($label, $cols) as $line) {
+                        $single .= (!empty($row['bold']) ? $BOLD_ON : '') . $line . "\n" . (!empty($row['bold']) ? $BOLD_OFF : '');
+                    }
+                }
+                if ($detail !== '' || $value !== '') {
+                    $single .= escposDocPair($detail !== '' ? ('  ' . $detail) : '', $value, $cols);
+                }
+            }
+        }
+
+        if (!empty($totals)) {
+            $single .= $sepDash;
+            foreach ($totals as $t) {
+                if (is_array($t)) {
+                    $isBold = !empty($t['bold']);
+                    $single .= ($isBold ? $BOLD_ON : '') . escposDocPair($t['label'] ?? '', $t['value'] ?? '', $cols) . ($isBold ? $BOLD_OFF : '');
+                }
+            }
+        }
+
+        $single .= $sepEq;
+        $single .= $ALIGN_CENTER . $footer . "\n";
+        $single .= $ALIGN_LEFT . "\n\n\n";
+        if ($autoCut) {
+            $single .= $CUT;
+        }
+
+        $out = '';
+        for ($c = 0; $c < $copies; $c++) {
+            $out .= $single;
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('buildEscPosPriceLabelBinary')) {
+    function buildEscPosPriceLabelBinary($docData, $settings, $paperWidthMm = 58, $autoCut = true) {
+        $cols = getEscPosColumnsForPaper($paperWidthMm);
+        $ESC = "\x1B";
+        $GS = "\x1D";
+        $INIT = $ESC . "@";
+        $ALIGN_LEFT = $ESC . "a\x00";
+        $ALIGN_CENTER = $ESC . "a\x01";
+        $BOLD_ON = $ESC . "E\x01";
+        $BOLD_OFF = $ESC . "E\x00";
+        $DOUBLE_ON = $GS . "!\x11";
+        $DOUBLE_OFF = $GS . "!\x00";
+        $CUT = $GS . "V\x42\x00";
+
+        $items = is_array($docData['items'] ?? null) ? $docData['items'] : [];
+        if (empty($items)) {
+            return null;
+        }
+
+        $showStore = !empty($docData['show_store_name']);
+        $storeName = escposNormalizeDocText($settings['nama_toko'] ?? 'POS Toko Beras');
+        $sepDash = str_repeat('-', $cols) . "\n";
+        $out = $INIT;
+
+        $totalPrinted = 0;
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $name = escposNormalizeDocText($item['nama'] ?? 'Produk');
+            $unit = escposNormalizeDocText($item['satuan'] ?? 'pcs');
+            $price = (float)($item['harga'] ?? 0);
+            $barcode = preg_replace('/[^A-Za-z0-9\-\.\_\/\+ ]/', '', (string)($item['barcode'] ?? ($item['kode'] ?? '')));
+            $qty = max(1, min(200, (int)($item['qty'] ?? 1)));
+
+            for ($i = 0; $i < $qty; $i++) {
+                $totalPrinted++;
+                if ($totalPrinted > 300) {
+                    break 2;
+                }
+                $out .= $ALIGN_CENTER;
+                if ($showStore && $storeName !== '') {
+                    $out .= $storeName . "\n";
+                }
+                foreach (escposWrapLines($name, $cols) as $line) {
+                    $out .= $BOLD_ON . $line . "\n" . $BOLD_OFF;
+                }
+                $priceText = escposFormatMoneyId($price) . ($unit !== '' ? (' / ' . $unit) : '');
+                if (strlen($priceText) * 2 <= $cols) {
+                    $out .= $DOUBLE_ON . $BOLD_ON . escposFormatMoneyId($price) . "\n" . $DOUBLE_OFF . $BOLD_OFF;
+                    if ($unit !== '') {
+                        $out .= 'per ' . $unit . "\n";
+                    }
+                } else {
+                    $out .= $BOLD_ON . $priceText . "\n" . $BOLD_OFF;
+                }
+
+                if ($barcode !== '') {
+                    $payload = '{B' . substr($barcode, 0, 24);
+                    // GS H 2 (HRI below), GS h 52 (height), GS w 2 (width), GS k 73 n data (CODE128)
+                    $out .= $GS . "H\x02";
+                    $out .= $GS . "h\x34";
+                    $out .= $GS . "w\x02";
+                    $out .= $GS . "k\x49" . chr(strlen($payload)) . $payload . "\n";
+                }
+
+                $out .= $sepDash . "\n";
+                if ($autoCut && !empty($docData['cut_per_label'])) {
+                    $out .= $CUT;
+                }
+            }
+        }
+
+        if ($totalPrinted === 0) {
+            return null;
+        }
+        $out .= $ALIGN_LEFT . "\n\n";
+        if ($autoCut && empty($docData['cut_per_label'])) {
+            $out .= $CUT;
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('buildEscPosDocumentBinary')) {
+    function buildEscPosDocumentBinary($conn, $jobType, $docRef, $settings = [], $docData = [], $paperWidthMm = 58, $copies = 1, $autoCut = true) {
+        $jobType = strtolower(trim((string)$jobType));
+        $docRef = trim((string)$docRef);
+        $docData = is_array($docData) ? $docData : [];
+
+        if ($jobType === 'label') {
+            return buildEscPosPriceLabelBinary($docData, $settings, $paperWidthMm, $autoCut);
+        }
+
+        if ($jobType === 'report') {
+            return buildEscPosGenericReportBinary($docData, $settings, $paperWidthMm, $copies, $autoCut);
+        }
+
+        if ($jobType === 'purchase') {
+            if ($docRef === '') {
+                return null;
+            }
+            $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, s.nama AS supplier_name, p.status_pembayaran, p.notes FROM pembelian p LEFT JOIN pemasok s ON p.pemasok_id = s.id WHERE p.nomor_pembelian = ? LIMIT 1");
+            if (!$stmt) {
+                return null;
+            }
+            $stmt->bind_param('s', $docRef);
+            $stmt->execute();
+            $hdr = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$hdr) {
+                return null;
+            }
+
+            $itemsStmt = $conn->prepare("SELECT COALESCE(p.nama_produk, pr.nama) AS product_name, p.jumlah, COALESCE(p.jumlah_konversi, p.jumlah) AS jumlah_konversi, COALESCE(p.satuan_digunakan, '') AS satuan_digunakan, p.biaya, p.total_biaya FROM pembelian p LEFT JOIN produk pr ON p.produk_id = pr.id WHERE p.nomor_pembelian = ? ORDER BY p.id ASC");
+            if (!$itemsStmt) {
+                return null;
+            }
+            $itemsStmt->bind_param('s', $docRef);
+            $itemsStmt->execute();
+            $res = $itemsStmt->get_result();
+            $rows = [];
+            $grandTotal = 0.0;
+            while ($r = $res->fetch_assoc()) {
+                $qtyLabel = escposFormatQtyId($r['jumlah']) . ($r['satuan_digunakan'] !== '' ? (' ' . $r['satuan_digunakan']) : '');
+                $rows[] = [
+                    'label' => $r['product_name'] ?? 'Produk',
+                    'detail' => $qtyLabel . ' x ' . escposFormatMoneyId($r['biaya'] ?? 0),
+                    'value' => escposFormatMoneyId($r['total_biaya'] ?? 0)
+                ];
+                $grandTotal += (float)($r['total_biaya'] ?? 0);
+            }
+            $itemsStmt->close();
+
+            return buildEscPosGenericReportBinary([
+                'title' => 'BUKTI PEMBELIAN BARANG',
+                'subtitle' => 'No SJ: ' . $hdr['nomor_pembelian'],
+                'meta' => [
+                    ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($hdr['tanggal_pembelian']))],
+                    ['label' => 'Supplier', 'value' => $hdr['supplier_name'] ?? 'Umum'],
+                    ['label' => 'Status', 'value' => strtoupper((string)($hdr['status_pembayaran'] ?? 'paid'))]
+                ],
+                'rows' => $rows,
+                'totals' => [
+                    ['label' => 'TOTAL PEMBELIAN', 'value' => escposFormatMoneyId($grandTotal), 'bold' => true]
+                ],
+                'footer' => !empty($hdr['notes']) ? ('Catatan: ' . $hdr['notes']) : ('Dicetak: ' . date('d/m/Y H:i'))
+            ], $settings, $paperWidthMm, $copies, $autoCut);
+        }
+
+        if ($jobType === 'po') {
+            if ($docRef === '') {
+                return null;
+            }
+            $stmt = $conn->prepare("SELECT po.*, s.nama AS supplier_name FROM po_barang po LEFT JOIN pemasok s ON po.supplier_id = s.id WHERE po.id = ? OR po.nomor_po = ? LIMIT 1");
+            if (!$stmt) {
+                return null;
+            }
+            $poIdInt = ctype_digit($docRef) ? (int)$docRef : 0;
+            $stmt->bind_param('is', $poIdInt, $docRef);
+            $stmt->execute();
+            $po = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$po) {
+                return null;
+            }
+
+            $detailStmt = $conn->prepare("SELECT pd.jumlah, pd.satuan, pd.harga_satuan, pd.subtotal, COALESCE(pd.nama_produk, pr.nama) AS nama_produk FROM po_barang_detail pd LEFT JOIN produk pr ON pd.produk_id = pr.id WHERE pd.po_id = ? ORDER BY pd.id ASC");
+            $detailStmt->bind_param('i', $po['id']);
+            $detailStmt->execute();
+            $res = $detailStmt->get_result();
+            $rows = [];
+            while ($r = $res->fetch_assoc()) {
+                $rows[] = [
+                    'label' => $r['nama_produk'] ?? 'Produk',
+                    'detail' => escposFormatQtyId($r['jumlah']) . ' ' . ($r['satuan'] ?? '') . ' x ' . escposFormatMoneyId($r['harga_satuan'] ?? 0),
+                    'value' => escposFormatMoneyId($r['subtotal'] ?? 0)
+                ];
+            }
+            $detailStmt->close();
+
+            return buildEscPosGenericReportBinary([
+                'title' => 'PURCHASE ORDER (PO)',
+                'subtitle' => 'No PO: ' . $po['nomor_po'],
+                'meta' => [
+                    ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($po['tanggal_po']))],
+                    ['label' => 'Supplier', 'value' => $po['supplier_name'] ?? '-'],
+                    ['label' => 'Status', 'value' => strtoupper((string)($po['status'] ?? 'Draft'))]
+                ],
+                'rows' => $rows,
+                'totals' => [
+                    ['label' => 'TOTAL PO', 'value' => escposFormatMoneyId($po['total_harga'] ?? 0), 'bold' => true]
+                ],
+                'footer' => !empty($po['keterangan']) ? ('Ket: ' . $po['keterangan']) : ('Dicetak: ' . date('d/m/Y H:i'))
+            ], $settings, $paperWidthMm, $copies, $autoCut);
+        }
+
+        if ($jobType === 'delivery') {
+            if ($docRef === '') {
+                return null;
+            }
+            $stmt = $conn->prepare("SELECT * FROM pengiriman_antar_toko WHERE id = ? OR nomor_pengiriman = ? LIMIT 1");
+            if (!$stmt) {
+                return null;
+            }
+            $delivIdInt = ctype_digit($docRef) ? (int)$docRef : 0;
+            $stmt->bind_param('is', $delivIdInt, $docRef);
+            $stmt->execute();
+            $deliv = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$deliv) {
+                return null;
+            }
+
+            $detailStmt = $conn->prepare("SELECT pd.jumlah, pd.satuan, pd.harga_per_unit, pd.subtotal, COALESCE(pd.nama_produk, pr.nama) AS nama_produk FROM pengiriman_antar_toko_detail pd LEFT JOIN produk pr ON pd.produk_id = pr.id WHERE pd.pengiriman_id = ? ORDER BY pd.id ASC");
+            $detailStmt->bind_param('i', $deliv['id']);
+            $detailStmt->execute();
+            $res = $detailStmt->get_result();
+            $rows = [];
+            $totalNominal = 0.0;
+            while ($r = $res->fetch_assoc()) {
+                $sub = (float)($r['subtotal'] ?? 0);
+                $totalNominal += $sub;
+                $rows[] = [
+                    'label' => $r['nama_produk'] ?? 'Produk',
+                    'detail' => escposFormatQtyId($r['jumlah']) . ' ' . ($r['satuan'] ?? '') . ' x ' . escposFormatMoneyId($r['harga_per_unit'] ?? 0),
+                    'value' => escposFormatMoneyId($sub)
+                ];
+            }
+            $detailStmt->close();
+
+            return buildEscPosGenericReportBinary([
+                'title' => 'PENGIRIMAN ANTAR TOKO',
+                'subtitle' => 'No: ' . $deliv['nomor_pengiriman'],
+                'meta' => [
+                    ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($deliv['tanggal_pengiriman']))],
+                    ['label' => 'Asal', 'value' => $deliv['toko_asal'] ?? '-'],
+                    ['label' => 'Tujuan', 'value' => $deliv['toko_tujuan'] ?? '-'],
+                    ['label' => 'Status', 'value' => strtoupper((string)($deliv['status'] ?? 'Draft'))]
+                ],
+                'rows' => $rows,
+                'totals' => [
+                    ['label' => 'Total Unit', 'value' => escposFormatQtyId($deliv['total_jumlah'] ?? 0)],
+                    ['label' => 'TOTAL NOMINAL', 'value' => escposFormatMoneyId($totalNominal), 'bold' => true]
+                ],
+                'footer' => !empty($deliv['keterangan']) ? ('Ket: ' . $deliv['keterangan']) : ('Dicetak: ' . date('d/m/Y H:i'))
+            ], $settings, $paperWidthMm, $copies, $autoCut);
+        }
+
+        if ($jobType === 'shift') {
+            $shiftIdInt = ctype_digit($docRef) ? (int)$docRef : 0;
+            $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ? OR shift_number = ? LIMIT 1");
+            if (!$stmt) {
+                return null;
+            }
+            $stmt->bind_param('is', $shiftIdInt, $docRef);
+            $stmt->execute();
+            $shift = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$shift) {
+                return null;
+            }
+
+            return buildEscPosGenericReportBinary([
+                'title' => 'LAPORAN SHIFT KASIR',
+                'subtitle' => 'No: ' . $shift['shift_number'],
+                'meta' => [
+                    ['label' => 'Kasir', 'value' => $shift['nama_kasir'] ?? '-'],
+                    ['label' => 'Buka', 'value' => date('d/m/Y H:i', strtotime($shift['waktu_buka']))],
+                    ['label' => 'Tutup', 'value' => !empty($shift['waktu_tutup']) ? date('d/m/Y H:i', strtotime($shift['waktu_tutup'])) : '-'],
+                    ['label' => 'Status', 'value' => strtoupper((string)($shift['status'] ?? ''))]
+                ],
+                'rows' => [
+                    ['label' => 'Modal Awal Kas', 'value' => escposFormatMoneyId($shift['modal_awal'] ?? 0)],
+                    ['label' => '+ Penjualan Tunai', 'value' => escposFormatMoneyId($shift['total_penjualan_tunai'] ?? 0)],
+                    ['label' => '* Penjualan Transfer', 'value' => escposFormatMoneyId($shift['total_penjualan_transfer'] ?? 0)],
+                    ['label' => '* Penjualan Piutang', 'value' => escposFormatMoneyId($shift['total_penjualan_piutang'] ?? 0)],
+                    ['label' => '- Pengeluaran Tunai', 'value' => escposFormatMoneyId($shift['total_pengeluaran_tunai'] ?? 0)],
+                    ['label' => '- Setoran Kas', 'value' => escposFormatMoneyId($shift['total_setoran_tunai'] ?? 0)]
+                ],
+                'totals' => [
+                    ['label' => 'Kas Seharusnya', 'value' => escposFormatMoneyId($shift['kas_seharusnya'] ?? 0)],
+                    ['label' => 'Kas Aktual', 'value' => escposFormatMoneyId($shift['kas_aktual'] ?? 0)],
+                    ['label' => 'SELISIH', 'value' => escposFormatMoneyId($shift['selisih'] ?? 0), 'bold' => true]
+                ]
+            ], $settings, $paperWidthMm, $copies, $autoCut);
+        }
+
+        if ($jobType === 'setoran') {
+            $setIdInt = ctype_digit($docRef) ? (int)$docRef : 0;
+            $stmt = $conn->prepare("SELECT s.*, sk.shift_number FROM setoran_kas s LEFT JOIN shift_kasir sk ON s.shift_id = sk.id WHERE s.id = ? OR s.nomor_setoran = ? LIMIT 1");
+            if (!$stmt) {
+                return null;
+            }
+            $stmt->bind_param('is', $setIdInt, $docRef);
+            $stmt->execute();
+            $setoran = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$setoran) {
+                return null;
+            }
+
+            return buildEscPosGenericReportBinary([
+                'title' => 'BUKTI SETORAN KAS',
+                'subtitle' => 'No: ' . $setoran['nomor_setoran'],
+                'meta' => [
+                    ['label' => 'Waktu', 'value' => date('d/m/Y H:i', strtotime($setoran['tanggal_jam']))],
+                    ['label' => 'Kasir', 'value' => $setoran['nama_kasir'] ?? '-'],
+                    ['label' => 'Shift', 'value' => $setoran['shift_number'] ?? '-'],
+                    ['label' => 'Metode', 'value' => strtoupper((string)($setoran['metode_setoran'] ?? ''))],
+                    ['label' => 'Status', 'value' => strtoupper((string)($setoran['status'] ?? ''))]
+                ],
+                'rows' => [],
+                'totals' => [
+                    ['label' => 'NOMINAL SETORAN', 'value' => escposFormatMoneyId($setoran['nominal'] ?? 0), 'bold' => true]
+                ],
+                'footer' => !empty($setoran['keterangan']) ? ('Ket: ' . $setoran['keterangan']) : ('Dicetak: ' . date('d/m/Y H:i'))
+            ], $settings, $paperWidthMm, $copies, $autoCut);
+        }
+
+        if ($jobType === 'piutang') {
+            $pIdInt = ctype_digit($docRef) ? (int)$docRef : 0;
+            $stmt = $conn->prepare("SELECT p.*, pel.nama AS nama_pelanggan FROM piutang p LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id WHERE p.id = ? OR p.nomor_faktur = ? LIMIT 1");
+            if (!$stmt) {
+                return null;
+            }
+            $stmt->bind_param('is', $pIdInt, $docRef);
+            $stmt->execute();
+            $piu = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$piu) {
+                return null;
+            }
+
+            $payStmt = $conn->prepare("SELECT tanggal_pembayaran, jumlah_pembayaran, metode_pembayaran FROM pembayaran_piutang WHERE piutang_id = ? ORDER BY tanggal_pembayaran DESC LIMIT 10");
+            $payRows = [];
+            if ($payStmt) {
+                $payStmt->bind_param('i', $piu['id']);
+                $payStmt->execute();
+                $res = $payStmt->get_result();
+                while ($pr = $res->fetch_assoc()) {
+                    $payRows[] = [
+                        'label' => date('d/m/Y', strtotime($pr['tanggal_pembayaran'])) . ' (' . strtoupper((string)($pr['metode_pembayaran'] ?? 'cash')) . ')',
+                        'value' => escposFormatMoneyId($pr['jumlah_pembayaran'] ?? 0)
+                    ];
+                }
+                $payStmt->close();
+            }
+
+            return buildEscPosGenericReportBinary([
+                'title' => 'KARTU PIUTANG PELANGGAN',
+                'subtitle' => 'Faktur: ' . $piu['nomor_faktur'],
+                'meta' => [
+                    ['label' => 'Pelanggan', 'value' => $piu['nama_pelanggan'] ?? '-'],
+                    ['label' => 'Status', 'value' => strtoupper((string)($piu['status'] ?? ''))],
+                    ['label' => 'Jatuh Tempo', 'value' => !empty($piu['tanggal_jatuh_tempo']) ? date('d/m/Y', strtotime($piu['tanggal_jatuh_tempo'])) : '-']
+                ],
+                'rows' => $payRows,
+                'totals' => [
+                    ['label' => 'Total Piutang', 'value' => escposFormatMoneyId($piu['total_jumlah'] ?? 0)],
+                    ['label' => 'Sudah Dibayar', 'value' => escposFormatMoneyId($piu['jumlah_dibayar'] ?? 0)],
+                    ['label' => 'SISA PIUTANG', 'value' => escposFormatMoneyId($piu['sisa_jumlah'] ?? 0), 'bold' => true]
+                ]
+            ], $settings, $paperWidthMm, $copies, $autoCut);
+        }
+
+        if ($jobType === 'retur') {
+            if (!empty($docData['title']) || !empty($docData['rows'])) {
+                return buildEscPosGenericReportBinary($docData, $settings, $paperWidthMm, $copies, $autoCut);
+            }
+            $rIdInt = ctype_digit($docRef) ? (int)$docRef : 0;
+            if ($rIdInt > 0) {
+                $table = (!empty($docData['retur_kind']) && $docData['retur_kind'] === 'pembelian') ? 'retur_pembelian' : 'retur_penjualan';
+                $stmt = $conn->prepare("SELECT * FROM {$table} WHERE id = ? LIMIT 1");
+                if ($stmt) {
+                    $stmt->bind_param('i', $rIdInt);
+                    $stmt->execute();
+                    $ret = $stmt->get_result()->fetch_assoc();
+                    $stmt->close();
+                    if ($ret) {
+                        return buildEscPosGenericReportBinary([
+                            'title' => $table === 'retur_pembelian' ? 'BUKTI RETUR PEMBELIAN' : 'BUKTI RETUR PENJUALAN',
+                            'subtitle' => 'ID Retur #' . $ret['id'],
+                            'meta' => [
+                                ['label' => 'Tanggal', 'value' => date('d/m/Y H:i', strtotime($ret['tanggal_retur'] ?? 'now'))],
+                                ['label' => 'Status', 'value' => strtoupper((string)($ret['status'] ?? ''))],
+                                ['label' => 'Alasan', 'value' => $ret['alasan_retur'] ?? '-']
+                            ],
+                            'rows' => [
+                                ['label' => $ret['nama_produk'] ?? 'Produk', 'detail' => 'Qty: ' . escposFormatQtyId($ret['jumlah'] ?? 0), 'value' => escposFormatMoneyId($ret['total_retur'] ?? 0)]
+                            ],
+                            'totals' => [
+                                ['label' => 'TOTAL RETUR', 'value' => escposFormatMoneyId($ret['total_retur'] ?? 0), 'bold' => true]
+                            ]
+                        ], $settings, $paperWidthMm, $copies, $autoCut);
+                    }
+                }
+            }
+            return null;
+        }
+
+        return null;
+    }
+}
+
 if (!function_exists('buildEscPosReceiptBinary')) {
     function buildEscPosReceiptBinary($receiptData, $paperWidthMm = 58, $copies = 1, $autoCut = true) {
-        $cols = ((int)$paperWidthMm >= 80) ? 48 : (((int)$paperWidthMm >= 65) ? 38 : 32);
+        $cols = getEscPosColumnsForPaper($paperWidthMm);
         $sep = str_repeat('-', $cols) . "\n";
         $copies = max(1, min(5, (int)$copies));
 
@@ -311,7 +888,7 @@ if (!function_exists('buildEscPosReceiptBinary')) {
 
 if (!function_exists('buildEscPosTestBinary')) {
     function buildEscPosTestBinary($storeNama, $printerName, $paperWidthMm = 58, $autoCut = true) {
-        $cols = ((int)$paperWidthMm >= 80) ? 48 : (((int)$paperWidthMm >= 65) ? 38 : 32);
+        $cols = getEscPosColumnsForPaper($paperWidthMm);
         $sep = str_repeat('=', $cols) . "\n";
         $ESC = "\x1B";
         $GS = "\x1D";

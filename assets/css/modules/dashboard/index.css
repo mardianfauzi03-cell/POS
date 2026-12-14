@@ -446,7 +446,7 @@
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
     .stats-cards {
         grid-template-columns: 1fr;
         gap: 15px;
@@ -555,7 +555,7 @@
     height: 250px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
     .welcome-header {
         margin-bottom: 14px !important;
         gap: 8px !important;

@@ -151,16 +151,35 @@
         });
 
         if (window.visualViewport) {
-            const baseHeight = window.innerHeight;
+            let baseHeight = window.innerHeight;
+            const refreshBaseline = function () {
+                const active = document.activeElement;
+                const tag = (active && active.tagName) ? active.tagName.toLowerCase() : '';
+                if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+                    baseHeight = Math.max(window.innerHeight || 0, window.visualViewport.height || 0);
+                    document.body.classList.remove('pos-keyboard-open');
+                }
+            };
+            window.addEventListener('orientationchange', function () {
+                setTimeout(function () {
+                    baseHeight = Math.max(window.innerHeight || 0, window.visualViewport.height || 0);
+                    document.body.classList.remove('pos-keyboard-open');
+                }, 250);
+            });
             window.visualViewport.addEventListener('resize', function () {
                 if (!isSmallViewport()) {
                     document.body.classList.remove('pos-keyboard-open');
                     return;
                 }
-                if (window.visualViewport.height < baseHeight * 0.78) {
+                const curH = window.visualViewport.height;
+                if (curH > baseHeight) {
+                    baseHeight = curH;
+                }
+                if (curH < baseHeight * 0.78) {
                     document.body.classList.add('pos-keyboard-open');
                 } else {
                     document.body.classList.remove('pos-keyboard-open');
+                    refreshBaseline();
                 }
             });
         }

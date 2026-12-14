@@ -51,7 +51,7 @@ if ($stmtPembayaran) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Detail Piutang - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -72,8 +72,11 @@ if ($stmtPembayaran) {
             </div>
         </nav>
 
-        <div class="mb-3">
+        <div class="mb-3 d-flex flex-wrap gap-2">
             <a href="piutang.php" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Kembali</a>
+            <button type="button" class="btn btn-primary" onclick="printPaymentHistory(this)">
+                <i class="fas fa-print"></i> Cetak Piutang
+            </button>
             <?php if ($piutang['status'] != 'paid'): ?>
             <button class="btn btn-success" onclick="bayarPiutang(<?php echo $piutang['id']; ?>, '<?php echo $piutang['nomor_faktur']; ?>', <?php echo $piutang['sisa_jumlah']; ?>)">
                 <i class="fas fa-money-bill"></i> Bayar Piutang
@@ -273,6 +276,11 @@ if ($stmtPembayaran) {
 
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
-    <script src="../../assets/js/modules/receivables/detail_piutang.js"></script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
+    <script>
+        window.PIUTANG_PRINT_ID = <?php echo json_encode((string)$piutang['id']); ?>;
+    </script>
+    <script src="../../assets/js/modules/receivables/detail_piutang.js?v=20261214"></script>
 </body>
 </html>

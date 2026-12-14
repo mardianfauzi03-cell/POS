@@ -269,16 +269,19 @@
         // Cetak langsung tanpa dialog print lewat PrintServiceClient (sama seperti Transaksi Penjualan)
         if (typeof window.PrintServiceClient !== 'undefined' &&
             !(printCfg.print_mode === 'manual' && printCfg.android_print_strategy === 'browser_fallback')) {
-            const origHtml = triggerBtn ? triggerBtn.innerHTML : '';
-            if (triggerBtn) {
-                triggerBtn.disabled = true;
-                triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Mencetak...';
-            }
             showReprintToast('Mengirim struk ' + nomorStruk + ' ke printer...', 'info');
 
-            window.PrintServiceClient.printReceiptJob(nomorStruk, {
-                jobType: 'reprint'
-            }).then(res => {
+            const printFn = (typeof window.PrintServiceClient.printDocument === 'function')
+                ? () => window.PrintServiceClient.printDocument({
+                    docType: 'reprint',
+                    docRef: nomorStruk,
+                    triggerButton: triggerBtn || null,
+                    confirmUncertain: true
+                })
+                : () => window.PrintServiceClient.printReceiptJob(nomorStruk, { jobType: 'reprint' });
+
+            printFn().then(res => {
+                if (res && res.duplicate_blocked) return;
                 if (res && res.success) {
                     showReprintToast(res.message || ('Struk ' + nomorStruk + ' berhasil dicetak.'), 'success');
                 } else if (res && (res.uncertain || res.status === 'uncertain')) {
@@ -289,11 +292,6 @@
                 }
             }).catch(err => {
                 showReprintToast('Gagal cetak: ' + (err && err.message ? err.message : 'Koneksi printer bermasalah'), 'danger');
-            }).finally(() => {
-                if (triggerBtn) {
-                    triggerBtn.disabled = false;
-                    triggerBtn.innerHTML = origHtml;
-                }
             });
             return;
         }
@@ -745,19 +743,21 @@
 
             let html = '';
             (group.receipts || []).forEach(rec => {
-                const profTone = Number(rec.profit || 0) >= 0 ? '#059669' : '#dc2626';
+                const isCancelled = rec.status === 'cancelled';
+                const profTone = isCancelled ? '#94a3b8' : (Number(rec.profit || 0) >= 0 ? '#059669' : '#dc2626');
+                const cancelTag = isCancelled ? '<span class="badge bg-danger ms-1" style="font-size:10px;">DIBATALKAN</span>' : '';
                 html += `
-                    <div class="mobile-report-item td-receipt-row"
+                    <div class="mobile-report-item td-receipt-row ${isCancelled ? 'opacity-75' : ''}"
                          data-nomor-struk="${escStr(rec.nomor_struk)}"
                          data-search="${escStr(rec.search)}">
                         <div class="report-avatar" style="font-size:12px;">${escStr(rec.timeLabel)}</div>
                         <div class="report-info">
-                            <div class="report-title">${escStr(rec.nomor_struk)}</div>
-                            <div class="report-sub-badge">${escStr(rec.kasir)} &bull; ${Number(rec.itemCount || 0)} item</div>
+                            <div class="report-title">${escStr(rec.nomor_struk)}${cancelTag}</div>
+                            <div class="report-sub-badge">${escStr(rec.kasir)} &bull; ${Number(rec.itemCount || 0)} item${isCancelled && rec.cancel_reason ? ' &bull; ' + escStr(rec.cancel_reason) : ''}</div>
                         </div>
                         <div class="report-meta-right">
-                            <div class="report-metric-top" style="color:#4f46e5;">${fmtRp(rec.total)}</div>
-                            <div class="report-metric-bottom" style="font-size:11.5px; color:${profTone};">Laba ${fmtRp(rec.profit)} <i class="fas fa-chevron-right ms-1"></i></div>
+                            <div class="report-metric-top" style="color:${isCancelled ? '#64748b' : '#4f46e5'};${isCancelled ? 'text-decoration:line-through;' : ''}">${fmtRp(rec.total)}</div>
+                            <div class="report-metric-bottom" style="font-size:11.5px; color:${profTone};">${isCancelled ? 'Dibatalkan' : ('Laba ' + fmtRp(rec.profit))} <i class="fas fa-chevron-right ms-1"></i></div>
                         </div>
                     </div>
                 `;
@@ -803,10 +803,40 @@
         }
     }
 
+    function findReceiptRecord(nomorStruk) {
+        const groups = window.TD_MOBILE_GROUPS || {};
+        for (const k of Object.keys(groups)) {
+            const found = (groups[k].receipts || []).find(r => r.nomor_struk === nomorStruk);
+            if (found) return found;
+        }
+        return null;
+    }
+
     function openPreviewModal(nomorStruk) {
         activeReceiptNumber = nomorStruk;
         activeReceiptHtml = '';
         activeWaBlob = null;
+
+        const recMeta = findReceiptRecord(nomorStruk);
+        const isCancelled = recMeta && recMeta.status === 'cancelled';
+        const bannerEl = document.getElementById('tdCancelStatusBanner');
+        if (bannerEl) {
+            if (isCancelled) {
+                bannerEl.style.display = 'block';
+                bannerEl.innerHTML = '<strong><i class="fas fa-ban me-1"></i>TRANSAKSI DIBATALKAN</strong>' +
+                    (recMeta.cancelled_by_name ? ' oleh ' + escStr(recMeta.cancelled_by_name) : '') +
+                    (recMeta.cancelled_at ? ' (' + escStr(recMeta.cancelled_at) + ')' : '') +
+                    (recMeta.cancel_reason ? '<br>Alasan: ' + escStr(recMeta.cancel_reason) : '');
+            } else {
+                bannerEl.style.display = 'none';
+                bannerEl.innerHTML = '';
+            }
+        }
+        const btnCancel = document.getElementById('tdBtnCancelSaleModal');
+        if (btnCancel) {
+            const isAdmin = String(window.POS_CURRENT_ROLE || '').toLowerCase() === 'admin';
+            btnCancel.style.display = (isAdmin && !isCancelled) ? '' : 'none';
+        }
 
         const contentEl = document.getElementById('tdPreviewReceiptContent');
         if (contentEl) {
@@ -960,6 +990,18 @@
         if (btnReprint) {
             btnReprint.addEventListener('click', function() {
                 if (activeReceiptNumber) handleReprint(activeReceiptNumber, this);
+            });
+        }
+        const btnCancelSale = document.getElementById('tdBtnCancelSaleModal');
+        if (btnCancelSale) {
+            btnCancelSale.addEventListener('click', function() {
+                if (!activeReceiptNumber || typeof window.POSCancelTx === 'undefined') return;
+                window.POSCancelTx.prompt({
+                    endpoint: '../../modules/sales/cancel_sale.php',
+                    payload: { nomor_struk: activeReceiptNumber },
+                    docLabel: 'Transaksi Penjualan #' + activeReceiptNumber,
+                    title: 'Batalkan Transaksi Penjualan'
+                });
             });
         }
 

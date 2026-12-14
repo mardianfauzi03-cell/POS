@@ -1,12 +1,19 @@
 /**
  * Root Service Worker - POS Toko Beras
- * Provides PWA app shell caching and offline navigation fallback
- * without intercepting dynamic form submissions or API mutations.
+ * Provides PWA app shell + static asset caching and offline cashier navigation
+ * without caching sensitive API mutations.
  */
 
-const CACHE_NAME = 'pos-beras-v29';
+const CACHE_NAME = 'pos-beras-v32';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
+
+const APP_SHELL_URLS = [
+    BASE_PATH + '/',
+    BASE_PATH + '/index.php',
+    BASE_PATH + '/sales.php',
+    BASE_PATH + '/modules/sales/sales.php'
+];
 
 const STATIC_ASSETS = [
     BASE_PATH + '/',
@@ -14,16 +21,27 @@ const STATIC_ASSETS = [
     BASE_PATH + '/manifest.json',
     BASE_PATH + '/assets/css/common.css',
     BASE_PATH + '/assets/css/mobile-nav.css',
+    BASE_PATH + '/assets/css/barcode-scanner.css',
     BASE_PATH + '/assets/css/modules/mobile-crud-list.css',
     BASE_PATH + '/assets/css/modules/mobile-pos-txn.css',
     BASE_PATH + '/assets/css/modules/sales-mobile.css',
+    BASE_PATH + '/assets/css/modules/sales-kiosk-desktop.css',
+    BASE_PATH + '/assets/css/modules/products/price-labels.css',
     BASE_PATH + '/assets/js/common.js',
     BASE_PATH + '/assets/js/mobile-ux.js',
     BASE_PATH + '/assets/js/modules/mobile-crud-list.js',
     BASE_PATH + '/assets/js/modules/sales/offline-queue.js',
+    BASE_PATH + '/assets/js/barcode-scanner.js',
+    BASE_PATH + '/assets/js/barcode-svg-generator.js',
+    BASE_PATH + '/assets/js/print-service-client.js',
+    BASE_PATH + '/assets/js/android-bluetooth-client.js',
     BASE_PATH + '/assets/vendor/bootstrap/css/bootstrap.min.css',
     BASE_PATH + '/assets/vendor/bootstrap/js/bootstrap.bundle.min.js',
     BASE_PATH + '/assets/vendor/fontawesome/css/all.min.css',
+    BASE_PATH + '/assets/vendor/jquery/jquery-3.6.0.min.js',
+    BASE_PATH + '/assets/vendor/jquery-ui/jquery-ui.min.js',
+    BASE_PATH + '/assets/vendor/jquery-ui/jquery-ui.css',
+    BASE_PATH + '/assets/vendor/html5-qrcode/html5-qrcode.min.js',
     BASE_PATH + '/assets/icons/icon-192.png',
     BASE_PATH + '/assets/icons/icon-512.png'
 ];
@@ -68,6 +86,8 @@ function shouldBypassRequest(request) {
         path.includes('get_customers') ||
         path.endsWith('/logout.php') ||
         url.searchParams.has('get_receipt') ||
+        url.searchParams.has('clear_session') ||
+        url.searchParams.has('get_printer_config') ||
         url.searchParams.has('ajax')
     ) {
         return true;
@@ -77,6 +97,12 @@ function shouldBypassRequest(request) {
 
 function isStaticAsset(url) {
     return /\.(css|js|png|jpg|jpeg|webp|svg|woff2?|ttf|eot|ico)$/i.test(url.pathname);
+}
+
+function isCacheableAppShell(url) {
+    const cleanPath = url.pathname;
+    if (url.search && url.search.length > 1) return false;
+    return APP_SHELL_URLS.some((u) => cleanPath === u);
 }
 
 self.addEventListener('fetch', (event) => {
@@ -90,9 +116,8 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (isStaticAsset(url)) {
-        // Stale-while-revalidate for static CSS/JS/icons/vendor files
         event.respondWith(
-            caches.match(event.request).then((cached) => {
+            caches.match(event.request, { ignoreSearch: true }).then((cached) => {
                 const networkFetch = fetch(event.request)
                     .then((response) => {
                         if (response && response.ok && response.status === 200) {
@@ -108,7 +133,30 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Network-first for HTML/PHP documents; offline.html fallback only on network error
+    // Network-first for clean app shell routes (sales.php / index.php): updates shell cache online, opens usable shell offline!
+    if (isCacheableAppShell(url)) {
+        event.respondWith(
+            fetch(event.request)
+                .then((response) => {
+                    if (response && response.ok && response.status === 200 && !response.redirected) {
+                        const copy = response.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+                    }
+                    return response;
+                })
+                .catch(() => {
+                    return caches.match(event.request, { ignoreSearch: true }).then((cachedShell) => {
+                        if (cachedShell) return cachedShell;
+                        return caches.match(OFFLINE_URL).then((offlinePage) => {
+                            return offlinePage || new Response('Offline', { status: 503, statusText: 'Offline' });
+                        });
+                    });
+                })
+        );
+        return;
+    }
+
+    // Other dynamic HTML/PHP documents: network-first with offline.html fallback
     event.respondWith(
         fetch(event.request)
             .then((response) => response)
@@ -118,7 +166,7 @@ self.addEventListener('fetch', (event) => {
                         return offlinePage || new Response('Offline', { status: 503, statusText: 'Offline' });
                     });
                 }
-                return caches.match(event.request).then((cached) => {
+                return caches.match(event.request, { ignoreSearch: true }).then((cached) => {
                     return cached || new Response('Offline', { status: 503, statusText: 'Offline' });
                 });
             })

@@ -80,12 +80,12 @@ while ($row = $products_result->fetch_assoc()) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Edit Stok Opname - POS Toko Beras</title>
     <link href="<?php echo BASE_URL; ?>assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="<?php echo BASE_URL; ?>assets/css/common.css" rel="stylesheet">
-    <link href="<?php echo BASE_URL; ?>assets/css/barcode-scanner.css" rel="stylesheet">
+    <link href="<?php echo BASE_URL; ?>assets/css/barcode-scanner.css?v=20261214" rel="stylesheet">
     <style>
         .product-item {
             border: 1px solid #dee2e6;
@@ -287,7 +287,7 @@ while ($row = $products_result->fetch_assoc()) {
     <script src="<?php echo BASE_URL; ?>assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/common.js"></script>
     <script src="<?php echo BASE_URL; ?>assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="<?php echo BASE_URL; ?>assets/js/barcode-scanner.js?v=3.2"></script>
+    <script src="<?php echo BASE_URL; ?>assets/js/barcode-scanner.js?v=20261214"></script>
     <script>
         const BASE_URL = '<?php echo BASE_URL; ?>';
         const OPNAME_ID = <?php echo $opname_id; ?>;
@@ -352,8 +352,9 @@ while ($row = $products_result->fetch_assoc()) {
                 e.preventDefault();
                 const scanOptions = {
                     title: 'Scan Barcode Produk Tambahan',
-                    closeOnScan: true,
-                    onScan: function(decodedText) {
+                    allowModeSwitch: true,
+                    restoreFocusTo: '#productSearch',
+                    onScan: function(decodedText, _res, meta) {
                         const code = decodedText.toLowerCase().trim();
                         let foundItem = null;
                         document.querySelectorAll('#productSelectList .product-checkbox-item').forEach(item => {
@@ -365,13 +366,20 @@ while ($row = $products_result->fetch_assoc()) {
                         });
 
                         if (foundItem) {
+                            const input = document.getElementById('productSearch');
+                            if (input && input.value) {
+                                input.value = '';
+                                input.dispatchEvent(new Event('input'));
+                            }
                             const cb = foundItem.querySelector('.product-checkbox');
                             if (cb && !cb.checked) {
                                 cb.checked = true;
                                 updateProductSelection(cb);
                             }
                             foundItem.style.display = 'block';
-                            foundItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            const scrollTarget = () => foundItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            if (meta && meta.mode === 'single' && typeof meta.runAfterClose === 'function') meta.runAfterClose(scrollTarget);
+                            else scrollTarget();
                         } else {
                             const input = document.getElementById('productSearch');
                             if (input) {

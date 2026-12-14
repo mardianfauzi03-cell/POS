@@ -220,25 +220,45 @@ function printPage(options) {
     var printerName = options.printerName || printerConfig.printerName || '';
     var printerType = printerConfig.printerType || 'large';
 
-    if (typeof PrintServiceClient !== 'undefined' && printerName) {
-        PrintServiceClient.sendToPrinter({
-            printer_name: printerName,
-            html_content: htmlContent,
-            printer_type: printerType
+    if (typeof PrintServiceClient !== 'undefined' && (options.docRef || options.nomorStruk || options.docData)) {
+        PrintServiceClient.printDocument({
+            docType: options.docType || 'receipt',
+            docRef: options.docRef || options.nomorStruk || '',
+            docData: options.docData || null,
+            printerName: printerName,
+            htmlContent: htmlContent,
+            allowBrowserFallback: options.allowBrowserFallback !== false
         })
         .then(function(response) {
             if (response && (response.success || response.status === 'success')) {
                 if (!options.silent) {
-                    alert('Dokumen berhasil dicetak!');
+                    alert(response.message || 'Dokumen berhasil dicetak!');
                 }
                 if (typeof options.onSuccess === 'function') {
-                    options.onSuccess();
+                    options.onSuccess(response);
                 }
-            } else {
+            } else if (!options.strictBluetooth) {
                 qzPrint(htmlContent, options);
+            } else {
+                alert((response && response.error) || 'Gagal mencetak dokumen.');
             }
         })
         .catch(function() {
+            qzPrint(htmlContent, options);
+        });
+    } else if (typeof PrintServiceClient !== 'undefined' && printerName && htmlContent) {
+        PrintServiceClient.sendToPrinter({
+            printerName: printerName,
+            htmlContent: htmlContent,
+            printerType: printerType,
+            allowBrowserFallback: true
+        }).then(function(response) {
+            if (response && (response.success || response.status === 'success')) {
+                if (typeof options.onSuccess === 'function') options.onSuccess(response);
+            } else {
+                qzPrint(htmlContent, options);
+            }
+        }).catch(function() {
             qzPrint(htmlContent, options);
         });
     } else {

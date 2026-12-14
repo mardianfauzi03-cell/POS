@@ -173,7 +173,9 @@ $asset_ver = '20261209';
             <a href="#" class="dropdown-toggle <?php echo $is_management_active ? 'active' : ''; ?>"><i class="fas fa-cogs"></i> Manajemen</a>
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'products', $currentUserRole)): ?>
-                <li><a href="<?php echo $base_url; ?>/products.php" class="<?php echo ($current_page === 'products.php' || (strpos($current_path, 'modules/products') !== false && $current_page !== 'bundles.php')) ? 'active' : ''; ?>">Produk</a></li>
+                <li><a href="<?php echo $base_url; ?>/products.php" class="<?php echo ($current_page === 'products.php' || (strpos($current_path, 'modules/products') !== false && $current_page !== 'bundles.php' && $current_page !== 'price_labels.php' && $current_page !== 'multisatuan.php')) ? 'active' : ''; ?>">Produk</a></li>
+                <li><a href="<?php echo $base_url; ?>/modules/products/price_labels.php" class="<?php echo ($current_page === 'price_labels.php') ? 'active' : ''; ?>"><i class="fas fa-tags me-1"></i> Cetak Label Harga</a></li>
+                <li><a href="<?php echo $base_url; ?>/modules/products/multisatuan.php" class="<?php echo ($current_page === 'multisatuan.php') ? 'active' : ''; ?>"><i class="fas fa-balance-scale me-1"></i> Multisatuan</a></li>
                 <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'bundles', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/products/bundles.php" class="<?php echo ($current_page === 'bundles.php') ? 'active' : ''; ?>"><i class="fas fa-boxes-stacked me-1"></i> Paket Bundling</a></li>
@@ -403,4 +405,10 @@ $asset_ver = '20261209';
         <span>Lainnya</span>
     </button>
 </nav>
+<script>
+window.POS_CURRENT_USER_ID = <?php echo json_encode((int)$currentUserId); ?>;
+window.POS_CURRENT_USERNAME = <?php echo json_encode((string)$currentUsername); ?>;
+window.POS_CURRENT_ROLE = <?php echo json_encode((string)$currentUserRole); ?>;
+</script>
+<script src="<?php echo htmlspecialchars($base_url . '/assets/js/modules/sales/offline-queue.js?v=20261214'); ?>"></script>
 <script src="<?php echo htmlspecialchars($base_url . '/assets/js/mobile-ux.js?v=' . $asset_ver); ?>"></script>

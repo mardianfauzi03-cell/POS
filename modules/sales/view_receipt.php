@@ -329,7 +329,7 @@ $footerFW = $printer_layout['footer_font_weight'];
                     <i class="fas fa-ellipsis-v"></i>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow" style="border-radius: 12px; font-size: 14px; border: none;">
-                    <li><a class="dropdown-item py-2" href="javascript:window.print()"><i class="fas fa-print me-2 text-primary"></i> Cetak Struk</a></li>
+                    <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="printReceiptSmart(this)"><i class="fas fa-print me-2 text-primary"></i> Cetak Struk</a></li>
                     <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="copyReceiptLink()"><i class="fas fa-link me-2 text-info"></i> Salin Tautan Struk</a></li>
                 </ul>
             </div>
@@ -769,6 +769,31 @@ $footerFW = $printer_layout['footer_font_weight'];
                     }, 'image/png');
                 });
             }
+        }
+    </script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
+    <script>
+        function printReceiptSmart(triggerEl) {
+            if (typeof window.PrintServiceClient === 'undefined' || !receiptNo) {
+                window.print();
+                return;
+            }
+            window.PrintServiceClient.printDocument({
+                docType: 'reprint',
+                docRef: receiptNo,
+                triggerButton: triggerEl || null,
+                allowBrowserFallback: true,
+                browserPrintFn: function() { window.print(); },
+                onSuccess: function(res) {
+                    if (res && res.mode !== 'browser_print') {
+                        alert(res.message || 'Struk berhasil dikirim ke printer.');
+                    }
+                },
+                onError: function(errMsg) {
+                    alert(errMsg || 'Gagal mencetak struk.');
+                }
+            });
         }
     </script>
 </body>

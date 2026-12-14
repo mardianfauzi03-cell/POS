@@ -46,12 +46,12 @@ while ($row = $result_produk->fetch_assoc()) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Buat Stok Opname - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
-    <link href="../../assets/css/barcode-scanner.css" rel="stylesheet">
+    <link href="../../assets/css/barcode-scanner.css?v=20261214" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         @media (max-width: 1024px) { .main-content { margin-left: 0; } }
@@ -176,7 +176,7 @@ while ($row = $result_produk->fetch_assoc()) {
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="../../assets/js/barcode-scanner.js?v=3.2"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
     <script>
         // Search filter
         function filterProducts(query) {
@@ -203,8 +203,9 @@ while ($row = $result_produk->fetch_assoc()) {
                 e.preventDefault();
                 const scanOptions = {
                     title: 'Scan Barcode Produk',
-                    closeOnScan: true,
-                    onScan: function(decodedText) {
+                    allowModeSwitch: true,
+                    restoreFocusTo: '#searchProduk',
+                    onScan: function(decodedText, _res, meta) {
                         const code = decodedText.toLowerCase().trim();
                         let matchedItem = null;
                         document.querySelectorAll('.product-item').forEach(item => {
@@ -216,12 +217,16 @@ while ($row = $result_produk->fetch_assoc()) {
                         });
 
                         if (matchedItem) {
+                            if (inputSearch) inputSearch.value = '';
+                            filterProducts('');
                             const cb = matchedItem.querySelector('.produk-checkbox');
                             if (cb) cb.checked = true;
                             updateSelectedCount();
                             matchedItem.style.display = '';
                             matchedItem.classList.add('item-highlight');
-                            matchedItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            const scrollTarget = () => matchedItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            if (meta && meta.mode === 'single' && typeof meta.runAfterClose === 'function') meta.runAfterClose(scrollTarget);
+                            else scrollTarget();
                             setTimeout(() => matchedItem.classList.remove('item-highlight'), 2000);
                         } else {
                             if (inputSearch) inputSearch.value = decodedText;

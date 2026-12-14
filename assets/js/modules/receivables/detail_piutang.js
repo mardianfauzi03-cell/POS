@@ -32,7 +32,25 @@ function bayarPiutang(id, nomor, sisa) {
 /**
  * Print payment history
  */
-function printPaymentHistory() {
+function printPaymentHistory(triggerBtn) {
+    if (typeof window.PrintServiceClient !== 'undefined' && typeof window.PrintServiceClient.printDocument === 'function' && window.PIUTANG_PRINT_ID) {
+        window.PrintServiceClient.printDocument({
+            docType: 'piutang',
+            docRef: String(window.PIUTANG_PRINT_ID),
+            triggerButton: triggerBtn || null,
+            allowBrowserFallback: true,
+            browserPrintFn: function() { window.print(); },
+            onSuccess: function(res) {
+                if (res && res.mode !== 'browser_print') {
+                    alert(res.message || 'Kartu piutang berhasil dikirim ke printer.');
+                }
+            },
+            onError: function(errMsg) {
+                alert(errMsg || 'Gagal mencetak kartu piutang.');
+            }
+        });
+        return;
+    }
     window.print();
 }
 

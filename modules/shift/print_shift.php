@@ -116,7 +116,7 @@ $selisih = (float)$shift['selisih'];
 
 <div class="container py-3">
     <div class="no-print text-center mb-3">
-        <button class="btn btn-primary px-4 me-2" onclick="window.print()"><i class="fas fa-print me-1"></i> Cetak Laporan Shift</button>
+        <button type="button" class="btn btn-primary px-4 me-2" onclick="printShiftDoc(this)"><i class="fas fa-print me-1"></i> Cetak Laporan Shift</button>
         <button class="btn btn-secondary px-3" onclick="window.close()"><i class="fas fa-times me-1"></i> Tutup</button>
     </div>
 
@@ -237,6 +237,31 @@ $selisih = (float)$shift['selisih'];
     </div>
 </div>
 
+<script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+<script src="../../assets/js/print-service-client.js?v=20261214"></script>
+<script>
+function printShiftDoc(btn) {
+    if (typeof window.PrintServiceClient === 'undefined' || typeof window.PrintServiceClient.printDocument !== 'function') {
+        window.print();
+        return;
+    }
+    window.PrintServiceClient.printDocument({
+        docType: 'shift',
+        docRef: <?php echo json_encode((string)$shift['id']); ?>,
+        triggerButton: btn || null,
+        allowBrowserFallback: true,
+        browserPrintFn: function() { window.print(); },
+        onSuccess: function(res) {
+            if (res && res.mode !== 'browser_print') {
+                alert(res.message || 'Laporan shift berhasil dikirim ke printer.');
+            }
+        },
+        onError: function(errMsg) {
+            alert(errMsg || 'Gagal mencetak laporan shift.');
+        }
+    });
+}
+</script>
 </body>
 </html>
 

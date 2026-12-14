@@ -83,7 +83,7 @@ function getTotal($conn, $sql, $types, $params) {
 
 $omzet = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(subtotal) AS total FROM transaksi_detail WHERE DATE(tanggal_transaksi) BETWEEN ? AND ?",
+    "SELECT SUM(td.subtotal) AS total FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')",
     'ss',
     [$start_date, $end_date]
 );
@@ -99,7 +99,7 @@ $net_sales = $omzet - $retur_penjualan;
 
 $keuntungan_kotor = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(keuntungan) AS total FROM transaksi_detail WHERE DATE(tanggal_transaksi) BETWEEN ? AND ?",
+    "SELECT SUM(td.keuntungan) AS total FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')",
     'ss',
     [$start_date, $end_date]
 );
@@ -159,7 +159,7 @@ $uang_tunai_cash = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -173,7 +173,7 @@ $uang_tunai_piutang = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE metode_pembayaran = 'piutang' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'piutang' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -187,7 +187,7 @@ $uang_tunai_split = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_tunai
         FROM penjualan
-        WHERE metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -203,7 +203,7 @@ $uang_non_tunai_transfer = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE metode_pembayaran = 'transfer' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'transfer' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -217,7 +217,7 @@ $uang_non_tunai_debit = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE metode_pembayaran = 'debit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'debit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -231,7 +231,7 @@ $uang_non_tunai_credit = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE metode_pembayaran = 'credit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'credit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -245,7 +245,7 @@ $uang_non_tunai_split = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_non_tunai
         FROM penjualan
-        WHERE metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -261,7 +261,7 @@ $split_cash_only = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -274,7 +274,7 @@ $split_payment_cash = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_tunai
         FROM penjualan
-        WHERE metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -286,7 +286,7 @@ $split_payment_non_tunai = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_non_tunai
         FROM penjualan
-        WHERE metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -294,7 +294,7 @@ $split_payment_non_tunai = $is_reset ? 0 : getTotal(
 
 // Hitung total pembeli (jumlah struk unik)
 function getTotalBuyers($conn, $start_date, $end_date) {
-    $stmt = $conn->prepare("SELECT COUNT(DISTINCT nomor_struk) AS total FROM transaksi_detail WHERE DATE(tanggal_transaksi) BETWEEN ? AND ?");
+    $stmt = $conn->prepare("SELECT COUNT(DISTINCT td.nomor_struk) AS total FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')");
     if (!$stmt) {
         return 0;
     }
@@ -372,7 +372,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Cetak Slip Pemasukan & Pengeluaran</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -664,7 +664,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     ?></script>
     <!-- Print Service Client for server-side printer support -->
-    <script src="../../assets/js/print-service-client.js"></script>
+    <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
     <script src="../../assets/js/modules/reports/slip-keuangan.js"></script>
     
     <!-- Thermal Printer Script -->
@@ -738,15 +739,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 </html>
             `;
 
-            // Check if print service is available
-            if (typeof window.printThermalWithService === 'function') {
-                window.printThermalWithService({
-                    htmlContent: wrappedHtml,
+            const btnPrintThermal = document.getElementById('btn-print-slip-thermal');
+            if (typeof window.PrintServiceClient !== 'undefined' && typeof window.PrintServiceClient.printDocument === 'function') {
+                const lines = [];
+                thermalContainer.querySelectorAll('div, p, tr, li').forEach(function(el) {
+                    if (el.children.length > 0 && el.tagName !== 'TR') return;
+                    const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (txt) lines.push({ label: txt });
+                });
+                const uniqueLines = lines.filter((v, idx, arr) => idx === 0 || v.label !== arr[idx - 1].label).slice(0, 60);
+                window.PrintServiceClient.printDocument({
+                    docType: 'report',
+                    docRef: 'SLIP-KEUANGAN-' + new Date().toISOString().slice(0, 10),
+                    docData: {
+                        title: 'SLIP KEUANGAN',
+                        subtitle: 'Ringkasan Slip Thermal',
+                        rows: uniqueLines
+                    },
                     printerName: thermalPrinterName,
-                    title: 'Cetak Struk Thermal'
+                    triggerButton: btnPrintThermal,
+                    allowBrowserFallback: true,
+                    browserPrintFn: function() { printThermalWithFallback(wrappedHtml); },
+                    onSuccess: function(res) {
+                        if (res && res.mode !== 'browser_print') {
+                            alert(res.message || 'Slip keuangan berhasil dicetak.');
+                        }
+                    },
+                    onError: function(errMsg) {
+                        alert(errMsg || 'Gagal mencetak slip thermal.');
+                    }
                 });
             } else {
-                // Fallback ke browser print
                 printThermalWithFallback(wrappedHtml);
             }
         }

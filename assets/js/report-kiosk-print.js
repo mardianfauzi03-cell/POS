@@ -360,6 +360,9 @@
             '</div>',
             '<div class="mpr-foot">',
             '  <button type="button" class="btn btn-outline-secondary flex-shrink-0" id="mprCloseBtn" style="min-height:44px;">Tutup</button>',
+            (typeof window.PrintServiceClient !== 'undefined' && typeof window.PrintServiceClient.printDocument === 'function'
+                ? '  <button type="button" class="btn btn-primary fw-bold flex-shrink-0" id="mprThermalBtn" style="min-height:44px;"><i class="fas fa-bluetooth me-1"></i> Thermal</button>'
+                : ''),
             '  <button type="button" class="btn btn-success fw-bold flex-grow-1" id="mprPrintBtn" style="min-height:44px;"><i class="fas fa-print me-1"></i> Cetak / Simpan PDF</button>',
             '</div>'
         ].join('');
@@ -373,6 +376,36 @@
 
         overlay.querySelector('#mprCloseTop').addEventListener('click', function() { closeOverlay(false); });
         overlay.querySelector('#mprCloseBtn').addEventListener('click', function() { closeOverlay(false); });
+        var thermalBtn = overlay.querySelector('#mprThermalBtn');
+        if (thermalBtn) {
+            thermalBtn.addEventListener('click', function() {
+                var rows = [];
+                overlay.querySelectorAll('.mpr-paper table tbody tr').forEach(function(tr) {
+                    var cols = Array.from(tr.querySelectorAll('td')).map(function(td) {
+                        return (td.textContent || '').replace(/\s+/g, ' ').trim();
+                    }).filter(Boolean);
+                    if (cols.length === 2) {
+                        rows.push({ label: cols[0], value: cols[1] });
+                    } else if (cols.length >= 3) {
+                        rows.push({ label: cols[0] + ' ' + cols[1], value: cols[cols.length - 1] });
+                    } else if (cols.length === 1) {
+                        rows.push({ label: cols[0] });
+                    }
+                });
+                window.PrintServiceClient.printDocument({
+                    docType: 'report',
+                    docRef: 'RPT-' + Date.now(),
+                    docData: {
+                        title: String(title || 'LAPORAN').toUpperCase(),
+                        rows: rows.slice(0, 60)
+                    },
+                    triggerButton: thermalBtn,
+                    allowBrowserFallback: false,
+                    onSuccess: function(r) { alert((r && r.message) || 'Laporan berhasil dicetak ke printer thermal.'); },
+                    onError: function(msg) { alert(msg || 'Gagal mencetak thermal.'); }
+                });
+            });
+        }
         overlay.querySelector('#mprPrintBtn').addEventListener('click', function() {
             printViaDirectTopDocument(parts, htmlContent);
             resolve(true);

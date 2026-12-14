@@ -6,6 +6,8 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'pengiriman_antar_toko'
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
@@ -188,7 +190,24 @@ if ($result_toko && $result_toko->num_rows > 0) {
                     </div>
                     <?php endif; ?>
 
-                    <div class="mt-4">
+                    <?php if ($pengiriman['status'] === 'Dibatalkan'): ?>
+                    <div class="alert alert-danger">
+                        <strong><i class="fas fa-ban me-1"></i>PENGIRIMAN DIBATALKAN</strong>
+                        <?php if (!empty($pengiriman['cancelled_by_name'])): ?> oleh <?php echo htmlspecialchars($pengiriman['cancelled_by_name']); ?><?php endif; ?>
+                        <?php if (!empty($pengiriman['cancelled_at'])): ?> pada <?php echo htmlspecialchars(date('d/m/Y H:i', strtotime($pengiriman['cancelled_at']))); ?><?php endif; ?>
+                        <?php if (!empty($pengiriman['cancel_reason'])): ?><br>Alasan: <?php echo htmlspecialchars($pengiriman['cancel_reason']); ?><?php endif; ?>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="mt-4 d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-primary" onclick="printDeliveryDoc(this)">
+                            <i class="fas fa-print me-1"></i> Cetak Pengiriman
+                        </button>
+                        <?php if (strtolower((string)($_SESSION['role'] ?? '')) === 'admin' && !in_array($pengiriman['status'], ['Dibatalkan', 'Diterima'], true)): ?>
+                        <button type="button" class="btn btn-danger" onclick="cancelDeliveryDoc()">
+                            <i class="fas fa-ban me-1"></i> Batalkan Pengiriman
+                        </button>
+                        <?php endif; ?>
                         <a href="pengiriman_antar_toko.php" class="btn btn-secondary">← Kembali</a>
                     </div>
                 </div>
@@ -199,5 +218,40 @@ if ($result_toko && $result_toko->num_rows > 0) {
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/common.js"></script>
+    <script src="assets/js/android-bluetooth-client.js?v=20261214"></script>
+    <script src="assets/js/print-service-client.js?v=20261214"></script>
+    <script src="assets/js/cancel-transaction-modal.js?v=20261214"></script>
+    <script>
+        function cancelDeliveryDoc() {
+            if (typeof window.POSCancelTx === 'undefined') return;
+            window.POSCancelTx.prompt({
+                endpoint: 'process_pengiriman_antar_toko.php?action=cancel',
+                payload: { id: <?php echo (int)$pengiriman['id']; ?> },
+                docLabel: 'Pengiriman #' + <?php echo json_encode((string)$pengiriman['nomor_pengiriman']); ?>,
+                title: 'Batalkan Pengiriman Antar Toko'
+            });
+        }
+        function printDeliveryDoc(btn) {
+            if (typeof window.PrintServiceClient === 'undefined' || typeof window.PrintServiceClient.printDocument !== 'function') {
+                window.print();
+                return;
+            }
+            window.PrintServiceClient.printDocument({
+                docType: 'delivery',
+                docRef: <?php echo json_encode((string)$pengiriman['nomor_pengiriman']); ?>,
+                triggerButton: btn || null,
+                allowBrowserFallback: true,
+                browserPrintFn: function() { window.print(); },
+                onSuccess: function(res) {
+                    if (res && res.mode !== 'browser_print') {
+                        alert(res.message || 'Bukti pengiriman berhasil dikirim ke printer.');
+                    }
+                },
+                onError: function(errMsg) {
+                    alert(errMsg || 'Gagal mencetak bukti pengiriman.');
+                }
+            });
+        }
+    </script>
 </body>
 </html>

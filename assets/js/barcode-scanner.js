@@ -14,6 +14,63 @@
     let isTorchOn = false;
     let activeScannerConfig = null;
     let isScannerStarting = false;
+    let scannerSessionToken = 0;
+    let scanMode = 'single'; // 'single' | 'continuous'
+    let isScanLocked = false;
+    let lastScannedCode = '';
+    let lastScannedAt = 0;
+    let continuousScanCount = 0;
+    let pendingAutoCloseTimer = null;
+    let pendingAfterCloseTasks = [];
+    let pendingCooldownTimer = null;
+
+    function escapeHtml(text) {
+        return String(text == null ? '' : text).replace(/[&<>"']/g, function(ch) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[ch];
+        });
+    }
+
+    function updateScannerModeUI() {
+        const singleBtn = document.getElementById('btnScannerModeSingle');
+        const contBtn = document.getElementById('btnScannerModeContinuous');
+        const hintEl = document.getElementById('scannerModeHint');
+        const wrapEl = document.getElementById('scannerModeSwitchWrap');
+        const allowSwitch = !activeScannerConfig || activeScannerConfig.allowModeSwitch !== false;
+        if (wrapEl) {
+            wrapEl.style.display = allowSwitch ? 'flex' : 'none';
+        }
+        if (singleBtn && contBtn) {
+            singleBtn.classList.toggle('active', scanMode === 'single');
+            contBtn.classList.toggle('active', scanMode === 'continuous');
+        }
+        if (hintEl) {
+            hintEl.textContent = scanMode === 'continuous'
+                ? 'Kamera tetap menyala untuk scan banyak produk berurutan (jeda pengaman aktif).'
+                : 'Kamera otomatis berhenti setelah 1 barcode berhasil dipindai.';
+        }
+    }
+
+    function runPendingAfterCloseTasks() {
+        const tasks = pendingAfterCloseTasks.splice(0, pendingAfterCloseTasks.length);
+        tasks.forEach(function(fn) {
+            try { fn(); } catch (e) { console.warn('Scanner afterClose task error:', e); }
+        });
+
+        const cfg = activeScannerConfig || {};
+        if (typeof cfg.onAfterClose === 'function') {
+            try { cfg.onAfterClose(); } catch (e) { console.warn('onAfterClose error:', e); }
+        }
+        if (cfg.restoreFocusTo) {
+            setTimeout(function() {
+                const target = typeof cfg.restoreFocusTo === 'string'
+                    ? document.querySelector(cfg.restoreFocusTo)
+                    : (typeof cfg.restoreFocusTo === 'function' ? cfg.restoreFocusTo() : cfg.restoreFocusTo);
+                if (target && typeof target.focus === 'function' && target.offsetParent !== null) {
+                    target.focus();
+                }
+            }, 35);
+        }
+    }
 
     /**
      * Web Audio API synthesized beep for instant auditory feedback (no external network audio file)
@@ -94,6 +151,21 @@
                             </button>
                         </div>
 
+                        <!-- Mode Switch: Sekali Scan vs Scan Berkelanjutan -->
+                        <div class="scanner-mode-bar mb-2" id="scannerModeSwitchWrap">
+                            <div class="btn-group btn-group-sm w-100" role="group" aria-label="Mode Scan Barcode">
+                                <button type="button" class="btn btn-outline-primary active fw-semibold" id="btnScannerModeSingle">
+                                    <i class="fas fa-bullseye me-1"></i> Sekali Scan
+                                </button>
+                                <button type="button" class="btn btn-outline-primary fw-semibold" id="btnScannerModeContinuous">
+                                    <i class="fas fa-sync-alt me-1"></i> Berkelanjutan
+                                </button>
+                            </div>
+                            <small class="text-muted d-block text-center mt-1" id="scannerModeHint" style="font-size: 11px;">
+                                Kamera otomatis berhenti setelah 1 barcode berhasil dipindai.
+                            </small>
+                        </div>
+
                         <div class="barcode-scanner-wrapper" id="scannerWrapper">
                             <div id="barcode-scanner-viewport"></div>
                             <div class="scanner-overlay-guide" id="scannerOverlayGuide">
@@ -138,10 +210,49 @@
         modalEl = document.getElementById('cameraBarcodeScannerModal');
 
         // Setup modal events
+        modalEl.addEventListener('shown.bs.modal', function() {
+            startScanner();
+        });
+
         modalEl.addEventListener('hidden.bs.modal', function() {
+            if (pendingAutoCloseTimer) {
+                clearTimeout(pendingAutoCloseTimer);
+                pendingAutoCloseTimer = null;
+            }
+            if (pendingCooldownTimer) {
+                clearTimeout(pendingCooldownTimer);
+                pendingCooldownTimer = null;
+            }
             stopScanner();
             currentCameraIndex = 0;
+            isScanLocked = false;
+            lastScannedCode = '';
+            lastScannedAt = 0;
+            continuousScanCount = 0;
+            if (document.querySelector('.modal.show')) {
+                document.body.classList.add('modal-open');
+            }
+            runPendingAfterCloseTasks();
         });
+
+        const modeSingleBtn = document.getElementById('btnScannerModeSingle');
+        const modeContBtn = document.getElementById('btnScannerModeContinuous');
+        if (modeSingleBtn) {
+            modeSingleBtn.addEventListener('click', function() {
+                scanMode = 'single';
+                isScanLocked = false;
+                updateScannerModeUI();
+            });
+        }
+        if (modeContBtn) {
+            modeContBtn.addEventListener('click', function() {
+                scanMode = 'continuous';
+                isScanLocked = false;
+                lastScannedCode = '';
+                lastScannedAt = 0;
+                updateScannerModeUI();
+            });
+        }
 
         // Trigger native camera button
         const snapBtn = document.getElementById('btnScannerSnapPhoto');
@@ -235,7 +346,14 @@
             const decodedText = await html5QrCode.scanFile(file, true);
 
             if (decodedText) {
+                isScanLocked = false;
                 onBarcodeScannedSuccess(decodedText, { result: decodedText });
+                const modalEl = document.getElementById('cameraBarcodeScannerModal');
+                if (scanMode === 'continuous' && modalEl && modalEl.classList.contains('show')) {
+                    setTimeout(() => {
+                        if (modalEl.classList.contains('show')) startScanner();
+                    }, 900);
+                }
             } else {
                 throw new Error('Barcode tidak terbaca');
             }
@@ -315,8 +433,13 @@
      * Start the camera barcode scanner
      */
     async function startScanner() {
+        const modalEl = document.getElementById('cameraBarcodeScannerModal');
+        if (!modalEl || !modalEl.classList.contains('show')) return;
         if (isScannerStarting) return;
+        if (html5QrCode && html5QrCode.isScanning) return;
+
         isScannerStarting = true;
+        const mySession = ++scannerSessionToken;
 
         const statusBox = document.getElementById('scannerStatusBox');
         const httpWarning = document.getElementById('scannerHttpWarning');
@@ -371,6 +494,10 @@
             if (availableCameras.length === 0) {
                 try {
                     const devices = await Html5Qrcode.getCameras();
+                    if (mySession !== scannerSessionToken || !modalEl.classList.contains('show')) {
+                        isScannerStarting = false;
+                        return;
+                    }
                     if (devices && devices.length > 0) {
                         availableCameras = sortCamerasPreferringRear(devices);
                     }
@@ -387,7 +514,6 @@
             const qrConfig = {
                 fps: 15,
                 qrbox: function(viewfinderWidth, viewfinderHeight) {
-                    // Optimized box for standard 1D barcodes and QR
                     const minEdgePercentage = 0.85;
                     const width = Math.floor(viewfinderWidth * minEdgePercentage);
                     const height = Math.min(Math.floor(width * 0.5), 180);
@@ -403,10 +529,6 @@
                 }
             };
 
-            // Tentukan pilihan kamera:
-            // DEFAULT (currentCameraIndex === 0): MUTLAK gunakan { facingMode: "environment" }
-            // agar browser Chrome/Android secara native membuka KAMERA BELAKANG.
-            // HANYA gunakan ID kamera spesifik jika kasir menekan tombol "Ganti" (currentCameraIndex > 0).
             let cameraChoice = { facingMode: "environment" };
 
             if (currentCameraIndex > 0 && availableCameras.length > 0) {
@@ -418,7 +540,6 @@
                 }
             }
 
-            // Jalankan kamera dengan fallback jika pilihan pertama gagal
             try {
                 await html5QrCode.start(
                     cameraChoice,
@@ -428,7 +549,6 @@
                 );
             } catch (firstErr) {
                 console.warn('Gagal dengan cameraChoice awal, mencoba fallback:', firstErr);
-                // Fallback 1: Coba { facingMode: "environment" } jika tadi pakai id
                 if (typeof cameraChoice === 'string') {
                     cameraChoice = { facingMode: "environment" };
                     try {
@@ -439,7 +559,6 @@
                             onBarcodeScanFailure
                         );
                     } catch (e2) {
-                        // Fallback 2: Coba { facingMode: "user" } untuk laptop/PC yang tidak punya kamera belakang
                         await html5QrCode.start(
                             { facingMode: "user" },
                             qrConfig,
@@ -448,7 +567,6 @@
                         );
                     }
                 } else {
-                    // Fallback untuk laptop/PC webcam biasa
                     await html5QrCode.start(
                         { facingMode: "user" },
                         qrConfig,
@@ -458,7 +576,12 @@
                 }
             }
 
-            // Setelah kamera aktif, ambil ulang daftar kamera (kini label nama kamera lengkap tersedia)
+            if (mySession !== scannerSessionToken || !modalEl.classList.contains('show')) {
+                isScannerStarting = false;
+                await stopScanner();
+                return;
+            }
+
             try {
                 const refreshedDevices = await Html5Qrcode.getCameras();
                 if (refreshedDevices && refreshedDevices.length > 0) {
@@ -469,6 +592,12 @@
                 }
             } catch (refreshErr) {
                 console.warn('Could not refresh camera list:', refreshErr);
+            }
+
+            if (mySession !== scannerSessionToken || !modalEl.classList.contains('show')) {
+                isScannerStarting = false;
+                await stopScanner();
+                return;
             }
 
             isScannerStarting = false;
@@ -488,10 +617,9 @@
                         }
                     }
                 }
-                statusBox.innerHTML = `<i class="fas fa-barcode me-1"></i> Arahkan barcode ke dalam kotak pemindai (${cameraNameText})`;
+                statusBox.innerHTML = `<i class="fas fa-barcode me-1"></i> Arahkan barcode ke dalam kotak pemindai (${escapeHtml(cameraNameText)})`;
             }
 
-            // Check if torch capability is available
             checkTorchCapability();
 
         } catch (err) {
@@ -508,7 +636,7 @@
                     message += (err.message || 'Periksa izin kamera atau coba muat ulang.');
                 }
                 statusBox.innerHTML = `
-                    <div class="mb-2"><i class="fas fa-exclamation-triangle me-1"></i> ${message}</div>
+                    <div class="mb-2"><i class="fas fa-exclamation-triangle me-1"></i> ${escapeHtml(message)}</div>
                     <button type="button" class="btn btn-primary btn-sm w-100" onclick="document.getElementById('barcodeNativeCameraInput').click()">
                         <i class="fas fa-camera me-1"></i> Gunakan Kamera HP (Foto Barcode)
                     </button>
@@ -517,11 +645,11 @@
         }
     }
 
-
     /**
      * Stop the camera barcode scanner
      */
     async function stopScanner() {
+        scannerSessionToken++;
         isTorchOn = false;
         const torchBtn = document.getElementById('btnScannerTorch');
         if (torchBtn) {
@@ -538,6 +666,9 @@
             } catch (err) {
                 console.warn('Error stopping scanner:', err);
             }
+            try {
+                await html5QrCode.clear();
+            } catch (clearErr) {}
         }
         isScannerStarting = false;
     }
@@ -612,55 +743,99 @@
      * Barcode scanned successfully!
      */
     function onBarcodeScannedSuccess(decodedText, decodedResult) {
-        if (!decodedText) return;
+        const cleanText = String(decodedText || '').trim();
+        if (!cleanText) return;
+
+        const config = activeScannerConfig || {};
+        const isSingleMode = (scanMode === 'single');
+        const now = Date.now();
+        const cooldownMs = Math.max(800, Number(config.cooldownMs || 2000));
+        const globalGapMs = 650;
+
+        // Kunci anti-dobel agar satu barcode tidak memicu dua kali saat kamera aktif
+        if (isScanLocked) return;
+        if (!isSingleMode) {
+            if ((now - lastScannedAt) < globalGapMs) return;
+            if (cleanText === lastScannedCode && (now - lastScannedAt) < cooldownMs) return;
+        }
+
+        isScanLocked = true;
+        lastScannedCode = cleanText;
+        lastScannedAt = now;
+
+        // Pada mode Sekali Scan, hentikan kamera seketika sebelum callback agar frame berikutnya tidak ikut terbaca
+        if (isSingleMode) {
+            stopScanner();
+        }
 
         playScanBeep();
         triggerVibrate();
 
+        if (!isSingleMode) {
+            continuousScanCount += 1;
+        }
+
         const statusBox = document.getElementById('scannerStatusBox');
         if (statusBox) {
             statusBox.className = 'scanner-status-box success';
-            statusBox.innerHTML = `<i class="fas fa-check-circle me-1"></i> Terbaca: <strong>${decodedText}</strong>`;
+            if (isSingleMode) {
+                statusBox.innerHTML = `<i class="fas fa-check-circle me-1"></i> Terbaca: <strong>${escapeHtml(cleanText)}</strong>`;
+            } else {
+                statusBox.innerHTML = `<i class="fas fa-check-circle me-1"></i> Terbaca (#${continuousScanCount}): <strong>${escapeHtml(cleanText)}</strong> &bull; <small>Siap scan produk berikutnya...</small>`;
+            }
         }
 
-        const config = activeScannerConfig || {};
+        const hasOnScanCallback = (typeof config.onScan === 'function');
+        const shouldSyncTargetInput = config.targetInput && (!hasOnScanCallback || config.syncTargetInput === true);
 
-        // If target input specified, write barcode to input
-        if (config.targetInput) {
+        if (shouldSyncTargetInput) {
             const targetEl = typeof config.targetInput === 'string'
                 ? document.querySelector(config.targetInput)
                 : config.targetInput;
 
             if (targetEl) {
-                targetEl.value = decodedText;
-
-                // Trigger standard input and change events
+                targetEl.value = cleanText;
                 targetEl.dispatchEvent(new Event('input', { bubbles: true }));
                 targetEl.dispatchEvent(new Event('change', { bubbles: true }));
 
-                // If autoSubmit requested and in form
                 if (config.autoSubmit && targetEl.form) {
-                    setTimeout(() => {
-                        targetEl.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-                        targetEl.form.submit();
-                    }, 250);
+                    const submitTask = function() {
+                        const notCanceled = targetEl.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                        if (notCanceled) {
+                            targetEl.form.submit();
+                        }
+                    };
+                    if (isSingleMode) {
+                        pendingAfterCloseTasks.push(submitTask);
+                    } else {
+                        setTimeout(submitTask, 120);
+                    }
                 }
             }
         }
 
-        // Custom callback handler
-        if (typeof config.onScan === 'function') {
+        if (hasOnScanCallback) {
             try {
-                config.onScan(decodedText, decodedResult);
+                config.onScan(cleanText, decodedResult, {
+                    mode: scanMode,
+                    scanCount: continuousScanCount,
+                    runAfterClose: function(fn) {
+                        if (typeof fn !== 'function') return;
+                        if (isSingleMode) {
+                            pendingAfterCloseTasks.push(fn);
+                        } else {
+                            fn();
+                        }
+                    }
+                });
             } catch (err) {
                 console.error('Error in onScan callback:', err);
             }
         }
 
-        // Auto close modal if configured (default: true)
-        const shouldClose = config.closeOnScan !== false;
-        if (shouldClose) {
-            setTimeout(() => {
+        if (isSingleMode) {
+            pendingAutoCloseTimer = setTimeout(() => {
+                pendingAutoCloseTimer = null;
                 const modalEl = document.getElementById('cameraBarcodeScannerModal');
                 if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
                     const bsModal = bootstrap.Modal.getInstance(modalEl);
@@ -668,7 +843,22 @@
                         bsModal.hide();
                     }
                 }
-            }, 300);
+            }, 180);
+        } else {
+            // Lepas lock global dan kembalikan teks panduan setelah cooldown singkat
+            setTimeout(() => {
+                isScanLocked = false;
+            }, globalGapMs);
+
+            if (pendingCooldownTimer) clearTimeout(pendingCooldownTimer);
+            pendingCooldownTimer = setTimeout(() => {
+                const sb = document.getElementById('scannerStatusBox');
+                const mEl = document.getElementById('cameraBarcodeScannerModal');
+                if (sb && mEl && mEl.classList.contains('show') && scanMode === 'continuous') {
+                    sb.className = 'scanner-status-box scanning';
+                    sb.innerHTML = `<i class="fas fa-barcode me-1"></i> Scan Berkelanjutan aktif (${continuousScanCount} terpindai) &bull; Arahkan ke barcode berikutnya`;
+                }
+            }, cooldownMs);
         }
     }
 
@@ -676,36 +866,72 @@
      * Public API: Open Camera Barcode Scanner
      * @param {Object} options
      * - targetInput: string selector or HTMLElement to set value
-     * - onScan: function(decodedText, decodedResult)
+     * - onScan: function(decodedText, decodedResult, scanMeta)
+     * - onAfterClose: function()
+     * - restoreFocusTo: selector/Element/fn focused after modal hides
+     * - mode: 'single' | 'continuous'
      * - closeOnScan: boolean (default true)
+     * - allowModeSwitch: boolean (default true)
+     * - cooldownMs: number (default 2000 for continuous mode)
+     * - syncTargetInput: boolean (set true to also write targetInput + input/change when onScan exists)
      * - autoSubmit: boolean (default false)
      * - title: custom modal title
      */
     window.openCameraBarcodeScanner = function(options = {}) {
-        activeScannerConfig = options;
-        currentCameraIndex = 0; // Selalu awali dengan kamera belakang utama
-        const modalEl = ensureModalDOM();
+        activeScannerConfig = options || {};
+        scanMode = activeScannerConfig.mode
+            ? (activeScannerConfig.mode === 'continuous' ? 'continuous' : 'single')
+            : (activeScannerConfig.closeOnScan === false ? 'continuous' : 'single');
+        isScanLocked = false;
+        lastScannedCode = '';
+        lastScannedAt = 0;
+        continuousScanCount = 0;
+        pendingAfterCloseTasks = [];
+        currentCameraIndex = 0;
 
-        // Terapkan judul kustom jika disediakan
-        if (options.title) {
-            const titleEl = modalEl.querySelector('#cameraBarcodeScannerModalLabel');
-            if (titleEl) {
-                titleEl.innerHTML = `<i class="fas fa-barcode me-2"></i> ${options.title}`;
-            }
+        if (pendingAutoCloseTimer) {
+            clearTimeout(pendingAutoCloseTimer);
+            pendingAutoCloseTimer = null;
+        }
+        if (pendingCooldownTimer) {
+            clearTimeout(pendingCooldownTimer);
+            pendingCooldownTimer = null;
+        }
+
+        const modalEl = ensureModalDOM();
+        updateScannerModeUI();
+
+        const titleEl = modalEl.querySelector('#cameraBarcodeScannerModalLabel');
+        if (titleEl) {
+            const customTitle = activeScannerConfig.title || 'Scan Barcode Kamera';
+            titleEl.innerHTML = `<i class="fas fa-barcode me-2"></i> ${escapeHtml(customTitle)}`;
+        }
+
+        const statusBox = document.getElementById('scannerStatusBox');
+        if (statusBox) {
+            statusBox.className = 'scanner-status-box scanning';
+            statusBox.innerHTML = '<i class="fas fa-camera me-1"></i> Membuka scanner...';
+        }
+        const httpWarning = document.getElementById('scannerHttpWarning');
+        if (httpWarning) {
+            httpWarning.style.display = 'none';
         }
 
         if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
             const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
-            bsModal.show();
-            // Start camera once modal is shown
-            modalEl.addEventListener('shown.bs.modal', function handler() {
-                modalEl.removeEventListener('shown.bs.modal', handler);
+            if (modalEl.classList.contains('show')) {
                 startScanner();
-            });
+            } else {
+                bsModal.show();
+            }
         } else {
             console.error('Bootstrap Modal is required for Camera Barcode Scanner.');
         }
     };
+
+    window.addEventListener('pagehide', function() {
+        stopScanner();
+    });
 
     /**
      * Public API: BarcodeScannerModule compatibility object

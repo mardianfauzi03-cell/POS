@@ -89,6 +89,7 @@ try {
                                 s.id as satuan_id,
                                 s.nama_satuan,
                                 COALESCE(ps.konversi_override, s.konversi) as konversi,
+                                ps.harga_jual,
                                 ps.is_default
                          FROM produk_satuan ps
                          JOIN satuan s ON ps.satuan_id = s.id
@@ -105,6 +106,7 @@ try {
                 'satuan_id' => isset($unit_row['satuan_id']) ? intval($unit_row['satuan_id']) : null,
                 'nama_satuan' => $unit_row['nama_satuan'],
                 'konversi' => floatval($unit_row['konversi'] ?? 1),
+                'harga_jual' => isset($unit_row['harga_jual']) ? floatval($unit_row['harga_jual']) : 0,
                 'is_default' => !empty($unit_row['is_default'])
             ];
         }

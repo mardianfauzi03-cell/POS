@@ -13,7 +13,7 @@ $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Login - <?php echo $nama_toko; ?></title>
     <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -24,19 +24,27 @@ $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
             box-sizing: border-box;
         }
 
+        html, body {
+            overflow-x: hidden;
+        }
+
         body {
             min-height: 100vh;
+            min-height: 100dvh;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             display: flex;
-            align-items: center;
-            justify-content: center;
+            flex-direction: column;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
         }
 
         .login-container {
             width: 100%;
             max-width: 450px;
             padding: 20px;
+            margin: auto;
         }
 
         .login-card {
@@ -247,29 +255,105 @@ $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
 
         /* Responsive */
         @media (max-width: 576px) {
+            .login-container {
+                padding: 14px 16px;
+            }
+
             .login-card {
                 border-radius: 15px;
             }
 
             .login-header {
-                padding: 30px 20px;
+                padding: 26px 20px;
             }
 
             .login-header h1 {
-                font-size: 24px;
+                font-size: 23px;
             }
 
             .login-body {
-                padding: 30px 20px;
+                padding: 26px 20px;
             }
 
             .login-footer {
-                padding: 15px 20px;
+                padding: 14px 20px;
             }
 
             .form-control {
                 font-size: 16px; /* Prevents zoom on iOS */
             }
+        }
+
+        /* Compact vertical spacing when virtual keyboard is active or screen height is short (mobile landscape) */
+        @media (max-height: 640px) {
+            .login-container {
+                margin: 8px auto;
+                padding: 10px 14px;
+            }
+
+            .login-header {
+                padding: 16px 18px;
+            }
+
+            .login-header .logo-icon {
+                font-size: 32px;
+                margin-bottom: 6px;
+            }
+
+            .login-header img {
+                max-height: 48px !important;
+            }
+
+            .login-header h1 {
+                font-size: 20px;
+                margin-bottom: 4px;
+            }
+
+            .login-body {
+                padding: 18px 18px;
+            }
+
+            .form-group {
+                margin-bottom: 14px;
+            }
+
+            .login-footer {
+                padding: 10px 18px;
+            }
+        }
+
+        body.keyboard-open .login-container {
+            margin: 6px auto 20px auto;
+        }
+
+        body.keyboard-open .login-header {
+            padding: 14px 18px;
+        }
+
+        body.keyboard-open .login-header .logo-icon {
+            font-size: 28px;
+            margin-bottom: 4px;
+        }
+
+        body.keyboard-open .login-header img {
+            max-height: 44px !important;
+        }
+
+        body.keyboard-open .login-header h1 {
+            font-size: 19px;
+            margin-bottom: 2px;
+        }
+
+        body.keyboard-open .login-body {
+            padding: 16px 18px;
+        }
+
+        body.keyboard-open .form-group {
+            margin-bottom: 12px;
+        }
+
+        body.keyboard-open .login-footer {
+            padding: 10px 18px;
         }
     </style>
 </head>
@@ -373,15 +457,85 @@ $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
             });
         }, 5000);
 
-        // Add some interactivity
+        // Desktop subtle input scale; mobile virtual keyboard & orientation handling via visualViewport
         const inputs = document.querySelectorAll('.form-control');
+        const loginBtn = document.querySelector('.btn-login');
+        const isTouchLikeViewport = function() {
+            return window.innerWidth <= 1024 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        };
+
+        let lastViewportWidth = window.innerWidth;
+        let baselineViewportHeight = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+
+        function syncKeyboardLayout() {
+            const vv = window.visualViewport;
+            const curW = vv ? vv.width : window.innerWidth;
+            const curH = vv ? vv.height : window.innerHeight;
+
+            if (Math.abs(curW - lastViewportWidth) > 80) {
+                lastViewportWidth = curW;
+                baselineViewportHeight = curH;
+            } else if (curH > baselineViewportHeight) {
+                baselineViewportHeight = curH;
+            }
+
+            const activeTag = document.activeElement ? document.activeElement.tagName : '';
+            const inputFocused = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+            const heightDrop = baselineViewportHeight - curH;
+            const keyboardOpen = isTouchLikeViewport() && (heightDrop > 120 || (inputFocused && curH < 540));
+
+            document.body.classList.toggle('keyboard-open', keyboardOpen);
+
+            if (vv && isTouchLikeViewport()) {
+                const coveredBottom = Math.max(0, window.innerHeight - curH - (vv.offsetTop || 0));
+                document.body.style.paddingBottom = keyboardOpen && coveredBottom > 20
+                    ? (coveredBottom + 16) + 'px'
+                    : '';
+            } else {
+                document.body.style.paddingBottom = '';
+            }
+        }
+
+        function ensureFieldAndLoginVisible(targetEl) {
+            if (!isTouchLikeViewport()) return;
+            setTimeout(function() {
+                syncKeyboardLayout();
+                if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                if (loginBtn && document.activeElement && document.activeElement.id === 'password') {
+                    const rect = loginBtn.getBoundingClientRect();
+                    const visibleBottom = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+                    if (rect.bottom > visibleBottom - 8) {
+                        loginBtn.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                    }
+                }
+            }, 180);
+        }
+
         inputs.forEach(input => {
             input.addEventListener('focus', function() {
-                this.parentElement.style.transform = 'scale(1.02)';
+                if (window.innerWidth > 768) {
+                    this.parentElement.style.transform = 'scale(1.02)';
+                }
+                ensureFieldAndLoginVisible(this);
             });
             input.addEventListener('blur', function() {
                 this.parentElement.style.transform = 'scale(1)';
+                setTimeout(syncKeyboardLayout, 140);
             });
+        });
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', syncKeyboardLayout);
+            window.visualViewport.addEventListener('scroll', syncKeyboardLayout);
+        }
+        window.addEventListener('orientationchange', function() {
+            setTimeout(function() {
+                lastViewportWidth = window.innerWidth;
+                baselineViewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+                syncKeyboardLayout();
+            }, 250);
         });
     </script>
 </body>

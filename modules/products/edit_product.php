@@ -75,7 +75,7 @@ foreach ($satuan_list as $row_ps) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Edit Produk - POS Toko Beras</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
@@ -529,6 +529,6 @@ foreach ($satuan_list as $row_ps) {
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/products/edit_product.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
-    <script src="../../assets/js/barcode-scanner.js?v=3.0"></script>
+    <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
 </body>
 </html>

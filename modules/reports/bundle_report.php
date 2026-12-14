@@ -27,6 +27,7 @@ $kpiSql = "
     FROM transaksi_detail td
     LEFT JOIN produk p ON p.id = td.produk_id
     WHERE td.is_bundle = 1 AND td.tanggal_transaksi BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
 ";
 $stmtKpi = $conn->prepare($kpiSql);
 $stmtKpi->bind_param('ss', $start_dt, $end_dt);
@@ -47,6 +48,7 @@ $bsSql = "
     FROM transaksi_detail td
     LEFT JOIN produk p ON p.id = td.produk_id
     WHERE td.is_bundle = 1 AND td.tanggal_transaksi BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
     GROUP BY td.produk_id
     ORDER BY qty_terjual DESC
 ";
@@ -70,6 +72,7 @@ $tcSql = "
     FROM bundle_sales_detail bsd
     JOIN produk p ON p.id = bsd.component_product_id
     WHERE bsd.created_at BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = bsd.nomor_struk AND pj_c.status = 'cancelled')
     GROUP BY bsd.component_product_id
     ORDER BY total_qty_terpakai DESC
 ";
