@@ -15,7 +15,32 @@ enforceMenuAccess($conn, 'bundles');
 $q = trim((string)($_GET['q'] ?? ''));
 $statusFilter = $_GET['status'] ?? '';
 
-// Fetch regular active products for component selector
+// Fetch regular active products for component selector (single batch query for units, zero N+1)
+$unitsByProduct = [];
+$uAllRes = $conn->query("
+    SELECT ps.produk_id, ps.satuan_id, s.nama_satuan,
+           COALESCE(ps.konversi_override, s.konversi, 1) AS konversi,
+           ps.harga_jual
+    FROM produk_satuan ps
+    JOIN satuan s ON s.id = ps.satuan_id
+    ORDER BY ps.produk_id ASC, ps.is_default DESC, konversi ASC
+");
+if ($uAllRes) {
+    while ($u = $uAllRes->fetch_assoc()) {
+        $upid = (int)$u['produk_id'];
+        if (!isset($unitsByProduct[$upid])) {
+            $unitsByProduct[$upid] = [];
+        }
+        $unitsByProduct[$upid][] = [
+            'satuan_id' => (int)$u['satuan_id'],
+            'nama_satuan' => $u['nama_satuan'],
+            'konversi' => (float)$u['konversi'],
+            'harga_jual' => (float)$u['harga_jual'],
+        ];
+    }
+    $uAllRes->free();
+}
+
 $regularProducts = [];
 $regSql = "
     SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_beli, p.harga_jual, p.stok, p.satuan_default
@@ -27,28 +52,7 @@ $regRes = $conn->query($regSql);
 if ($regRes) {
     while ($p = $regRes->fetch_assoc()) {
         $pid = (int)$p['id'];
-        $units = [];
-        $uStmt = $conn->prepare("
-            SELECT ps.satuan_id, s.nama_satuan, COALESCE(ps.konversi_override, s.konversi, 1) AS konversi, ps.harga_jual, ps.is_default
-            FROM produk_satuan ps
-            JOIN satuan s ON s.id = ps.satuan_id
-            WHERE ps.produk_id = ?
-            ORDER BY ps.is_default DESC, konversi ASC
-        ");
-        if ($uStmt) {
-            $uStmt->bind_param('i', $pid);
-            $uStmt->execute();
-            $uRes = $uStmt->get_result();
-            while ($u = $uRes->fetch_assoc()) {
-                $units[] = [
-                    'satuan_id' => (int)$u['satuan_id'],
-                    'nama_satuan' => $u['nama_satuan'],
-                    'konversi' => (float)$u['konversi'],
-                    'harga_jual' => (float)$u['harga_jual'],
-                ];
-            }
-            $uStmt->close();
-        }
+        $units = $unitsByProduct[$pid] ?? [];
         if (empty($units)) {
             $units[] = [
                 'satuan_id' => null,
@@ -60,6 +64,7 @@ if ($regRes) {
         $p['units'] = $units;
         $regularProducts[] = $p;
     }
+    $regRes->free();
 }
 
 $categories = [];

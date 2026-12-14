@@ -211,19 +211,14 @@ try {
                     <div class="row g-2 mb-3">
                         <div class="col-md-3">
                             <label class="form-label">Pilih Produk</label>
+                            <input type="text" class="form-control form-control-sm mb-1" id="multisatuanProductSearch" placeholder="Cari nama / kode / barcode produk..." autocomplete="off">
                             <select class="form-control" name="produk_id" id="produkSelect" required onchange="loadProductUnits()">
                                 <option value="">-- Pilih Produk --</option>
                                 <?php
-                                $hasActiveProduk = false;
-                                $colProduk = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
-                                if ($colProduk && $colProduk->num_rows > 0) {
-                                    $hasActiveProduk = true;
-                                }
-                                $whereProduk = $hasActiveProduk ? "WHERE is_active = 1" : "";
-                                $sql = "SELECT id, nama FROM produk $whereProduk ORDER BY nama";
+                                $sql = "SELECT id, kode, nama FROM produk WHERE COALESCE(is_active, 1) = 1 ORDER BY nama ASC LIMIT 50";
                                 if ($result = $conn->query($sql)) {
                                     while ($row = $result->fetch_assoc()) {
-                                        echo "<option value='" . $row['id'] . "'>" . $row['nama'] . "</option>";
+                                        echo "<option value='" . intval($row['id']) . "'>" . htmlspecialchars($row['nama']) . " (" . htmlspecialchars($row['kode']) . ")</option>";
                                     }
                                     $result->free();
                                 }

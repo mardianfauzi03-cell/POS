@@ -8,8 +8,7 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'products'
 enforceMenuAccess($conn, 'products'); 
-// Load DB config directly
-require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/products_api.php';
 require_once __DIR__ . '/../../helpers/price_calculator.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
 require_once __DIR__ . '/../../helpers/csrf_helper.php';
@@ -57,10 +56,10 @@ if (!function_exists('getProductInitials')) {
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
-    <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
-    <link href="../../assets/css/barcode-scanner.css?v=<?php echo time(); ?>" rel="stylesheet">
-    <link href="../../assets/css/modules/products/products.css?v=<?php echo time(); ?>" rel="stylesheet">
-    <link href="../../assets/css/modules/mobile-management.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/common.css?v=20261214d" rel="stylesheet">
+    <link href="../../assets/css/barcode-scanner.css?v=20261214d" rel="stylesheet">
+    <link href="../../assets/css/modules/products/products.css?v=20261214d" rel="stylesheet">
+    <link href="../../assets/css/modules/mobile-management.css?v=20261214d" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
     <!-- Sidebar -->
@@ -78,58 +77,22 @@ if (!function_exists('getProductInitials')) {
             }
         }
         $selected_kategori = isset($_GET['kategori_filter']) ? (string)$_GET['kategori_filter'] : '';
+        $sort = isset($_GET['sort']) ? (string)$_GET['sort'] : 'terbaru';
+        $search_q = isset($_GET['q']) ? (string)$_GET['q'] : '';
+        $status_filter = isset($_GET['status_filter']) ? (string)$_GET['status_filter'] : '';
 
-        // Siapkan kondisi pencarian & filter
-        $whereConditions = array();
-        if (isset($_GET['q']) && $_GET['q'] !== '') {
-            $q = $conn->real_escape_string($_GET['q']);
-            $whereConditions[] = "(p.kode LIKE '%$q%' OR p.kode_bar LIKE '%$q%' OR p.nama LIKE '%$q%' OR k.nama LIKE '%$q%')";
-        }
-        if ($selected_kategori !== '') {
-            $kategori_id = (int)$selected_kategori;
-            $whereConditions[] = "p.kategori_id = $kategori_id";
-        }
-        if (isset($_GET['status_filter']) && $_GET['status_filter'] !== '') {
-            $st = (int)$_GET['status_filter'];
-            $whereConditions[] = "p.is_active = $st";
-        }
-
-        $where = "";
-        if (!empty($whereConditions)) {
-            $where = "WHERE " . implode(" AND ", $whereConditions);
-        }
-
-        // Ordering berdasarkan parameter sort
-        $orderBy = "p.id DESC"; // Default: terbaru
-        $sort = isset($_GET['sort']) ? $_GET['sort'] : 'terbaru';
-        if ($sort === 'nama') {
-            $orderBy = "p.nama ASC";
-        } elseif ($sort === 'nama_desc') {
-            $orderBy = "p.nama DESC";
-        } elseif ($sort === 'kategori') {
-            $orderBy = "k.nama ASC, p.nama ASC";
-        } elseif ($sort === 'stok_desc') {
-            $orderBy = "p.stok DESC";
-        } elseif ($sort === 'stok_asc') {
-            $orderBy = "p.stok ASC";
-        } elseif ($sort === 'harga_desc') {
-            $orderBy = "p.harga_jual DESC";
-        } elseif ($sort === 'harga_asc') {
-            $orderBy = "p.harga_jual ASC";
-        }
-
-        $sql = "SELECT p.*, k.nama as kategori_nama FROM produk p LEFT JOIN kategori k ON p.kategori_id = k.id $where ORDER BY $orderBy";
-        $result = $conn->query($sql);
-        $products = [];
-        if ($result && $result->num_rows > 0) {
-            while ($r = $result->fetch_assoc()) {
-                $products[] = $r;
-            }
-        }
-
-        $count = 0;
-        $rc = $conn->query("SELECT COUNT(*) AS cnt FROM produk");
-        if ($rc && ($rowc = $rc->fetch_assoc())) { $count = (int)$rowc['cnt']; }
+        $paginated = queryPaginatedProducts($conn, [
+            'page' => $_GET['page'] ?? 1,
+            'per_page' => $_GET['per_page'] ?? 50,
+            'q' => $search_q,
+            'kategori_filter' => $selected_kategori,
+            'status_filter' => $status_filter,
+            'sort' => $sort
+        ]);
+        $products = $paginated['items'];
+        $pagination = $paginated['pagination'];
+        $count = (int)($pagination['total_all'] ?? 0);
+        $result = true;
 
         $pageAlert = $_SESSION['alert'] ?? null;
         if ($pageAlert) {
@@ -217,7 +180,22 @@ if (!function_exists('getProductInitials')) {
                     </div>
                 </form>
 
-                <div class='mb-3'><span class='badge bg-info'>Jumlah Produk: <?php echo $count; ?></span></div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge bg-info" id="productCountBadge">Total Produk: <?php echo $count; ?></span>
+                        <span class="text-muted small" id="productRangeInfo">
+                            Menampilkan <?php echo $pagination['from']; ?>–<?php echo $pagination['to']; ?> dari <?php echo $pagination['total']; ?> produk
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="perPageSelect" class="small text-muted mb-0">Tampilkan:</label>
+                        <select class="form-select form-select-sm" id="perPageSelect" name="per_page" style="width: auto;">
+                            <option value="25" <?php echo ((int)$pagination['per_page'] === 25) ? 'selected' : ''; ?>>25</option>
+                            <option value="50" <?php echo ((int)$pagination['per_page'] === 50) ? 'selected' : ''; ?>>50</option>
+                            <option value="100" <?php echo ((int)$pagination['per_page'] === 100) ? 'selected' : ''; ?>>100</option>
+                        </select>
+                    </div>
+                </div>
 
                 <div class="table-responsive" style="max-height: 600px; overflow-y: auto; position: relative; border-radius: 8px;">
                     <table class="table product-table" style="width: 100%; table-layout: auto; margin-bottom: 0;">
@@ -234,7 +212,7 @@ if (!function_exists('getProductInitials')) {
                                 <th style="min-width: 150px;">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="desktopProductTableBody">
                             <?php
                             if ($result === false) {
                                 echo "<tr><td colspan='9' class='text-center text-danger'>Terjadi kesalahan query: " . htmlspecialchars($conn->error) . "</td></tr>";
@@ -273,239 +251,6 @@ if (!function_exists('getProductInitials')) {
                                         </button>
                                     </td>
                                 </tr>
-                                <tr id="edit-row-<?php echo $id; ?>" class="d-none">
-                                    <td colspan="9" style="background-color: #f8f9fa; padding: 1rem;">
-                                        <form method="post" action="update_product_inline.php" class="form-edit-produk" data-product-id="<?php echo $id; ?>">
-                                            <input type="hidden" name="id" value="<?php echo $id; ?>">
-                                            
-                                            <h6 class="mb-2" style="font-size: 0.95rem;"><i class="fas fa-edit"></i> Edit Produk</h6>
-                                            <div class="row g-2">
-                                                <div class="col-md-3">
-                                                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Kode</label>
-                                                    <div class="input-group input-group-sm">
-                                                        <input type="text" class="form-control form-control-sm" name="kode" value="<?php echo htmlspecialchars($row['kode']); ?>" required>
-                                                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="autoGenerateProductCode(this)" title="Buat kode otomatis">Auto</button>
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Nama</label>
-                                                    <input type="text" class="form-control form-control-sm" name="nama" value="<?php echo htmlspecialchars($row['nama']); ?>" required>
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Barcode</label>
-                                                    <input type="text" class="form-control form-control-sm" name="kode_bar" value="<?php echo htmlspecialchars($row['kode_bar'] ?? ''); ?>">
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Kategori</label>
-                                                    <div class="input-group input-group-sm">
-                                                        <select class="form-control form-control-sm" name="kategori_id" id="kategoriSelectEdit<?php echo $id; ?>">
-                                                            <option value="">-- Pilih --</option>
-                                                            <?php
-                                                            $res_kat = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama");
-                                                            if ($res_kat) {
-                                                                while ($k = $res_kat->fetch_assoc()) {
-                                                                    $selected = ($k['id'] == $row['kategori_id']) ? 'selected' : '';
-                                                                    echo "<option value='" . $k['id'] . "' $selected>" . htmlspecialchars($k['nama']) . "</option>";
-                                                                }
-                                                            }
-                                                            ?>
-                                                        </select>
-                                                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="openTambahKategoriModal('kategoriSelectEdit<?php echo $id; ?>')" title="Tambah kategori">
-                                                            <i class="fas fa-plus"></i>
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div class="row g-2 mt-1">
-                                                <div class="col-md-4">
-                                                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Beli</label>
-                                                    <input type="number" step="0.01" class="form-control form-control-sm harga-beli-input" name="harga_beli" value="<?php echo rtrim(rtrim(number_format($row['harga_beli'], 2, '.', ''), '0'), '.'); ?>" required data-product-id="<?php echo $id; ?>" onchange="updatePricePerKgDisplay(<?php echo $id; ?>)">
-                                                    <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
-                                                    <small id="hargaPerKgEdit<?php echo $id; ?>" class="text-info d-block mt-1" style="font-style: italic; display: none;"></small>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Jual</label>
-                                                    <input type="number" step="0.01" class="form-control form-control-sm harga-jual-input" name="harga_jual" value="<?php echo rtrim(rtrim(number_format($row['harga_jual'], 2, '.', ''), '0'), '.'); ?>" required data-product-id="<?php echo $id; ?>">
-                                                    <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Stok</label>
-                                                    <input type="number" class="form-control form-control-sm" name="stok" value="<?php echo $row['stok']; ?>" required>
-                                                </div>
-                                            </div>
-
-                                            <script>
-                                            // Initialize harga per kg display on page load
-                                            document.addEventListener('DOMContentLoaded', function() {
-                                                updatePricePerKgDisplay(<?php echo $id; ?>);
-                                            });
-                                            </script>
-                                            
-                                            <!-- Multi Satuan Section - Kasir Pintar Style -->
-                                            <h6 class="border-bottom pb-1 mb-2 mt-2" style="font-size: 0.95rem;"><i class="fas fa-balance-scale"></i> Multi Satuan</h6>
-                                            
-                                            <!-- Satuan Terkecil -->
-                                            <div class="card mb-2">
-                                                <div class="card-body" style="padding: 0.75rem;">
-                                                    <h6 class="mb-2" style="font-size: 0.9rem;"><i class="fas fa-box"></i> Satuan Terkecil</h6>
-                                                    <div class="row g-2">
-                                                        <div class="col-md-9">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Pilih Satuan <span class="text-danger">*</span></label>
-                                                            <select class="form-control form-control-sm satuanTerkecilSelectEdit" data-product-id="<?php echo $id; ?>" onchange="updateSatuanTerkecilDisplayEdit(<?php echo $id; ?>)">
-                                                                <option value="">-- Pilih Satuan --</option>
-                                                                <?php
-                                                                $res_satuan = $conn->query("SELECT id, nama_satuan FROM satuan ORDER BY nama_satuan");
-                                                                $current_satuan = $row['satuan_default'] ?? 'pcs';
-                                                                if ($res_satuan) {
-                                                                    while ($sat = $res_satuan->fetch_assoc()) {
-                                                                        $selected = ($sat['nama_satuan'] === $current_satuan) ? 'selected' : '';
-                                                                        echo "<option value='" . htmlspecialchars($sat['nama_satuan']) . "' $selected>" . htmlspecialchars($sat['nama_satuan']) . "</option>";
-                                                                    }
-                                                                }
-                                                                ?>
-                                                            </select>
-                                                            <!-- Hidden input to capture selected satuan for form submission -->
-                                                            <input type="hidden" name="satuan_default" class="hiddenSatuanDefaultEdit" data-product-id="<?php echo $id; ?>" value="<?php echo htmlspecialchars($current_satuan); ?>">
-                                                            <small class="text-muted d-block" style="font-size: 0.75rem;">Unit dasar stok</small>
-                                                        </div>
-                                                        <div class="col-md-3">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">&nbsp;</label>
-                                                            <button type="button" class="btn btn-sm btn-outline-primary w-100" data-bs-toggle="modal" data-bs-target="#modalTambahSatuan" style="font-size: 0.8rem;">
-                                                                <i class="fas fa-plus"></i> Satuan Baru
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <div class="row g-2 mt-2">
-                                                        <div class="col-md-12">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Barcode Satuan (Opsional)</label>
-                                                            <input type="text" class="form-control form-control-sm satuanTerkecilBarcodeEdit" placeholder="Barcode untuk satuan terkecil" data-product-id="<?php echo $id; ?>">
-                                                        </div>
-                                                    </div>
-                                                    <div class="alert alert-success mt-2 mb-0 py-2" style="font-size: 0.8rem;">
-                                                        <i class="fas fa-check-circle"></i> Harga: <strong><span id="labelSatuanTerkecilEdit<?php echo $id; ?>">pcs</span></strong> = Harga Jual
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <!-- Form Tambah Satuan Konversi Inline -->
-                                            <div class="card mb-2">
-                                                <div class="card-header bg-light py-1">
-                                                    <h6 class="mb-0" style="font-size: 0.9rem;"><i class="fas fa-plus-circle"></i> Satuan Konversi</h6>
-                                                </div>
-                                                <div class="card-body" style="padding: 0.75rem;">
-                                                    <div class="row g-2">
-                                                        <div class="col-md-4">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Nama</label>
-                                                            <input type="text" class="form-control form-control-sm inputNamaSatuanEdit" placeholder="Dus, Karton" data-product-id="<?php echo $id; ?>">
-                                                        </div>
-                                                        <div class="col-md-2">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Barcode</label>
-                                                            <input type="text" class="form-control form-control-sm inputBarcodeSatuanEdit" placeholder="Scan" data-product-id="<?php echo $id; ?>">
-                                                        </div>
-                                                        <div class="col-md-2">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Jml</label>
-                                                            <input type="number" class="form-control form-control-sm inputJumlahKonversiEdit" placeholder="12" min="1" step="1" data-product-id="<?php echo $id; ?>">
-                                                        </div>
-                                                        <div class="col-md-2">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga</label>
-                                                            <input type="number" class="form-control form-control-sm inputHargaSatuanEdit" placeholder="Auto" step="0.01" data-product-id="<?php echo $id; ?>">
-                                                        </div>
-                                                        <div class="col-md-2">
-                                                            <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">&nbsp;</label>
-                                                            <button type="button" class="btn btn-primary btn-sm w-100" onclick="simpanSatuanKonversiEdit(<?php echo $id; ?>)" style="font-size: 0.8rem;">
-                                                                <i class="fas fa-plus"></i> Tambah
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <!-- Tabel Satuan -->
-                                            <div class="card">
-                                                <div class="card-header bg-light py-1">
-                                                    <h6 class="mb-0" style="font-size: 0.9rem;"><i class="fas fa-layer-group"></i> Daftar Satuan</h6>
-                                                </div>
-                                                <div class="card-body" style="padding: 0.75rem;">
-                                                    <div class="table-responsive">
-                                                        <table class="table table-sm product-table mb-0" id="tableSatuanEditKP<?php echo $id; ?>" style="font-size: 0.85rem; border: none;">
-                                                            <thead class="table-light" style="background: #f8f9fa;">
-                                                                <tr>
-                                                                    <th width="25%">Satuan</th>
-                                                                    <th width="12%">Jml</th>
-                                                                    <th width="18%">Harga</th>
-                                                                    <th width="18%">Barcode</th>
-                                                                    <th width="12%">Default</th>
-                                                                    <th width="15%">Aksi</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody id="tbodySatuanEditKP<?php echo $id; ?>">
-                                                                <?php
-                                                                $sql_ps = "SELECT ps.*, s.id as satuan_id, s.nama_satuan, s.konversi,
-                                                                                  COALESCE(ps.konversi_override, s.konversi, 1) AS konversi_aktif
-                                                                          FROM produk_satuan ps 
-                                                                          JOIN satuan s ON ps.satuan_id = s.id 
-                                                                          WHERE ps.produk_id = $id 
-                                                                          ORDER BY ps.is_default DESC, COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan";
-                                                                $result_ps = $conn->query($sql_ps);
-                                                                if ($result_ps && $result_ps->num_rows > 0) {
-                                                                    while ($row_ps = $result_ps->fetch_assoc()) {
-                                                                        $konvAktif = (float)($row_ps['konversi_aktif'] ?? 1);
-                                                                        if ($konvAktif <= 0) $konvAktif = 1.0;
-                                                                        $konvDisp = ($konvAktif == floor($konvAktif)) ? (string)intval($konvAktif) : rtrim(rtrim(number_format($konvAktif, 3, '.', ''), '0'), '.');
-                                                                        echo "<tr>";
-                                                                        echo "<td><strong>" . htmlspecialchars($row_ps['nama_satuan']) . "</strong></td>";
-                                                                        echo "<td>" . $konvDisp . " pcs</td>";
-                                                                        echo "<td>";
-                                                                        if ($row_ps['is_default']) {
-                                                                            echo "<input type='number' class='form-control form-control-sm' style='max-width:120px;' value='" . intval($row_ps['harga_jual']) . "' readonly>";
-                                                                        } else {
-                                                                            // Non-default: show price with edit button
-                                                                            $hargaDisplay = number_format($row_ps['harga_jual'], 0, ',', '.');
-                                                                            echo "<span style='display:flex; gap:6px; align-items:center;'>";
-                                                                            echo "<span>Rp " . $hargaDisplay . "</span>";
-                                                                            echo "<button type=\"button\" class=\"btn btn-sm btn-warning\" onclick=\"editHargaSatuanModal(" . $row_ps['id'] . ", " . $id . ", " . $row_ps['satuan_id'] . ", " . $row_ps['harga_jual'] . ", " . $konvAktif . ", '" . htmlspecialchars($row_ps['nama_satuan'], ENT_QUOTES, 'UTF-8') . "')\" title=\"Edit harga & konversi\"><i class=\"fas fa-edit\"></i></button>";
-                                                                            echo "</span>";
-                                                                        }
-                                                                        echo "</td>";
-                                                                        echo "<td><code>" . ($row_ps['barcode'] ? htmlspecialchars($row_ps['barcode']) : '-') . "</code></td>";
-                                                                        echo "<td class='text-center'>";
-                                                                        if ($row_ps['is_default']) {
-                                                                            echo "<span class='badge bg-success'>✓ Default</span>";
-                                                                        } else {
-                                                                            echo "<button type='button' class='btn btn-sm btn-outline-secondary' onclick='setDefaultSatuanEditKP(" . $row_ps['id'] . ", " . $id . ")'>Set Default</button>";
-                                                                        }
-                                                                        echo "</td>";
-                                                                        echo "<td class='text-center'><button type='button' class='btn btn-sm btn-danger' onclick='hapusSatuanEditKP(" . $row_ps['id'] . ", " . $id . ")'><i class='fas fa-trash'></i></button></td>";
-                                                                        echo "</tr>";
-                                                                    }
-                                                                } else {
-                                                                    echo "<tr><td colspan='6' class='text-center text-muted'><em style='font-size: 0.8rem;'>Kosong</em></td></tr>";
-                                                                }
-                                                                $result_ps->free();
-                                                                ?>
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="mt-2 d-flex justify-content-end">
-                                                <button type="submit" class="btn btn-success btn-sm" style="font-size: 0.85rem;">
-                                                    <i class="fas fa-save"></i> Simpan Satuan
-                                                </button>
-                                            </div>
-
-                                            <div class="mt-2">
-                                                <button type="submit" class="btn btn-success btn-sm me-2 btn-submit-edit" data-product-id="<?php echo $id; ?>" style="font-size: 0.85rem;">
-                                                    <i class="fa fa-save"></i> Simpan
-                                                </button>
-                                                <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEdit(<?php echo $id; ?>)" style="font-size: 0.85rem;">
-                                                    <i class="fa fa-times"></i> Batal
-                                                </button>
-                                            </div>
-                                        </form>
-                                    </td>
-                                </tr>
                                 <?php
                             }
                         } else {
@@ -514,6 +259,14 @@ if (!function_exists('getProductInitials')) {
                         ?>
                     </tbody>
                 </table>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3" id="desktopPaginationBar">
+                <div class="small text-muted" id="desktopPageSummary">
+                    Halaman <?php echo (int)$pagination['page']; ?> dari <?php echo (int)$pagination['total_pages']; ?>
+                </div>
+                <nav aria-label="Navigasi Halaman Produk">
+                    <ul class="pagination pagination-sm mb-0" id="desktopPaginationList"></ul>
+                </nav>
             </div>
             </div> <!-- /.container -->
         </div> <!-- /.desktop-product-view -->
@@ -652,6 +405,16 @@ if (!function_exists('getProductInitials')) {
                     <i class="fas fa-box-open"></i>
                     <h6>Tidak ada produk ditemukan</h6>
                     <p class="small text-muted">Coba ubah kata kunci pencarian atau pilih kategori lain.</p>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-white border-top" id="mobilePaginationBar">
+                <div class="small text-muted" id="mobilePageSummary">
+                    Hal <?php echo (int)$pagination['page']; ?>/<?php echo (int)$pagination['total_pages']; ?> (<?php echo (int)$pagination['total']; ?>)
+                </div>
+                <div class="btn-group btn-group-sm" id="mobilePaginationButtons">
+                    <button type="button" class="btn btn-outline-secondary" id="mobilePrevPageBtn" onclick="goToProductsPage((window.POS_PRODUCTS_STATE?.page || 1) - 1)"><i class="fas fa-chevron-left"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" id="mobileNextPageBtn" onclick="goToProductsPage((window.POS_PRODUCTS_STATE?.page || 1) + 1)"><i class="fas fa-chevron-right"></i></button>
                 </div>
             </div>
 
@@ -1484,12 +1247,25 @@ if (!function_exists('getProductInitials')) {
 
     <!-- Scripts -->
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/common.js?v=20261214d"></script>
     <script>
         window.POS_ACTIVE_KATEGORI_ID = <?php echo json_encode($selected_kategori); ?>;
         window.CSRF_TOKEN = <?php echo json_encode($csrfToken); ?>;
+        window.POS_PRODUCTS_STATE = <?php echo json_encode([
+            'page' => (int)$pagination['page'],
+            'per_page' => (int)$pagination['per_page'],
+            'total' => (int)$pagination['total'],
+            'total_all' => (int)$pagination['total_all'],
+            'total_pages' => (int)$pagination['total_pages'],
+            'from' => (int)$pagination['from'],
+            'to' => (int)$pagination['to'],
+            'q' => $search_q,
+            'kategori_filter' => $selected_kategori,
+            'status_filter' => $status_filter,
+            'sort' => $sort
+        ], JSON_UNESCAPED_UNICODE); ?>;
     </script>
-    <script src="../../assets/js/modules/products/products.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/products/products.js?v=20261214d"></script>
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>

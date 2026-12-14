@@ -281,6 +281,47 @@ document.addEventListener('DOMContentLoaded', function () {
         konvOverrideInp.addEventListener('input', calculatePrice);
     }
 
+    // Debounced AJAX product search for #produkSelect (supports 3,000+ products)
+    const msProdSearch = document.getElementById('multisatuanProductSearch');
+    const msProdSelect = document.getElementById('produkSelect');
+    if (msProdSearch && msProdSelect) {
+        let msSearchTimer = null;
+        msProdSearch.addEventListener('input', function () {
+            const q = this.value.trim();
+            clearTimeout(msSearchTimer);
+            msSearchTimer = setTimeout(function () {
+                const params = new URLSearchParams({
+                    page: '1',
+                    per_page: '50',
+                    status_filter: '1',
+                    sort: 'nama',
+                    q: q
+                });
+                fetch('products_api.php?' + params.toString(), { cache: 'no-store' })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (!data || !data.success) return;
+                        const prevVal = msProdSelect.value;
+                        const items = Array.isArray(data.items) ? data.items : [];
+                        msProdSelect.innerHTML = '<option value="">-- Pilih Produk --</option>';
+                        items.forEach(item => {
+                            const opt = document.createElement('option');
+                            opt.value = String(item.id);
+                            opt.textContent = item.nama + (item.kode ? ' (' + item.kode + ')' : '');
+                            msProdSelect.appendChild(opt);
+                        });
+                        if (prevVal && items.some(it => String(it.id) === String(prevVal))) {
+                            msProdSelect.value = prevVal;
+                        } else if (items.length === 1 && q !== '') {
+                            msProdSelect.value = String(items[0].id);
+                            loadProductUnits();
+                        }
+                    })
+                    .catch(err => console.warn('Gagal mencari produk:', err));
+            }, 250);
+        });
+    }
+
     // Submit edit product unit modal via AJAX
     const editPuForm = document.getElementById('editProductUnitForm');
     if (editPuForm) {

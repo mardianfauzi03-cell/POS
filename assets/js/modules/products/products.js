@@ -828,6 +828,234 @@ let currentMobileSatuanDefaultUnit = 'pcs';
 let currentMobileSatuanBasePrice = 0;
 window.currentMobileSatuanProductId = null;
 
+function escapeHtmlProducts(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function escapeJsSingleQuoted(str) {
+    return String(str == null ? '' : str)
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'");
+}
+
+function getInitialsClient(nama) {
+    const parts = String(nama || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (String(nama || 'BR').slice(0, 2)).toUpperCase();
+}
+
+function formatRpNum(n) {
+    return Math.round(Number(n) || 0).toLocaleString('id-ID');
+}
+
+function renderDesktopProductsRows(items) {
+    const tbody = document.getElementById('desktopProductTableBody');
+    if (!tbody) return;
+    if (!Array.isArray(items) || items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center">Tidak ada produk</td></tr>';
+        return;
+    }
+    tbody.innerHTML = items.map(row => {
+        const id = Number(row.id);
+        const isActive = Number(row.is_active) === 1;
+        const nextStatus = isActive ? 0 : 1;
+        const namaEsc = escapeHtmlProducts(row.nama);
+        const namaJs = escapeHtmlProducts(escapeJsSingleQuoted(row.nama));
+        return `<tr id="row-${id}">` +
+            `<td>${escapeHtmlProducts(row.kode)}</td>` +
+            `<td>${escapeHtmlProducts(row.kode_bar || '-')}</td>` +
+            `<td>${namaEsc}</td>` +
+            `<td>${escapeHtmlProducts(row.kategori_nama || '-')}</td>` +
+            `<td>${escapeHtmlProducts(row.satuan_default || '-')}</td>` +
+            `<td>Rp ${formatRpNum(row.harga_beli)}</td>` +
+            `<td>Rp ${formatRpNum(row.harga_jual)}</td>` +
+            `<td>${Number(row.stok || 0)}</td>` +
+            `<td class="text-nowrap">` +
+                `<div class="btn-group mb-1">` +
+                    `<a class="btn btn-warning btn-sm" href="edit_product.php?id=${id}" title="Edit"><i class="fas fa-edit"></i></a>` +
+                    `<button type="button" class="btn btn-danger btn-sm" onclick="hapusProduk(${id})" title="Hapus"><i class="fas fa-trash"></i></button>` +
+                `</div> ` +
+                `<button type="button" class="btn btn-sm px-2 py-1 text-nowrap ${isActive ? 'btn-outline-success' : 'btn-outline-secondary'}" style="font-size: 0.75rem;" onclick="toggleStatusProduk(${id}, ${nextStatus}, '${namaJs}')" title="${isActive ? 'Nonaktifkan produk' : 'Aktifkan produk'}">` +
+                    `<i class="fas ${isActive ? 'fa-toggle-on' : 'fa-toggle-off'} me-1"></i> ${isActive ? 'Aktif' : 'Nonaktif'}` +
+                `</button>` +
+            `</td>` +
+        `</tr>`;
+    }).join('');
+}
+
+function renderMobileProductsCards(items) {
+    const listEl = document.getElementById('mobileProductList');
+    const emptyEl = document.getElementById('mobileEmptyState');
+    if (!listEl) return;
+
+    listEl.querySelectorAll('.mobile-prod-item').forEach(el => el.remove());
+
+    if (!Array.isArray(items) || items.length === 0) {
+        if (emptyEl) emptyEl.style.display = 'block';
+        return;
+    }
+    if (emptyEl) emptyEl.style.display = 'none';
+
+    const html = items.map(row => {
+        const id = Number(row.id);
+        const isActive = Number(row.is_active) === 1;
+        const stokVal = Number(row.stok || 0);
+        const stockClass = stokVal <= 0 ? 'stock-empty' : (stokVal <= 5 ? 'stock-warning' : '');
+        const codeDisplay = row.kode_bar ? row.kode_bar : row.kode;
+        const satuan = row.satuan_default || 'pcs';
+        const katName = row.kategori_nama || '';
+        return `<div class="mobile-prod-item" id="mobile-item-${id}"` +
+            ` data-id="${id}"` +
+            ` data-nama="${escapeHtmlProducts(row.nama)}"` +
+            ` data-kode="${escapeHtmlProducts(row.kode)}"` +
+            ` data-barcode="${escapeHtmlProducts(row.kode_bar || '')}"` +
+            ` data-kategori="${escapeHtmlProducts(katName || '-')}"` +
+            ` data-kategori-id="${escapeHtmlProducts(row.kategori_id || '')}"` +
+            ` data-satuan="${escapeHtmlProducts(satuan)}"` +
+            ` data-stok="${stokVal}"` +
+            ` data-harga-beli="${Number(row.harga_beli || 0)}"` +
+            ` data-harga-jual="${Number(row.harga_jual || 0)}"` +
+            ` data-is-active="${isActive ? '1' : '0'}"` +
+            ` onclick="openMobileActionSheet(this)">` +
+            `<div class="prod-avatar">${escapeHtmlProducts(getInitialsClient(row.nama))}</div>` +
+            `<div class="prod-info">` +
+                `<div class="prod-title">${escapeHtmlProducts(row.nama)}</div>` +
+                `<div class="prod-code">${escapeHtmlProducts(codeDisplay)}${katName ? ' &bull; ' + escapeHtmlProducts(katName) : ''}</div>` +
+                `<div class="d-flex flex-wrap gap-1 align-items-center">` +
+                    `<span class="badge-hrg-dasar">Beli Rp ${formatRpNum(row.harga_beli)}</span>` +
+                    `${!isActive ? '<span class="badge bg-secondary" style="font-size: 10px;">Nonaktif</span>' : ''}` +
+                `</div>` +
+            `</div>` +
+            `<div class="prod-meta-right">` +
+                `<div class="prod-stock ${stockClass}">${formatRpNum(stokVal)} ${escapeHtmlProducts(satuan)}</div>` +
+                `<div class="prod-price">Rp ${formatRpNum(row.harga_jual)}</div>` +
+            `</div>` +
+        `</div>`;
+    }).join('');
+
+    if (emptyEl) {
+        emptyEl.insertAdjacentHTML('beforebegin', html);
+    } else {
+        listEl.insertAdjacentHTML('beforeend', html);
+    }
+}
+
+function renderPaginationControls(p) {
+    if (!p) return;
+    const countBadge = document.getElementById('productCountBadge');
+    const rangeInfo = document.getElementById('productRangeInfo');
+    const desktopSummary = document.getElementById('desktopPageSummary');
+    const desktopList = document.getElementById('desktopPaginationList');
+    const mobileSummary = document.getElementById('mobilePageSummary');
+    const mobilePrev = document.getElementById('mobilePrevPageBtn');
+    const mobileNext = document.getElementById('mobileNextPageBtn');
+
+    if (countBadge) countBadge.textContent = 'Total Produk: ' + Number(p.total_all || 0);
+    if (rangeInfo) rangeInfo.textContent = `Menampilkan ${p.from}–${p.to} dari ${p.total} produk`;
+    if (desktopSummary) desktopSummary.textContent = `Halaman ${p.page} dari ${p.total_pages}`;
+    if (mobileSummary) mobileSummary.textContent = `Hal ${p.page}/${p.total_pages} (${p.total})`;
+    if (mobilePrev) mobilePrev.disabled = p.page <= 1;
+    if (mobileNext) mobileNext.disabled = p.page >= p.total_pages;
+
+    if (desktopList) {
+        const cur = Number(p.page || 1);
+        const tot = Number(p.total_pages || 1);
+        const itemsHtml = [];
+        itemsHtml.push(`<li class="page-item ${cur <= 1 ? 'disabled' : ''}"><button type="button" class="page-link" onclick="goToProductsPage(${cur - 1})">&laquo; Prev</button></li>`);
+
+        const start = Math.max(1, cur - 2);
+        const end = Math.min(tot, cur + 2);
+        if (start > 1) {
+            itemsHtml.push(`<li class="page-item"><button type="button" class="page-link" onclick="goToProductsPage(1)">1</button></li>`);
+            if (start > 2) itemsHtml.push(`<li class="page-item disabled"><span class="page-link">...</span></li>`);
+        }
+        for (let i = start; i <= end; i++) {
+            itemsHtml.push(`<li class="page-item ${i === cur ? 'active' : ''}"><button type="button" class="page-link" onclick="goToProductsPage(${i})">${i}</button></li>`);
+        }
+        if (end < tot) {
+            if (end < tot - 1) itemsHtml.push(`<li class="page-item disabled"><span class="page-link">...</span></li>`);
+            itemsHtml.push(`<li class="page-item"><button type="button" class="page-link" onclick="goToProductsPage(${tot})">${tot}</button></li>`);
+        }
+        itemsHtml.push(`<li class="page-item ${cur >= tot ? 'disabled' : ''}"><button type="button" class="page-link" onclick="goToProductsPage(${cur + 1})">Next &raquo;</button></li>`);
+        desktopList.innerHTML = itemsHtml.join('');
+    }
+}
+
+let activeProductsFetchSeq = 0;
+async function fetchProductsPage(overrides) {
+    const state = Object.assign({
+        page: 1,
+        per_page: 50,
+        q: '',
+        kategori_filter: '',
+        status_filter: '',
+        sort: 'terbaru'
+    }, window.POS_PRODUCTS_STATE || {}, overrides || {});
+
+    const seq = ++activeProductsFetchSeq;
+    const params = new URLSearchParams();
+    params.set('page', String(state.page || 1));
+    params.set('per_page', String(state.per_page || 50));
+    if (state.q) params.set('q', state.q);
+    if (state.kategori_filter !== '' && state.kategori_filter !== undefined && state.kategori_filter !== null) {
+        params.set('kategori_filter', String(state.kategori_filter));
+    }
+    if (state.status_filter !== '' && state.status_filter !== undefined && state.status_filter !== null) {
+        params.set('status_filter', String(state.status_filter));
+    }
+    if (state.sort) params.set('sort', state.sort);
+
+    try {
+        const resp = await fetch('products_api.php?' + params.toString(), { cache: 'no-store' });
+        const data = await resp.json();
+        if (seq !== activeProductsFetchSeq || !data || !data.success) return;
+
+        window.POS_PRODUCTS_STATE = Object.assign({}, state, data.pagination || {});
+        renderDesktopProductsRows(data.items || []);
+        renderMobileProductsCards(data.items || []);
+        renderPaginationControls(data.pagination);
+
+        try {
+            const url = new URL(window.location.href);
+            ['page', 'per_page', 'q', 'kategori_filter', 'status_filter', 'sort'].forEach(k => {
+                if (state[k] !== '' && state[k] !== undefined && state[k] !== null && !(k === 'page' && Number(state[k]) === 1) && !(k === 'per_page' && Number(state[k]) === 50)) {
+                    url.searchParams.set(k, String(state[k]));
+                } else {
+                    url.searchParams.delete(k);
+                }
+            });
+            history.replaceState(null, '', url.toString());
+        } catch (e) {}
+    } catch (err) {
+        console.error('Gagal memuat data produk:', err);
+    }
+}
+
+function goToProductsPage(page) {
+    const st = window.POS_PRODUCTS_STATE || { page: 1, total_pages: 1 };
+    const target = Math.max(1, Math.min(Number(st.total_pages || 1), Number(page || 1)));
+    if (target === Number(st.page) && document.getElementById('desktopProductTableBody')?.children.length > 0) {
+        return;
+    }
+    fetchProductsPage({ page: target });
+}
+
+let productsSearchDebounceTimer = null;
+function scheduleProductsServerSearch(queryVal) {
+    clearTimeout(productsSearchDebounceTimer);
+    productsSearchDebounceTimer = setTimeout(() => {
+        fetchProductsPage({ page: 1, q: String(queryVal || '').trim() });
+    }, 300);
+}
+
+window.goToProductsPage = goToProductsPage;
+window.fetchProductsPage = fetchProductsPage;
+
 function filterKategoriMobile(katId) {
     activeMobileKategoriId = katId ? String(katId) : '';
     
@@ -843,36 +1071,14 @@ function filterKategoriMobile(katId) {
         }
     });
 
-    filterMobileProductsClientSide();
+    const katSelect = document.getElementById('kategoriFilter');
+    if (katSelect) katSelect.value = activeMobileKategoriId;
+    fetchProductsPage({ page: 1, kategori_filter: activeMobileKategoriId });
 }
 
 function filterMobileProductsClientSide() {
     const mobileSearchInput = document.getElementById('mobileProductSearch');
-    const mobileProductItems = document.querySelectorAll('#mobileProductList .mobile-prod-item');
-    const mobileEmptyState = document.getElementById('mobileEmptyState');
-    const query = mobileSearchInput ? mobileSearchInput.value.trim().toLowerCase() : '';
-    let visibleCount = 0;
-
-    mobileProductItems.forEach(item => {
-        const nama = (item.getAttribute('data-nama') || '').toLowerCase();
-        const kode = (item.getAttribute('data-kode') || '').toLowerCase();
-        const barcode = (item.getAttribute('data-barcode') || '').toLowerCase();
-        const katId = String(item.getAttribute('data-kategori-id') || '');
-
-        const matchQuery = !query || (nama.includes(query) || kode.includes(query) || barcode.includes(query));
-        const matchKat = !activeMobileKategoriId || (katId === activeMobileKategoriId);
-
-        if (matchQuery && matchKat) {
-            item.style.display = 'flex';
-            visibleCount++;
-        } else {
-            item.style.display = 'none';
-        }
-    });
-
-    if (mobileEmptyState) {
-        mobileEmptyState.style.display = visibleCount === 0 ? 'block' : 'none';
-    }
+    scheduleProductsServerSearch(mobileSearchInput ? mobileSearchInput.value : '');
 }
 
 function openMobileActionSheet(element) {
@@ -1216,73 +1422,42 @@ document.addEventListener('DOMContentLoaded', function() {
         confirmToggleBtn.addEventListener('click', confirmToggleStatus);
     }
 
-    // Edit row price validation
-    const submitButtons = document.querySelectorAll('.btn-submit-edit');
-    submitButtons.forEach(function(btn) {
-        btn.addEventListener('click', function(e) {
-            const productId = this.getAttribute('data-product-id');
-            const editRow = document.getElementById('edit-row-' + productId);
-            if (!editRow) return;
-            const hargaBeli = parseFloat(editRow.querySelector('.harga-beli-input')?.value || 0);
-            const hargaJual = parseFloat(editRow.querySelector('.harga-jual-input')?.value || 0);
+    // Initialize pagination controls & server-side AJAX filters
+    if (window.POS_PRODUCTS_STATE) {
+        renderPaginationControls(window.POS_PRODUCTS_STATE);
+    }
 
-            if (hargaJual < hargaBeli) {
-                e.preventDefault();
-                const errEl = document.getElementById('priceErrorMessage');
-                if (errEl) {
-                    errEl.textContent = 'Harga jual (Rp ' + hargaJual.toLocaleString('id-ID') + ') tidak boleh lebih kecil dari harga modal (Rp ' + hargaBeli.toLocaleString('id-ID') + ')';
-                }
-                const pModal = getPriceErrorModal();
-                if (pModal) pModal.show();
-                return false;
-            }
+    const perPageSelect = document.getElementById('perPageSelect');
+    if (perPageSelect) {
+        perPageSelect.addEventListener('change', function() {
+            fetchProductsPage({ page: 1, per_page: parseInt(this.value, 10) || 50 });
         });
-    });
+    }
 
-    // Real-time price validation in edit rows
-    const priceInputs = document.querySelectorAll('.harga-beli-input, .harga-jual-input');
-    priceInputs.forEach(function(input) {
-        input.addEventListener('input', function() {
-            const productId = this.getAttribute('data-product-id');
-            const editRow = document.getElementById('edit-row-' + productId);
-            if (!editRow) return;
-            const hargaBeli = parseFloat(editRow.querySelector('.harga-beli-input')?.value || 0);
-            const hargaJual = parseFloat(editRow.querySelector('.harga-jual-input')?.value || 0);
-            
-            const jualInput = editRow.querySelector('.harga-jual-input');
-            const beliInput = editRow.querySelector('.harga-beli-input');
-
-            if (hargaJual < hargaBeli && !isNaN(hargaBeli) && !isNaN(hargaJual)) {
-                if (jualInput) jualInput.classList.add('is-invalid');
-                if (beliInput) beliInput.classList.add('is-invalid');
-            } else {
-                if (jualInput) jualInput.classList.remove('is-invalid');
-                if (beliInput) beliInput.classList.remove('is-invalid');
-            }
-
-            const defaultPriceEl = editRow.querySelector('.harga-satuan-default');
-            if (defaultPriceEl && !isNaN(hargaJual)) {
-                defaultPriceEl.textContent = 'Rp ' + hargaJual.toLocaleString('id-ID');
-            }
-
-            if (this.classList.contains('harga-jual-input') && !isNaN(hargaJual)) {
-                reloadSatuanTableEditKP(productId);
-            }
+    const desktopFilterForm = document.querySelector('.desktop-product-view form[action="products.php"]');
+    if (desktopFilterForm) {
+        desktopFilterForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const qVal = document.getElementById('productSearchInput')?.value.trim() || '';
+            const katVal = document.getElementById('kategoriFilter')?.value || '';
+            const sortVal = document.getElementById('sortProduk')?.value || 'terbaru';
+            fetchProductsPage({ page: 1, q: qVal, kategori_filter: katVal, sort: sortVal });
         });
-    });
+    }
 
-    // Auto-fill satuan terkecil barcode with main product barcode in edit forms
-    const editForms = document.querySelectorAll('.form-edit-produk');
-    editForms.forEach(form => {
-        const mainBarcodeInput = form.querySelector('input[name="kode_bar"]');
-        const satuanBarcodeInputs = form.querySelectorAll('.satuanTerkecilBarcodeEdit');
-        
-        satuanBarcodeInputs.forEach(satBarcodeInput => {
-            if (mainBarcodeInput && mainBarcodeInput.value) {
-                satBarcodeInput.value = mainBarcodeInput.value;
-            }
+    const kategoriFilterEl = document.getElementById('kategoriFilter');
+    if (kategoriFilterEl) {
+        kategoriFilterEl.addEventListener('change', function() {
+            fetchProductsPage({ page: 1, kategori_filter: this.value });
         });
-    });
+    }
+
+    const sortProdukEl = document.getElementById('sortProduk');
+    if (sortProdukEl) {
+        sortProdukEl.addEventListener('change', function() {
+            fetchProductsPage({ page: 1, sort: this.value });
+        });
+    }
 
     // Nested modal handling (kategori over produk)
     const kategoriModal = document.getElementById('modalTambahKategoriGlobal');
@@ -1346,20 +1521,21 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         mobileSearchInput.addEventListener('input', function() {
-            const query = this.value.trim().toLowerCase();
+            const query = this.value.trim();
             if (btnMobileSearchClear) {
                 btnMobileSearchClear.style.display = query.length > 0 ? 'block' : 'none';
             }
-            filterMobileProductsClientSide();
+            if (productSearchInput && productSearchInput.value !== this.value) {
+                productSearchInput.value = this.value;
+            }
+            scheduleProductsServerSearch(query);
         });
 
         mobileSearchInput.addEventListener('keypress', function(e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const q = encodeURIComponent(this.value.trim());
-                let url = 'products.php?q=' + q;
-                if (activeMobileKategoriId) url += '&kategori_filter=' + activeMobileKategoriId;
-                window.location.href = url;
+                clearTimeout(productsSearchDebounceTimer);
+                fetchProductsPage({ page: 1, q: this.value.trim() });
             }
         });
     }
@@ -1369,7 +1545,8 @@ document.addEventListener('DOMContentLoaded', function() {
             if (mobileSearchInput) {
                 mobileSearchInput.value = '';
                 btnMobileSearchClear.style.display = 'none';
-                filterMobileProductsClientSide();
+                if (productSearchInput) productSearchInput.value = '';
+                fetchProductsPage({ page: 1, q: '' });
                 mobileSearchInput.focus();
             }
         });
@@ -1386,18 +1563,18 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    if (productSearchInput && mobileSearchInput) {
-        const syncSearchValues = function() {
-            if (productSearchInput.value !== mobileSearchInput.value) {
+    if (productSearchInput) {
+        const onDesktopSearchInput = function() {
+            if (mobileSearchInput && mobileSearchInput.value !== productSearchInput.value) {
                 mobileSearchInput.value = productSearchInput.value;
                 if (btnMobileSearchClear) {
                     btnMobileSearchClear.style.display = mobileSearchInput.value ? 'block' : 'none';
                 }
-                filterMobileProductsClientSide();
             }
+            scheduleProductsServerSearch(productSearchInput.value);
         };
-        productSearchInput.addEventListener('input', syncSearchValues);
-        productSearchInput.addEventListener('change', syncSearchValues);
+        productSearchInput.addEventListener('input', onDesktopSearchInput);
+        productSearchInput.addEventListener('change', onDesktopSearchInput);
     }
 
     // Modal Tambah Satuan Baru Form Submit Handler
