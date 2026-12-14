@@ -114,8 +114,14 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
-                const data = await resp.json();
-                if (!resp.ok || !data.success) {
+                const rawText = await resp.text();
+                let data = null;
+                try {
+                    data = rawText ? JSON.parse(rawText) : null;
+                } catch (e) {
+                    throw new Error('Respon server tidak valid (HTTP ' + resp.status + ').');
+                }
+                if (!resp.ok || !data || !data.success) {
                     throw new Error((data && data.message) || ('HTTP ' + resp.status));
                 }
                 const bsModal = bootstrap.Modal.getInstance(modalEl);

@@ -8,73 +8,77 @@ if (!function_exists('ensureCancelTransactionSchema')) {
         if (!empty($_SESSION['__cancel_tx_schema_ok'])) {
             return;
         }
-        @$conn->query("CREATE TABLE IF NOT EXISTS transaction_cancellations (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            transaction_type VARCHAR(30) NOT NULL,
-            document_ref VARCHAR(80) NOT NULL,
-            total_amount DECIMAL(15,2) NOT NULL DEFAULT 0,
-            cancel_reason TEXT NOT NULL,
-            cancelled_by INT NOT NULL,
-            cancelled_by_name VARCHAR(100) NOT NULL,
-            cancelled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            reversal_summary TEXT NULL,
-            KEY idx_cancel_type_ref (transaction_type, document_ref),
-            KEY idx_cancel_at (cancelled_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        try {
+            $conn->query("CREATE TABLE IF NOT EXISTS transaction_cancellations (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                transaction_type VARCHAR(30) NOT NULL,
+                document_ref VARCHAR(80) NOT NULL,
+                total_amount DECIMAL(15,2) NOT NULL DEFAULT 0,
+                cancel_reason TEXT NOT NULL,
+                cancelled_by INT NOT NULL,
+                cancelled_by_name VARCHAR(100) NOT NULL,
+                cancelled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reversal_summary TEXT NULL,
+                KEY idx_cancel_type_ref (transaction_type, document_ref),
+                KEY idx_cancel_at (cancelled_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-        $specs = [
-            'penjualan' => [
-                'status' => "VARCHAR(20) NOT NULL DEFAULT 'completed'",
-                'cancelled_at' => "DATETIME NULL",
-                'cancelled_by' => "INT NULL",
-                'cancelled_by_name' => "VARCHAR(100) NULL",
-                'cancel_reason' => "TEXT NULL"
-            ],
-            'pembelian' => [
-                'status' => "VARCHAR(20) NOT NULL DEFAULT 'completed'",
-                'cancelled_at' => "DATETIME NULL",
-                'cancelled_by' => "INT NULL",
-                'cancelled_by_name' => "VARCHAR(100) NULL",
-                'cancel_reason' => "TEXT NULL"
-            ],
-            'po_barang' => [
-                'cancelled_at' => "DATETIME NULL",
-                'cancelled_by' => "INT NULL",
-                'cancelled_by_name' => "VARCHAR(100) NULL",
-                'cancel_reason' => "TEXT NULL"
-            ],
-            'pengiriman_antar_toko' => [
-                'cancelled_at' => "DATETIME NULL",
-                'cancelled_by' => "INT NULL",
-                'cancelled_by_name' => "VARCHAR(100) NULL",
-                'cancel_reason' => "TEXT NULL"
-            ]
-        ];
+            $specs = [
+                'penjualan' => [
+                    'status' => "VARCHAR(20) NOT NULL DEFAULT 'completed'",
+                    'cancelled_at' => "DATETIME NULL",
+                    'cancelled_by' => "INT NULL",
+                    'cancelled_by_name' => "VARCHAR(100) NULL",
+                    'cancel_reason' => "TEXT NULL"
+                ],
+                'pembelian' => [
+                    'status' => "VARCHAR(20) NOT NULL DEFAULT 'completed'",
+                    'cancelled_at' => "DATETIME NULL",
+                    'cancelled_by' => "INT NULL",
+                    'cancelled_by_name' => "VARCHAR(100) NULL",
+                    'cancel_reason' => "TEXT NULL"
+                ],
+                'po_barang' => [
+                    'cancelled_at' => "DATETIME NULL",
+                    'cancelled_by' => "INT NULL",
+                    'cancelled_by_name' => "VARCHAR(100) NULL",
+                    'cancel_reason' => "TEXT NULL"
+                ],
+                'pengiriman_antar_toko' => [
+                    'cancelled_at' => "DATETIME NULL",
+                    'cancelled_by' => "INT NULL",
+                    'cancelled_by_name' => "VARCHAR(100) NULL",
+                    'cancel_reason' => "TEXT NULL"
+                ]
+            ];
 
-        foreach ($specs as $tbl => $cols) {
-            foreach ($cols as $c => $def) {
-                $chk = @$conn->query("SHOW COLUMNS FROM `{$tbl}` LIKE '{$c}'");
-                if (!$chk || $chk->num_rows === 0) {
-                    @$conn->query("ALTER TABLE `{$tbl}` ADD COLUMN `{$c}` {$def}");
+            foreach ($specs as $tbl => $cols) {
+                foreach ($cols as $c => $def) {
+                    $chk = $conn->query("SHOW COLUMNS FROM `{$tbl}` LIKE '{$c}'");
+                    if (!$chk || $chk->num_rows === 0) {
+                        $conn->query("ALTER TABLE `{$tbl}` ADD COLUMN `{$c}` {$def}");
+                    }
                 }
             }
-        }
 
-        foreach (['penjualan' => 'idx_penjualan_status', 'pembelian' => 'idx_pembelian_status'] as $tbl => $idx) {
-            $ix = @$conn->query("SHOW INDEX FROM `{$tbl}` WHERE Key_name = '{$idx}'");
-            if (!$ix || $ix->num_rows === 0) {
-                @$conn->query("ALTER TABLE `{$tbl}` ADD INDEX `{$idx}` (`status`)");
+            foreach (['penjualan' => 'idx_penjualan_status', 'pembelian' => 'idx_pembelian_status'] as $tbl => $idx) {
+                $ix = $conn->query("SHOW INDEX FROM `{$tbl}` WHERE Key_name = '{$idx}'");
+                if (!$ix || $ix->num_rows === 0) {
+                    $conn->query("ALTER TABLE `{$tbl}` ADD INDEX `{$idx}` (`status`)");
+                }
             }
-        }
 
-        $pSt = @$conn->query("SHOW COLUMNS FROM piutang LIKE 'status'");
-        if ($pSt && ($pRow = $pSt->fetch_assoc())) {
-            if (strpos((string)($pRow['Type'] ?? ''), "'cancelled'") === false) {
-                @$conn->query("ALTER TABLE piutang MODIFY COLUMN status ENUM('unpaid','partial','paid','overdue','cancelled') NOT NULL DEFAULT 'unpaid'");
+            $pSt = $conn->query("SHOW COLUMNS FROM piutang LIKE 'status'");
+            if ($pSt && ($pRow = $pSt->fetch_assoc())) {
+                if (strpos((string)($pRow['Type'] ?? ''), "'cancelled'") === false) {
+                    $conn->query("ALTER TABLE piutang MODIFY COLUMN status ENUM('unpaid','partial','paid','overdue','cancelled') NOT NULL DEFAULT 'unpaid'");
+                }
             }
-        }
 
-        $_SESSION['__cancel_tx_schema_ok'] = true;
+            $_SESSION['__cancel_tx_schema_ok'] = true;
+        } catch (Throwable $e) {
+            // Do not crash page load if DB user lacks DDL privileges
+        }
     }
 }
 
@@ -88,10 +92,10 @@ if (!function_exists('verifyAdminForCancellation')) {
 
         $stmt = null;
         if ($userId > 0) {
-            $stmt = $conn->prepare("SELECT id, nama_pengguna, COALESCE(nama_lengkap, nama_pengguna) AS display_name, peran FROM pengguna WHERE id = ? LIMIT 1");
+            $stmt = $conn->prepare("SELECT id, nama_pengguna, nama_pengguna AS display_name, peran FROM pengguna WHERE id = ? LIMIT 1");
             if ($stmt) $stmt->bind_param('i', $userId);
         } elseif ($username !== '') {
-            $stmt = $conn->prepare("SELECT id, nama_pengguna, COALESCE(nama_lengkap, nama_pengguna) AS display_name, peran FROM pengguna WHERE nama_pengguna = ? LIMIT 1");
+            $stmt = $conn->prepare("SELECT id, nama_pengguna, nama_pengguna AS display_name, peran FROM pengguna WHERE nama_pengguna = ? LIMIT 1");
             if ($stmt) $stmt->bind_param('s', $username);
         }
         if (!$stmt) {

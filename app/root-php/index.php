@@ -11,8 +11,10 @@ require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/schema_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/shift_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 
 ensureMasterPosSchema($conn);
+ensureCancelTransactionSchema($conn);
 enforceMenuAccess($conn, 'dashboard');
 
 // Fetch pengaturan toko

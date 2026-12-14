@@ -5,6 +5,8 @@ require_once dirname(__DIR__, 2) . '/helpers/price_calculator.php';
 require_once dirname(__DIR__, 2) . '/config/printers/reports.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'profit_report'
 enforceMenuAccess($conn, 'profit_report');

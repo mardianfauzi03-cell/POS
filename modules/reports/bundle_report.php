@@ -8,8 +8,10 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/bundle_helper.php';
 require_once __DIR__ . '/../../helpers/report_mobile_helper.php';
+require_once __DIR__ . '/../../helpers/cancel_transaction_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
+ensureCancelTransactionSchema($conn);
 enforceMenuAccess($conn, 'bundle_report');
 
 $start_date = isset($_GET['start_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['start_date']) ? $_GET['start_date'] : date('Y-m-01');

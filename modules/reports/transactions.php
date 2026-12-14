@@ -7,6 +7,8 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/report_mobile_helper.php';
+require_once __DIR__ . '/../../helpers/cancel_transaction_helper.php';
+ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'transaction_detail_report'
 enforceMenuAccess($conn, 'transaction_detail_report'); 
