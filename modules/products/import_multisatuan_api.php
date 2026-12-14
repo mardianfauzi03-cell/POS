@@ -29,10 +29,11 @@ if (!is_array($rawInput)) {
 $mode = ($rawInput['mode'] ?? 'preview') === 'commit' ? 'commit' : 'preview';
 $masterRows = is_array($rawInput['master_rows'] ?? null) ? $rawInput['master_rows'] : [];
 $productUnitRows = is_array($rawInput['product_unit_rows'] ?? null) ? $rawInput['product_unit_rows'] : [];
+$multisatuanRows = is_array($rawInput['multisatuan_rows'] ?? null) ? $rawInput['multisatuan_rows'] : [];
 $approvedConflictsRaw = is_array($rawInput['approved_conflict_keys'] ?? null) ? $rawInput['approved_conflict_keys'] : [];
 $approvedConflictSet = array_flip(array_map('strval', $approvedConflictsRaw));
 
-if (empty($masterRows) && empty($productUnitRows)) {
+if (empty($masterRows) && empty($productUnitRows) && empty($multisatuanRows)) {
     echo json_encode(['success' => false, 'message' => 'Tidak ada baris data yang ditemukan pada file Excel.']);
     exit;
 }
@@ -136,23 +137,37 @@ if ($resU) {
 }
 
 $existingProductsByCode = [];
+$existingProductsByBarcode = [];
+$existingProductsByBarcodeNoZero = [];
 $existingProductsByName = [];
-$resP = $conn->query("SELECT id, kode, nama, harga_jual FROM produk");
+$resP = $conn->query("SELECT id, kode, kode_bar, nama, harga_jual FROM produk");
 if ($resP) {
     while ($p = $resP->fetch_assoc()) {
         $k = strtolower(trim((string)$p['kode']));
+        $kb = strtolower(trim((string)($p['kode_bar'] ?? '')));
         $n = strtolower(trim((string)$p['nama']));
         if ($k !== '') $existingProductsByCode[$k] = $p;
+        if ($kb !== '') {
+            $existingProductsByBarcode[$kb] = $p;
+            $kbNoZero = ltrim($kb, '0');
+            if ($kbNoZero !== '' && !isset($existingProductsByBarcodeNoZero[$kbNoZero])) {
+                $existingProductsByBarcodeNoZero[$kbNoZero] = $p;
+            }
+        }
         if ($n !== '') $existingProductsByName[$n] = $p;
     }
 }
 
 $existingProductUnits = [];
+$productsWithDefault = [];
 $resPu = $conn->query("SELECT * FROM produk_satuan");
 if ($resPu) {
     while ($pu = $resPu->fetch_assoc()) {
         $key = ((int)$pu['produk_id']) . ':' . ((int)$pu['satuan_id']);
         $existingProductUnits[$key] = $pu;
+        if ((int)($pu['is_default'] ?? 0) === 1) {
+            $productsWithDefault[(int)$pu['produk_id']] = true;
+        }
     }
 }
 
@@ -351,7 +366,140 @@ foreach ($productUnitRows as $idx => $row) {
     ];
 }
 
-$allEvaluated = array_merge($evaluatedMaster, $evaluatedPu);
+// Evaluate unified `multisatuan` sheet rows:
+// kode_barang, nama_barang, tipe_satuan, harga, jumlah_per_satuan, satuan_terkecil
+$seenMsKeys = [];
+$autoCreateUnits = [];
+$evaluatedMs = [];
+foreach ($multisatuanRows as $idx => $row) {
+    $rowNum = (int)($row['_row'] ?? ($idx + 2));
+    $kodeBarang = trim((string)($row['kode_barang'] ?? ''));
+    $namaBarang = trim((string)($row['nama_barang'] ?? ''));
+    $tipeSatuan = trim((string)($row['tipe_satuan'] ?? ''));
+    $hargaRaw = $row['harga'] ?? '';
+    $jumlahPerSatuanRaw = $row['jumlah_per_satuan'] ?? '';
+    $satuanTerkecil = trim((string)($row['satuan_terkecil'] ?? ''));
+
+    $errors = [];
+    $warnings = [];
+
+    $prod = null;
+    $kodeLower = strtolower($kodeBarang);
+    $kodeNoZero = ltrim($kodeLower, '0');
+    if ($kodeLower !== '' && isset($existingProductsByCode[$kodeLower])) {
+        $prod = $existingProductsByCode[$kodeLower];
+    } elseif ($kodeLower !== '' && isset($existingProductsByBarcode[$kodeLower])) {
+        $prod = $existingProductsByBarcode[$kodeLower];
+    } elseif ($kodeNoZero !== '' && isset($existingProductsByBarcodeNoZero[$kodeNoZero])) {
+        $prod = $existingProductsByBarcodeNoZero[$kodeNoZero];
+    } elseif ($namaBarang !== '' && isset($existingProductsByName[strtolower($namaBarang)])) {
+        $prod = $existingProductsByName[strtolower($namaBarang)];
+        if ($kodeBarang !== '') {
+            $warnings[] = 'Produk dicocokkan berdasarkan nama_barang.';
+        }
+    } else {
+        $errors[] = 'Produk dengan kode "' . ($kodeBarang ?: '-') . '" / nama "' . ($namaBarang ?: '-') . '" tidak ditemukan.';
+    }
+
+    if ($tipeSatuan === '') {
+        $errors[] = 'tipe_satuan wajib diisi.';
+    } elseif (mb_strlen($tipeSatuan, 'UTF-8') > 50) {
+        $errors[] = 'tipe_satuan maksimal 50 karakter.';
+    }
+
+    if ($satuanTerkecil !== '' && mb_strlen($satuanTerkecil, 'UTF-8') > 50) {
+        $errors[] = 'satuan_terkecil maksimal 50 karakter.';
+    }
+
+    $harga = ms_parse_num($hargaRaw);
+    if ($harga === null || $harga < 0) {
+        $errors[] = 'harga harus berupa angka >= 0.';
+    }
+
+    $jumlahPerSatuan = ms_parse_num($jumlahPerSatuanRaw);
+    if ($jumlahPerSatuan === null || $jumlahPerSatuan <= 0 || $jumlahPerSatuan > 1000000) {
+        $errors[] = 'jumlah_per_satuan harus > 0 (maks. 1.000.000).';
+    }
+
+    $unitKey = strtolower($tipeSatuan);
+    $msDedupKey = ($prod ? $prod['id'] : ($kodeLower ?: strtolower($namaBarang))) . ':' . $unitKey;
+    if ($unitKey !== '') {
+        if (isset($seenMsKeys[$msDedupKey])) {
+            $errors[] = 'Duplikat produk & tipe_satuan di dalam file pada baris ' . $seenMsKeys[$msDedupKey] . '.';
+        }
+        $seenMsKeys[$msDedupKey] = $rowNum;
+    }
+
+    $unitInfo = $unitKey !== '' ? ($validMasterAfterFile[$unitKey] ?? null) : null;
+    if (empty($errors) && !$unitInfo && $unitKey !== '') {
+        $unitInfo = [
+            'id' => 0,
+            'nama_satuan' => $tipeSatuan,
+            'konversi' => $jumlahPerSatuan,
+            'deskripsi' => $satuanTerkecil !== '' ? ('1 ' . $tipeSatuan . ' = ' . $jumlahPerSatuan . ' ' . $satuanTerkecil) : '',
+            'is_active' => 1
+        ];
+        $validMasterAfterFile[$unitKey] = $unitInfo;
+        $autoCreateUnits[$unitKey] = $unitInfo;
+        $warnings[] = 'Satuan "' . $tipeSatuan . '" akan dibuat otomatis.';
+    }
+
+    $action = 'create';
+    $requiresApproval = false;
+    $usedTxCount = 0;
+    $conflictKey = '';
+    $konvOverride = null;
+
+    if (empty($errors) && $prod && $unitInfo) {
+        $masterKonv = (float)($unitInfo['konversi'] ?? 1);
+        if (abs($jumlahPerSatuan - $masterKonv) > 0.0001) {
+            $konvOverride = $jumlahPerSatuan;
+        }
+        if ($unitInfo['id'] > 0) {
+            $puKey = ((int)$prod['id']) . ':' . ((int)$unitInfo['id']);
+            if (isset($existingProductUnits[$puKey])) {
+                $oldPu = $existingProductUnits[$puKey];
+                $oldEffKonv = $oldPu['konversi_override'] !== null ? (float)$oldPu['konversi_override'] : $masterKonv;
+                $konvChanged = abs($jumlahPerSatuan - $oldEffKonv) > 0.0001;
+                if ($konvChanged) {
+                    $usedTxCount = ms_count_unit_usage($conn, $unitInfo['nama_satuan'], (int)$prod['id']);
+                    if ($usedTxCount > 0) {
+                        $requiresApproval = true;
+                        $conflictKey = 'ps:' . (int)$prod['id'] . ':' . $unitKey;
+                        $warnings[] = 'Satuan produk sudah dipakai pada ' . $usedTxCount . ' transaksi. Perubahan isi (' . $oldEffKonv . ' -> ' . $jumlahPerSatuan . ') memerlukan persetujuan.';
+                    }
+                }
+                $action = 'update';
+            }
+        }
+    }
+
+    $rowStatus = !empty($errors) ? 'invalid' : ($requiresApproval ? 'needs_approval' : 'valid');
+
+    $evaluatedMs[] = [
+        'sheet' => 'multisatuan',
+        'row_num' => $rowNum,
+        'produk_id' => $prod ? (int)$prod['id'] : 0,
+        'kode_barang' => $kodeBarang ?: ($prod ? ($prod['kode_bar'] ?: $prod['kode']) : ''),
+        'kode_produk' => $prod ? $prod['kode'] : $kodeBarang,
+        'nama_produk' => $prod ? $prod['nama'] : $namaBarang,
+        'nama_satuan' => $tipeSatuan,
+        'tipe_satuan' => $tipeSatuan,
+        'konversi_override' => $konvOverride,
+        'jumlah_per_satuan' => $jumlahPerSatuan ?? 1,
+        'satuan_terkecil' => $satuanTerkecil,
+        'harga_jual' => $harga ?? 0,
+        'status' => $rowStatus,
+        'action' => $action,
+        'requires_approval' => $requiresApproval,
+        'conflict_key' => $conflictKey,
+        'used_in_transactions' => $usedTxCount,
+        'errors' => $errors,
+        'warnings' => $warnings
+    ];
+}
+
+$allEvaluated = array_merge($evaluatedMaster, $evaluatedPu, $evaluatedMs);
 $summary = [
     'total' => count($allEvaluated),
     'valid' => 0,
@@ -556,6 +704,103 @@ try {
             'row_num' => $r['row_num'],
             'label' => $r['nama_produk'] . ' / ' . $r['nama_satuan'],
             'detail' => 'Harga Rp ' . number_format($r['harga_jual'], 0, ',', '.')
+        ];
+    }
+
+    // 3. Process unified `multisatuan` rows
+    foreach ($evaluatedMs as $r) {
+        if ($r['status'] === 'invalid') {
+            $results['failed_count']++;
+            $results['failed_rows'][] = [
+                'sheet' => $r['sheet'],
+                'row_num' => $r['row_num'],
+                'label' => ($r['kode_barang'] ?: $r['nama_produk']) . ' - ' . $r['tipe_satuan'],
+                'reason' => implode(' ', $r['errors'])
+            ];
+            continue;
+        }
+        if ($r['requires_approval'] && !isset($approvedConflictSet[$r['conflict_key']])) {
+            $results['failed_count']++;
+            $results['failed_rows'][] = [
+                'sheet' => $r['sheet'],
+                'row_num' => $r['row_num'],
+                'label' => $r['nama_produk'] . ' - ' . $r['tipe_satuan'],
+                'reason' => 'Perubahan isi per satuan belum disetujui (sudah digunakan pada transaksi).'
+            ];
+            continue;
+        }
+
+        $unitKey = strtolower($r['tipe_satuan']);
+        $satuanId = $unitIdByKey[$unitKey] ?? 0;
+        if ($satuanId <= 0 && isset($autoCreateUnits[$unitKey])) {
+            $au = $autoCreateUnits[$unitKey];
+            $cols = ['nama_satuan'];
+            $placeholders = ['?'];
+            $types = 's';
+            $vals = [$au['nama_satuan']];
+            if ($hasKonv) { $cols[] = 'konversi'; $placeholders[] = '?'; $types .= 'd'; $vals[] = $au['konversi']; }
+            if ($hasBerat) { $cols[] = 'berat_kg'; $placeholders[] = '?'; $types .= 'd'; $vals[] = $au['konversi']; }
+            if ($hasDesc) { $cols[] = 'deskripsi'; $placeholders[] = '?'; $types .= 's'; $vals[] = $au['deskripsi']; }
+            if ($hasActive) { $cols[] = 'is_active'; $placeholders[] = '?'; $types .= 'i'; $vals[] = 1; }
+
+            $sql = "INSERT INTO satuan (" . implode(',', $cols) . ") VALUES (" . implode(',', $placeholders) . ")";
+            $st = $conn->prepare($sql);
+            if (!$st) throw new Exception($conn->error);
+            $st->bind_param($types, ...$vals);
+            if (!$st->execute()) throw new Exception($st->error);
+            $satuanId = (int)$conn->insert_id;
+            $st->close();
+            $unitIdByKey[$unitKey] = $satuanId;
+        }
+
+        if ($satuanId <= 0 || $r['produk_id'] <= 0) {
+            $results['failed_count']++;
+            $results['failed_rows'][] = [
+                'sheet' => $r['sheet'],
+                'row_num' => $r['row_num'],
+                'label' => $r['nama_produk'] . ' - ' . $r['tipe_satuan'],
+                'reason' => 'Produk atau satuan tidak valid.'
+            ];
+            continue;
+        }
+
+        $puKey = $r['produk_id'] . ':' . $satuanId;
+        if (isset($existingProductUnits[$puKey])) {
+            $oldPu = $existingProductUnits[$puKey];
+            $keepDefault = (int)($oldPu['is_default'] ?? 0);
+            if ($r['konversi_override'] !== null) {
+                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = ?, is_default = ? WHERE produk_id = ? AND satuan_id = ?");
+                $up->bind_param('ddiii', $r['harga_jual'], $r['konversi_override'], $keepDefault, $r['produk_id'], $satuanId);
+            } else {
+                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = NULL, is_default = ? WHERE produk_id = ? AND satuan_id = ?");
+                $up->bind_param('diii', $r['harga_jual'], $keepDefault, $r['produk_id'], $satuanId);
+            }
+            if (!$up->execute()) throw new Exception($up->error);
+            $up->close();
+        } else {
+            $isDef = (abs((float)$r['jumlah_per_satuan'] - 1.0) < 0.0001 && empty($productsWithDefault[$r['produk_id']])) ? 1 : 0;
+            if ($isDef === 1) {
+                $productsWithDefault[$r['produk_id']] = true;
+            }
+            $ins = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, konversi_override, is_default) VALUES (?, ?, ?, ?, ?)");
+            $ins->bind_param('iiddi', $r['produk_id'], $satuanId, $r['harga_jual'], $r['konversi_override'], $isDef);
+            if (!$ins->execute()) throw new Exception($ins->error);
+            $ins->close();
+            $existingProductUnits[$puKey] = [
+                'produk_id' => $r['produk_id'],
+                'satuan_id' => $satuanId,
+                'harga_jual' => $r['harga_jual'],
+                'konversi_override' => $r['konversi_override'],
+                'is_default' => $isDef
+            ];
+        }
+
+        $results['success_count']++;
+        $results['success_rows'][] = [
+            'sheet' => $r['sheet'],
+            'row_num' => $r['row_num'],
+            'label' => $r['nama_produk'] . ' • ' . $r['tipe_satuan'] . ' (×' . $r['jumlah_per_satuan'] . ')',
+            'detail' => 'Rp ' . number_format($r['harga_jual'], 0, ',', '.')
         ];
     }
 

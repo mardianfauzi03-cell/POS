@@ -167,7 +167,6 @@ try {
                     <thead>
                         <tr>
                             <th>Nama Satuan</th>
-                            <th>ID</th>
                             <th>Konversi</th>
                             <th>Deskripsi</th>
                             <th>Status</th>
@@ -184,7 +183,6 @@ try {
                             $konversiDisplay = ($konversi == floor($konversi)) ? (string)intval($konversi) : rtrim(rtrim(number_format($konversi, 3, '.', ''), '0'), '.');
                             echo "<tr>";
                             echo "<td data-label='Nama Satuan'><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
-                            echo "<td data-label='ID'>#" . $row['id'] . "</td>";
                             echo "<td data-label='Konversi'>" . $konversiDisplay . "</td>";
                             echo "<td data-label='Deskripsi'>" . htmlspecialchars($row['deskripsi'] ?: '-') . "</td>";
                             echo "<td data-label='Status'><span class='badge bg-$statusClass'>$status</span></td>";
@@ -406,7 +404,7 @@ try {
                 <div class="modal-body">
                     <div class="alert alert-light border small mb-3">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <span>Unduh template resmi agar format kolom <strong>Master Satuan</strong> &amp; <strong>Harga Multisatuan Produk</strong> sesuai.</span>
+                            <span>Unduh template resmi agar format kolom <strong>kode_barang, nama_barang, tipe_satuan, harga, jumlah_per_satuan, satuan_terkecil</strong> sesuai.</span>
                             <button type="button" class="btn btn-sm btn-outline-success" onclick="MultisatuanExcel.downloadTemplate()">
                                 <i class="fas fa-download me-1"></i> Unduh Template (.xlsx)
                             </button>
@@ -459,6 +457,6 @@ try {
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/products/multisatuan.js?v=<?php echo time(); ?>"></script>
-    <script src="../../assets/js/modules/products/multisatuan-excel.js?v=20261214"></script>
+    <script src="../../assets/js/modules/products/multisatuan-excel.js?v=20261214b"></script>
 </body>
 </html>

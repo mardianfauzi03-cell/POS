@@ -1,14 +1,26 @@
 /**
  * Import & Export Excel Multisatuan (SheetJS)
- * - Sheet 1: Master Satuan (nama_satuan, konversi, deskripsi, status)
- * - Sheet 2 (opsional): Harga Multisatuan Produk (kode_produk, nama_produk, nama_satuan, konversi_override, harga_jual, is_default)
+ * Format utama: Sheet "multisatuan"
+ *   kode_barang | nama_barang | tipe_satuan | harga | jumlah_per_satuan | satuan_terkecil
+ * Tetap kompatibel dengan format lama (Master Satuan & Harga Multisatuan Produk).
  */
 (function (global) {
     'use strict';
 
     let pendingMasterRows = [];
     let pendingProductUnitRows = [];
+    let pendingMultisatuanRows = [];
     let lastPreviewData = null;
+
+    async function parseJsonResponse(resp) {
+        const raw = await resp.text();
+        try {
+            return JSON.parse(raw);
+        } catch (_) {
+            const clean = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+            throw new Error(clean ? 'Respon server tidak valid: ' + clean.slice(0, 180) : 'Respon server kosong (HTTP ' + resp.status + ')');
+        }
+    }
 
     function escapeHtml(str) {
         return String(str == null ? '' : str)
@@ -29,20 +41,67 @@
     function parseSheetRows(workbook, sheetName, mapper) {
         const sheet = workbook.Sheets[sheetName];
         if (!sheet) return [];
-        const rawArr = global.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const rawArr = global.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
         if (!rawArr || rawArr.length < 2) return [];
         const headers = rawArr[0].map(normalizeHeader);
+        const refRange = sheet['!ref'] ? global.XLSX.utils.decode_range(sheet['!ref']) : { s: { r: 0, c: 0 } };
+        const startRow = refRange.s ? refRange.s.r : 0;
+        const startCol = refRange.s ? refRange.s.c : 0;
         const rows = [];
         for (let i = 1; i < rawArr.length; i++) {
             const cells = rawArr[i];
-            if (!cells || cells.every(c => String(c || '').trim() === '')) continue;
+            if (!cells || cells.every(c => String(c == null ? '' : c).trim() === '')) continue;
             const obj = { _row: i + 1 };
             headers.forEach((h, idx) => {
-                if (h) obj[h] = cells[idx];
+                if (!h) return;
+                let val = cells[idx];
+                if (h === 'kode_barang' || h === 'kode_produk' || h === 'kode') {
+                    const addr = global.XLSX.utils.encode_cell({ r: startRow + i, c: startCol + idx });
+                    const cellObj = sheet[addr];
+                    if (cellObj && cellObj.w !== undefined && cellObj.w !== null) {
+                        const wStr = String(cellObj.w).trim();
+                        if (wStr !== '' && !/[eE][+-]?\d+/.test(wStr)) {
+                            val = wStr;
+                        }
+                    }
+                    val = val == null ? '' : String(val).trim();
+                }
+                obj[h] = val;
             });
             rows.push(mapper(obj));
         }
         return rows;
+    }
+
+    function mapMultisatuanRow(obj) {
+        return {
+            _row: obj._row,
+            kode_barang: String(obj.kode_barang || obj.kode_produk || obj.kode || '').trim(),
+            nama_barang: String(obj.nama_barang || obj.nama_produk || obj.produk || '').trim(),
+            tipe_satuan: String(obj.tipe_satuan || obj.nama_satuan || obj.satuan || '').trim(),
+            harga: obj.harga !== undefined && obj.harga !== '' ? obj.harga : (obj.harga_jual !== undefined ? obj.harga_jual : 0),
+            jumlah_per_satuan: obj.jumlah_per_satuan !== undefined && obj.jumlah_per_satuan !== '' ? obj.jumlah_per_satuan : (obj.konversi !== undefined && obj.konversi !== '' ? obj.konversi : (obj.konversi_override !== undefined ? obj.konversi_override : '')),
+            satuan_terkecil: String(obj.satuan_terkecil || obj.satuan_dasar || '').trim()
+        };
+    }
+
+    function buildMultisatuanSheet(rowsData) {
+        const ws = global.XLSX.utils.json_to_sheet(rowsData, {
+            header: ['kode_barang', 'nama_barang', 'tipe_satuan', 'harga', 'jumlah_per_satuan', 'satuan_terkecil']
+        });
+        ws['!cols'] = [{ wch: 18 }, { wch: 36 }, { wch: 16 }, { wch: 12 }, { wch: 18 }, { wch: 16 }];
+        if (ws['!ref']) {
+            const range = global.XLSX.utils.decode_range(ws['!ref']);
+            for (let r = 1; r <= range.e.r; r++) {
+                const addr = global.XLSX.utils.encode_cell({ r: r, c: 0 });
+                if (ws[addr]) {
+                    ws[addr].t = 's';
+                    ws[addr].v = String(ws[addr].v == null ? '' : ws[addr].v);
+                    ws[addr].z = '@';
+                }
+            }
+        }
+        return ws;
     }
 
     function mapMasterRow(obj) {
@@ -79,41 +138,25 @@
         }
         try {
             const resp = await fetch('export_multisatuan_api.php', { cache: 'no-store' });
-            const data = await resp.json();
+            const data = await parseJsonResponse(resp);
             if (!resp.ok || !data.success) {
                 throw new Error((data && data.message) || 'Gagal mengambil data multisatuan');
             }
 
-            const masterExport = (data.satuan || []).map(s => ({
-                'Nama Satuan': s.nama_satuan,
-                'Konversi': Number(s.konversi),
-                'Deskripsi': s.deskripsi || '',
-                'Status': s.is_active || 'Aktif',
-                'Dipakai Produk': Number(s.used_in_products || 0),
-                'Dipakai Transaksi': Number(s.used_in_transactions || 0)
-            }));
-
-            const puExport = (data.product_units || []).map(pu => ({
-                'Kode Produk': pu.kode_produk,
-                'Nama Produk': pu.nama_produk,
-                'Nama Satuan': pu.nama_satuan,
-                'Konversi Override': pu.konversi_override === '' ? '' : Number(pu.konversi_override),
-                'Harga Jual': Number(pu.harga_jual || 0),
-                'Is Default': pu.is_default
+            const msExport = (data.multisatuan_rows || []).map(r => ({
+                kode_barang: String(r.kode_barang || ''),
+                nama_barang: String(r.nama_barang || ''),
+                tipe_satuan: String(r.tipe_satuan || ''),
+                harga: Number(r.harga || 0),
+                jumlah_per_satuan: Number(r.jumlah_per_satuan || 1),
+                satuan_terkecil: String(r.satuan_terkecil || 'pcs')
             }));
 
             const wb = global.XLSX.utils.book_new();
-            const wsMaster = global.XLSX.utils.json_to_sheet(masterExport.length ? masterExport : [
-                { 'Nama Satuan': '', 'Konversi': '', 'Deskripsi': '', 'Status': 'Aktif' }
+            const wsMs = buildMultisatuanSheet(msExport.length ? msExport : [
+                { kode_barang: '', nama_barang: '', tipe_satuan: '', harga: '', jumlah_per_satuan: '', satuan_terkecil: '' }
             ]);
-            wsMaster['!cols'] = [{ wch: 22 }, { wch: 14 }, { wch: 30 }, { wch: 12 }, { wch: 16 }, { wch: 18 }];
-            global.XLSX.utils.book_append_sheet(wb, wsMaster, 'Master Satuan');
-
-            const wsPu = global.XLSX.utils.json_to_sheet(puExport.length ? puExport : [
-                { 'Kode Produk': '', 'Nama Produk': '', 'Nama Satuan': '', 'Konversi Override': '', 'Harga Jual': '', 'Is Default': 'Tidak' }
-            ]);
-            wsPu['!cols'] = [{ wch: 16 }, { wch: 30 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 12 }];
-            global.XLSX.utils.book_append_sheet(wb, wsPu, 'Harga Multisatuan Produk');
+            global.XLSX.utils.book_append_sheet(wb, wsMs, 'multisatuan');
 
             const dateStamp = new Date().toISOString().slice(0, 10);
             global.XLSX.writeFile(wb, 'Multisatuan_POS_' + dateStamp + '.xlsx');
@@ -133,27 +176,21 @@
             return;
         }
         const wb = global.XLSX.utils.book_new();
-
-        const wsMaster = global.XLSX.utils.json_to_sheet([
-            { 'Nama Satuan': 'pcs', 'Konversi': 1, 'Deskripsi': 'Satuan terkecil eceran', 'Status': 'Aktif' },
-            { 'Nama Satuan': 'pack', 'Konversi': 12, 'Deskripsi': '1 pack isi 12 pcs', 'Status': 'Aktif' },
-            { 'Nama Satuan': 'dus', 'Konversi': 40, 'Deskripsi': '1 dus isi 40 pcs', 'Status': 'Aktif' }
+        const wsMs = buildMultisatuanSheet([
+            { kode_barang: '8998866200851', nama_barang: 'Mie Sedap Cup Baso', tipe_satuan: 'pcs', harga: 6000, jumlah_per_satuan: 1, satuan_terkecil: 'pcs' },
+            { kode_barang: '8998866200851', nama_barang: 'Mie Sedap Cup Baso', tipe_satuan: 'dus', harga: 56000, jumlah_per_satuan: 12, satuan_terkecil: 'pcs' },
+            { kode_barang: '089686000061', nama_barang: 'Mie Telur 3 ayam', tipe_satuan: 'pcs', harga: 5000, jumlah_per_satuan: 1, satuan_terkecil: 'pcs' },
+            { kode_barang: '089686000061', nama_barang: 'Mie Telur 3 ayam', tipe_satuan: 'karton', harga: 80000, jumlah_per_satuan: 20, satuan_terkecil: 'pcs' },
+            { kode_barang: '089686000061', nama_barang: 'Mie Telur 3 ayam', tipe_satuan: 'paket hemat', harga: 22500, jumlah_per_satuan: 5, satuan_terkecil: 'pcs' }
         ]);
-        wsMaster['!cols'] = [{ wch: 22 }, { wch: 14 }, { wch: 32 }, { wch: 14 }];
-        global.XLSX.utils.book_append_sheet(wb, wsMaster, 'Master Satuan');
-
-        const wsPu = global.XLSX.utils.json_to_sheet([
-            { 'Kode Produk': 'BR0001', 'Nama Produk': 'Contoh Produk (Opsional)', 'Nama Satuan': 'dus', 'Konversi Override': '', 'Harga Jual': 120000, 'Is Default': 'Tidak' }
-        ]);
-        wsPu['!cols'] = [{ wch: 16 }, { wch: 28 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 12 }];
-        global.XLSX.utils.book_append_sheet(wb, wsPu, 'Harga Multisatuan Produk');
-
+        global.XLSX.utils.book_append_sheet(wb, wsMs, 'multisatuan');
         global.XLSX.writeFile(wb, 'Template_Import_Multisatuan.xlsx');
     }
 
     function resetImportUi() {
         pendingMasterRows = [];
         pendingProductUnitRows = [];
+        pendingMultisatuanRows = [];
         lastPreviewData = null;
         const fileInp = document.getElementById('msImportFileInput');
         if (fileInp) fileInp.value = '';
@@ -189,9 +226,15 @@
             else if (r.status === 'needs_approval') badge = '<span class="badge bg-warning text-dark">Dipakai Transaksi</span>';
             else if (r.status === 'unchanged') badge = '<span class="badge bg-light text-dark border">Sama</span>';
 
-            const label = r.sheet === 'Master Satuan'
-                ? escapeHtml(r.nama_satuan) + ' (×' + escapeHtml(r.konversi) + ')'
-                : escapeHtml(r.kode_produk || r.nama_produk) + ' • ' + escapeHtml(r.nama_satuan) + ' (Rp ' + Number(r.harga_jual || 0).toLocaleString('id-ID') + ')';
+            let label = '';
+            if (r.sheet === 'Master Satuan') {
+                label = escapeHtml(r.nama_satuan) + ' (×' + escapeHtml(r.konversi) + ')';
+            } else if (r.sheet === 'multisatuan') {
+                const baseUnit = r.satuan_terkecil ? ' ' + escapeHtml(r.satuan_terkecil) : '';
+                label = escapeHtml(r.kode_barang || r.kode_produk) + ' • ' + escapeHtml(r.nama_produk) + ' • ' + escapeHtml(r.tipe_satuan) + ' (×' + escapeHtml(r.jumlah_per_satuan) + baseUnit + ') — Rp ' + Number(r.harga_jual || 0).toLocaleString('id-ID');
+            } else {
+                label = escapeHtml(r.kode_produk || r.nama_produk) + ' • ' + escapeHtml(r.nama_satuan) + ' (Rp ' + Number(r.harga_jual || 0).toLocaleString('id-ID') + ')';
+            }
             const notes = [].concat(r.errors || [], r.warnings || []).join(' ') || (r.action === 'create' ? 'Tambah baru' : 'Siap diproses');
 
             return '<tr>' +
@@ -233,20 +276,35 @@
 
                 pendingMasterRows = [];
                 pendingProductUnitRows = [];
+                pendingMultisatuanRows = [];
 
-                const masterSheet = sheetNames.find(n => n.toLowerCase().includes('master') || n.toLowerCase() === 'satuan') || sheetNames[0];
-                const firstRaw = global.XLSX.utils.sheet_to_json(wb.Sheets[masterSheet], { header: 1, defval: '' });
+                const msSheet = sheetNames.find(n => n.toLowerCase() === 'multisatuan') || sheetNames[0];
+                const firstRaw = global.XLSX.utils.sheet_to_json(wb.Sheets[msSheet], { header: 1, defval: '' });
                 const firstHeaders = (firstRaw[0] || []).map(normalizeHeader);
 
-                if (firstHeaders.includes('kode_produk') && !firstHeaders.includes('konversi')) {
-                    pendingProductUnitRows = parseSheetRows(wb, masterSheet, mapProductUnitRow);
-                } else {
-                    pendingMasterRows = parseSheetRows(wb, masterSheet, mapMasterRow);
-                }
+                const isUnifiedMultisatuan =
+                    firstHeaders.includes('kode_barang') ||
+                    firstHeaders.includes('tipe_satuan') ||
+                    firstHeaders.includes('jumlah_per_satuan') ||
+                    firstHeaders.includes('satuan_terkecil');
 
-                const puSheet = sheetNames.find(n => n !== masterSheet && (n.toLowerCase().includes('produk') || n.toLowerCase().includes('harga')));
-                if (puSheet) {
-                    pendingProductUnitRows = parseSheetRows(wb, puSheet, mapProductUnitRow);
+                if (isUnifiedMultisatuan) {
+                    pendingMultisatuanRows = parseSheetRows(wb, msSheet, mapMultisatuanRow);
+                } else {
+                    const masterSheet = sheetNames.find(n => n.toLowerCase().includes('master') || n.toLowerCase() === 'satuan') || sheetNames[0];
+                    const masterRaw = global.XLSX.utils.sheet_to_json(wb.Sheets[masterSheet], { header: 1, defval: '' });
+                    const masterHeaders = (masterRaw[0] || []).map(normalizeHeader);
+
+                    if (masterHeaders.includes('kode_produk') && !masterHeaders.includes('konversi')) {
+                        pendingProductUnitRows = parseSheetRows(wb, masterSheet, mapProductUnitRow);
+                    } else {
+                        pendingMasterRows = parseSheetRows(wb, masterSheet, mapMasterRow);
+                    }
+
+                    const puSheet = sheetNames.find(n => n !== masterSheet && (n.toLowerCase().includes('produk') || n.toLowerCase().includes('harga')));
+                    if (puSheet) {
+                        pendingProductUnitRows = parseSheetRows(wb, puSheet, mapProductUnitRow);
+                    }
                 }
 
                 const resp = await fetch('import_multisatuan_api.php', {
@@ -255,10 +313,11 @@
                     body: JSON.stringify({
                         mode: 'preview',
                         master_rows: pendingMasterRows,
-                        product_unit_rows: pendingProductUnitRows
+                        product_unit_rows: pendingProductUnitRows,
+                        multisatuan_rows: pendingMultisatuanRows
                     })
                 });
-                const preview = await resp.json();
+                const preview = await parseJsonResponse(resp);
                 if (!resp.ok || !preview.success) {
                     throw new Error((preview && preview.message) || 'Gagal memvalidasi file.');
                 }
@@ -295,10 +354,11 @@
                     mode: 'commit',
                     master_rows: pendingMasterRows,
                     product_unit_rows: pendingProductUnitRows,
+                    multisatuan_rows: pendingMultisatuanRows,
                     approved_conflict_keys: approvedKeys
                 })
             });
-            const out = await resp.json();
+            const out = await parseJsonResponse(resp);
             if (!resp.ok || !out.success) {
                 throw new Error((out && out.message) || 'Proses import gagal.');
             }

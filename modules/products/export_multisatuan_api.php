@@ -57,11 +57,18 @@ try {
         }
     }
 
-    // Harga Multisatuan Produk
+    // Harga Multisatuan Produk & Format Sheet `multisatuan`
     $productUnits = [];
+    $multisatuanRows = [];
+    $smallestUnitByProduct = [];
+    $rawPuRows = [];
+
     $resPu = $conn->query("
-        SELECT p.kode AS kode_produk,
+        SELECT p.id AS produk_id,
+               p.kode AS kode_produk,
+               p.kode_bar,
                p.nama AS nama_produk,
+               p.satuan_default,
                s.nama_satuan,
                COALESCE(ps.konversi_override, s.konversi, 1) AS konversi_aktif,
                ps.konversi_override,
@@ -70,23 +77,53 @@ try {
         FROM produk_satuan ps
         JOIN produk p ON ps.produk_id = p.id
         JOIN satuan s ON ps.satuan_id = s.id
-        ORDER BY p.nama ASC, ps.is_default DESC, s.nama_satuan ASC
+        ORDER BY p.nama ASC, COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan ASC
     ");
     if ($resPu) {
         while ($pu = $resPu->fetch_assoc()) {
-            $productUnits[] = [
-                'kode_produk' => (string)$pu['kode_produk'],
-                'nama_produk' => (string)$pu['nama_produk'],
-                'nama_satuan' => (string)$pu['nama_satuan'],
-                'konversi_override' => $pu['konversi_override'] !== null ? (float)$pu['konversi_override'] : '',
-                'harga_jual' => (float)($pu['harga_jual'] ?? 0),
-                'is_default' => ((int)($pu['is_default'] ?? 0) === 1) ? 'Ya' : 'Tidak'
-            ];
+            $pid = (int)$pu['produk_id'];
+            $konvAktif = (float)($pu['konversi_aktif'] ?? 1);
+            if ($konvAktif <= 0) $konvAktif = 1.0;
+
+            if (abs($konvAktif - 1.0) < 0.0001 && !isset($smallestUnitByProduct[$pid])) {
+                $smallestUnitByProduct[$pid] = (string)$pu['nama_satuan'];
+            }
+            $rawPuRows[] = $pu;
         }
+    }
+
+    foreach ($rawPuRows as $pu) {
+        $pid = (int)$pu['produk_id'];
+        $kodeBar = trim((string)($pu['kode_bar'] ?? ''));
+        $kodeProd = trim((string)($pu['kode_produk'] ?? ''));
+        $kodeBarang = $kodeBar !== '' ? $kodeBar : $kodeProd;
+        $konvAktif = (float)($pu['konversi_aktif'] ?? 1);
+        if ($konvAktif <= 0) $konvAktif = 1.0;
+        $konvClean = (abs($konvAktif - round($konvAktif)) < 0.0001) ? (int)round($konvAktif) : $konvAktif;
+        $satuanTerkecil = $smallestUnitByProduct[$pid] ?? (trim((string)($pu['satuan_default'] ?? '')) ?: 'pcs');
+
+        $multisatuanRows[] = [
+            'kode_barang' => $kodeBarang,
+            'nama_barang' => (string)$pu['nama_produk'],
+            'tipe_satuan' => (string)$pu['nama_satuan'],
+            'harga' => (float)($pu['harga_jual'] ?? 0),
+            'jumlah_per_satuan' => $konvClean,
+            'satuan_terkecil' => $satuanTerkecil
+        ];
+
+        $productUnits[] = [
+            'kode_produk' => $kodeProd,
+            'nama_produk' => (string)$pu['nama_produk'],
+            'nama_satuan' => (string)$pu['nama_satuan'],
+            'konversi_override' => $pu['konversi_override'] !== null ? (float)$pu['konversi_override'] : '',
+            'harga_jual' => (float)($pu['harga_jual'] ?? 0),
+            'is_default' => ((int)($pu['is_default'] ?? 0) === 1) ? 'Ya' : 'Tidak'
+        ];
     }
 
     echo json_encode([
         'success' => true,
+        'multisatuan_rows' => $multisatuanRows,
         'satuan' => $satuanList,
         'product_units' => $productUnits
     ], JSON_UNESCAPED_UNICODE);
