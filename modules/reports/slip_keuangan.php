@@ -587,9 +587,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             </table>
         </div>
 
-        <!-- Thermal Printer Container (58mm) - Hidden by default -->
-        <div id="slip-thermal-container" style="display: none; width: 58mm; margin: 20px auto; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.4; padding: 5mm; background: white;">
+        <?php
+        $thermal_paper_mm = 58;
+        if (!empty($report_printer['paper_width']) && preg_match('/^(\d+)/', (string)$report_printer['paper_width'], $mPaper)) {
+            $parsedMm = (int)$mPaper[1];
+            if ($parsedMm >= 48 && $parsedMm <= 120) {
+                $thermal_paper_mm = $parsedMm;
+            }
+        }
+        $thermal_logo_html = !empty($store_settings_report['logo_toko'])
+            ? renderStoreLogoReceiptHtml($store_settings_report['logo_toko'], '42px', '130px')
+            : '';
+        $thermal_periode_text = ($is_reset ? '-' : date('d/m/Y', strtotime($start_date))) . ' - ' . ($is_reset ? '-' : date('d/m/Y', strtotime($end_date)));
+        ?>
+        <!-- Thermal Printer Container (58mm/80mm) - Hidden by default -->
+        <div id="slip-thermal-container" data-paper-width-mm="<?php echo $thermal_paper_mm; ?>" data-periode="<?php echo htmlspecialchars($thermal_periode_text, ENT_QUOTES, 'UTF-8'); ?>" style="display: none; width: <?php echo $thermal_paper_mm; ?>mm; margin: 20px auto; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.4; padding: 4mm; background: white;">
             <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 10px;">
+                <?php if ($thermal_logo_html !== ''): ?>
+                    <?php echo $thermal_logo_html; ?>
+                <?php endif; ?>
                 <div style="font-weight: bold; font-size: 12px;"><?php echo htmlspecialchars($nama_toko_report); ?></div>
                 <?php if ($alamat_toko_report !== ''): ?>
                     <div style="font-size: 9px; color: #333;"><?php echo nl2br(htmlspecialchars($alamat_toko_report)); ?></div>
@@ -598,47 +614,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             </div>
 
             <div style="text-align: center; margin-bottom: 10px;">
-                <div style="font-weight: bold;">SLIP PEMASUKAN & PENGELUARAN</div>
-                <div style="font-size: 9px;">Periode: <?php echo $is_reset ? '-' : date('d/m/Y', strtotime($start_date)); ?> - <?php echo $is_reset ? '-' : date('d/m/Y', strtotime($end_date)); ?></div>
+                <div style="font-weight: bold;">SLIP PEMASUKAN &amp; PENGELUARAN</div>
+                <div style="font-size: 9px;">Periode: <?php echo htmlspecialchars($thermal_periode_text); ?></div>
                 <div style="font-size: 9px; margin-top: 3px;"><?php echo date('d/m/Y H:i'); ?></div>
             </div>
 
             <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 8px 0; margin: 10px 0; text-align: left; font-size: 10px;">
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span>Omset Penjualan:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($omzet, $is_reset); ?></span>
+                <?php
+                $thermal_rows = [
+                    ['label' => 'Omset Penjualan', 'value' => formatAmount($omzet, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Retur Penjualan', 'value' => formatAmount($retur_penjualan, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Net Sales', 'value' => formatAmount($net_sales, $is_reset), 'bold' => true, 'style' => 'font-weight: bold;'],
+                    ['label' => 'Keuntungan Kotor', 'value' => formatAmount($keuntungan_kotor, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Potongan Profit Retur', 'value' => formatAmount($potongan_profit_retur, $is_reset), 'bold' => false, 'style' => 'color: #dc3545;'],
+                    ['label' => 'Keuntungan Bersih', 'value' => formatAmount($keuntungan_bersih, $is_reset), 'bold' => true, 'style' => 'font-weight: bold; color: #0d6efd;'],
+                    ['label' => 'Piutang Belum Lunas', 'value' => formatAmount($piutang, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Pembayaran Piutang', 'value' => formatAmount($pembayaran_piutang, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Pengeluaran', 'value' => formatAmount($pengeluaran, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Uang Tunai', 'value' => formatAmount($uang_tunai, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Uang Non-Tunai', 'value' => formatAmount($uang_non_tunai, $is_reset), 'bold' => false, 'style' => ''],
+                    ['label' => 'Total Pembeli', 'value' => $is_reset ? '-' : number_format($total_pembeli, 0, ',', '.'), 'bold' => false, 'style' => ''],
+                ];
+                foreach ($thermal_rows as $trItem):
+                ?>
+                <div data-thermal-row="1"
+                     data-label="<?php echo htmlspecialchars($trItem['label'], ENT_QUOTES, 'UTF-8'); ?>"
+                     data-value="<?php echo htmlspecialchars($trItem['value'], ENT_QUOTES, 'UTF-8'); ?>"
+                     data-bold="<?php echo $trItem['bold'] ? '1' : '0'; ?>"
+                     style="display: flex; justify-content: space-between; gap: 6px; margin-bottom: 4px; <?php echo $trItem['style']; ?>">
+                    <span><?php echo htmlspecialchars($trItem['label']); ?>:</span>
+                    <span style="text-align: right; white-space: nowrap;"><?php echo htmlspecialchars($trItem['value']); ?></span>
                 </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span>Retur Penjualan:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($retur_penjualan, $is_reset); ?></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-weight: bold;">
-                    <span>Net Sales:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($net_sales, $is_reset); ?></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span>Keuntungan Kotor:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($keuntungan_kotor, $is_reset); ?></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px; color: #dc3545;">
-                    <span>Potongan Profit Retur:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($potongan_profit_retur, $is_reset); ?></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-weight: bold; color: #0d6efd;">
-                    <span>Keuntungan Bersih:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($keuntungan_bersih, $is_reset); ?></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                    <span>Pengeluaran:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($pengeluaran, $is_reset); ?></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;}">
-                    <span>Uang Tunai:</span>
-                    <span style="text-align: right;"><?php echo formatAmount($uang_tunai, $is_reset); ?></span>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #000; font-weight: bold;">
+                <?php endforeach; ?>
+                <?php
+                $saldo_val_text = $is_reset ? '-' : ('Rp ' . number_format($saldo_bersih, 0, ',', '.') . ' (' . $status_saldo . ')');
+                ?>
+                <div data-thermal-row="1"
+                     data-label="Saldo Bersih"
+                     data-value="<?php echo htmlspecialchars($saldo_val_text, ENT_QUOTES, 'UTF-8'); ?>"
+                     data-bold="1"
+                     style="display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #000; font-weight: bold;">
                     <span>Saldo Bersih:</span>
-                    <span style="text-align: right; color: <?php echo $saldo_bersih < 0 ? '#e74c3c' : '#27ae60'; ?>;"><?php echo $is_reset ? '-' : ('Rp ' . number_format($saldo_bersih, 0, ',', '.')); ?></span>
+                    <span style="text-align: right; white-space: nowrap; color: <?php echo $saldo_bersih < 0 ? '#e74c3c' : '#27ae60'; ?>;"><?php echo htmlspecialchars($saldo_val_text); ?></span>
                 </div>
             </div>
 
@@ -703,7 +720,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             // Get thermal content
             const thermalContent = thermalContainer.innerHTML;
 
-            // Wrap dengan CSS untuk thermal printer
+            const paperWidthMm = parseInt(thermalContainer.getAttribute('data-paper-width-mm') || '58', 10) || 58;
+            const periodeText = thermalContainer.getAttribute('data-periode') || '';
+
+            // Wrap dengan CSS untuk thermal printer sesuai lebar kertas
             const wrappedHtml = `
 <!DOCTYPE html>
 <html>
@@ -711,6 +731,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     <meta charset="UTF-8">
     <title>Cetak Struk Thermal</title>
     <style>
+        @page {
+            size: ${paperWidthMm}mm auto;
+            margin: 0;
+        }
         * {
             margin: 0;
             padding: 0;
@@ -719,16 +743,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         
         body {
             font-family: 'Courier New', monospace;
-            width: 58mm;
+            width: ${paperWidthMm}mm;
             margin: 0 auto;
             padding: 0;
             background: white;
             color: #000;
         }
         
+        .receipt-logo-wrapper {
+            text-align: center;
+            margin-bottom: 4px;
+        }
+        .receipt-logo {
+            max-width: 100%;
+            height: auto;
+            object-fit: contain;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        
         @media print {
             body {
-                width: 58mm;
+                width: ${paperWidthMm}mm;
                 margin: 0;
                 padding: 2mm;
             }
@@ -743,21 +779,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
             const btnPrintThermal = document.getElementById('btn-print-slip-thermal');
             if (typeof window.PrintServiceClient !== 'undefined' && typeof window.PrintServiceClient.printDocument === 'function') {
-                const lines = [];
-                thermalContainer.querySelectorAll('div, p, tr, li').forEach(function(el) {
-                    if (el.children.length > 0 && el.tagName !== 'TR') return;
-                    const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-                    if (txt) lines.push({ label: txt });
+                const structuredRows = [];
+                thermalContainer.querySelectorAll('[data-thermal-row="1"]').forEach(function(el) {
+                    const lbl = (el.getAttribute('data-label') || '').trim();
+                    const val = (el.getAttribute('data-value') || '').trim();
+                    const isBold = el.getAttribute('data-bold') === '1';
+                    if (lbl !== '' || val !== '') {
+                        structuredRows.push({ label: lbl, value: val, bold: isBold });
+                    }
                 });
-                const uniqueLines = lines.filter((v, idx, arr) => idx === 0 || v.label !== arr[idx - 1].label).slice(0, 60);
                 window.PrintServiceClient.printDocument({
                     docType: 'report',
                     docRef: 'SLIP-KEUANGAN-' + new Date().toISOString().slice(0, 10),
                     docData: {
-                        title: 'SLIP KEUANGAN',
-                        subtitle: 'Ringkasan Slip Thermal',
-                        rows: uniqueLines
+                        title: 'SLIP PEMASUKAN & PENGELUARAN',
+                        subtitle: periodeText ? ('Periode: ' + periodeText) : 'Ringkasan Slip Thermal',
+                        rows: structuredRows
                     },
+                    paperWidth: paperWidthMm,
                     printerName: thermalPrinterName,
                     triggerButton: btnPrintThermal,
                     allowBrowserFallback: true,
@@ -786,21 +825,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             printWindow.document.open();
             printWindow.document.write(htmlContent);
             printWindow.document.close();
+            printWindow.focus();
 
-            // Wait for content to load then print
-            printWindow.onload = function() {
+            let printed = false;
+            function triggerPrintOnce() {
+                if (printed || printWindow.closed) return;
+                printed = true;
+                try {
+                    printWindow.focus();
+                    printWindow.print();
+                } catch (e) {}
                 setTimeout(function() {
-                    printWindow.print();
-                    printWindow.close();
-                }, 250);
-            };
+                    try {
+                        if (!printWindow.closed) printWindow.close();
+                    } catch (e) {}
+                }, 1200);
+            }
 
-            // Fallback if window doesn't trigger onload
-            setTimeout(function() {
-                if (!printWindow.closed) {
-                    printWindow.print();
-                }
-            }, 500);
+            const imgs = Array.from(printWindow.document.querySelectorAll('img'));
+            const pending = imgs.filter(function(img) { return !img.complete; });
+            if (pending.length === 0) {
+                setTimeout(triggerPrintOnce, 180);
+            } else {
+                let left = pending.length;
+                const safety = setTimeout(triggerPrintOnce, 2500);
+                const done = function() {
+                    left -= 1;
+                    if (left <= 0) {
+                        clearTimeout(safety);
+                        setTimeout(triggerPrintOnce, 150);
+                    }
+                };
+                pending.forEach(function(img) {
+                    img.addEventListener('load', done, { once: true });
+                    img.addEventListener('error', done, { once: true });
+                });
+            }
         }
     </script>
 </body>

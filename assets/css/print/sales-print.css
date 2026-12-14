@@ -39,6 +39,20 @@ body.sales-print-auto .receipt-container {
     max-width: var(--paper-width, 58mm);
 }
 
+.receipt-container .receipt-logo-wrapper {
+    text-align: center;
+    margin: 0 0 1mm 0;
+}
+
+.receipt-container .receipt-logo {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
 .receipt-container table {
     width: 100%;
     border-collapse: collapse;

@@ -440,17 +440,21 @@ if (!function_exists('getProductInitials')) {
                                                             </thead>
                                                             <tbody id="tbodySatuanEditKP<?php echo $id; ?>">
                                                                 <?php
-                                                                $sql_ps = "SELECT ps.*, s.id as satuan_id, s.nama_satuan, s.konversi
+                                                                $sql_ps = "SELECT ps.*, s.id as satuan_id, s.nama_satuan, s.konversi,
+                                                                                  COALESCE(ps.konversi_override, s.konversi, 1) AS konversi_aktif
                                                                           FROM produk_satuan ps 
                                                                           JOIN satuan s ON ps.satuan_id = s.id 
                                                                           WHERE ps.produk_id = $id 
-                                                                          ORDER BY ps.is_default DESC, s.nama_satuan";
+                                                                          ORDER BY ps.is_default DESC, COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan";
                                                                 $result_ps = $conn->query($sql_ps);
                                                                 if ($result_ps && $result_ps->num_rows > 0) {
                                                                     while ($row_ps = $result_ps->fetch_assoc()) {
+                                                                        $konvAktif = (float)($row_ps['konversi_aktif'] ?? 1);
+                                                                        if ($konvAktif <= 0) $konvAktif = 1.0;
+                                                                        $konvDisp = ($konvAktif == floor($konvAktif)) ? (string)intval($konvAktif) : rtrim(rtrim(number_format($konvAktif, 3, '.', ''), '0'), '.');
                                                                         echo "<tr>";
                                                                         echo "<td><strong>" . htmlspecialchars($row_ps['nama_satuan']) . "</strong></td>";
-                                                                        echo "<td>" . intval($row_ps['konversi']) . " pcs</td>";
+                                                                        echo "<td>" . $konvDisp . " pcs</td>";
                                                                         echo "<td>";
                                                                         if ($row_ps['is_default']) {
                                                                             echo "<input type='number' class='form-control form-control-sm' style='max-width:120px;' value='" . intval($row_ps['harga_jual']) . "' readonly>";
@@ -459,7 +463,7 @@ if (!function_exists('getProductInitials')) {
                                                                             $hargaDisplay = number_format($row_ps['harga_jual'], 0, ',', '.');
                                                                             echo "<span style='display:flex; gap:6px; align-items:center;'>";
                                                                             echo "<span>Rp " . $hargaDisplay . "</span>";
-                                                                            echo "<button type=\"button\" class=\"btn btn-sm btn-warning\" onclick=\"editHargaSatuanModal(" . $row_ps['id'] . ", " . $id . ", " . $row_ps['satuan_id'] . ", " . $row_ps['harga_jual'] . ")\" title=\"Edit harga\"><i class=\"fas fa-edit\"></i></button>";
+                                                                            echo "<button type=\"button\" class=\"btn btn-sm btn-warning\" onclick=\"editHargaSatuanModal(" . $row_ps['id'] . ", " . $id . ", " . $row_ps['satuan_id'] . ", " . $row_ps['harga_jual'] . ", " . $konvAktif . ", '" . htmlspecialchars($row_ps['nama_satuan'], ENT_QUOTES, 'UTF-8') . "')\" title=\"Edit harga & konversi\"><i class=\"fas fa-edit\"></i></button>";
                                                                             echo "</span>";
                                                                         }
                                                                         echo "</td>";

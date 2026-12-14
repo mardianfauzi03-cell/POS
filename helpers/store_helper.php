@@ -91,7 +91,7 @@ if (!function_exists('getStoreLogoBase64')) {
 }
 
 if (!function_exists('renderStoreLogoReceiptHtml')) {
-    function renderStoreLogoReceiptHtml($logoPath, $maxHeight = '42px', $maxWidth = '130px') {
+    function renderStoreLogoReceiptHtml($logoPath, $maxHeight = '42px', $maxWidth = '130px', $grayscale = true) {
         $base64 = getStoreLogoBase64($logoPath);
         if ($base64 === '') {
             $url = getStoreLogoUrl($logoPath);
@@ -101,8 +101,9 @@ if (!function_exists('renderStoreLogoReceiptHtml')) {
             $src = $base64;
         }
 
+        $filterStyle = $grayscale ? ' filter: grayscale(100%);' : '';
         return '<div class="receipt-logo-wrapper" style="text-align: center; margin-top: 0; margin-bottom: 1mm;">' .
-               '<img src="' . $src . '" class="receipt-logo" alt="Logo Toko" style="max-height: ' . $maxHeight . '; max-width: ' . $maxWidth . '; object-fit: contain; filter: grayscale(100%); display: inline-block; margin: 0; padding: 0;">' .
+               '<img src="' . $src . '" class="receipt-logo" alt="Logo Toko" style="max-height: ' . $maxHeight . '; max-width: ' . $maxWidth . '; width: auto; height: auto; object-fit: contain;' . $filterStyle . ' display: inline-block; margin: 0 auto; padding: 0;">' .
                '</div>';
     }
 }

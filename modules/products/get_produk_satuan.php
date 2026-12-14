@@ -33,18 +33,33 @@ try {
     if (!$colDefault || $colDefault->num_rows === 0) {
         $conn->query("ALTER TABLE produk_satuan ADD COLUMN is_default BOOLEAN DEFAULT FALSE AFTER harga_jual");
     }
+    $colOverride = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
+    if (!$colOverride || $colOverride->num_rows === 0) {
+        $conn->query("ALTER TABLE produk_satuan ADD COLUMN konversi_override DECIMAL(10,3) NULL AFTER barcode");
+    }
 } catch (Exception $e) {
     // Biarkan lanjut; error akan terlihat saat query utama jika masih gagal
 }
 
 if (isset($_GET['produk_id'])) {
-    $produk_id = $_GET['produk_id'];
+    $produk_id = intval($_GET['produk_id']);
 
-    $sql = "SELECT ps.id, s.nama_satuan, s.konversi, ps.harga_jual, ps.is_default
+    $prodStmt = $conn->prepare("SELECT satuan_default, harga_jual, kode_bar FROM produk WHERE id = ?");
+    $prodStmt->bind_param("i", $produk_id);
+    $prodStmt->execute();
+    $prodRow = $prodStmt->get_result()->fetch_assoc() ?: [];
+    $prodStmt->close();
+    $satuan_terkecil = $prodRow['satuan_default'] ?? 'pcs';
+    $harga_jual_utama = (float)($prodRow['harga_jual'] ?? 0);
+    $barcode_utama = (string)($prodRow['kode_bar'] ?? '');
+
+    $sql = "SELECT ps.id, ps.satuan_id, s.nama_satuan, s.konversi, ps.konversi_override,
+                   COALESCE(ps.konversi_override, s.konversi, 1) AS konversi_aktif,
+                   ps.harga_jual, ps.barcode, ps.is_default
             FROM produk_satuan ps
             JOIN satuan s ON ps.satuan_id = s.id
             WHERE ps.produk_id = ?
-            ORDER BY s.nama_satuan";
+            ORDER BY ps.is_default DESC, COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan ASC";
 
     $stmt = $conn->prepare($sql);
     $stmt->bind_param("i", $produk_id);
@@ -54,25 +69,43 @@ if (isset($_GET['produk_id'])) {
     if ($result->num_rows > 0) {
         echo "<div class='table-responsive mt-3'>";
         echo "<table class='table table-sm table-bordered mb-0'>";
-        echo "<thead><tr><th>Satuan</th><th>Berat (kg)</th><th>Harga Jual</th><th>Default</th><th>Aksi</th></tr></thead>";
+        echo "<thead><tr><th>Satuan</th><th>Konversi / Isi</th><th>Harga Jual</th><th>Barcode</th><th>Default</th><th>Aksi</th></tr></thead>";
         echo "<tbody>";
-        
+
         while ($row = $result->fetch_assoc()) {
-            $defaultBadge = $row['is_default'] ? '<span class="badge bg-primary">Default</span>' : '';
-            
-            // Format berat: hapus trailing zeros
-            $berat = (float)$row['konversi'];
-            $beratDisplay = ($berat == floor($berat)) ? (string)intval($berat) : rtrim(rtrim(number_format($berat, 3, '.', ''), '0'), '.');
-            
+            $isDefault = !empty($row['is_default']);
+            $defaultBadge = $isDefault ? '<span class="badge bg-primary">Default</span>' : '-';
+
+            $konvAktif = (float)($row['konversi_aktif'] ?? 1);
+            if ($konvAktif <= 0) $konvAktif = 1.0;
+            $konvDisplay = ($konvAktif == floor($konvAktif)) ? (string)intval($konvAktif) : rtrim(rtrim(number_format($konvAktif, 3, '.', ''), '0'), '.');
+            $hasOverride = ($row['konversi_override'] !== null && abs((float)$row['konversi_override'] - (float)$row['konversi']) > 0.0001);
+            $overrideBadge = $hasOverride ? ' <span class="badge bg-info text-dark" title="Konversi khusus produk ini">Khusus</span>' : '';
+
+            $hargaShow = $isDefault && $harga_jual_utama > 0 ? $harga_jual_utama : (float)$row['harga_jual'];
+            $barcodeShow = ($isDefault && $barcode_utama !== '') ? $barcode_utama : ((string)($row['barcode'] ?? ''));
+
             echo "<tr>";
             echo "<td data-label='Satuan'><strong>" . htmlspecialchars($row['nama_satuan']) . "</strong></td>";
-            echo "<td data-label='Konversi / Berat'>" . $beratDisplay . "</td>";
-            echo "<td data-label='Harga Jual'>Rp " . number_format($row['harga_jual'], 0, ',', '.') . "</td>";
-            echo "<td data-label='Status Default'>" . ($defaultBadge ?: '-') . "</td>";
+            echo "<td data-label='Konversi / Isi'>" . $konvDisplay . " " . htmlspecialchars($satuan_terkecil) . $overrideBadge . "</td>";
+            echo "<td data-label='Harga Jual'>Rp " . number_format($hargaShow, 0, ',', '.') . "</td>";
+            echo "<td data-label='Barcode'><code>" . ($barcodeShow !== '' ? htmlspecialchars($barcodeShow) : '-') . "</code></td>";
+            echo "<td data-label='Status Default'>" . $defaultBadge . "</td>";
             echo "<td data-label='Aksi'>";
             echo "<div class='btn-group'>";
-            echo "<button class='btn btn-sm btn-outline-primary btn-set-default' data-id='" . intval($row['id']) . "' title='Set Default'><i class='fas fa-star" . ($row['is_default'] ? '' : '-half-alt') . "'></i> Default</button>";
-            echo "<button class='btn btn-sm btn-danger btn-delete-product-unit' data-id='" . intval($row['id']) . "' title='Hapus'><i class='fas fa-trash'></i></button>";
+            if (!$isDefault) {
+                echo "<button type='button' class='btn btn-sm btn-warning btn-edit-product-unit'"
+                    . " data-ps-id='" . intval($row['id']) . "'"
+                    . " data-produk-id='" . intval($produk_id) . "'"
+                    . " data-satuan-id='" . intval($row['satuan_id']) . "'"
+                    . " data-nama-satuan='" . htmlspecialchars($row['nama_satuan'], ENT_QUOTES, 'UTF-8') . "'"
+                    . " data-harga='" . htmlspecialchars((string)$hargaShow, ENT_QUOTES, 'UTF-8') . "'"
+                    . " data-konversi='" . htmlspecialchars((string)$konvAktif, ENT_QUOTES, 'UTF-8') . "'"
+                    . " data-barcode='" . htmlspecialchars($barcodeShow, ENT_QUOTES, 'UTF-8') . "'"
+                    . " title='Edit harga, isi per satuan & barcode'><i class='fas fa-edit'></i></button>";
+            }
+            echo "<button type='button' class='btn btn-sm btn-outline-primary btn-set-default' data-id='" . intval($row['id']) . "' title='Set Default'><i class='fas fa-star" . ($isDefault ? '' : '-half-alt') . "'></i> Default</button>";
+            echo "<button type='button' class='btn btn-sm btn-danger btn-delete-product-unit' data-id='" . intval($row['id']) . "' title='Hapus'><i class='fas fa-trash'></i></button>";
             echo "</div>";
             echo "</td>";
             echo "</tr>";

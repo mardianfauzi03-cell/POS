@@ -2839,7 +2839,35 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     frameDoc.write(printHTML);
                     frameDoc.close();
 
-                    setTimeout(function() {
+                    function waitForSalesPrintImages(doc, cb) {
+                        let done = false;
+                        const finish = function() {
+                            if (done) return;
+                            done = true;
+                            setTimeout(cb, 120);
+                        };
+                        const imgs = doc ? Array.from(doc.querySelectorAll('img')) : [];
+                        const pending = imgs.filter(function(img) { return !img.complete; });
+                        if (pending.length === 0) {
+                            finish();
+                            return;
+                        }
+                        let left = pending.length;
+                        const safety = setTimeout(finish, 2500);
+                        const tick = function() {
+                            left -= 1;
+                            if (left <= 0) {
+                                clearTimeout(safety);
+                                finish();
+                            }
+                        };
+                        pending.forEach(function(img) {
+                            img.addEventListener('load', tick, { once: true });
+                            img.addEventListener('error', tick, { once: true });
+                        });
+                    }
+
+                    waitForSalesPrintImages(frameDoc, function() {
                         try {
                             printFrame.contentWindow.focus();
                             printFrame.contentWindow.print();
@@ -2847,6 +2875,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             resolve(true);
                         } catch (frameErr) {
                             console.warn('[sales-print] Gagal via iframe, fallback window.print:', frameErr);
+                            const receiptFallback = document.getElementById('receipt');
+                            if (receiptFallback) receiptFallback.style.setProperty('display', 'none', 'important');
                             if (autoPrintContainer) {
                                 autoPrintContainer.style.display = 'block';
                             }
@@ -2854,11 +2884,12 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             if (autoPrintContainer) {
                                 setTimeout(function() {
                                     autoPrintContainer.style.display = 'none';
+                                    if (receiptFallback) receiptFallback.style.removeProperty('display');
                                 }, 2000);
                             }
                             resolve(true);
                         }
-                    }, 250);
+                    });
                 } catch (writeErr) {
                     console.warn('[sales-print] Gagal menulis ke iframe, fallback window.print:', writeErr);
                     if (autoPrintContainer) {
@@ -2929,7 +2960,6 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 '<style>:root { --paper-width: ' + paperWidth + '; } ' + dynamicPrinterCss + ' ' + dynamicFontCss + ' html, body { margin: 0; padding: 0; background: #fff; }</style>' +
                 '<script>' +
                 'window.addEventListener("afterprint", function() { setTimeout(function() { window.close(); }, 50); });' +
-                'setTimeout(function() { window.focus(); window.print(); setTimeout(function() { window.close(); }, 4000); }, 300);' +
                 '<\/script>' +
                 '</head><body class="sales-print-auto"><div class="receipt-container">' + htmlContent + '</div></body></html>';
 
@@ -2961,12 +2991,39 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     finishIframePrint();
                 });
 
-                setTimeout(function() {
-                    try {
-                        iframe.contentWindow.print();
-                    } catch(e) {}
-                    setTimeout(finishIframePrint, 2500);
-                }, 250);
+                (function waitIframeImgsAndPrint() {
+                    let triggered = false;
+                    function go() {
+                        if (triggered) return;
+                        triggered = true;
+                        setTimeout(function() {
+                            try {
+                                iframe.contentWindow.focus();
+                                iframe.contentWindow.print();
+                            } catch(e) {}
+                            setTimeout(finishIframePrint, 2500);
+                        }, 120);
+                    }
+                    const imgs = Array.from(iframeDoc.querySelectorAll('img'));
+                    const pending = imgs.filter(function(i) { return !i.complete; });
+                    if (pending.length === 0) {
+                        go();
+                        return;
+                    }
+                    let left = pending.length;
+                    const timer = setTimeout(go, 2500);
+                    const doneImg = function() {
+                        left -= 1;
+                        if (left <= 0) {
+                            clearTimeout(timer);
+                            go();
+                        }
+                    };
+                    pending.forEach(function(i) {
+                        i.addEventListener('load', doneImg, { once: true });
+                        i.addEventListener('error', doneImg, { once: true });
+                    });
+                })();
                 return;
             } catch (error) {
                 console.warn('[openAutoPrintWindow] Iframe print failed, fallback popup:', error);
@@ -3577,7 +3634,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
                 if (matchedUnit) {
                     item.harga = parseInt(matchedUnit.satuan_harga || item.harga || 0);
-                    item.konversi = parseInt(matchedUnit.konversi || item.konversi || 1);
+                    item.konversi = parseFloat(matchedUnit.konversi || item.konversi || 1) || 1;
                     item.ps_id = matchedUnit.ps_id;
                 }
 
@@ -4229,7 +4286,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
             // Single satuan or Bundle package
             const defaultSatuan = barang.default_satuan || (satuanList[0] || {});
-            const konversi = isBundle ? 1 : parseInt(defaultSatuan.konversi || 1);
+            const konversi = isBundle ? 1 : (parseFloat(defaultSatuan.konversi || 1) || 1);
             const satuanName = isBundle ? (barang.satuan_default || 'paket') : (defaultSatuan.nama_satuan || '');
             const harga_satuan = isBundle ? parseInt(barang.harga_jual || 0) : parseInt(defaultSatuan.satuan_harga || barang.harga_jual);
             const harga_beli = parseInt(barang.harga_beli || 0);
@@ -4320,7 +4377,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             satuanList.forEach(function(satuan, index) {
                 const satuanName = satuan.nama_satuan || 'Satuan';
                 const harga = parseInt(satuan.satuan_harga || 0);
-                const konversi = parseInt(satuan.konversi || 1);
+                const konversi = (parseFloat(satuan.konversi || 1) || 1);
                 const formattedHarga = harga.toLocaleString('id-ID');
                 const totalStok = pendingCartItem ? parseInt(pendingCartItem.stok || 0) : 0;
                 const effectiveStok = Math.floor(totalStok / konversi);
@@ -4462,7 +4519,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const barang = dataBarang.find(function(b) { return b.kode === pendingCartItem.kode; });
             const harga_satuan = parseInt(satuan.satuan_harga || barang.harga_jual);
             const harga_beli = parseInt(barang.harga_beli || 0);
-            const konversi = parseInt(satuan.konversi || 1);
+            const konversi = (parseFloat(satuan.konversi || 1) || 1);
             
             // Validate price >= harga_beli * konversi
             const min_harga_satuan = harga_beli * konversi;
@@ -4824,7 +4881,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             let value = parseInt(input.value) || 0;
             const item = cart[index];
             const stok = parseInt(item.stok ?? 0);
-            const konversi = parseInt(item.konversi ?? 1);
+            const konversi = (parseFloat(item.konversi ?? 1) || 1);
             const effective_stok = Math.floor(stok / konversi);
 
             if (value <= 0) { value = 1; }
@@ -5474,7 +5531,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 if (barang && parseInt(barang.is_bundle || item.is_bundle || 0, 10) === 1) {
                     continue;
                 }
-                const konversi = parseInt(item.konversi ?? 1);
+                const konversi = (parseFloat(item.konversi ?? 1) || 1);
                 const harga_beli = parseInt(item.harga_beli ?? (barang ? barang.harga_beli : 0) ?? 0);
                 const min_harga_satuan = harga_beli * konversi;
 
@@ -6989,7 +7046,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 filtered.forEach(function(barang) {
                     const stok = parseInt(barang.stok || 0);
                     const defaultSatuan = barang.default_satuan || (barang.satuan_list && barang.satuan_list[0]) || {};
-                    const konversi = parseInt(defaultSatuan.konversi || 1);
+                    const konversi = (parseFloat(defaultSatuan.konversi || 1) || 1);
                     const effective_stok = Math.floor(stok / konversi);
                     const harga = parseInt(defaultSatuan.satuan_harga || barang.harga_jual || 0);
                     const formattedHarga = harga.toLocaleString('id-ID');
@@ -7033,7 +7090,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 filtered.forEach(function(barang) {
                     const stok = parseInt(barang.stok || 0);
                     const defaultSatuan = barang.default_satuan || (barang.satuan_list && barang.satuan_list[0]) || {};
-                    const konversi = parseInt(defaultSatuan.konversi || 1);
+                    const konversi = (parseFloat(defaultSatuan.konversi || 1) || 1);
                     const effective_stok = Math.floor(stok / konversi);
                     const harga = parseInt(defaultSatuan.satuan_harga || barang.harga_jual || 0);
                     const formattedHarga = harga.toLocaleString('id-ID');
@@ -7243,7 +7300,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 if (discountAmount > 0) {
                     discountBadge = '<div class="text-danger small mt-0.5" style="font-size:10px;"><i class="fas fa-tag me-1"></i>Hemat: -Rp ' + discountAmount.toLocaleString('id-ID') + (item.nama_promo ? ' <span class="badge bg-light text-primary border" style="font-size:9.5px;">' + escapeHtml(item.nama_promo) + '</span>' : '') + '</div>';
                 }
-                const konversi = parseInt(item.konversi ?? 1) || 1;
+                const konversi = (parseFloat(item.konversi ?? 1) || 1) || 1;
                 const effective_stok = Math.floor(parseInt(item.stok ?? 0) / konversi);
                 const satuanDisplay = escapeHtml(item.satuan || 'pcs');
 
@@ -7356,7 +7413,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 if (discountAmount > 0) {
                     discountText = '<div class="text-danger small">Diskon: -Rp ' + discountAmount.toLocaleString('id-ID') + (item.nama_promo ? ' (' + escapeHtml(item.nama_promo) + ')' : '') + '</div>';
                 }
-                const konversi = parseInt(item.konversi ?? 1) || 1;
+                const konversi = (parseFloat(item.konversi ?? 1) || 1) || 1;
                 const effective_stok = Math.floor(parseInt(item.stok ?? 0) / konversi);
 
                 let mobileTierBadge = '';
@@ -7412,7 +7469,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         function updateCartQtyDirect(index, value) {
             if (!cart[index]) return;
             const item = cart[index];
-            const konversi = parseInt(item.konversi ?? 1) || 1;
+            const konversi = (parseFloat(item.konversi ?? 1) || 1) || 1;
             const effective_stok = Math.floor(parseInt(item.stok ?? 0) / konversi);
 
             let newQty = parseInt(value);
@@ -8439,7 +8496,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     filtered.forEach(function(barang, idx) {
                         const stok = parseInt(barang.stok || 0);
                         const defaultSatuan = barang.default_satuan || (barang.satuan_list && barang.satuan_list[0]) || {};
-                        const konversi = parseInt(defaultSatuan.konversi || 1);
+                        const konversi = (parseFloat(defaultSatuan.konversi || 1) || 1);
                         const effective_stok = Math.floor(stok / konversi);
                         const harga = parseInt(defaultSatuan.satuan_harga || barang.harga_jual || 0);
                         const formattedHarga = harga.toLocaleString('id-ID');
@@ -8496,7 +8553,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     filtered.forEach(function(barang, idx) {
                         const stok = parseInt(barang.stok || 0);
                         const defaultSatuan = barang.default_satuan || (barang.satuan_list && barang.satuan_list[0]) || {};
-                        const konversi = parseInt(defaultSatuan.konversi || 1);
+                        const konversi = (parseFloat(defaultSatuan.konversi || 1) || 1);
                         const effective_stok = Math.floor(stok / konversi);
                         const harga = parseInt(defaultSatuan.satuan_harga || barang.harga_jual || 0);
                         const formattedHarga = harga.toLocaleString('id-ID');

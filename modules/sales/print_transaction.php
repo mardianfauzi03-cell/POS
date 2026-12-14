@@ -30,6 +30,7 @@ $printer_layout = getTransactionPrinterLayout($settings);
 $ukuran_kertas = (string)$printer_layout['kertas_width'];
 $dynamic_printer_css = generatePrinterLayoutCSS($printer_layout);
 $dynamic_font_css = generatePrinterFontCSS($printer_layout);
+$sales_print_css_url = getAppBasePath() . '/assets/css/print/sales-print.css';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -93,10 +94,10 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             padding: 6px 0px 6px 2px;               /* Padding: top/bottom 6px, left/right 0px */
         }
 
-        /* Print Styles - override dengan ukuran lebih kecil untuk cetak */
+        /* Print Styles - override dengan ukuran dari pengaturan printer */
         @media print {
             @page {
-                size: 53mm auto;                     /* PAPER SIZE untuk thermal printer */
+                size: <?php echo htmlspecialchars($ukuran_kertas); ?>mm auto;
                 margin: 0;
                 padding: 0;
             }
@@ -110,6 +111,13 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 
             body * {
                 visibility: hidden;
+            }
+
+            #printArea {
+                display: block !important;
+                width: <?php echo htmlspecialchars($ukuran_kertas); ?>mm;
+                margin: 0;
+                padding: 0;
             }
 
             #printArea, #printArea * {
@@ -548,8 +556,44 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 
             const dynamicPrinterCss = <?php echo json_encode($dynamic_printer_css); ?>;
             const dynamicFontCss = <?php echo json_encode($dynamic_font_css); ?>;
+            const salesPrintCssUrl = <?php echo json_encode($sales_print_css_url); ?>;
             const paperWidth = <?php echo json_encode($printer_layout['kertas_width'] . 'mm'); ?>;
             const printAreaHtml = document.getElementById('printArea').innerHTML;
+
+            function triggerPrintAfterImages(win) {
+                let printed = false;
+                function doPrint() {
+                    if (printed) return;
+                    printed = true;
+                    try {
+                        win.focus();
+                        win.print();
+                    } catch (e) {}
+                    setTimeout(function() {
+                        try { win.close(); } catch (e) {}
+                    }, 1200);
+                }
+                const doc = win.document;
+                const imgs = Array.from(doc.querySelectorAll('img'));
+                const pending = imgs.filter(function(img) { return !img.complete; });
+                if (pending.length === 0) {
+                    setTimeout(doPrint, 120);
+                    return;
+                }
+                let remaining = pending.length;
+                const fallbackTimer = setTimeout(doPrint, 2500);
+                const onDone = function() {
+                    remaining -= 1;
+                    if (remaining <= 0) {
+                        clearTimeout(fallbackTimer);
+                        setTimeout(doPrint, 120);
+                    }
+                };
+                pending.forEach(function(img) {
+                    img.addEventListener('load', onDone, { once: true });
+                    img.addEventListener('error', onDone, { once: true });
+                });
+            }
 
             setTimeout(function() {
                 const printWindow = window.open('', 'PrintReceipt', 'width=450,height=650');
@@ -557,7 +601,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     printWindow.document.open();
                     printWindow.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8">');
                     printWindow.document.write('<title>Cetak Struk</title>');
-                    printWindow.document.write('<link href="../../assets/css/print/sales-print.css" rel="stylesheet">');
+                    printWindow.document.write('<link href="' + salesPrintCssUrl + '" rel="stylesheet">');
                     printWindow.document.write('<style>:root { --paper-width: ' + paperWidth + '; } ' + dynamicPrinterCss + ' ' + dynamicFontCss + '</style>');
                     printWindow.document.write('</head><body class="sales-print-preview">');
                     printWindow.document.write('<button class="close-btn" onclick="window.close()">✕ Tutup</button>');
@@ -566,15 +610,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                     printWindow.document.write('</body></html>');
                     printWindow.document.close();
                     printWindow.focus();
-
-                    printWindow.onload = function() {
-                        setTimeout(function() {
-                            printWindow.print();
-                            setTimeout(function() {
-                                try { printWindow.close(); } catch (e) {}
-                            }, 1000);
-                        }, 350);
-                    };
+                    triggerPrintAfterImages(printWindow);
                 } else {
                     window.print();
                 }

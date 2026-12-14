@@ -610,7 +610,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                                         p.pajak_pembelian_mode, p.pajak_pembelian_persen, p.harga_beli_inklusif_pajak,
                                                         p.harga_modal_sebelum_pajak, p.nominal_pajak_modal, p.harga_modal_setelah_pajak,
                                                         ps.id as ps_id, ps.harga_jual as ms_harga,
-                                                        s.nama_satuan, s.konversi" . $berat_select . "\n"
+                                                        s.nama_satuan, COALESCE(ps.konversi_override, s.konversi, 1) AS konversi" . $berat_select . "\n"
                                                      . "FROM produk p\n"
                                                      . "LEFT JOIN produk_satuan ps ON ps.produk_id = p.id AND ps.is_default = 1\n"
                                                      . "LEFT JOIN satuan s ON s.id = ps.satuan_id\n"

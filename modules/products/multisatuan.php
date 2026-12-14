@@ -209,7 +209,7 @@ try {
             <div class="card-body">
                 <form method="post" action="process_produk_satuan.php" id="productUnitForm">
                     <div class="row g-2 mb-3">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label">Pilih Produk</label>
                             <select class="form-control" name="produk_id" id="produkSelect" required onchange="loadProductUnits()">
                                 <option value="">-- Pilih Produk --</option>
@@ -254,7 +254,11 @@ try {
                                 ?>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
+                            <label class="form-label">Isi / Konversi</label>
+                            <input type="number" class="form-control" name="konversi_override" id="konversiOverrideInput" step="0.001" min="0.001" placeholder="Otomatis">
+                        </div>
+                        <div class="col-md-2">
                             <label class="form-label">Harga Jual</label>
                             <input type="number" class="form-control" name="harga_jual" id="hargaJual" step="0.01" required>
                         </div>
@@ -393,6 +397,41 @@ try {
         </div>
     </div>
 
+    <!-- Edit Product Unit Modal (sinkron dengan Edit Produk) -->
+    <div class="modal fade" id="editProductUnitModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-edit me-1"></i> Edit Satuan Produk: <span id="epuSatuanTitle"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="editProductUnitForm">
+                    <div class="modal-body">
+                        <input type="hidden" id="epuPsId">
+                        <input type="hidden" id="epuProdukId">
+                        <div class="mb-3">
+                            <label class="form-label">Isi / Konversi Khusus Produk Ini</label>
+                            <input type="number" class="form-control" id="epuKonversi" step="0.001" min="0.001" required>
+                            <small class="text-muted">Perubahan hanya berlaku untuk produk ini dan tidak mengubah produk lain.</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Harga Jual (Rp)</label>
+                            <input type="number" class="form-control" id="epuHargaJual" step="1" min="1" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Barcode Satuan (Opsional)</label>
+                            <input type="text" class="form-control" id="epuBarcode" placeholder="Kosongkan jika tidak diubah">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-primary" id="epuSaveBtn">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Import Excel Multisatuan (dengan Preview & Persetujuan Konflik) -->
     <div class="modal fade mobile-management-modal" id="modalImportMultisatuan" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -456,7 +495,7 @@ try {
     <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
-    <script src="../../assets/js/modules/products/multisatuan.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/products/multisatuan.js?v=20261214b"></script>
     <script src="../../assets/js/modules/products/multisatuan-excel.js?v=20261214b"></script>
 </body>
 </html>

@@ -26,11 +26,11 @@ while ($product = $result->fetch_assoc()) {
     $new_satuan = null;
     
     // Cari satuan terkecil dari produk_satuan (konversi = 1 atau yang paling kecil)
-    $satuan_query = "SELECT s.nama_satuan, s.konversi 
+    $satuan_query = "SELECT s.nama_satuan, COALESCE(ps.konversi_override, s.konversi, 1) AS konversi_aktif 
                      FROM produk_satuan ps 
                      JOIN satuan s ON ps.satuan_id = s.id 
                      WHERE ps.produk_id = ? 
-                     ORDER BY s.konversi ASC, ps.is_default DESC 
+                     ORDER BY COALESCE(ps.konversi_override, s.konversi, 1) ASC, ps.is_default DESC 
                      LIMIT 1";
     
     $stmt = $conn->prepare($satuan_query);

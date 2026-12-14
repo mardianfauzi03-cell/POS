@@ -11,13 +11,14 @@
         'color: #111;',
         '}',
         'body.report-print-window .report-sheet {',
-        'width: 190mm;',
-        'min-height: 277mm;',
+        'width: 100%;',
+        'max-width: var(--paper-width, 210mm);',
+        'min-height: auto;',
         'margin: 0 auto;',
         'background: #fff;',
         'box-sizing: border-box;',
         'border: 1px solid #222;',
-        'padding: 10mm;',
+        'padding: var(--page-margin, 10mm);',
         '}',
         'body.report-print-window h2 {',
         'text-align: center;',
@@ -189,15 +190,35 @@
                 }
             };
 
-            // More reliable timing - wait for popup to be ready
-            // Chrome needs extra time for CSS to load
+            // Wait for images then print
             let printCalled = false;
             const attemptPrint = function() {
                 if (printCalled) return;
                 try {
                     if (popup.document && popup.document.body && popup.document.readyState) {
-                        printCalled = true;
-                        doPrint();
+                        const imgs = Array.from(popup.document.querySelectorAll('img'));
+                        const pending = imgs.filter(function(img) { return !img.complete; });
+                        if (pending.length === 0) {
+                            printCalled = true;
+                            doPrint();
+                            return;
+                        }
+                        let left = pending.length;
+                        const safety = setTimeout(function() {
+                            if (!printCalled) { printCalled = true; doPrint(); }
+                        }, 2500);
+                        const tick = function() {
+                            left -= 1;
+                            if (left <= 0 && !printCalled) {
+                                clearTimeout(safety);
+                                printCalled = true;
+                                doPrint();
+                            }
+                        };
+                        pending.forEach(function(img) {
+                            img.addEventListener('load', tick, { once: true });
+                            img.addEventListener('error', tick, { once: true });
+                        });
                     }
                 } catch (e) {
                     // Popup might have been closed, ignore
@@ -380,9 +401,14 @@
         if (thermalBtn) {
             thermalBtn.addEventListener('click', function() {
                 var rows = [];
+                var subtitleParts = [];
+                overlay.querySelectorAll('.mpr-paper .slip-header p, .mpr-paper .report-header p').forEach(function(p) {
+                    var t = (p.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (t) subtitleParts.push(t);
+                });
                 overlay.querySelectorAll('.mpr-paper table tbody tr').forEach(function(tr) {
-                    var cols = Array.from(tr.querySelectorAll('td')).map(function(td) {
-                        return (td.textContent || '').replace(/\s+/g, ' ').trim();
+                    var cols = Array.from(tr.querySelectorAll('th, td')).map(function(cell) {
+                        return (cell.textContent || '').replace(/\s+/g, ' ').trim();
                     }).filter(Boolean);
                     if (cols.length === 2) {
                         rows.push({ label: cols[0], value: cols[1] });
@@ -397,7 +423,8 @@
                     docRef: 'RPT-' + Date.now(),
                     docData: {
                         title: String(title || 'LAPORAN').toUpperCase(),
-                        rows: rows.slice(0, 60)
+                        subtitle: subtitleParts.join(' | '),
+                        rows: rows
                     },
                     triggerButton: thermalBtn,
                     allowBrowserFallback: false,

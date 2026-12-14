@@ -5,11 +5,13 @@ require_once __DIR__ . '/../../config/db.php';
 if (isset($_GET['produk_id'])) {
     $produk_id = (int)$_GET['produk_id'];
 
-    $sql = "SELECT ps.id, s.id as satuan_id, s.nama_satuan, s.konversi, ps.harga_jual, ps.is_default
+    $sql = "SELECT ps.id, s.id as satuan_id, s.nama_satuan,
+                   COALESCE(ps.konversi_override, s.konversi, 1) AS konversi,
+                   ps.harga_jual, ps.is_default
             FROM produk_satuan ps
             JOIN satuan s ON ps.satuan_id = s.id
             WHERE ps.produk_id = ? AND ps.harga_jual > 0
-            ORDER BY s.konversi ASC, s.nama_satuan ASC";
+            ORDER BY COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan ASC";
 
     $stmt = $conn->prepare($sql);
     if (!$stmt) {

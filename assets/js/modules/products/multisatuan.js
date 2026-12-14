@@ -113,6 +113,21 @@ function loadProductUnits() {
 }
 
 function attachProductUnitListeners() {
+    // Edit product unit buttons
+    document.querySelectorAll('.btn-edit-product-unit').forEach(btn => {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            openEditProductUnitModal({
+                psId: this.getAttribute('data-ps-id'),
+                produkId: this.getAttribute('data-produk-id'),
+                namaSatuan: this.getAttribute('data-nama-satuan'),
+                harga: this.getAttribute('data-harga'),
+                konversi: this.getAttribute('data-konversi'),
+                barcode: this.getAttribute('data-barcode')
+            });
+        });
+    });
+
     // Set default buttons
     document.querySelectorAll('.btn-set-default').forEach(btn => {
         btn.addEventListener('click', function (e) {
@@ -132,14 +147,41 @@ function attachProductUnitListeners() {
     });
 }
 
-function calculatePrice() {
-    if (!autoCalculate) return;
+function openEditProductUnitModal(info) {
+    const psIdEl = document.getElementById('epuPsId');
+    const prodIdEl = document.getElementById('epuProdukId');
+    const titleEl = document.getElementById('epuSatuanTitle');
+    const konvEl = document.getElementById('epuKonversi');
+    const hargaEl = document.getElementById('epuHargaJual');
+    const barcodeEl = document.getElementById('epuBarcode');
+    if (psIdEl) psIdEl.value = info.psId || '';
+    if (prodIdEl) prodIdEl.value = info.produkId || '';
+    if (titleEl) titleEl.textContent = info.namaSatuan || '';
+    if (konvEl) konvEl.value = info.konversi || 1;
+    if (hargaEl) hargaEl.value = Math.round(parseFloat(info.harga || 0));
+    if (barcodeEl) barcodeEl.value = info.barcode || '';
 
+    const modalEl = document.getElementById('editProductUnitModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+        modal.show();
+    }
+}
+
+function calculatePrice() {
     const satuanSelect = document.getElementById('satuanSelect');
     if (!satuanSelect) return;
 
     const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
-    const berat = selectedOption ? parseFloat(selectedOption.getAttribute('data-konversi') || selectedOption.getAttribute('data-berat') || '0') : 0;
+    const masterKonv = selectedOption ? parseFloat(selectedOption.getAttribute('data-konversi') || selectedOption.getAttribute('data-berat') || '0') : 0;
+    const overrideInput = document.getElementById('konversiOverrideInput');
+    if (overrideInput && selectedOption && selectedOption.value) {
+        overrideInput.placeholder = masterKonv > 0 ? String(masterKonv) : '1';
+    }
+    const overrideVal = overrideInput && overrideInput.value !== '' ? parseFloat(overrideInput.value) : 0;
+    const berat = overrideVal > 0 ? overrideVal : masterKonv;
+
+    if (!autoCalculate) return;
 
     if (berat && basePricePerKg) {
         const calculatedPrice = basePricePerKg * berat;
@@ -230,6 +272,45 @@ document.addEventListener('DOMContentLoaded', function () {
             if (pendingSetDefaultId) {
                 window.location.href = 'process_produk_satuan.php?action=set_default&id=' + pendingSetDefaultId;
             }
+        });
+    }
+
+    // Recalculate price when konversi override input changes
+    const konvOverrideInp = document.getElementById('konversiOverrideInput');
+    if (konvOverrideInp) {
+        konvOverrideInp.addEventListener('input', calculatePrice);
+    }
+
+    // Submit edit product unit modal via AJAX
+    const editPuForm = document.getElementById('editProductUnitForm');
+    if (editPuForm) {
+        editPuForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const saveBtn = document.getElementById('epuSaveBtn');
+            const fd = new FormData();
+            fd.append('ps_id', document.getElementById('epuPsId').value);
+            fd.append('produk_id', document.getElementById('epuProdukId').value);
+            fd.append('konversi', document.getElementById('epuKonversi').value);
+            fd.append('harga_jual', document.getElementById('epuHargaJual').value);
+            fd.append('barcode', document.getElementById('epuBarcode').value);
+
+            if (saveBtn) saveBtn.disabled = true;
+            fetch('process_produk_satuan.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(res => {
+                    if (res && res.success) {
+                        const modalEl = document.getElementById('editProductUnitModal');
+                        if (modalEl && typeof bootstrap !== 'undefined') {
+                            const m = bootstrap.Modal.getInstance(modalEl);
+                            if (m) m.hide();
+                        }
+                        loadProductUnits();
+                    } else {
+                        alert((res && res.message) || 'Gagal menyimpan perubahan satuan produk.');
+                    }
+                })
+                .catch(err => alert('Gagal menyimpan: ' + err.message))
+                .finally(() => { if (saveBtn) saveBtn.disabled = false; });
         });
     }
 });

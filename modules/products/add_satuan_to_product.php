@@ -61,8 +61,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // Generate barcode for conversion unit
         $unit_barcode = !empty($barcode) ? $barcode : ($main_barcode . '-' . $satuan_id);
 
-        $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, barcode, is_default) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("iidsi", $produk_id, $satuan_id, $harga_jual, $unit_barcode, $is_default);
+        $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, barcode, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("iidsdi", $produk_id, $satuan_id, $harga_jual, $unit_barcode, $konv_override, $is_default);
         
         if ($stmt->execute()) {
             echo json_encode(['success' => true, 'message' => 'Satuan berhasil ditambahkan']);
@@ -113,8 +113,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $find_base_satuan->close();
                 
                 // Insert base unit as default
-                $insert_base = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?)");
-                $insert_base->bind_param("iids", $produk_id, $base_satuan_id, $base_harga, $base_barcode);
+                $base_konv = 1.0;
+                $insert_base = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, ?)");
+                $insert_base->bind_param("iidsd", $produk_id, $base_satuan_id, $base_harga, $base_barcode, $base_konv);
                 $insert_base->execute();
                 $insert_base->close();
             }
@@ -128,15 +129,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $check->execute();
         $result = $check->get_result();
         
+        $konv_override = null;
         if ($result->num_rows > 0) {
             $satuan_row = $result->fetch_assoc();
             $satuan_id = $satuan_row['id'];
-            // Update konversi if different
-            if ($satuan_row['konversi'] != $konversi) {
-                $update_satuan = $conn->prepare("UPDATE satuan SET konversi=? WHERE id=?");
-                $update_satuan->bind_param("di", $konversi, $satuan_id);
-                $update_satuan->execute();
-                $update_satuan->close();
+            // Simpan perbedaan konversi ke produk_satuan.konversi_override agar tidak mengubah produk lain
+            if (abs((float)$satuan_row['konversi'] - (float)$konversi) > 0.0001) {
+                $konv_override = (float)$konversi;
             }
         } else {
             // Create new satuan with konversi
@@ -202,8 +201,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $unit_barcode = $main_barcode . '-' . strtoupper(substr($nama_satuan, 0, 3)) . '-' . $satuan_id;
         }
 
-        $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, barcode, is_default) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("iidsi", $produk_id, $satuan_id, $harga_jual, $unit_barcode, $is_default);
+        $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, barcode, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("iidsdi", $produk_id, $satuan_id, $harga_jual, $unit_barcode, $konv_override, $is_default);
         
         if ($stmt->execute()) {
             echo json_encode(['success' => true, 'message' => 'Satuan berhasil ditambahkan']);

@@ -155,6 +155,7 @@ if (!function_exists('getStructuredReceiptData')) {
                 'alamat' => $settings['alamat_toko'] ?? '',
                 'telepon' => $settings['no_tlp_toko'] ?? '',
                 'footer' => $settings['footer_struk'] ?? 'Terima Kasih Atas Kunjungannya',
+                'logo_toko' => $settings['logo_toko'] ?? '',
             ],
             'nomor_struk' => $nomorStruk,
             'tanggal' => $first['tanggal_penjualan'] ?? date('Y-m-d H:i:s'),
@@ -319,6 +320,13 @@ if (!function_exists('buildEscPosGenericReportBinary')) {
 
         $single = '';
         $single .= $INIT;
+        $logoPath = $docData['logo_toko'] ?? ($settings['logo_toko'] ?? '');
+        if ($logoPath !== '' && function_exists('escposBuildLogoRasterCommand')) {
+            $logoCmd = escposBuildLogoRasterCommand($logoPath, $paperWidthMm);
+            if ($logoCmd !== '') {
+                $single .= $ALIGN_CENTER . $logoCmd;
+            }
+        }
         $single .= $ALIGN_CENTER . $BOLD_ON . $storeNama . "\n" . $BOLD_OFF;
         if ($storeAlamat !== '') {
             foreach (escposWrapLines($storeAlamat, $cols) as $line) {
@@ -797,6 +805,83 @@ if (!function_exists('buildEscPosDocumentBinary')) {
     }
 }
 
+if (!function_exists('escposBuildLogoRasterCommand')) {
+    function escposBuildLogoRasterCommand($logoPath, $paperWidthMm = 58) {
+        if (empty($logoPath) || !function_exists('imagecreatefromstring')) {
+            return '';
+        }
+        $normalized = ltrim(str_replace('\\', '/', (string)$logoPath), '/');
+        if (strpos($normalized, 'pos/') === 0) {
+            $normalized = substr($normalized, 4);
+        }
+        $serverFile = dirname(__DIR__) . '/' . $normalized;
+        if (!file_exists($serverFile) || !is_readable($serverFile)) {
+            return '';
+        }
+        $ext = strtolower(pathinfo($serverFile, PATHINFO_EXTENSION));
+        if ($ext === 'svg') {
+            return '';
+        }
+        $raw = @file_get_contents($serverFile);
+        if ($raw === false) {
+            return '';
+        }
+        $srcImg = @imagecreatefromstring($raw);
+        if (!$srcImg) {
+            return '';
+        }
+
+        $origW = imagesx($srcImg);
+        $origH = imagesy($srcImg);
+        if ($origW <= 0 || $origH <= 0) {
+            imagedestroy($srcImg);
+            return '';
+        }
+
+        // Lebar cetak thermal: 58mm ~384 dots (pakai max 200px agar proporsional), 80mm ~576 dots (max 300px)
+        $maxW = ((int)$paperWidthMm >= 75) ? 280 : 192;
+        $maxH = 110;
+        $scale = min($maxW / $origW, $maxH / $origH, 1.0);
+        $targetW = max(8, (int)round($origW * $scale));
+        $targetH = max(8, (int)round($origH * $scale));
+        // Bulatkan lebar ke kelipatan 8 bit
+        $targetW = (int)(ceil($targetW / 8) * 8);
+
+        $canvas = imagecreatetruecolor($targetW, $targetH);
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        imagefill($canvas, 0, 0, $white);
+        imagecopyresampled($canvas, $srcImg, 0, 0, 0, 0, $targetW, $targetH, $origW, $origH);
+        imagedestroy($srcImg);
+
+        $bytesPerRow = (int)($targetW / 8);
+        $xL = $bytesPerRow & 0xFF;
+        $xH = ($bytesPerRow >> 8) & 0xFF;
+        $yL = $targetH & 0xFF;
+        $yH = ($targetH >> 8) & 0xFF;
+
+        $cmd = "\x1D\x76\x30\x00" . chr($xL) . chr($xH) . chr($yL) . chr($yH);
+        for ($y = 0; $y < $targetH; $y++) {
+            for ($bx = 0; $bx < $bytesPerRow; $bx++) {
+                $byte = 0;
+                for ($bit = 0; $bit < 8; $bit++) {
+                    $x = ($bx * 8) + $bit;
+                    $rgb = imagecolorat($canvas, $x, $y);
+                    $r = ($rgb >> 16) & 0xFF;
+                    $g = ($rgb >> 8) & 0xFF;
+                    $b = $rgb & 0xFF;
+                    $lum = (0.299 * $r) + (0.587 * $g) + (0.114 * $b);
+                    if ($lum < 165) {
+                        $byte |= (1 << (7 - $bit));
+                    }
+                }
+                $cmd .= chr($byte);
+            }
+        }
+        imagedestroy($canvas);
+        return $cmd . "\n";
+    }
+}
+
 if (!function_exists('buildEscPosReceiptBinary')) {
     function buildEscPosReceiptBinary($receiptData, $paperWidthMm = 58, $copies = 1, $autoCut = true) {
         $cols = getEscPosColumnsForPaper($paperWidthMm);
@@ -813,6 +898,10 @@ if (!function_exists('buildEscPosReceiptBinary')) {
         $cut = $GS . "V\x00";
 
         $single = $init;
+        $logoCmd = escposBuildLogoRasterCommand($receiptData['store']['logo_toko'] ?? '', $paperWidthMm);
+        if ($logoCmd !== '') {
+            $single .= $alignCenter . $logoCmd;
+        }
         $single .= $alignCenter . $boldOn . strtoupper(escposNormalizeIndonesianText($receiptData['store']['nama'])) . "\n" . $boldOff;
         if (!empty($receiptData['store']['alamat'])) {
             $single .= wordwrap(escposNormalizeIndonesianText($receiptData['store']['alamat']), $cols, "\n", true) . "\n";

@@ -177,8 +177,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         
         // Create produk_satuan for base unit (always default)
         if ($satuan_terkecil_id) {
-            $stmt_base = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?)");
-            $stmt_base->bind_param("iids", $produk_id, $satuan_terkecil_id, $harga_jual, $satuan_terkecil_barcode);
+            $base_konv = 1.0;
+            $stmt_base = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, ?)");
+            $stmt_base->bind_param("iidsd", $produk_id, $satuan_terkecil_id, $harga_jual, $satuan_terkecil_barcode, $base_konv);
             $stmt_base->execute();
             $stmt_base->close();
         }
@@ -196,14 +197,19 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $is_default = intval($satuan['is_default']);
                     
                     // Check if satuan exists
-                    $check_s = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?)");
+                    $check_s = $conn->prepare("SELECT id, konversi FROM satuan WHERE LOWER(nama_satuan) = LOWER(?)");
                     $check_s->bind_param("s", $nama_satuan);
                     $check_s->execute();
                     $result_s = $check_s->get_result();
                     
+                    $konv_override = null;
                     if ($result_s->num_rows > 0) {
-                        // Satuan exists, get ID
-                        $satuan_id = $result_s->fetch_assoc()['id'];
+                        // Satuan exists, get ID & set konversi_override if different
+                        $s_row = $result_s->fetch_assoc();
+                        $satuan_id = $s_row['id'];
+                        if (abs((float)$s_row['konversi'] - $jumlah_konversi) > 0.0001) {
+                            $konv_override = $jumlah_konversi;
+                        }
                     } else {
                         // Create new satuan with konversi (include berat_kg only if column exists)
                         $colCheckBerat2 = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
@@ -223,8 +229,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     
                     // Insert into produk_satuan
                     if (isset($satuan_id)) {
-                        $stmt_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, ?, ?)");
-                        $stmt_ps->bind_param("iidis", $produk_id, $satuan_id, $harga_jual_satuan, $is_default, $barcode_satuan);
+                        $stmt_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, ?)");
+                        $stmt_ps->bind_param("iidisd", $produk_id, $satuan_id, $harga_jual_satuan, $is_default, $barcode_satuan, $konv_override);
                         $stmt_ps->execute();
                         $stmt_ps->close();
                     }

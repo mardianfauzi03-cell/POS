@@ -43,8 +43,8 @@ if ($produk_id <= 0 || $nama_satuan === '' || $konversi <= 0 || $berat_kg <= 0 |
 try {
     $conn->begin_transaction();
 
-    // Cari atau buat satuan baru
-    $stmt = $conn->prepare('SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1');
+    // Cari atau buat satuan baru (jangan ubah konversi master satuan yang sudah dipakai produk lain)
+    $stmt = $conn->prepare('SELECT id, konversi FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1');
     if (!$stmt) {
         throw new Exception('Gagal prepare satuan: ' . $conn->error);
     }
@@ -52,16 +52,20 @@ try {
     $stmt->execute();
     $result = $stmt->get_result();
 
+    $konv_override = null;
     if ($row = $result->fetch_assoc()) {
         $satuan_id = (int)$row['id'];
+        $master_konv = (float)($row['konversi'] ?? 1);
         $stmt->close();
-        $upd = $conn->prepare('UPDATE satuan SET konversi = ?, berat_kg = ?, is_active = 1 WHERE id = ?');
-        if (!$upd) {
-            throw new Exception('Gagal update satuan: ' . $conn->error);
+        $upd = $conn->prepare('UPDATE satuan SET is_active = 1 WHERE id = ?');
+        if ($upd) {
+            $upd->bind_param('i', $satuan_id);
+            $upd->execute();
+            $upd->close();
         }
-        $upd->bind_param('ddi', $konversi, $berat_kg, $satuan_id);
-        $upd->execute();
-        $upd->close();
+        if (abs($master_konv - (float)$konversi) > 0.0001) {
+            $konv_override = (float)$konversi;
+        }
     } else {
         $stmt->close();
         $ins = $conn->prepare('INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1)');
@@ -85,11 +89,11 @@ try {
     }
 
     $is_default = $make_default ? 1 : 0;
-    $upsert = $conn->prepare('INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = IF(VALUES(is_default)=1,1,is_default), updated_at = NOW()');
+    $upsert = $conn->prepare('INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, konversi_override, is_default) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), konversi_override = VALUES(konversi_override), is_default = IF(VALUES(is_default)=1,1,is_default), updated_at = NOW()');
     if (!$upsert) {
         throw new Exception('Gagal simpan produk_satuan: ' . $conn->error);
     }
-    $upsert->bind_param('iidi', $produk_id, $satuan_id, $harga_jual, $is_default);
+    $upsert->bind_param('iiddi', $produk_id, $satuan_id, $harga_jual, $konv_override, $is_default);
     $upsert->execute();
     $upsert->close();
 

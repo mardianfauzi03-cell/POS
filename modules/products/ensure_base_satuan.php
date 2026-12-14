@@ -53,8 +53,9 @@ while ($product = $result->fetch_assoc()) {
         
         if ($satuan_id) {
             // Insert into produk_satuan as default
-            $insert_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?)");
-            $insert_ps->bind_param("iids", $produk_id, $satuan_id, $harga_jual, $kode_bar);
+            $base_konv = 1.0;
+            $insert_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, ?)");
+            $insert_ps->bind_param("iidsd", $produk_id, $satuan_id, $harga_jual, $kode_bar, $base_konv);
             
             if ($insert_ps->execute()) {
                 echo "<tr>";

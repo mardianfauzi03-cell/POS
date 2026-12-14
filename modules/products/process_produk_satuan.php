@@ -132,21 +132,45 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $action = isset($_POST['action']) ? $_POST['action'] : '';
 
         if ($action == 'add') {
-            $produk_id = $_POST['produk_id'];
-            $satuan_id = $_POST['satuan_id'];
-            $harga_jual = floatval($_POST['harga_jual']);
+            $produk_id = intval($_POST['produk_id'] ?? 0);
+            $satuan_id = intval($_POST['satuan_id'] ?? 0);
+            $harga_jual = floatval($_POST['harga_jual'] ?? 0);
+            $konversi_input = isset($_POST['konversi_override']) && $_POST['konversi_override'] !== '' ? floatval($_POST['konversi_override']) : null;
 
-            if (empty($produk_id) || empty($satuan_id) || $harga_jual <= 0) {
+            if ($produk_id <= 0 || $satuan_id <= 0 || $harga_jual <= 0) {
                 $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Semua field harus diisi dengan benar'];
                 header("Location: multisatuan.php");
                 exit;
             }
+            if ($konversi_input !== null && $konversi_input <= 0) {
+                $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Isi per satuan harus lebih dari 0'];
+                header("Location: multisatuan.php");
+                exit;
+            }
 
-            $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE harga_jual=?, updated_at=CURRENT_TIMESTAMP");
-            $stmt->bind_param("iidd", $produk_id, $satuan_id, $harga_jual, $harga_jual);
+            // Cek konversi master satuan agar override hanya disimpan bila berbeda
+            $konv_override = null;
+            if ($konversi_input !== null) {
+                $stMaster = $conn->prepare("SELECT konversi FROM satuan WHERE id = ? LIMIT 1");
+                if ($stMaster) {
+                    $stMaster->bind_param("i", $satuan_id);
+                    $stMaster->execute();
+                    $mr = $stMaster->get_result()->fetch_assoc();
+                    $stMaster->close();
+                    $masterKonv = $mr ? (float)$mr['konversi'] : 1.0;
+                    if (abs($konversi_input - $masterKonv) > 0.0001) {
+                        $konv_override = $konversi_input;
+                    }
+                } else {
+                    $konv_override = $konversi_input;
+                }
+            }
+
+            $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, konversi_override) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE harga_jual=VALUES(harga_jual), konversi_override=VALUES(konversi_override), updated_at=CURRENT_TIMESTAMP");
+            $stmt->bind_param("iidd", $produk_id, $satuan_id, $harga_jual, $konv_override);
             
             if ($stmt->execute()) {
-                $_SESSION['alert'] = ['type' => 'success', 'message' => 'Harga satuan berhasil ditambahkan/diupdate'];
+                $_SESSION['alert'] = ['type' => 'success', 'message' => 'Harga & konversi satuan berhasil ditambahkan/diupdate'];
             } else {
                 $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];
             }
