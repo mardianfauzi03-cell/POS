@@ -159,7 +159,24 @@ const PrintServiceClient = {
                 })
             });
 
-            const data = await resp.json();
+            const rawText = await resp.text();
+            let data = null;
+            try {
+                data = rawText ? JSON.parse(rawText) : null;
+            } catch (parseErr) {
+                return {
+                    success: false,
+                    status: 'failed',
+                    error: 'Respon server print tidak valid (HTTP ' + resp.status + ').'
+                };
+            }
+            if (!data) {
+                return {
+                    success: false,
+                    status: 'failed',
+                    error: 'Server print mengembalikan respon kosong (HTTP ' + resp.status + ').'
+                };
+            }
 
             // Skenario Android Universal Bluetooth Printer (HTTPS queue -> companion app -> Bluetooth ESC/POS)
             if (data && data.queued_for_device && data.job_uid) {
@@ -247,7 +264,24 @@ const PrintServiceClient = {
                     terminal_key: btHelper ? btHelper.getTerminalKey() : undefined
                 })
             });
-            const data = await resp.json();
+            const rawText = await resp.text();
+            let data = null;
+            try {
+                data = rawText ? JSON.parse(rawText) : null;
+            } catch (parseErr) {
+                return {
+                    success: false,
+                    status: 'failed',
+                    error: 'Respon server print tidak valid (HTTP ' + resp.status + ').'
+                };
+            }
+            if (!data) {
+                return {
+                    success: false,
+                    status: 'failed',
+                    error: 'Server print mengembalikan respon kosong (HTTP ' + resp.status + ').'
+                };
+            }
             if (data && data.queued_for_device && data.job_uid && btHelper && typeof btHelper.waitForJobCompletion === 'function') {
                 return await btHelper.waitForJobCompletion(data.job_uid);
             }

@@ -17,6 +17,22 @@ require_once __DIR__ . '/../helpers/android_printer_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 
+if (empty($_SESSION['__print_jobs_ext_schema'])) {
+    $jtCol = @$conn->query("SHOW COLUMNS FROM print_jobs LIKE 'job_type'");
+    if ($jtCol && ($jtRow = $jtCol->fetch_assoc())) {
+        if (stripos((string)($jtRow['Type'] ?? ''), 'enum(') !== false) {
+            @$conn->query("ALTER TABLE print_jobs MODIFY COLUMN job_type VARCHAR(30) NOT NULL DEFAULT 'receipt'");
+        }
+    }
+    $nsCol = @$conn->query("SHOW COLUMNS FROM print_jobs LIKE 'nomor_struk'");
+    if ($nsCol && ($nsRow = $nsCol->fetch_assoc())) {
+        if (preg_match('/varchar\((\d+)\)/i', (string)($nsRow['Type'] ?? ''), $m) && (int)$m[1] < 64) {
+            @$conn->query("ALTER TABLE print_jobs MODIFY COLUMN nomor_struk VARCHAR(64) NOT NULL DEFAULT ''");
+        }
+    }
+    $_SESSION['__print_jobs_ext_schema'] = true;
+}
+
 if (ob_get_level() > 0) {
     ob_end_clean();
 }
@@ -29,6 +45,10 @@ function pj_send($payload, $status = 200) {
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
+
+set_exception_handler(function ($e) {
+    pj_send(['success' => false, 'status' => 'failed', 'error' => 'Server print error: ' . $e->getMessage()], 500);
+});
 
 // Strict Authentication: Session login OR valid print_api_token
 $settings = $conn->query("SELECT * FROM pengaturan WHERE id = 1 LIMIT 1")->fetch_assoc() ?: [];
