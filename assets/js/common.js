@@ -2,94 +2,140 @@
  * Common JavaScript - Global Functions & Event Handlers
  */
 
-// Flag to prevent multiple DOMContentLoaded listeners
-if (typeof window.dropdownListenersAttached === 'undefined') {
-    window.dropdownListenersAttached = false;
-}
+// Unified Single Responsive Sidebar Controller
+window.POSSidebar = window.POSSidebar || (function() {
+    const STORAGE_KEY = 'pos_sidebar_open_groups';
 
-// Dropdown toggle functionality
-document.addEventListener('DOMContentLoaded', function() {
-    // Prevent attaching listeners multiple times
-    if (window.dropdownListenersAttached) return;
-    window.dropdownListenersAttached = true;
-    
-    // Sidebar dropdown toggle
-    const dropdownToggles = document.querySelectorAll('.sidebar-menu .dropdown-toggle');
-    
-    dropdownToggles.forEach((toggle) => {
-        toggle.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            
-            const dropdown = this.closest('.dropdown');
-            const isCurrentlyOpen = dropdown.classList.contains('open');
-            
-            // Close all dropdowns first
-            const allDropdowns = document.querySelectorAll('.sidebar-menu .dropdown');
-            allDropdowns.forEach(item => {
-                item.classList.remove('open');
+    function readOpenGroups() {
+        try {
+            const raw = sessionStorage.getItem(STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveOpenGroups() {
+        try {
+            const openKeys = [];
+            document.querySelectorAll('.sidebar-menu .dropdown.open[data-accordion-key]').forEach(function(dd) {
+                const k = dd.getAttribute('data-accordion-key');
+                if (k) openKeys.push(k);
             });
-            
-            // If current dropdown was closed, open it
-            if (!isCurrentlyOpen) {
-                dropdown.classList.add('open');
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(openKeys));
+        } catch (e) {}
+    }
+
+    function syncAccordionAria() {
+        document.querySelectorAll('.sidebar-menu .dropdown').forEach(function(dd) {
+            const toggle = dd.querySelector('.dropdown-toggle');
+            if (toggle) {
+                toggle.setAttribute('aria-expanded', dd.classList.contains('open') ? 'true' : 'false');
             }
         });
-    });
+    }
 
-    // Close dropdowns when clicking outside sidebar
-    // Use more specific selector to avoid interfering with dropdown menu clicks
-    document.addEventListener('click', function(e) {
-        // Don't close if clicking inside sidebar
-        if (e.target.closest('.sidebar')) {
-            return;
-        }
-        
-        // Don't close if clicking inside dropdown menu
-        if (e.target.closest('.dropdown-menu')) {
-            return;
-        }
-        
-        // Don't close if clicking inside modal or offcanvas
-        if (e.target.closest('.modal') || e.target.closest('.offcanvas')) {
-            return;
-        }
-        
-        // Don't close if clicking on form controls (select, input, button, etc)
-        if (e.target.closest('select, input, textarea, button:not(.dropdown-toggle), .btn:not(.dropdown-toggle)')) {
-            return;
-        }
-        
-        // Close all dropdowns
-        const allDropdowns = document.querySelectorAll('.sidebar-menu .dropdown');
-        allDropdowns.forEach(item => {
-            item.classList.remove('open');
+    function restoreAccordionState() {
+        const savedKeys = new Set(readOpenGroups());
+        document.querySelectorAll('.sidebar-menu .dropdown').forEach(function(dd) {
+            const key = dd.getAttribute('data-accordion-key') || '';
+            const isRouteActive = dd.getAttribute('data-route-active') === '1' || dd.classList.contains('open');
+            if (isRouteActive || (key && savedKeys.has(key))) {
+                dd.classList.add('open');
+            }
         });
-    }, true); // Use capture phase for more reliable event handling
-
-    // Menu toggle for mobile
-    const sidebar = document.getElementById('sidebar');
-    let overlay = document.querySelector('.sidebar-overlay');
-    
-    // Create overlay if not exists
-    if (!overlay && sidebar) {
-        overlay = document.createElement('div');
-        overlay.className = 'sidebar-overlay';
-        document.body.appendChild(overlay);
+        syncAccordionAria();
+        saveOpenGroups();
     }
 
-    function toggleSidebar(forceState) {
+    function setDrawerOpen(forceState) {
+        const sidebar = document.getElementById('sidebar');
         if (!sidebar) return;
-        const willShow = forceState !== undefined ? forceState : !sidebar.classList.contains('show');
-        if (willShow) {
-            sidebar.classList.add('show');
-            if (overlay) overlay.classList.add('show');
-        } else {
-            sidebar.classList.remove('show');
-            if (overlay) overlay.classList.remove('show');
+        let overlay = document.querySelector('.sidebar-overlay');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.className = 'sidebar-overlay';
+            document.body.appendChild(overlay);
         }
+        const willShow = forceState !== undefined ? !!forceState : !sidebar.classList.contains('show');
+        sidebar.classList.toggle('show', willShow);
+        overlay.classList.toggle('show', willShow);
+        document.body.classList.toggle('sidebar-drawer-open', willShow);
     }
 
+    function init() {
+        if (window.POSSidebar && window.POSSidebar._initialized) return;
+        window.POSSidebar._initialized = true;
+        window.dropdownListenersAttached = true;
+
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar && !document.querySelector('.sidebar-overlay')) {
+            const ov = document.createElement('div');
+            ov.className = 'sidebar-overlay';
+            document.body.appendChild(ov);
+        }
+
+        restoreAccordionState();
+
+        // Delegated click handler: independent accordion + drawer toggles + auto-close drawer on nav
+        document.addEventListener('click', function(e) {
+            const ddToggle = e.target.closest('.sidebar-menu .dropdown-toggle');
+            if (ddToggle) {
+                e.preventDefault();
+                e.stopPropagation();
+                const dd = ddToggle.closest('.dropdown');
+                if (dd) {
+                    const nextOpen = !dd.classList.contains('open');
+                    dd.classList.toggle('open', nextOpen);
+                    ddToggle.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+                    saveOpenGroups();
+                }
+                return;
+            }
+
+            const navLink = e.target.closest('.sidebar-menu a[href]:not(.dropdown-toggle)');
+            if (navLink && window.innerWidth <= 1024) {
+                setDrawerOpen(false);
+                return;
+            }
+
+            if (e.target.closest('#menuToggle, .menu-toggle, .menu-toggle-mobile, [data-toggle="sidebar"]')) {
+                e.preventDefault();
+                setDrawerOpen();
+                return;
+            }
+
+            if (e.target.closest('#sidebarCloseBtn') || e.target.classList.contains('sidebar-overlay')) {
+                e.preventDefault();
+                setDrawerOpen(false);
+            }
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && sidebar && sidebar.classList.contains('show')) {
+                setDrawerOpen(false);
+            }
+        });
+
+        window.addEventListener('resize', function() {
+            if (window.innerWidth > 1024) {
+                setDrawerOpen(false);
+            }
+        });
+    }
+
+    return {
+        init: init,
+        toggleDrawer: setDrawerOpen,
+        _initialized: false
+    };
+})();
+
+document.addEventListener('DOMContentLoaded', function() {
+    window.POSSidebar.init();
+
+    const sidebar = document.getElementById('sidebar');
     // Auto-inject hamburger button if missing from current page
     if (sidebar && !document.getElementById('menuToggle')) {
         const topNav = document.querySelector('.top-navbar-left') || document.querySelector('.top-navbar') || document.querySelector('.navbar') || document.querySelector('.page-header');
@@ -102,7 +148,6 @@ document.addEventListener('DOMContentLoaded', function() {
             autoBtn.innerHTML = '<i class="fas fa-bars"></i>';
             topNav.insertBefore(autoBtn, topNav.firstChild);
         } else {
-            // Floating menu button fallback for pages without standard header
             const floatBtn = document.createElement('button');
             floatBtn.className = 'mobile-floating-menu-btn';
             floatBtn.id = 'floatingMenuToggle';
@@ -112,7 +157,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.body.appendChild(floatBtn);
             floatBtn.addEventListener('click', function(e) {
                 e.preventDefault();
-                toggleSidebar();
+                window.POSSidebar.toggleDrawer();
             });
         }
     }
@@ -153,38 +198,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     }
-
-    // Attach delegated listener to all menu toggles (guarantees dynamic & static buttons always work)
-    document.addEventListener('click', function(e) {
-        const toggleBtn = e.target.closest('#menuToggle, .menu-toggle, .menu-toggle-mobile, [data-toggle="sidebar"]');
-        if (toggleBtn) {
-            e.preventDefault();
-            toggleSidebar();
-        }
-    });
-
-    // Close button inside sidebar header
-    const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
-    if (sidebarCloseBtn) {
-        sidebarCloseBtn.addEventListener('click', function(e) {
-            e.preventDefault();
-            toggleSidebar(false);
-        });
-    }
-    
-    // Close sidebar when clicking overlay
-    if (overlay) {
-        overlay.addEventListener('click', function() {
-            toggleSidebar(false);
-        });
-    }
-
-    // Close on Escape key
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && sidebar && sidebar.classList.contains('show')) {
-            toggleSidebar(false);
-        }
-    });
 
     // Auto-dismiss alerts after 5 seconds
     const alerts = document.querySelectorAll('.alert');

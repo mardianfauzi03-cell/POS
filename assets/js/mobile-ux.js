@@ -71,6 +71,10 @@
         }
 
         function setSidebarState(show) {
+            if (window.POSSidebar && typeof window.POSSidebar.toggleDrawer === 'function') {
+                window.POSSidebar.toggleDrawer(show);
+                return;
+            }
             if (show) {
                 sidebar.classList.add('show');
                 overlay.classList.add('show');
@@ -94,7 +98,7 @@
             setSidebarState(false);
         });
 
-        // If common.js wasn't loaded, attach fallback toggle & dropdown controls
+        // If common.js wasn't loaded, attach fallback toggle & independent accordion controls
         if (!window.dropdownListenersAttached) {
             document.addEventListener('click', function (e) {
                 const toggleBtn = e.target.closest('#menuToggle, .menu-toggle, .menu-toggle-mobile, [data-toggle="sidebar"]');
@@ -108,16 +112,21 @@
                     setSidebarState(false);
                     return;
                 }
+                const navLink = e.target.closest('.sidebar-menu a[href]:not(.dropdown-toggle)');
+                if (navLink && window.innerWidth <= 1024) {
+                    setSidebarState(false);
+                    return;
+                }
                 const ddToggle = e.target.closest('.sidebar-menu .dropdown-toggle');
                 if (ddToggle) {
                     e.preventDefault();
                     e.stopPropagation();
                     const dd = ddToggle.closest('.dropdown');
-                    const wasOpen = dd.classList.contains('open');
-                    document.querySelectorAll('.sidebar-menu .dropdown').forEach(function (item) {
-                        item.classList.remove('open');
-                    });
-                    if (!wasOpen) dd.classList.add('open');
+                    if (dd) {
+                        const nextOpen = !dd.classList.contains('open');
+                        dd.classList.toggle('open', nextOpen);
+                        ddToggle.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+                    }
                 }
             });
         }

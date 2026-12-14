@@ -169,18 +169,21 @@ body {
 .sidebar-menu .dropdown-toggle {
     cursor: pointer;
     position: relative;
+    display: flex;
+    align-items: center;
 }
 
 .sidebar-menu .dropdown-toggle.active {
-    background: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.16);
 }
 
 .sidebar-menu .dropdown-toggle::after {
     content: '\f107';
     font-family: 'Font Awesome 6 Free';
     font-weight: 900;
-    float: right;
-    transition: transform 0.3s ease;
+    margin-left: auto;
+    padding-left: 8px;
+    transition: transform 0.25s ease;
 }
 
 .sidebar-menu .dropdown.open .dropdown-toggle::after {
@@ -195,12 +198,20 @@ body {
     list-style: none;
     padding: 0;
     margin: 0;
-    background: #4a5bc5;
-    display: none;
+    background: rgba(0, 0, 0, 0.14);
+    display: block;
+    max-height: 0;
+    opacity: 0;
+    visibility: hidden;
+    overflow: hidden;
+    transition: max-height 0.28s ease, opacity 0.22s ease, padding 0.22s ease;
 }
 
-.sidebar-menu .dropdown.open .dropdown-menu {
-    display: block;
+.sidebar-menu .dropdown.open > .dropdown-menu {
+    max-height: 900px;
+    opacity: 1;
+    visibility: visible;
+    padding: 4px 0;
 }
 
 .sidebar-menu .dropdown-menu li {
@@ -208,11 +219,25 @@ body {
 }
 
 .sidebar-menu .dropdown-menu a {
-    padding: 10px 20px 10px 40px;
-    font-size: 14px;
+    padding: 9px 16px 9px 18px;
+    margin-left: 22px;
+    border-left: 2px solid rgba(255, 255, 255, 0.22);
+    font-size: 13.5px;
+    font-weight: 500;
     border-bottom: none;
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
     cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.sidebar-menu .dropdown-menu a:hover,
+.sidebar-menu .dropdown-menu a.active {
+    background: rgba(255, 255, 255, 0.16);
+    border-left-color: #ffffff;
+    font-weight: 700;
 }
 
 .sidebar-footer {
@@ -815,15 +840,22 @@ h1, h2, h3, h4, h5, h6 {
     }
     
     /* Dropdown improvements for mobile/tablet drawer */
-    .sidebar-menu .dropdown-menu {
-        background: #5568d3;
-        max-height: 55dvh;
-        overflow-y: auto;
+    .sidebar-menu .dropdown-toggle {
+        min-height: 46px;
     }
-    
+
+    .sidebar-menu .dropdown-menu {
+        background: rgba(0, 0, 0, 0.18);
+    }
+
+    .sidebar-menu .dropdown.open > .dropdown-menu {
+        max-height: 900px;
+    }
+
     .sidebar-menu .dropdown-menu a {
-        padding: 12px 15px 12px 38px;
-        font-size: 14px;
+        padding: 11px 16px 11px 18px;
+        margin-left: 20px;
+        font-size: 13.5px;
         min-height: 44px;
     }
     

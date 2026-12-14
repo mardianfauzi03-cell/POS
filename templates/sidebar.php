@@ -78,11 +78,15 @@ $is_report_active = (
         'stock_card.php',
         'profit_report.php',
         'receivables_report.php',
-        'slip_keuangan.php'
+        'slip_keuangan.php',
+        'tax_report.php',
+        'bundle_report.php'
     ], true) ||
     strpos($current_path, 'transaction_detail_report') !== false ||
     strpos($current_path, 'sales_by_product') !== false ||
     strpos($current_path, 'stock_card') !== false ||
+    strpos($current_path, 'tax_report') !== false ||
+    strpos($current_path, 'bundle_report') !== false ||
     $current_page === 'transactions.php'
 );
 
@@ -115,7 +119,7 @@ $is_retur_active = (
 // Dapatkan base path & URL dinamis sesuai folder aplikasi
 $base_path = getAppBasePath();
 $base_url = getAppBaseUrl();
-$asset_ver = '20261209';
+$asset_ver = '20261214b';
 ?>
 <link rel="stylesheet" href="<?php echo htmlspecialchars($base_url . '/assets/css/mobile-nav.css?v=' . $asset_ver); ?>">
 <script>
@@ -169,8 +173,8 @@ $asset_ver = '20261209';
                                sidebarCanAccess($menuAccessMap, 'discounts', $currentUserRole);
         ?>
         <?php if ($canAccessManagement): ?>
-        <li class="dropdown <?php echo $is_management_active ? 'open' : ''; ?>">
-            <a href="#" class="dropdown-toggle <?php echo $is_management_active ? 'active' : ''; ?>"><i class="fas fa-cogs"></i> Manajemen</a>
+        <li class="dropdown <?php echo $is_management_active ? 'open' : ''; ?>" data-accordion-key="manajemen" data-route-active="<?php echo $is_management_active ? '1' : '0'; ?>">
+            <a href="#" class="dropdown-toggle <?php echo $is_management_active ? 'active' : ''; ?>" aria-expanded="<?php echo $is_management_active ? 'true' : 'false'; ?>"><i class="fas fa-cogs"></i> <span>Manajemen</span></a>
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'products', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/products.php" class="<?php echo ($current_page === 'products.php' || (strpos($current_path, 'modules/products') !== false && $current_page !== 'bundles.php' && $current_page !== 'price_labels.php' && $current_page !== 'multisatuan.php')) ? 'active' : ''; ?>">Produk</a></li>
@@ -220,8 +224,8 @@ $asset_ver = '20261209';
                             sidebarCanAccess($menuAccessMap, 'bundle_report', $currentUserRole);
         ?>
         <?php if ($canAccessReports): ?>
-        <li class="dropdown <?php echo $is_report_active ? 'open' : ''; ?>">
-            <a href="#" class="dropdown-toggle <?php echo $is_report_active ? 'active' : ''; ?>"><i class="fas fa-chart-bar"></i> Laporan</a>
+        <li class="dropdown <?php echo $is_report_active ? 'open' : ''; ?>" data-accordion-key="laporan" data-route-active="<?php echo $is_report_active ? '1' : '0'; ?>">
+            <a href="#" class="dropdown-toggle <?php echo $is_report_active ? 'active' : ''; ?>" aria-expanded="<?php echo $is_report_active ? 'true' : 'false'; ?>"><i class="fas fa-chart-bar"></i> <span>Laporan</span></a>
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'sales_report', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/sales_report.php" class="<?php echo ($current_page === 'sales_report.php') ? 'active' : ''; ?>">Laporan Penjualan</a></li>
@@ -269,8 +273,8 @@ $asset_ver = '20261209';
         $canAccessRetur = $canAccessReturAction || $canAccessReturReport;
         ?>
         <?php if ($canAccessRetur): ?>
-        <li class="dropdown <?php echo $is_retur_active ? 'open' : ''; ?>">
-            <a href="#" class="dropdown-toggle <?php echo $is_retur_active ? 'active' : ''; ?>"><i class="fas fa-undo"></i> Manajemen Retur</a>
+        <li class="dropdown <?php echo $is_retur_active ? 'open' : ''; ?>" data-accordion-key="retur" data-route-active="<?php echo $is_retur_active ? '1' : '0'; ?>">
+            <a href="#" class="dropdown-toggle <?php echo $is_retur_active ? 'active' : ''; ?>" aria-expanded="<?php echo $is_retur_active ? 'true' : 'false'; ?>"><i class="fas fa-undo"></i> <span>Manajemen Retur</span></a>
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'retur_penjualan', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/retur/retur_penjualan.php" class="<?php echo ($current_page === 'retur_penjualan.php') ? 'active' : ''; ?>">Retur Penjualan</a></li>
@@ -297,8 +301,8 @@ $asset_ver = '20261209';
                           sidebarCanAccess($menuAccessMap, 'stock_adjustment', $currentUserRole);
         ?>
         <?php if ($canAccessAdmin): ?>
-        <li class="dropdown <?php echo $is_administration_active ? 'open' : ''; ?>">
-            <a href="#" class="dropdown-toggle <?php echo $is_administration_active ? 'active' : ''; ?>"><i class="fas fa-lock"></i> Administrasi</a>
+        <li class="dropdown <?php echo $is_administration_active ? 'open' : ''; ?>" data-accordion-key="administrasi" data-route-active="<?php echo $is_administration_active ? '1' : '0'; ?>">
+            <a href="#" class="dropdown-toggle <?php echo $is_administration_active ? 'active' : ''; ?>" aria-expanded="<?php echo $is_administration_active ? 'true' : 'false'; ?>"><i class="fas fa-lock"></i> <span>Administrasi</span></a>
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'activity_log', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/log_aktivitas/log_aktivitas.php" class="<?php echo ($current_page === 'log_aktivitas.php' || strpos($current_path, 'modules/log_aktivitas') !== false) ? 'active' : ''; ?>">Log Aktivitas</a></li>
@@ -317,8 +321,8 @@ $asset_ver = '20261209';
                              sidebarCanAccess($menuAccessMap, 'laporan_pengiriman', $currentUserRole);
         ?>
         <?php if ($canAccessDelivery): ?>
-        <li class="dropdown <?php echo $is_delivery_active ? 'open' : ''; ?>">
-            <a href="#" class="dropdown-toggle <?php echo $is_delivery_active ? 'active' : ''; ?>"><i class="fas fa-boxes"></i> Pengiriman</a>
+        <li class="dropdown <?php echo $is_delivery_active ? 'open' : ''; ?>" data-accordion-key="pengiriman" data-route-active="<?php echo $is_delivery_active ? '1' : '0'; ?>">
+            <a href="#" class="dropdown-toggle <?php echo $is_delivery_active ? 'active' : ''; ?>" aria-expanded="<?php echo $is_delivery_active ? 'true' : 'false'; ?>"><i class="fas fa-boxes"></i> <span>Pengiriman</span></a>
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'po_barang', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/po_barang.php" class="<?php echo ($current_page === 'po_barang.php' || strpos($current_path, 'po_barang') !== false) ? 'active' : ''; ?>">PO BARANG</a></li>
