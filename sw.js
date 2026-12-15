@@ -4,7 +4,7 @@
  * without caching sensitive API mutations.
  */
 
-const CACHE_NAME = 'pos-beras-v32';
+const CACHE_NAME = 'pos-beras-v33';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 
@@ -25,7 +25,6 @@ const STATIC_ASSETS = [
     BASE_PATH + '/assets/css/modules/mobile-crud-list.css',
     BASE_PATH + '/assets/css/modules/mobile-pos-txn.css',
     BASE_PATH + '/assets/css/modules/sales-mobile.css',
-    BASE_PATH + '/assets/css/modules/sales-kiosk-desktop.css',
     BASE_PATH + '/assets/css/modules/products/price-labels.css',
     BASE_PATH + '/assets/js/common.js',
     BASE_PATH + '/assets/js/mobile-ux.js',
@@ -50,7 +49,16 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME).then((cache) => {
             return Promise.allSettled(
-                STATIC_ASSETS.map((url) => cache.add(url))
+                STATIC_ASSETS.map((url) =>
+                    fetch(url, { cache: 'no-cache' })
+                        .then((response) => {
+                            if (response && response.ok) {
+                                return cache.put(url, response);
+                            }
+                            return null;
+                        })
+                        .catch(() => null)
+                )
             );
         })
     );

@@ -206,7 +206,8 @@
         padding-right: 10px;
     }
 
-    .report-title {
+    .mobile-report-item .report-title,
+    .mobile-report-list .report-title {
         font-size: 14px;
         font-weight: 600;
         color: #1e293b;
