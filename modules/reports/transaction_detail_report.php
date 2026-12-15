@@ -704,7 +704,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
     <script src="../../assets/js/modules/reports/transaction-detail-report.js?v=<?php echo time(); ?>"></script>
     <script>
         // Konfigurasi printer detail transaksi.
-        // Sumber key pengaturannya: <?php echo htmlspecialchars($report_printer['setting_key']); ?>
+        /* Sumber key pengaturannya: <?php echo htmlspecialchars($report_printer['setting_key']); ?> */
         window.PRINTER_CONFIG = {
             printerName: <?php echo json_encode($report_printer['printer_name']); ?>,
             printerType: <?php echo json_encode($report_printer['printer_type']); ?>
