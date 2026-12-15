@@ -48,6 +48,7 @@ function format_rupiah_id($value) {
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
         <?php
         $levels_list = [];
         $lvl_q = $conn->query("SELECT * FROM level_pelanggan ORDER BY urutan ASC");

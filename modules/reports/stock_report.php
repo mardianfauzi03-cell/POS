@@ -1,8 +1,11 @@
 <?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } 
 require_once dirname(__DIR__, 2) . '/config/db.php'; 
 require_once dirname(__DIR__, 2) . '/helpers/price_calculator.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+enforceMenuAccess($conn, 'stock_report');
 require_once dirname(__DIR__, 2) . '/config/printers/reports.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once __DIR__ . '/stock_report_api.php';
 
 // Ambil setting printer laporan STOK dari helper terpusat.
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
@@ -46,279 +49,144 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
 
-        <!-- Filter Card -->
-        <div class="filter-card">
-            <form method="GET" action="">
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label">Tanggal Mulai</label>
-                        <input type="date" class="form-control" name="start_date" value="<?php echo isset($_GET['start_date']) ? htmlspecialchars($_GET['start_date']) : ''; ?>">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Tanggal Akhir</label>
-                        <input type="date" class="form-control" name="end_date" value="<?php echo isset($_GET['end_date']) ? htmlspecialchars($_GET['end_date']) : ''; ?>">
-                    </div>
-                    <div class="col-md-4 d-flex align-items-end">
-                        <div class="filter-btn-group w-100">
-                            <button type="submit" class="btn btn-primary flex-fill">
-                                <i class="fas fa-search"></i> Filter
-                            </button>
-                            <a href="" class="btn btn-secondary flex-fill">
-                                <i class="fas fa-redo"></i> Reset
-                            </a>
+        <?php
+        $initialQ = trim((string)($_GET['q'] ?? ''));
+        $initialKat = isset($_GET['kategori_filter']) && $_GET['kategori_filter'] !== '' ? max(0, intval($_GET['kategori_filter'])) : 0;
+        $initialStatus = strtolower(trim((string)($_GET['status_filter'] ?? 'all')));
+        if (!in_array($initialStatus, ['all', 'tersedia', 'sedikit', 'habis'], true)) $initialStatus = 'all';
+        $initialSort = strtolower(trim((string)($_GET['sort'] ?? 'nama_asc')));
+        $initialPerPage = intval($_GET['per_page'] ?? 25);
+        if (!in_array($initialPerPage, [25, 50, 100], true)) $initialPerPage = 25;
+
+        $categories_list = [];
+        $checkKatTbl = $conn->query("SHOW TABLES LIKE 'kategori'");
+        if ($checkKatTbl && $checkKatTbl->num_rows > 0) {
+            $katRes = $conn->query("SELECT id, nama FROM kategori ORDER BY nama ASC");
+            if ($katRes) {
+                while ($kRow = $katRes->fetch_assoc()) {
+                    $categories_list[] = $kRow;
+                }
+            }
+        }
+
+        $initialStockData = queryStockReportData($conn, [
+            'q' => $initialQ,
+            'kategori_filter' => $initialKat,
+            'status_filter' => $initialStatus,
+            'sort' => $initialSort,
+            'per_page' => $initialPerPage,
+            'page' => max(1, intval($_GET['page'] ?? 1)),
+            'mode' => 'paged'
+        ]);
+        $stock_rows = $initialStockData['items'];
+        $summary = $initialStockData['summary'];
+        $pagination = $initialStockData['pagination'];
+
+        $total_produk = $summary['total_produk'];
+        $total_stok = $summary['total_stok'];
+        $total_modal = $summary['total_modal'];
+        $count_all = $summary['count_all'];
+        $count_tersedia = $summary['count_tersedia'];
+        $count_sedikit = $summary['count_sedikit'];
+        $count_habis = $summary['count_habis'];
+        $show_report = true;
+        ?>
+
+        <!-- Filter Card (Desktop & Tablet/Mobile Unified Controls) -->
+        <div class="filter-card no-print">
+            <form id="stockReportFilterForm" method="GET" action="">
+                <div class="row g-2 align-items-end">
+                    <div class="col-12 col-md-4 col-lg-3">
+                        <label class="form-label small fw-semibold mb-1">Cari Produk</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                            <input type="text" class="form-control" id="desktopStockSearch" name="q" placeholder="Nama, kode, atau barcode..." value="<?php echo htmlspecialchars($initialQ); ?>" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary" id="btnClearDesktopSearch" style="<?php echo $initialQ !== '' ? '' : 'display:none;'; ?>" title="Hapus"><i class="fas fa-times"></i></button>
                         </div>
+                    </div>
+                    <div class="col-6 col-md-3 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1">Kategori</label>
+                        <select class="form-select form-select-sm" id="stockCategoryFilter" name="kategori_filter">
+                            <option value="0">Semua Kategori</option>
+                            <?php foreach ($categories_list as $cat): ?>
+                                <option value="<?php echo (int)$cat['id']; ?>" <?php echo $initialKat === (int)$cat['id'] ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($cat['nama']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1">Status Stok</label>
+                        <select class="form-select form-select-sm" id="stockStatusFilter" name="status_filter">
+                            <option value="all" <?php echo $initialStatus === 'all' ? 'selected' : ''; ?>>Semua Status</option>
+                            <option value="tersedia" <?php echo $initialStatus === 'tersedia' ? 'selected' : ''; ?>>Tersedia</option>
+                            <option value="sedikit" <?php echo $initialStatus === 'sedikit' ? 'selected' : ''; ?>>Sedikit</option>
+                            <option value="habis" <?php echo $initialStatus === 'habis' ? 'selected' : ''; ?>>Habis</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1">Urutkan</label>
+                        <select class="form-select form-select-sm" id="stockSortFilter" name="sort">
+                            <option value="nama_asc" <?php echo $initialSort === 'nama_asc' ? 'selected' : ''; ?>>Nama (A - Z)</option>
+                            <option value="nama_desc" <?php echo $initialSort === 'nama_desc' ? 'selected' : ''; ?>>Nama (Z - A)</option>
+                            <option value="stok_asc" <?php echo $initialSort === 'stok_asc' ? 'selected' : ''; ?>>Stok Terendah</option>
+                            <option value="stok_desc" <?php echo $initialSort === 'stok_desc' ? 'selected' : ''; ?>>Stok Tertinggi</option>
+                            <option value="kategori_asc" <?php echo $initialSort === 'kategori_asc' ? 'selected' : ''; ?>>Kategori</option>
+                            <option value="nilai_desc" <?php echo $initialSort === 'nilai_desc' ? 'selected' : ''; ?>>Nilai Modal Tertinggi</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2 col-lg-1">
+                        <label class="form-label small fw-semibold mb-1">Per Hal</label>
+                        <select class="form-select form-select-sm" id="stockPerPageFilter" name="per_page">
+                            <option value="25" <?php echo $initialPerPage === 25 ? 'selected' : ''; ?>>25</option>
+                            <option value="50" <?php echo $initialPerPage === 50 ? 'selected' : ''; ?>>50</option>
+                            <option value="100" <?php echo $initialPerPage === 100 ? 'selected' : ''; ?>>100</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4 col-lg-2 d-flex gap-2">
+                        <button type="button" id="btnResetStockFilter" class="btn btn-sm btn-outline-secondary w-100">
+                            <i class="fas fa-redo me-1"></i> Reset
+                        </button>
                     </div>
                 </div>
             </form>
         </div>
 
-        <?php
-        $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : date('Y-m-d');
-        $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : date('Y-m-d');
-        $show_report = true;
-        ?>
-
         <?php if ($show_report): ?>
-        <?php
-            if (!function_exists('getProductInitials')) {
-                function getProductInitials($name) {
-                    $name = trim(strip_tags((string)$name));
-                    if (empty($name)) return 'Pr';
-                    $clean = preg_replace('/^[^\p{L}\p{N}]+/u', '', $name);
-                    if (empty($clean)) return 'Pr';
-                    $first = mb_substr($clean, 0, 1, 'UTF-8');
-                    $second = mb_substr($clean, 1, 1, 'UTF-8');
-                    return mb_strtoupper($first, 'UTF-8') . mb_strtolower($second, 'UTF-8');
-                }
-            }
-
-            $has_active_column = false;
-            $active_col = $conn->query("SHOW COLUMNS FROM produk LIKE 'is_active'");
-            if ($active_col && $active_col->num_rows > 0) {
-                $has_active_column = true;
-            }
-
-            $has_kat_table = false;
-            $checkKat = $conn->query("SHOW TABLES LIKE 'kategori'");
-            if ($checkKat && $checkKat->num_rows > 0) {
-                $has_kat_table = true;
-            }
-
-            $produk_satuan_map = [];
-            $checkPs = $conn->query("SHOW TABLES LIKE 'produk_satuan'");
-            $checkSat = $conn->query("SHOW TABLES LIKE 'satuan'");
-            if ($checkPs && $checkPs->num_rows > 0 && $checkSat && $checkSat->num_rows > 0) {
-                $colOverride = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
-                $hasKonvOverride = ($colOverride && $colOverride->num_rows > 0);
-                $konvExpr = $hasKonvOverride
-                    ? "COALESCE(ps.konversi_override, s.konversi, 1)"
-                    : "COALESCE(s.konversi, 1)";
-                $psSql = "SELECT ps.produk_id, s.nama_satuan, {$konvExpr} AS konversi_aktif
-                          FROM produk_satuan ps
-                          JOIN satuan s ON ps.satuan_id = s.id
-                          ORDER BY konversi_aktif DESC, s.nama_satuan ASC";
-                $psRes = $conn->query($psSql);
-                if ($psRes) {
-                    while ($psRow = $psRes->fetch_assoc()) {
-                        $pid = (int)($psRow['produk_id'] ?? 0);
-                        if ($pid <= 0) continue;
-                        if (!isset($produk_satuan_map[$pid])) {
-                            $produk_satuan_map[$pid] = [];
-                        }
-                        $produk_satuan_map[$pid][] = [
-                            'nama_satuan' => trim((string)($psRow['nama_satuan'] ?? '')),
-                            'konversi' => (float)($psRow['konversi_aktif'] ?? 1)
-                        ];
-                    }
-                }
-            }
-
-            if (!function_exists('formatMultisatuanStock')) {
-                function formatMultisatuanStock($stokBase, $satuanDefault, $unitList) {
-                    $fmtQty = function($val) {
-                        $s = number_format((float)$val, 3, ',', '.');
-                        if (strpos($s, ',') !== false) {
-                            $s = rtrim(rtrim($s, '0'), ',');
-                        }
-                        return $s;
-                    };
-
-                    $baseUnit = trim((string)$satuanDefault);
-                    if ($baseUnit === '') $baseUnit = 'pcs';
-                    $effectiveBaseUnit = $baseUnit;
-
-                    $largerUnits = [];
-                    $seenKonv = [];
-                    foreach ((array)$unitList as $u) {
-                        $name = trim((string)($u['nama_satuan'] ?? ''));
-                        $konv = (float)($u['konversi'] ?? 1);
-                        if ($name === '' || $konv <= 0) continue;
-                        if (abs($konv - 1.0) <= 0.0001) {
-                            $effectiveBaseUnit = $name;
-                            continue;
-                        }
-                        if ($konv > 1.0001) {
-                            $kKey = number_format($konv, 4, '.', '');
-                            if (!isset($seenKonv[$kKey])) {
-                                $seenKonv[$kKey] = true;
-                                $largerUnits[] = [
-                                    'nama_satuan' => $name,
-                                    'konversi' => $konv
-                                ];
-                            }
-                        }
-                    }
-
-                    if (empty($largerUnits)) {
-                        return [
-                            'display' => $fmtQty($stokBase) . ' ' . $effectiveBaseUnit,
-                            'sub' => '',
-                            'base_unit' => $effectiveBaseUnit
-                        ];
-                    }
-
-                    usort($largerUnits, function($a, $b) {
-                        return $b['konversi'] <=> $a['konversi'];
-                    });
-
-                    $rem = (float)$stokBase;
-                    if ($rem <= 0.0001) {
-                        return [
-                            'display' => $fmtQty($rem) . ' ' . $effectiveBaseUnit,
-                            'sub' => '',
-                            'base_unit' => $effectiveBaseUnit
-                        ];
-                    }
-
-                    $parts = [];
-                    $infoParts = [];
-                    foreach ($largerUnits as $u) {
-                        $konv = (float)$u['konversi'];
-                        $uName = $u['nama_satuan'];
-                        $infoParts[] = '1 ' . $uName . ' = ' . $fmtQty($konv) . ' ' . $effectiveBaseUnit;
-                        if (($rem + 1e-6) >= $konv) {
-                            $whole = (int)floor(($rem + 1e-6) / $konv);
-                            if ($whole > 0) {
-                                $parts[] = number_format($whole, 0, ',', '.') . ' ' . $uName;
-                                $rem -= ($whole * $konv);
-                                if ($rem < 0) $rem = 0.0;
-                            }
-                        }
-                    }
-
-                    if ($rem > 0.0001 || empty($parts)) {
-                        $parts[] = $fmtQty($rem) . ' ' . $effectiveBaseUnit;
-                    }
-
-                    $display = implode(' ', $parts);
-                    $sub = 'Total: ' . $fmtQty($stokBase) . ' ' . $effectiveBaseUnit;
-                    if (!empty($infoParts)) {
-                        $sub .= ' (' . implode(', ', $infoParts) . ')';
-                    }
-
-                    return [
-                        'display' => $display,
-                        'sub' => $sub,
-                        'base_unit' => $effectiveBaseUnit
-                    ];
-                }
-            }
-
-            if ($has_kat_table) {
-                $sql = "SELECT p.*, k.nama AS kategori_nama 
-                        FROM produk p 
-                        LEFT JOIN kategori k ON p.kategori_id = k.id";
-                if ($has_active_column) {
-                    $sql .= " WHERE p.is_active = 1";
-                }
-                $sql .= " ORDER BY p.nama";
-            } else {
-                $sql = "SELECT * FROM produk";
-                if ($has_active_column) {
-                    $sql .= " WHERE is_active = 1";
-                }
-                $sql .= " ORDER BY nama";
-            }
-
-            $result = $conn->query($sql);
-            $stock_rows = [];
-            $total_produk = 0;
-            $total_stok = 0;
-            $total_modal = 0;
-
-            if ($result) {
-                while ($row = $result->fetch_assoc()) {
-                    $status = $row['stok'] > 10 ? 'Tersedia' : ($row['stok'] > 0 ? 'Sedikit' : 'Habis');
-                    $price_per_kg = format_price_per_kg($row['harga_beli'], $row['nama']);
-                    $jumlah_rupiah = (float)$row['stok'] * (float)$row['harga_beli'];
-                    $potensi_omset = (float)$row['stok'] * (float)$row['harga_jual'];
-                    $potensi_laba = $potensi_omset - $jumlah_rupiah;
-                    $margin_unit = (float)$row['harga_jual'] - (float)$row['harga_beli'];
-                    $margin_pct = ((float)$row['harga_beli'] > 0) ? round(($margin_unit / (float)$row['harga_beli']) * 100, 1) : 0;
-
-                    $total_produk++;
-                    $total_stok += (float)$row['stok'];
-                    $total_modal += $jumlah_rupiah;
-
-                    $pid = (int)($row['id'] ?? 0);
-                    $satInfo = formatMultisatuanStock(
-                        (float)$row['stok'],
-                        $row['satuan_default'] ?? 'pcs',
-                        $produk_satuan_map[$pid] ?? []
-                    );
-
-                    $row['status_stok'] = $status;
-                    $row['price_per_kg'] = $price_per_kg;
-                    $row['jumlah_rupiah'] = $jumlah_rupiah;
-                    $row['potensi_omset'] = $potensi_omset;
-                    $row['potensi_laba'] = $potensi_laba;
-                    $row['margin_unit'] = $margin_unit;
-                    $row['margin_pct'] = $margin_pct;
-                    $row['stok_multisatuan'] = $satInfo['display'];
-                    $row['stok_multisatuan_sub'] = $satInfo['sub'];
-                    $row['satuan_dasar_efektif'] = $satInfo['base_unit'];
-                    $stock_rows[] = $row;
-                }
-            }
-        ?>
 
         <div class="stock-summary-grid mb-3">
             <div class="stock-summary-card">
                 <div class="stock-summary-icon produk"><i class="fas fa-boxes"></i></div>
-                <div class="stock-summary-value"><?php echo number_format($total_produk, 0, ',', '.'); ?></div>
+                <div class="stock-summary-value" id="summaryTotalProduk"><?php echo number_format($total_produk, 0, ',', '.'); ?></div>
                 <div class="stock-summary-label">Total Produk</div>
             </div>
             <div class="stock-summary-card">
                 <div class="stock-summary-icon stok"><i class="fas fa-cubes"></i></div>
-                <div class="stock-summary-value"><?php echo rtrim(rtrim(number_format($total_stok, 3, ',', '.'), '0'), ','); ?></div>
+                <div class="stock-summary-value" id="summaryTotalStok"><?php echo rtrim(rtrim(number_format($total_stok, 3, ',', '.'), '0'), ','); ?></div>
                 <div class="stock-summary-label">Total Stok</div>
             </div>
             <div class="stock-summary-card">
                 <div class="stock-summary-icon total-modal"><i class="fas fa-coins"></i></div>
-                <div class="stock-summary-value">Rp <?php echo number_format($total_modal, 0, ',', '.'); ?></div>
+                <div class="stock-summary-value" id="summaryTotalModal">Rp <?php echo number_format($total_modal, 0, ',', '.'); ?></div>
                 <div class="stock-summary-label">Total Modal</div>
             </div>
         </div>
 
-        <div class="no-print mb-3 d-flex flex-wrap gap-2 align-items-center">
-            <button id="btn-print-stock-report" class="btn btn-secondary" type="button">
-                <i class="fas fa-print me-2"></i> Cetak
-            </button>
+        <div class="no-print mb-3 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <button id="btn-print-stock-report" class="btn btn-secondary btn-sm" type="button">
+                    <i class="fas fa-print me-1"></i> Cetak Semua
+                </button>
+                <button id="btn-export-stock-excel" class="btn btn-success btn-sm" type="button">
+                    <i class="fas fa-file-excel me-1"></i> Export Excel
+                </button>
+            </div>
+            <div class="small text-muted" id="stockResultMeta">
+                Menampilkan halaman <?php echo (int)$pagination['page']; ?> dari <?php echo (int)$pagination['total_pages']; ?> (<?php echo number_format((int)$pagination['total_items'], 0, ',', '.'); ?> produk)
+            </div>
         </div>
-
-        <?php
-            $count_all = count($stock_rows);
-            $count_tersedia = 0;
-            $count_sedikit = 0;
-            $count_habis = 0;
-            foreach ($stock_rows as $sr) {
-                $st = strtolower($sr['status_stok'] ?? '');
-                if ($st === 'tersedia') $count_tersedia++;
-                elseif ($st === 'sedikit') $count_sedikit++;
-                elseif ($st === 'habis') $count_habis++;
-            }
-        ?>
 
         <!-- ======================================================== -->
         <!-- 1. TAMPILAN MOBILE: LIST DENGAN AVATAR & TANPA KODE BARANG -->
@@ -328,16 +196,16 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
             <div class="mobile-stock-toolbar">
                 <div class="mobile-stock-search-wrap">
                     <i class="fas fa-search search-icon"></i>
-                    <input type="text" id="mobileStockSearch" class="form-control" placeholder="Cari nama barang..." autocomplete="off" oninput="handleStockSearch(this.value)">
-                    <button type="button" id="btnClearStockSearch" class="btn-clear-search" style="display:none;" title="Hapus pencarian" onclick="clearStockSearch()">
+                    <input type="text" id="mobileStockSearch" class="form-control" placeholder="Cari nama, kode, atau barcode..." autocomplete="off" value="<?php echo htmlspecialchars($initialQ); ?>">
+                    <button type="button" id="btnClearStockSearch" class="btn-clear-search" style="<?php echo $initialQ !== '' ? 'display:block;' : 'display:none;'; ?>" title="Hapus pencarian">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
                 <div class="mobile-filter-pills" id="mobileStockPills">
-                    <button type="button" class="mobile-pill active" data-filter="all" onclick="handleStockFilter('all', this)">Semua item <span class="badge-count"><?php echo $count_all; ?></span></button>
-                    <button type="button" class="mobile-pill" data-filter="tersedia" onclick="handleStockFilter('tersedia', this)">Tersedia <span class="badge-count"><?php echo $count_tersedia; ?></span></button>
-                    <button type="button" class="mobile-pill" data-filter="sedikit" onclick="handleStockFilter('sedikit', this)">Sedikit <span class="badge-count"><?php echo $count_sedikit; ?></span></button>
-                    <button type="button" class="mobile-pill" data-filter="habis" onclick="handleStockFilter('habis', this)">Habis <span class="badge-count"><?php echo $count_habis; ?></span></button>
+                    <button type="button" class="mobile-pill <?php echo $initialStatus === 'all' ? 'active' : ''; ?>" data-filter="all">Semua item <span class="badge-count" id="pillCountAll"><?php echo $count_all; ?></span></button>
+                    <button type="button" class="mobile-pill <?php echo $initialStatus === 'tersedia' ? 'active' : ''; ?>" data-filter="tersedia">Tersedia <span class="badge-count" id="pillCountTersedia"><?php echo $count_tersedia; ?></span></button>
+                    <button type="button" class="mobile-pill <?php echo $initialStatus === 'sedikit' ? 'active' : ''; ?>" data-filter="sedikit">Sedikit <span class="badge-count" id="pillCountSedikit"><?php echo $count_sedikit; ?></span></button>
+                    <button type="button" class="mobile-pill <?php echo $initialStatus === 'habis' ? 'active' : ''; ?>" data-filter="habis">Habis <span class="badge-count" id="pillCountHabis"><?php echo $count_habis; ?></span></button>
                 </div>
             </div>
 
@@ -396,6 +264,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     <p class="small text-muted">Coba ubah kata kunci pencarian atau filter status stok.</p>
                 </div>
             </div>
+            <div id="mobileStockPagination" class="stock-pagination-bar mt-3"></div>
         </div>
 
         <!-- ======================================================== -->
@@ -414,7 +283,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     <?php endif; ?>
                 </div>
                 <div style="text-align: center; margin-bottom: 8px;">
-                    <div style="font-size: 0.85rem; font-weight: 600;">Total Produk: <?php echo $total_produk; ?></div>
+                    <div style="font-size: 0.85rem; font-weight: 600;">Total Produk: <span id="desktopTotalProdukText"><?php echo number_format($total_produk, 0, ',', '.'); ?></span></div>
                 </div>
                 <div class="table-scroll-container stock-table-container">
                     <table class="table table-striped table-hover stock-card-table">
@@ -429,7 +298,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                             <th class="hide-in-print col-status">Status</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="desktopStockTbody">
                         <?php foreach ($stock_rows as $row): 
                             $status_slug = strtolower($row['status_stok']);
                         ?>
@@ -493,10 +362,10 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                             <th class="col-harga-beli"></th>
                             <th class="col-harga-jual"></th>
                             <th class="col-stok text-center">
-                                <span class="total-stok-val fw-bold"><?php echo rtrim(rtrim(number_format($total_stok, 3, ',', '.'), '0'), ','); ?></span>
+                                <span class="total-stok-val fw-bold" id="desktopTotalStokVal"><?php echo rtrim(rtrim(number_format($total_stok, 3, ',', '.'), '0'), ','); ?></span>
                             </th>
                             <th class="col-jumlah text-end">
-                                <span class="total-modal-val fw-bold text-success">Rp <?php echo number_format($total_modal, 0, ',', '.'); ?></span>
+                                <span class="total-modal-val fw-bold text-success" id="desktopTotalModalVal">Rp <?php echo number_format($total_modal, 0, ',', '.'); ?></span>
                             </th>
                             <th class="hide-in-print col-status"></th>
                         </tr>
@@ -504,6 +373,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 </table>
                 </div>
             </div>
+            <div id="desktopStockPagination" class="stock-pagination-bar no-print mt-3"></div>
         </div>
 
         <!-- ======================================================== -->
@@ -642,6 +512,19 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
     ?></script>
     <!-- Print Service Client for server-side printer support -->
     <script src="../../assets/js/print-service-client.js"></script>
+    <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
+    <script>
+        window.POS_STOCK_STATE = <?php echo json_encode([
+            'q' => $initialQ,
+            'kategori_filter' => $initialKat,
+            'status_filter' => $initialStatus,
+            'sort' => $initialSort,
+            'per_page' => (int)$initialPerPage,
+            'page' => (int)($pagination['page'] ?? 1),
+            'total_pages' => (int)($pagination['total_pages'] ?? 1),
+            'total_items' => (int)($pagination['total_items'] ?? 0)
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    </script>
     <script src="../../assets/js/modules/reports/stock-report.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

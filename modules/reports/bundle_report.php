@@ -112,6 +112,7 @@ $stmtMut->close();
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
+    <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         .bnd-kpi { background: #fff; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; height: 100%; }
@@ -130,6 +131,7 @@ $stmtMut->close();
             </div>
             <div class="top-info d-none d-md-block"><span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? 'User'); ?>!</span></div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
 
         <div class="p-3">
             <div class="card border-0 shadow-sm mb-3 no-print">

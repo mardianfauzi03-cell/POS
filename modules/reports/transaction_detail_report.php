@@ -169,6 +169,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                 <a href="../../logout.php" class="btn btn-sm btn-danger">Logout</a>
             </div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
 
         <div class="container-fluid">
             <!-- Filter Card -->

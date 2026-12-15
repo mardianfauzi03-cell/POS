@@ -51,6 +51,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? ''); ?>!</span>
             </div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
 
         <?php
         $levels_list = [];

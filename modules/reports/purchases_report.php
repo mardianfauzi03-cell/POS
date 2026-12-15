@@ -47,6 +47,7 @@ function format_rupiah_id($value) {
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
         <!-- Filter Card -->
         <div class="filter-card">
             <form method="GET" action="">

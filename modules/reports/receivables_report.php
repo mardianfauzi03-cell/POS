@@ -40,6 +40,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
             </div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
     <div class="print-container mt-2">
         <?php if (!empty($settings['logo_toko'])): ?>
             <?php echo renderStoreLogoReportHtml($settings['logo_toko']); ?>

@@ -180,6 +180,9 @@ function calculateVisibleTotals(tableSelector, columnIndexes) {
 
 // Initialize reports page
 document.addEventListener('DOMContentLoaded', function() {
+    if (window._posCommonReportsInit) return;
+    window._posCommonReportsInit = true;
+
     // Print button
     const printBtn = document.getElementById('printReport');
     if (printBtn) {

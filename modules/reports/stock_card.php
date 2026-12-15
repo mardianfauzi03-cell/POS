@@ -182,6 +182,7 @@ function getBadgeJenis($jenis) {
                 <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? 'User'); ?>!</span>
             </div>
         </nav>
+        <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
 
         <div class="p-3">
             <!-- Filter Card -->
