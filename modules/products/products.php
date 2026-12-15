@@ -58,7 +58,7 @@ if (!function_exists('getProductInitials')) {
     <!-- Common CSS -->
     <link href="../../assets/css/common.css?v=20261214d" rel="stylesheet">
     <link href="../../assets/css/barcode-scanner.css?v=20261214d" rel="stylesheet">
-    <link href="../../assets/css/modules/products/products.css?v=20261214d" rel="stylesheet">
+    <link href="../../assets/css/modules/products/products.css?v=20261215b" rel="stylesheet">
     <link href="../../assets/css/modules/mobile-management.css?v=20261214d" rel="stylesheet">
 </head>
 <body class="font-aria-readable">
@@ -1272,7 +1272,7 @@ if (!function_exists('getProductInitials')) {
             'sort' => $sort
         ], JSON_UNESCAPED_UNICODE); ?>;
     </script>
-    <script src="../../assets/js/modules/products/products.js?v=20261215a"></script>
+    <script src="../../assets/js/modules/products/products.js?v=20261215b"></script>
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>

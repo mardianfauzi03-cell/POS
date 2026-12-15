@@ -1061,15 +1061,19 @@ window.goToProductsPage = goToProductsPage;
 window.fetchProductsPage = fetchProductsPage;
 
 function filterKategoriMobile(katId) {
-    activeMobileKategoriId = katId ? String(katId) : '';
-    
+    activeMobileKategoriId = (katId !== undefined && katId !== null) ? String(katId) : '';
+
+    const scrollBox = document.getElementById('mobileCategoryScroll');
     document.querySelectorAll('#mobileCategoryScroll .mobile-pill').forEach(pill => {
         const pId = pill.getAttribute('data-kategori-id') || '';
         if (pId === activeMobileKategoriId) {
             pill.classList.add('active');
-            try {
-                pill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-            } catch(e) {}
+            if (scrollBox) {
+                try {
+                    const targetLeft = pill.offsetLeft - (scrollBox.clientWidth / 2) + (pill.offsetWidth / 2);
+                    scrollBox.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+                } catch (e) {}
+            }
         } else {
             pill.classList.remove('active');
         }
@@ -1077,6 +1081,9 @@ function filterKategoriMobile(katId) {
 
     const katSelect = document.getElementById('kategoriFilter');
     if (katSelect) katSelect.value = activeMobileKategoriId;
+    const mobKatSelect = document.getElementById('mobileFilterKategori');
+    if (mobKatSelect) mobKatSelect.value = activeMobileKategoriId;
+
     fetchProductsPage({ page: 1, kategori_filter: activeMobileKategoriId });
 }
 

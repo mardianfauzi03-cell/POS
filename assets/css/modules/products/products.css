@@ -340,7 +340,9 @@
     display: none;
     width: 100%;
     background: #ffffff;
-    min-height: 100vh;
+    min-height: 0;
+    height: auto;
+    overflow: visible;
 }
 
 .mobile-product-layout {
@@ -403,18 +405,28 @@
 
 /* Mobile & Tablet Specific Adjustments (hanya untuk halaman dengan .mobile-product-layout) */
 @media (max-width: 1024px) {
+    html:has(.mobile-product-layout),
     body:has(.mobile-product-layout) {
         background-color: #ffffff !important;
+        height: auto !important;
+        min-height: 100% !important;
+        overflow-x: clip !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
     }
 
     body:has(.mobile-product-layout) .main-content {
-        padding: 0 0 calc(140px + env(safe-area-inset-bottom, 0px)) 0 !important;
+        padding: 0 0 calc(156px + env(safe-area-inset-bottom, 0px)) 0 !important;
         margin-left: 0 !important;
         margin-top: 0 !important;
         background: #ffffff !important;
-        min-height: 100vh !important;
+        height: auto !important;
+        min-height: 100dvh !important;
         width: 100% !important;
         max-width: 100% !important;
+        overflow: visible !important;
+        touch-action: pan-y;
     }
 
     #modalMobileKelolaSatuan .table-responsive table {
@@ -591,10 +603,12 @@
         padding: 8px 14px 10px 14px;
         background: #ffffff;
         overflow-x: auto;
+        overflow-y: hidden;
         white-space: nowrap;
         scrollbar-width: none;
         /* Firefox */
         -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
         border-bottom: 1px solid #f1f5f9;
     }
 
@@ -635,7 +649,8 @@
     /* Product List */
     .mobile-product-list {
         background: #ffffff;
-        padding: 0 16px 100px 16px;
+        padding: 0 16px 12px 16px;
+        touch-action: pan-y;
     }
 
     .mobile-prod-item {
