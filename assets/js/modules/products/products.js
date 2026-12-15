@@ -961,6 +961,10 @@ function renderPaginationControls(p) {
     if (mobileSummary) mobileSummary.textContent = `Hal ${p.page}/${p.total_pages} (${p.total})`;
     if (mobilePrev) mobilePrev.disabled = p.page <= 1;
     if (mobileNext) mobileNext.disabled = p.page >= p.total_pages;
+    const perPageSel = document.getElementById('perPageSelect');
+    if (perPageSel && String(perPageSel.value) !== String(p.per_page)) perPageSel.value = String(p.per_page);
+    const mobPerPageSel = document.getElementById('mobilePerPageSelect');
+    if (mobPerPageSel && String(mobPerPageSel.value) !== String(p.per_page)) mobPerPageSel.value = String(p.per_page);
 
     if (desktopList) {
         const cur = Number(p.page || 1);
@@ -1511,9 +1515,104 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Mobile search input & clear button
+    // Mobile search input, filter, sort & pagination
     const mobileSearchInput = document.getElementById('mobileProductSearch');
     const btnMobileSearchClear = document.getElementById('btnMobileSearchClear');
+    const btnMobileBarcodeScan = document.getElementById('btnMobileBarcodeScan');
+    const desktopScanBtn = document.getElementById('btnScanProductSearch');
+    const productSearchInput = document.getElementById('productSearchInput');
+
+    const mobilePerPageSelect = document.getElementById('mobilePerPageSelect');
+    if (mobilePerPageSelect) {
+        mobilePerPageSelect.addEventListener('change', function() {
+            const val = parseInt(this.value, 10) || 50;
+            if (perPageSelect) perPageSelect.value = String(val);
+            fetchProductsPage({ page: 1, per_page: val });
+        });
+    }
+
+    const mobilePrevBtn = document.getElementById('mobilePrevPageBtn');
+    if (mobilePrevBtn) {
+        mobilePrevBtn.addEventListener('click', function() {
+            const cur = Number((window.POS_PRODUCTS_STATE && window.POS_PRODUCTS_STATE.page) || 1);
+            goToProductsPage(cur - 1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    }
+
+    const mobileNextBtn = document.getElementById('mobileNextPageBtn');
+    if (mobileNextBtn) {
+        mobileNextBtn.addEventListener('click', function() {
+            const cur = Number((window.POS_PRODUCTS_STATE && window.POS_PRODUCTS_STATE.page) || 1);
+            goToProductsPage(cur + 1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    }
+
+    const mobileSortList = document.getElementById('mobileSortOptionsList');
+    if (mobileSortList) {
+        mobileSortList.addEventListener('click', function(e) {
+            const optBtn = e.target.closest('[data-sort]');
+            if (!optBtn) return;
+            e.preventDefault();
+            const sortVal = optBtn.getAttribute('data-sort') || 'terbaru';
+            mobileSortList.querySelectorAll('[data-sort]').forEach(el => el.classList.remove('fw-bold', 'text-primary'));
+            optBtn.classList.add('fw-bold', 'text-primary');
+            if (sortProdukEl) sortProdukEl.value = sortVal;
+            fetchProductsPage({ page: 1, sort: sortVal });
+            const mSortEl = document.getElementById('modalMobileSort');
+            if (mSortEl && typeof bootstrap !== 'undefined') {
+                const inst = bootstrap.Modal.getInstance(mSortEl);
+                if (inst) inst.hide();
+            }
+        });
+    }
+
+    const mobileFilterForm = document.getElementById('mobileFilterForm');
+    if (mobileFilterForm) {
+        mobileFilterForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const katVal = document.getElementById('mobileFilterKategori')?.value || '';
+            const statusVal = document.getElementById('mobileFilterStatus')?.value || '';
+            activeMobileKategoriId = katVal;
+            document.querySelectorAll('#mobileCategoryScroll .mobile-pill').forEach(pill => {
+                const pId = pill.getAttribute('data-kategori-id') || '';
+                pill.classList.toggle('active', pId === activeMobileKategoriId);
+            });
+            if (kategoriFilterEl) kategoriFilterEl.value = katVal;
+            fetchProductsPage({ page: 1, kategori_filter: katVal, status_filter: statusVal });
+            const mFilterEl = document.getElementById('modalMobileFilter');
+            if (mFilterEl && typeof bootstrap !== 'undefined') {
+                const inst = bootstrap.Modal.getInstance(mFilterEl);
+                if (inst) inst.hide();
+            }
+        });
+    }
+
+    const btnMobileResetFilter = document.getElementById('btnMobileResetFilter');
+    if (btnMobileResetFilter) {
+        btnMobileResetFilter.addEventListener('click', function(e) {
+            e.preventDefault();
+            const katEl = document.getElementById('mobileFilterKategori');
+            const stEl = document.getElementById('mobileFilterStatus');
+            if (katEl) katEl.value = '';
+            if (stEl) stEl.value = '';
+            activeMobileKategoriId = '';
+            document.querySelectorAll('#mobileCategoryScroll .mobile-pill').forEach(pill => {
+                pill.classList.toggle('active', (pill.getAttribute('data-kategori-id') || '') === '');
+            });
+            if (kategoriFilterEl) kategoriFilterEl.value = '';
+            if (mobileSearchInput) mobileSearchInput.value = '';
+            if (productSearchInput) productSearchInput.value = '';
+            if (btnMobileSearchClear) btnMobileSearchClear.style.display = 'none';
+            fetchProductsPage({ page: 1, q: '', kategori_filter: '', status_filter: '', sort: 'terbaru' });
+            const mFilterEl = document.getElementById('modalMobileFilter');
+            if (mFilterEl && typeof bootstrap !== 'undefined') {
+                const inst = bootstrap.Modal.getInstance(mFilterEl);
+                if (inst) inst.hide();
+            }
+        });
+    }
 
     if (mobileSearchInput) {
         if (mobileSearchInput.value.trim() !== '') {
@@ -1551,11 +1650,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
-
-    // Barcode scanner sync desktop <-> mobile
-    const btnMobileBarcodeScan = document.getElementById('btnMobileBarcodeScan');
-    const desktopScanBtn = document.getElementById('btnScanProductSearch');
-    const productSearchInput = document.getElementById('productSearchInput');
 
     if (btnMobileBarcodeScan && desktopScanBtn) {
         btnMobileBarcodeScan.addEventListener('click', function() {

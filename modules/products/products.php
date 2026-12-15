@@ -408,13 +408,20 @@ if (!function_exists('getProductInitials')) {
                 </div>
             </div>
 
-            <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-white border-top" id="mobilePaginationBar">
-                <div class="small text-muted" id="mobilePageSummary">
-                    Hal <?php echo (int)$pagination['page']; ?>/<?php echo (int)$pagination['total_pages']; ?> (<?php echo (int)$pagination['total']; ?>)
+            <div class="d-flex justify-content-between align-items-center gap-2 px-3 py-2 bg-white border-top" id="mobilePaginationBar">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="small text-muted" id="mobilePageSummary">
+                        Hal <?php echo (int)$pagination['page']; ?>/<?php echo (int)$pagination['total_pages']; ?> (<?php echo (int)$pagination['total']; ?>)
+                    </span>
+                    <select class="form-select form-select-sm" id="mobilePerPageSelect" style="width: auto; font-size: 12px; padding: 2px 24px 2px 8px;">
+                        <option value="25" <?php echo ((int)$pagination['per_page'] === 25) ? 'selected' : ''; ?>>25</option>
+                        <option value="50" <?php echo ((int)$pagination['per_page'] === 50) ? 'selected' : ''; ?>>50</option>
+                        <option value="100" <?php echo ((int)$pagination['per_page'] === 100) ? 'selected' : ''; ?>>100</option>
+                    </select>
                 </div>
                 <div class="btn-group btn-group-sm" id="mobilePaginationButtons">
-                    <button type="button" class="btn btn-outline-secondary" id="mobilePrevPageBtn" onclick="goToProductsPage((window.POS_PRODUCTS_STATE?.page || 1) - 1)"><i class="fas fa-chevron-left"></i></button>
-                    <button type="button" class="btn btn-outline-secondary" id="mobileNextPageBtn" onclick="goToProductsPage((window.POS_PRODUCTS_STATE?.page || 1) + 1)"><i class="fas fa-chevron-right"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" id="mobilePrevPageBtn"><i class="fas fa-chevron-left"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" id="mobileNextPageBtn"><i class="fas fa-chevron-right"></i></button>
                 </div>
             </div>
 
@@ -1039,26 +1046,26 @@ if (!function_exists('getProductInitials')) {
                     <h6 class="mb-0 fw-bold" style="color: var(--pos-mobile-brand);"><i class="fas fa-sort-amount-down-alt me-2"></i>Urutkan Produk</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="p-2">
-                    <a href="?sort=terbaru<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (!isset($_GET['sort']) || $_GET['sort'] === 'terbaru') ? 'fw-bold text-primary' : ''; ?>">
+                <div class="p-2" id="mobileSortOptionsList">
+                    <a href="?sort=terbaru" data-sort="terbaru" class="sheet-option-btn <?php echo (!isset($_GET['sort']) || $_GET['sort'] === 'terbaru') ? 'fw-bold text-primary' : ''; ?>">
                         <i class="fas fa-clock"></i> <span>Terbaru (Default)</span>
                     </a>
-                    <a href="?sort=nama<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'nama') ? 'fw-bold text-primary' : ''; ?>">
+                    <a href="?sort=nama" data-sort="nama" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'nama') ? 'fw-bold text-primary' : ''; ?>">
                         <i class="fas fa-sort-alpha-down"></i> <span>Nama A - Z</span>
                     </a>
-                    <a href="?sort=nama_desc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'nama_desc') ? 'fw-bold text-primary' : ''; ?>">
+                    <a href="?sort=nama_desc" data-sort="nama_desc" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'nama_desc') ? 'fw-bold text-primary' : ''; ?>">
                         <i class="fas fa-sort-alpha-up"></i> <span>Nama Z - A</span>
                     </a>
-                    <a href="?sort=stok_desc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'stok_desc') ? 'fw-bold text-primary' : ''; ?>">
+                    <a href="?sort=stok_desc" data-sort="stok_desc" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'stok_desc') ? 'fw-bold text-primary' : ''; ?>">
                         <i class="fas fa-boxes"></i> <span>Stok Terbanyak</span>
                     </a>
-                    <a href="?sort=stok_asc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'stok_asc') ? 'fw-bold text-primary' : ''; ?>">
+                    <a href="?sort=stok_asc" data-sort="stok_asc" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'stok_asc') ? 'fw-bold text-primary' : ''; ?>">
                         <i class="fas fa-box"></i> <span>Stok Terendah</span>
                     </a>
-                    <a href="?sort=harga_desc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'harga_desc') ? 'fw-bold text-primary' : ''; ?>">
+                    <a href="?sort=harga_desc" data-sort="harga_desc" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'harga_desc') ? 'fw-bold text-primary' : ''; ?>">
                         <i class="fas fa-tags"></i> <span>Harga Tertinggi</span>
                     </a>
-                    <a href="?sort=harga_asc<?php echo !empty($selected_kategori) ? '&kategori_filter='.$selected_kategori : ''; ?><?php echo isset($_GET['q']) ? '&q='.urlencode($_GET['q']) : ''; ?>" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'harga_asc') ? 'fw-bold text-primary' : ''; ?>">
+                    <a href="?sort=harga_asc" data-sort="harga_asc" class="sheet-option-btn <?php echo (isset($_GET['sort']) && $_GET['sort'] === 'harga_asc') ? 'fw-bold text-primary' : ''; ?>">
                         <i class="fas fa-tag"></i> <span>Harga Terendah</span>
                     </a>
                 </div>
@@ -1075,7 +1082,7 @@ if (!function_exists('getProductInitials')) {
                     <h6 class="mb-0 fw-bold" style="color: var(--pos-mobile-brand);"><i class="fas fa-filter me-2"></i>Filter Produk</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <form method="get" action="" class="p-3">
+                <form method="get" action="" id="mobileFilterForm" class="p-3">
                     <?php if (isset($_GET['sort'])): ?>
                         <input type="hidden" name="sort" value="<?php echo htmlspecialchars($_GET['sort']); ?>">
                     <?php endif; ?>
@@ -1085,7 +1092,7 @@ if (!function_exists('getProductInitials')) {
 
                     <div class="mb-3">
                         <label class="form-label fw-bold" style="font-size: 13px;">Kategori</label>
-                        <select class="form-select form-select-sm" name="kategori_filter">
+                        <select class="form-select form-select-sm" name="kategori_filter" id="mobileFilterKategori">
                             <option value="">-- Semua Kategori --</option>
                             <?php foreach ($categories_list as $kat): ?>
                                 <option value="<?php echo $kat['id']; ?>" <?php echo ($selected_kategori == $kat['id']) ? 'selected' : ''; ?>>
@@ -1097,7 +1104,7 @@ if (!function_exists('getProductInitials')) {
 
                     <div class="mb-3">
                         <label class="form-label fw-bold" style="font-size: 13px;">Status Produk</label>
-                        <select class="form-select form-select-sm" name="status_filter">
+                        <select class="form-select form-select-sm" name="status_filter" id="mobileFilterStatus">
                             <option value="">-- Semua Status --</option>
                             <option value="1" <?php echo (isset($_GET['status_filter']) && $_GET['status_filter'] === '1') ? 'selected' : ''; ?>>Aktif Saja</option>
                             <option value="0" <?php echo (isset($_GET['status_filter']) && $_GET['status_filter'] === '0') ? 'selected' : ''; ?>>Nonaktif Saja</option>
@@ -1105,7 +1112,7 @@ if (!function_exists('getProductInitials')) {
                     </div>
 
                     <div class="d-flex gap-2 pt-2">
-                        <a href="products.php" class="btn btn-outline-secondary btn-sm flex-fill">Reset Filter</a>
+                        <a href="products.php" id="btnMobileResetFilter" class="btn btn-outline-secondary btn-sm flex-fill">Reset Filter</a>
                         <button type="submit" class="btn btn-primary btn-sm flex-fill">Terapkan Filter</button>
                     </div>
                 </form>
@@ -1265,7 +1272,7 @@ if (!function_exists('getProductInitials')) {
             'sort' => $sort
         ], JSON_UNESCAPED_UNICODE); ?>;
     </script>
-    <script src="../../assets/js/modules/products/products.js?v=20261214d"></script>
+    <script src="../../assets/js/modules/products/products.js?v=20261215a"></script>
     <!-- Barcode Scanner Dependencies & Implementation -->
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
