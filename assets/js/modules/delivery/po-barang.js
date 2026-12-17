@@ -166,19 +166,101 @@ function extractKgFromName(productName) {
     return match ? parseFloat(match[1]) : null;
 }
 
-function fetchProdukList() {
-    if (Array.isArray(globalProdukList) && globalProdukList.length > 0) {
-        return Promise.resolve(globalProdukList);
+const poCatalogState = {
+    items: [],
+    q: '',
+    limit: 25,
+    offset: 0,
+    total: 0,
+    hasMore: false,
+    isLoading: false,
+    seq: 0
+};
+let poSearchTimer = null;
+let poSearchController = null;
+
+function upsertPoCatalogCache(p) {
+    if (!p || !p.id) return;
+    if (!Array.isArray(globalProdukList)) globalProdukList = [];
+    const idx = globalProdukList.findIndex(x => Number(x.id) === Number(p.id));
+    if (idx >= 0) globalProdukList[idx] = p;
+    else globalProdukList.push(p);
+    window.globalProdukList = globalProdukList;
+
+    const $select = $('#entryPoProductSelect');
+    if ($select.length > 0 && $select.find(`option[value="${p.id}"]`).length === 0) {
+        $select.append(
+            $('<option>', { value: p.id, text: p.nama + (p.kode ? ' (' + p.kode + ')' : '') })
+                .attr('data-name', p.nama)
+                .attr('data-kode', p.kode || '')
+                .attr('data-modal', parseNumber(p.harga_modal, 0))
+        );
     }
-    return $.ajax({
-        url: 'api/get_produk_list.php',
-        type: 'GET',
-        dataType: 'json'
-    }).then(function (data) {
-        globalProdukList = Array.isArray(data) ? data : [];
-        window.globalProdukList = globalProdukList;
-        return globalProdukList;
+}
+
+async function fetchPoCatalogPage(opts) {
+    const options = opts || {};
+    const isReset = !!options.reset;
+    if (options.q !== undefined) poCatalogState.q = String(options.q || '').trim();
+
+    if (!isReset && (!poCatalogState.hasMore || poCatalogState.isLoading)) {
+        return poCatalogState.items;
+    }
+    if (isReset) {
+        poCatalogState.offset = 0;
+        poCatalogState.items = [];
+        poCatalogState.hasMore = true;
+        if (poSearchController && typeof poSearchController.abort === 'function') {
+            poSearchController.abort();
+        }
+    }
+
+    poCatalogState.isLoading = true;
+    const reqSeq = ++poCatalogState.seq;
+    poSearchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+    const params = new URLSearchParams({
+        mode: 'search',
+        limit: String(poCatalogState.limit),
+        offset: String(poCatalogState.offset),
+        q: poCatalogState.q
     });
+
+    try {
+        const fetchOpts = { cache: 'no-store' };
+        if (poSearchController) fetchOpts.signal = poSearchController.signal;
+        const res = await fetch('api/get_produk_list.php?' + params.toString(), fetchOpts);
+        const data = await res.json();
+        if (reqSeq !== poCatalogState.seq) return poCatalogState.items;
+        if (data && data.success && Array.isArray(data.items)) {
+            const seen = new Set(poCatalogState.items.map(x => String(x.id)));
+            data.items.forEach(p => {
+                upsertPoCatalogCache(p);
+                if (!seen.has(String(p.id))) {
+                    seen.add(String(p.id));
+                    poCatalogState.items.push(p);
+                }
+            });
+            poCatalogState.offset = typeof data.next_offset === 'number' ? data.next_offset : poCatalogState.items.length;
+            poCatalogState.total = typeof data.total === 'number' ? data.total : poCatalogState.items.length;
+            poCatalogState.hasMore = !!data.has_more;
+        }
+    } catch (err) {
+        if (err && err.name === 'AbortError') return poCatalogState.items;
+    } finally {
+        if (reqSeq === poCatalogState.seq) {
+            poCatalogState.isLoading = false;
+            renderMobilePoCatalog();
+        }
+    }
+    return poCatalogState.items;
+}
+
+function fetchProdukList() {
+    if (poCatalogState.items.length > 0) {
+        return Promise.resolve(poCatalogState.items);
+    }
+    return fetchPoCatalogPage({ reset: true, q: '' });
 }
 
 $(document).ready(function () {
@@ -204,23 +286,8 @@ $(document).ready(function () {
         }
     }
 
-    // Populate hidden entry select
-    fetchProdukList().then(function (products) {
-        const $select = $('#entryPoProductSelect');
-        $select.find('option:not(:first)').remove();
-        products.forEach(function (p) {
-            $select.append(
-                $('<option>', {
-                    value: p.id,
-                    text: p.nama + (p.kode ? ' (' + p.kode + ')' : '')
-                })
-                    .attr('data-name', p.nama)
-                    .attr('data-kode', p.kode || '')
-                    .attr('data-modal', parseNumber(p.harga_modal, 0))
-            );
-        });
-        renderMobilePoCatalog();
-    });
+    // Load initial 25 products (no full-table load)
+    fetchPoCatalogPage({ reset: true, q: '' });
 
     // Setup Typeahead Search for Add Product
     setupProductTypeahead();
@@ -299,41 +366,68 @@ function setupProductTypeahead() {
     const $suggestions = $('#entryPoSuggestions');
     const $select = $('#entryPoProductSelect');
 
-    function renderSuggestions(query) {
-        const q = (query || '').toLowerCase().trim();
-        fetchProdukList().then(function (products) {
-            let matches = products.filter(function (p) {
-                const name = (p.nama || '').toLowerCase();
-                const kode = (p.kode || '').toLowerCase();
-                const kodeBar = (p.kode_bar || '').toLowerCase();
-                return !q || name.includes(q) || kode.includes(q) || kodeBar.includes(q);
-            });
+    function drawSuggestionsHtml() {
+        const matches = poCatalogState.items || [];
+        if (matches.length === 0) {
+            const msg = poCatalogState.isLoading
+                ? '<i class="fas fa-spinner fa-spin me-1"></i> Mencari produk...'
+                : 'Produk tidak ditemukan';
+            $suggestions.html(`<div class="list-group-item text-muted py-2 small">${msg}</div>`).show();
+            return;
+        }
 
-            if (matches.length === 0) {
-                $suggestions.html('<div class="list-group-item text-muted py-2 small">Produk tidak ditemukan</div>').show();
-                return;
-            }
+        let html = matches.map(function (p) {
+            const kode = p.kode ? `[${p.kode}] ` : '';
+            const modal = p.harga_modal ? ` - Modal: Rp ${formatCurrency(p.harga_modal)}` : '';
+            const safeName = $('<div>').text(p.nama || '').html();
+            return `<a href="#" class="list-group-item list-group-item-action py-2 px-3 small po-entry-sug-item" data-id="${p.id}" data-name="${safeName}">
+                <div class="fw-bold text-dark">${kode}${safeName}</div>
+                <small class="text-muted">${modal}</small>
+            </a>`;
+        }).join('');
 
-            let html = '';
-            matches.slice(0, 30).forEach(function (p) {
-                const kode = p.kode ? `[${p.kode}] ` : '';
-                const modal = p.harga_modal ? ` - Modal: Rp ${formatCurrency(p.harga_modal)}` : '';
-                html += `<a href="#" class="list-group-item list-group-item-action py-2 px-3 small po-entry-sug-item" data-id="${p.id}" data-name="${p.nama}">
-                    <div class="fw-bold text-dark">${kode}${p.nama}</div>
-                    <small class="text-muted">${modal}</small>
-                </a>`;
-            });
-            $suggestions.html(html).show();
-        });
+        if (poCatalogState.isLoading) {
+            html += '<div class="list-group-item text-center text-muted py-2 small"><i class="fas fa-spinner fa-spin me-1"></i> Memuat...</div>';
+        } else if (poCatalogState.hasMore) {
+            html += `<button type="button" class="list-group-item list-group-item-action text-center text-primary fw-semibold py-2 small" id="btnPoLoadMoreDesktop">Muat lebih banyak (${matches.length}/${poCatalogState.total})</button>`;
+        }
+        $suggestions.html(html).show();
+    }
+
+    function renderSuggestions(query, forceFetch) {
+        const q = (query || '').trim();
+        if (!forceFetch && poCatalogState.q === q && poCatalogState.items.length > 0) {
+            drawSuggestionsHtml();
+            return;
+        }
+        $suggestions.html('<div class="list-group-item text-muted py-2 small"><i class="fas fa-spinner fa-spin me-1"></i> Mencari produk...</div>').show();
+        fetchPoCatalogPage({ reset: true, q: q }).then(drawSuggestionsHtml);
     }
 
     $searchInput.on('input', function () {
-        renderSuggestions($(this).val());
+        const q = $(this).val().trim();
+        clearTimeout(poSearchTimer);
+        poSearchTimer = setTimeout(function () {
+            renderSuggestions(q, true);
+        }, 300);
     });
 
     $searchInput.on('focus click', function () {
         this.select();
-        renderSuggestions($(this).val());
+        renderSuggestions($(this).val(), false);
+    });
+
+    $suggestions.on('scroll', function () {
+        if (poCatalogState.isLoading || !poCatalogState.hasMore) return;
+        if (this.scrollTop + this.clientHeight >= this.scrollHeight - 80) {
+            fetchPoCatalogPage({ reset: false }).then(drawSuggestionsHtml);
+        }
+    });
+
+    $suggestions.on('click', '#btnPoLoadMoreDesktop', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        fetchPoCatalogPage({ reset: false }).then(drawSuggestionsHtml);
     });
 
     $searchInput.on('keydown', function (e) {
@@ -896,26 +990,34 @@ $(function () {
                 if (mob && mob.offsetParent !== null) return mob;
                 return document.getElementById('entryPoSearchInput');
             },
-            onScan: function (barcode, _res, meta) {
+            onScan: async function (barcode, _res, meta) {
                 const cleanCode = (barcode || '').trim().toLowerCase();
                 if (!cleanCode) return;
-                fetchProdukList().then(function (products) {
-                    const matched = (products || []).find(function (p) {
-                        const bCode = (p.kode_bar || '').toLowerCase();
-                        const kCode = (p.kode || '').toLowerCase();
-                        return bCode === cleanCode || kCode === cleanCode;
-                    });
-
-                    if (matched) {
-                        lastPoScanMatched = true;
-                        selectPoProductObj(matched);
-                    } else {
-                        lastPoScanMatched = false;
-                        const warn = () => alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
-                        if (meta && typeof meta.runAfterClose === 'function') meta.runAfterClose(warn);
-                        else warn();
-                    }
+                let matched = (globalProdukList || []).find(function (p) {
+                    const bCode = (p.kode_bar || '').toLowerCase();
+                    const kCode = (p.kode || '').toLowerCase();
+                    return bCode === cleanCode || kCode === cleanCode;
                 });
+                if (!matched) {
+                    try {
+                        const res = await fetch('api/get_produk_list.php?mode=search&limit=1&barcode=' + encodeURIComponent(barcode.trim()), { cache: 'no-store' });
+                        const data = await res.json();
+                        if (data && data.success && Array.isArray(data.items) && data.items.length > 0) {
+                            matched = data.items[0];
+                            upsertPoCatalogCache(matched);
+                        }
+                    } catch (e) {}
+                }
+
+                if (matched) {
+                    lastPoScanMatched = true;
+                    selectPoProductObj(matched);
+                } else {
+                    lastPoScanMatched = false;
+                    const warn = () => alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                    if (meta && typeof meta.runAfterClose === 'function') meta.runAfterClose(warn);
+                    else warn();
+                }
             }
         });
     });
@@ -963,13 +1065,31 @@ function focusMobilePoEl(id) {
     }
 }
 
+let poMobileSearchTimer = null;
+$(document).on('input', '#mobilePoCatalogSearch', function () {
+    const q = $(this).val().trim();
+    clearTimeout(poMobileSearchTimer);
+    if (!q) {
+        renderMobilePoCatalog();
+        return;
+    }
+    poMobileSearchTimer = setTimeout(function () {
+        fetchPoCatalogPage({ reset: true, q: q });
+    }, 300);
+});
+
+$(document).on('click', '#btnPoLoadMoreMobile', function (e) {
+    e.preventDefault();
+    fetchPoCatalogPage({ reset: false });
+});
+
 function renderMobilePoCatalog() {
     const wrap = document.getElementById('mobilePoCatalogWrap');
     const grid = document.getElementById('mobilePoCatalogGrid');
     const countEl = document.getElementById('mobilePoCatalogCount');
     if (!grid) return;
 
-    const q = ($('#mobilePoCatalogSearch').val() || '').toLowerCase().trim();
+    const q = ($('#mobilePoCatalogSearch').val() || '').trim();
     const selectedId = String($('#entryPoProductSelect').val() || $('#entryPoSearchInput').data('selected-id') || '');
 
     if (!q) {
@@ -981,32 +1101,18 @@ function renderMobilePoCatalog() {
 
     if (wrap) wrap.style.display = 'block';
 
-    if (!Array.isArray(globalProdukList) || globalProdukList.length === 0) {
-        grid.innerHTML = '<div class="text-center text-muted small py-2">Memuat daftar produk...</div>';
-        fetchProdukList().then(function () {
-            renderMobilePoCatalog();
-        }).catch(function () {
-            grid.innerHTML = '<div class="text-center text-danger small py-2">Gagal memuat daftar produk</div>';
-        });
-        return;
-    }
+    const items = poCatalogState.items || [];
+    if (countEl) countEl.textContent = String(poCatalogState.total || items.length);
 
-    const filtered = globalProdukList.filter(p => {
-        return (p.nama || '').toLowerCase().includes(q)
-            || (p.kode || '').toLowerCase().includes(q)
-            || (p.kode_bar || '').toLowerCase().includes(q);
-    });
-
-    if (countEl) countEl.textContent = String(filtered.length);
-
-    const visible = filtered.slice(0, 30);
-    if (visible.length === 0) {
-        grid.innerHTML = '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
+    if (items.length === 0) {
+        grid.innerHTML = poCatalogState.isLoading
+            ? '<div class="text-center text-muted small py-2"><i class="fas fa-spinner fa-spin me-1"></i> Mencari produk...</div>'
+            : '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
         return;
     }
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
-    grid.innerHTML = visible.map(p => {
+    let html = items.map(p => {
         const isSel = String(p.id) === selectedId;
         const modal = parseNumber(p.harga_modal, 0);
         const stok = parseNumber(p.stok, 0);
@@ -1021,4 +1127,12 @@ function renderMobilePoCatalog() {
             </button>
         `;
     }).join('');
+
+    if (poCatalogState.isLoading) {
+        html += '<div class="text-center text-muted small py-2"><i class="fas fa-spinner fa-spin me-1"></i> Memuat...</div>';
+    } else if (poCatalogState.hasMore) {
+        html += `<button type="button" class="btn btn-sm btn-outline-primary w-100 mt-1" id="btnPoLoadMoreMobile">Muat lebih banyak (${items.length}/${poCatalogState.total})</button>`;
+    }
+
+    grid.innerHTML = html;
 }

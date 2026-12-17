@@ -597,46 +597,6 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                         </div>
                                         <select class="form-control d-none" id="productSelect">
                                             <option value="">-- Pilih Produk --</option>
-                                            <?php
-                                              // Some installations may not have 'berat_kg' column in 'satuan' table.
-                                              // Check and include it only if present.
-                                              $berat_select = '';
-                                              $colCheckBerat = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
-                                              if ($colCheckBerat && $colCheckBerat->num_rows > 0) {
-                                                  $berat_select = ", s.berat_kg";
-                                              }
-
-                                              $sql = "SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_beli, p.harga_jual, p.satuan_default,
-                                                        p.pajak_pembelian_mode, p.pajak_pembelian_persen, p.harga_beli_inklusif_pajak,
-                                                        p.harga_modal_sebelum_pajak, p.nominal_pajak_modal, p.harga_modal_setelah_pajak,
-                                                        ps.id as ps_id, ps.harga_jual as ms_harga,
-                                                        s.nama_satuan, COALESCE(ps.konversi_override, s.konversi, 1) AS konversi" . $berat_select . "\n"
-                                                     . "FROM produk p\n"
-                                                     . "LEFT JOIN produk_satuan ps ON ps.produk_id = p.id AND ps.is_default = 1\n"
-                                                     . "LEFT JOIN satuan s ON s.id = ps.satuan_id\n"
-                                                     . "WHERE (p.is_bundle = 0 OR p.is_bundle IS NULL)\n"
-                                                     . "ORDER BY p.nama";
-                                            $result = $conn->query($sql);
-                                            if ($result && $result->num_rows > 0) {
-                                                while($row = $result->fetch_assoc()) {
-                                                    $ms_harga = $row["ms_harga"] ?? '';
-                                                    $ms_unit = $row["nama_satuan"] ?? '';
-                                                    $ms_konv = $row["konversi"] ?? '';
-                                                    $ps_id = $row["ps_id"] ?? '';
-                                                    $default_unit = trim($row["satuan_default"] ?? '');
-                                                    $unitInfo = $ms_unit ? $ms_unit : ($default_unit !== '' ? $default_unit : 'Satuan terkecil');
-                                                    $bKode = htmlspecialchars($row["kode"] ?? '');
-                                                    $bBarcode = htmlspecialchars($row["kode_bar"] ?? '');
-                                                    $pTaxMode = htmlspecialchars($row["pajak_pembelian_mode"] ?? 'inherit');
-                                                    $pTaxPct = $row["pajak_pembelian_persen"] !== null ? htmlspecialchars($row["pajak_pembelian_persen"]) : '';
-                                                    $pTaxIncl = $row["harga_beli_inklusif_pajak"] !== null ? (int)$row["harga_beli_inklusif_pajak"] : '';
-                                                    $rawCost = ((float)($row["harga_modal_sebelum_pajak"] ?? 0) > 0 && ($row["pajak_pembelian_mode"] ?? 'inherit') !== 'exempt')
-                                                        ? $row["harga_modal_sebelum_pajak"]
-                                                        : $row["harga_beli"];
-                                                    echo "<option value='" . $row["id"] . "' data-kode='" . $bKode . "' data-barcode='" . $bBarcode . "' data-name='" . htmlspecialchars($row["nama"]) . "' data-cost='" . $rawCost . "' data-sell='" . $row["harga_jual"] . "' data-msprice='" . $ms_harga . "' data-msunit='" . htmlspecialchars($ms_unit) . "' data-mskonv='" . $ms_konv . "' data-psid='" . $ps_id . "' data-unit='" . htmlspecialchars($unitInfo) . "' data-beratkg='" . ($row["berat_kg"] ?? '') . "' data-pajak-mode='" . $pTaxMode . "' data-pajak-persen='" . $pTaxPct . "' data-pajak-incl='" . $pTaxIncl . "'>" . htmlspecialchars($row["nama"]) . "</option>";
-                                                }
-                                            }
-                                            ?>
                                         </select>
                                     </div>
                                     <div class="col-6 col-md-2">
@@ -1539,7 +1499,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 if (mobSearch && mobSearch.offsetParent !== null) return mobSearch;
                                 return document.getElementById('productSearchInput');
                             },
-                            onScan: function(barcode, _res, meta) {
+                            onScan: async function(barcode, _res, meta) {
                                 const cleanBarcode = (barcode || '').trim().toLowerCase();
                                 const selectEl = document.getElementById('productSelect');
                                 if (!selectEl) return;
@@ -1553,6 +1513,16 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                         matchedOption = opt;
                                         break;
                                     }
+                                }
+
+                                if (!matchedOption && cleanBarcode) {
+                                    try {
+                                        const res = await fetch('../../api/get_produk_list.php?mode=search&exclude_bundle=1&limit=1&barcode=' + encodeURIComponent(barcode.trim()), { cache: 'no-store' });
+                                        const data = await res.json();
+                                        if (data && data.success && Array.isArray(data.items) && data.items.length > 0 && typeof window.upsertPurchaseSelectOption === 'function') {
+                                            matchedOption = window.upsertPurchaseSelectOption(data.items[0]);
+                                        }
+                                    } catch (err) {}
                                 }
 
                                 if (matchedOption) {

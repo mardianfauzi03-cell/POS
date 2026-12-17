@@ -93,20 +93,6 @@ $toko_list = array_values($toko_map);
 natcasesort($toko_list);
 $toko_list = array_values($toko_list);
 
-// Get produk untuk dropdown
-$products = [];
-$product_query = "SELECT id, nama, kode, stok FROM produk";
-if (column_exists('produk', 'is_active')) {
-    $product_query .= " WHERE is_active = 1";
-}
-$product_query .= " ORDER BY nama ASC";
-$product_result = $conn->query($product_query);
-if ($product_result) {
-    while ($row = $product_result->fetch_assoc()) {
-        $products[] = $row;
-    }
-}
-
 // Get filter parameters
 $search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
 $filter_toko_asal = isset($_GET['toko_asal']) ? trim($_GET['toko_asal']) : '';
