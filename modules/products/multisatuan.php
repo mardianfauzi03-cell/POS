@@ -7,6 +7,20 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php'; 
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
+require_once __DIR__ . '/multisatuan_api.php';
+
+$msInitialData = queryPaginatedMultisatuan($conn, [
+    'page' => max(1, intval($_GET['ms_page'] ?? $_GET['page'] ?? 1)),
+    'per_page' => intval($_GET['ms_per_page'] ?? $_GET['per_page'] ?? 25),
+    'q' => trim((string)($_GET['ms_q'] ?? $_GET['q'] ?? '')),
+    'satuan_filter' => intval($_GET['ms_satuan'] ?? 0),
+    'sort' => trim((string)($_GET['ms_sort'] ?? 'nama_asc'))
+]);
+$msInitialItems = $msInitialData['items'];
+$msPagination = $msInitialData['pagination'];
+$msInitialQ = trim((string)($_GET['ms_q'] ?? $_GET['q'] ?? ''));
+$msInitialSatuan = intval($_GET['ms_satuan'] ?? 0);
+$msInitialSort = trim((string)($_GET['ms_sort'] ?? 'nama_asc'));
 
 // Pastikan kolom konversi tersedia di tabel satuan
 try {
@@ -274,6 +288,174 @@ try {
                 </div>
             </div>
         </div>
+
+        <!-- Daftar Harga & Konversi Multisatuan Produk (Server-Side Pagination) -->
+        <div class="card mt-4" id="multisatuanListCard">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h5 class="mb-0"><i class="fas fa-list-alt me-2 text-primary"></i>Daftar Harga &amp; Konversi Multisatuan Produk</h5>
+                <span class="badge bg-primary rounded-pill" id="msListCountBadge">Total: <?php echo number_format((int)$msPagination['total_all'], 0, ',', '.'); ?> data</span>
+            </div>
+            <div class="card-body">
+                <div class="row g-2 align-items-end mb-3">
+                    <div class="col-12 col-md-5">
+                        <label class="form-label small fw-semibold mb-1">Cari Produk / Satuan / Barcode</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                            <input type="text" class="form-control" id="msListSearch" placeholder="Ketik nama produk, kode, barcode, atau satuan..." value="<?php echo htmlspecialchars($msInitialQ); ?>" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary" id="msBtnClearSearch" style="<?php echo $msInitialQ !== '' ? '' : 'display:none;'; ?>" title="Hapus"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Filter Satuan</label>
+                        <select class="form-select form-select-sm" id="msListSatuanFilter">
+                            <option value="0">Semua Satuan</option>
+                            <?php
+                            $satFilterRes = $conn->query("SELECT id, nama_satuan FROM satuan ORDER BY nama_satuan ASC");
+                            if ($satFilterRes) {
+                                while ($sf = $satFilterRes->fetch_assoc()) {
+                                    $sel = ($msInitialSatuan === (int)$sf['id']) ? 'selected' : '';
+                                    echo '<option value="' . (int)$sf['id'] . '" ' . $sel . '>' . htmlspecialchars($sf['nama_satuan']) . '</option>';
+                                }
+                            }
+                            ?>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Urutkan</label>
+                        <select class="form-select form-select-sm" id="msListSortFilter">
+                            <option value="nama_asc" <?php echo $msInitialSort === 'nama_asc' ? 'selected' : ''; ?>>Nama (A - Z)</option>
+                            <option value="nama_desc" <?php echo $msInitialSort === 'nama_desc' ? 'selected' : ''; ?>>Nama (Z - A)</option>
+                            <option value="harga_desc" <?php echo $msInitialSort === 'harga_desc' ? 'selected' : ''; ?>>Harga Tertinggi</option>
+                            <option value="harga_asc" <?php echo $msInitialSort === 'harga_asc' ? 'selected' : ''; ?>>Harga Terendah</option>
+                            <option value="konversi_desc" <?php echo $msInitialSort === 'konversi_desc' ? 'selected' : ''; ?>>Konversi Terbesar</option>
+                            <option value="terbaru" <?php echo $msInitialSort === 'terbaru' ? 'selected' : ''; ?>>Terbaru</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Tampil</label>
+                        <select class="form-select form-select-sm" id="msListPerPage">
+                            <option value="25" <?php echo (int)$msPagination['per_page'] === 25 ? 'selected' : ''; ?>>25 / hal</option>
+                            <option value="50" <?php echo (int)$msPagination['per_page'] === 50 ? 'selected' : ''; ?>>50 / hal</option>
+                            <option value="100" <?php echo (int)$msPagination['per_page'] === 100 ? 'selected' : ''; ?>>100 / hal</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-2 small text-muted">
+                    <span id="msListRangeInfo">
+                        Menampilkan <?php echo (int)$msPagination['from']; ?>–<?php echo (int)$msPagination['to']; ?> dari <?php echo number_format((int)$msPagination['total'], 0, ',', '.'); ?> data
+                    </span>
+                </div>
+
+                <!-- Desktop Table -->
+                <div class="d-none d-md-block">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped table-hover align-middle mb-2">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Produk</th>
+                                    <th>Satuan</th>
+                                    <th class="text-center">Konversi</th>
+                                    <th class="text-end">Harga Jual</th>
+                                    <th>Barcode</th>
+                                    <th class="text-center">Default</th>
+                                    <th class="text-end">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="msDesktopTableBody">
+                                <?php if (empty($msInitialItems)): ?>
+                                    <tr><td colspan="7" class="text-center text-muted py-4">Belum ada data multisatuan produk.</td></tr>
+                                <?php else: ?>
+                                    <?php foreach ($msInitialItems as $it):
+                                        $konvFmt = ($it['konversi_aktif'] == floor($it['konversi_aktif']))
+                                            ? (string)intval($it['konversi_aktif'])
+                                            : rtrim(rtrim(number_format($it['konversi_aktif'], 3, '.', ''), '0'), '.');
+                                    ?>
+                                    <tr>
+                                        <td>
+                                            <div class="fw-semibold"><?php echo htmlspecialchars($it['produk_nama']); ?></div>
+                                            <small class="text-muted"><?php echo htmlspecialchars($it['produk_kode']); ?></small>
+                                        </td>
+                                        <td><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($it['nama_satuan']); ?></span></td>
+                                        <td class="text-center">
+                                            1 <?php echo htmlspecialchars($it['nama_satuan']); ?> = <?php echo $konvFmt; ?> <?php echo htmlspecialchars($it['satuan_default']); ?>
+                                            <?php if ($it['konversi_override'] !== null): ?>
+                                                <span class="badge bg-info text-dark ms-1">Khusus</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end fw-semibold text-primary">Rp <?php echo number_format($it['harga_jual'], 0, ',', '.'); ?></td>
+                                        <td><code><?php echo htmlspecialchars($it['barcode'] !== '' ? $it['barcode'] : '-'); ?></code></td>
+                                        <td class="text-center">
+                                            <?php if ($it['is_default']): ?>
+                                                <span class="badge bg-success">Default</span>
+                                            <?php else: ?>
+                                                <a href="process_produk_satuan.php?action=set_default&id=<?php echo (int)$it['id']; ?>" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;">Jadikan Default</a>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end text-nowrap">
+                                            <button type="button" class="btn btn-warning btn-sm py-0 px-2" onclick='openEditProductUnitModal(<?php echo (int)$it["id"]; ?>, <?php echo (int)$it["produk_id"]; ?>, <?php echo json_encode($it["nama_satuan"]); ?>, <?php echo json_encode($konvFmt); ?>, <?php echo (float)$it["harga_jual"]; ?>, <?php echo json_encode($it["barcode"]); ?>)' title="Edit">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <a href="process_produk_satuan.php?action=delete&id=<?php echo (int)$it['id']; ?>" class="btn btn-danger btn-sm py-0 px-2" onclick="return confirm('Hapus satuan produk ini?');" title="Hapus">
+                                                <i class="fas fa-trash"></i>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2" id="msDesktopPaginationBar">
+                        <span class="small text-muted" id="msDesktopPageSummary">Halaman <?php echo (int)$msPagination['page']; ?> dari <?php echo (int)$msPagination['total_pages']; ?></span>
+                        <ul class="pagination pagination-sm mb-0" id="msDesktopPaginationList"></ul>
+                    </div>
+                </div>
+
+                <!-- Mobile Card List -->
+                <div class="d-block d-md-none">
+                    <div id="msMobileList" class="d-flex flex-column gap-2">
+                        <?php if (empty($msInitialItems)): ?>
+                            <div class="text-center text-muted py-4">Belum ada data multisatuan produk.</div>
+                        <?php else: ?>
+                            <?php foreach ($msInitialItems as $it):
+                                $konvFmt = ($it['konversi_aktif'] == floor($it['konversi_aktif']))
+                                    ? (string)intval($it['konversi_aktif'])
+                                    : rtrim(rtrim(number_format($it['konversi_aktif'], 3, '.', ''), '0'), '.');
+                            ?>
+                            <div class="border rounded-3 p-2 bg-white shadow-sm">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div class="min-w-0">
+                                        <div class="fw-semibold text-truncate"><?php echo htmlspecialchars($it['produk_nama']); ?></div>
+                                        <div class="small text-muted"><?php echo htmlspecialchars($it['produk_kode']); ?> &bull; <?php echo htmlspecialchars($it['nama_satuan']); ?> (×<?php echo $konvFmt; ?> <?php echo htmlspecialchars($it['satuan_default']); ?>)</div>
+                                        <?php if ($it['barcode'] !== ''): ?>
+                                            <div class="small text-muted">Barcode: <code><?php echo htmlspecialchars($it['barcode']); ?></code></div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="text-end flex-shrink-0">
+                                        <div class="fw-bold text-primary">Rp <?php echo number_format($it['harga_jual'], 0, ',', '.'); ?></div>
+                                        <?php if ($it['is_default']): ?><span class="badge bg-success">Default</span><?php endif; ?>
+                                    </div>
+                                </div>
+                                <div class="d-flex gap-2 mt-2 pt-2 border-top justify-content-end">
+                                    <?php if (!$it['is_default']): ?>
+                                        <a href="process_produk_satuan.php?action=set_default&id=<?php echo (int)$it['id']; ?>" class="btn btn-outline-secondary btn-sm flex-fill">Default</a>
+                                    <?php endif; ?>
+                                    <button type="button" class="btn btn-warning btn-sm flex-fill" onclick='openEditProductUnitModal(<?php echo (int)$it["id"]; ?>, <?php echo (int)$it["produk_id"]; ?>, <?php echo json_encode($it["nama_satuan"]); ?>, <?php echo json_encode($konvFmt); ?>, <?php echo (float)$it["harga_jual"]; ?>, <?php echo json_encode($it["barcode"]); ?>)'><i class="fas fa-edit me-1"></i>Edit</button>
+                                    <a href="process_produk_satuan.php?action=delete&id=<?php echo (int)$it['id']; ?>" class="btn btn-outline-danger btn-sm" onclick="return confirm('Hapus satuan produk ini?');"><i class="fas fa-trash"></i></a>
+                                </div>
+                            </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mt-3" id="msMobilePaginationBar">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="msMobilePrevBtn" <?php echo (int)$msPagination['page'] <= 1 ? 'disabled' : ''; ?>>&laquo; Prev</button>
+                        <span class="small fw-semibold text-muted" id="msMobilePageSummary">Hal <?php echo (int)$msPagination['page']; ?>/<?php echo (int)$msPagination['total_pages']; ?> (<?php echo (int)$msPagination['total']; ?>)</span>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="msMobileNextBtn" <?php echo (int)$msPagination['page'] >= (int)$msPagination['total_pages'] ? 'disabled' : ''; ?>>Next &raquo;</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     </div> <!-- End main-content -->
@@ -490,7 +672,21 @@ try {
     <script src="../../assets/vendor/xlsx/xlsx.min.js"></script>
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
-    <script src="../../assets/js/modules/products/multisatuan.js?v=20261214b"></script>
+    <script>
+        window.POS_MULTISATUAN_STATE = <?php echo json_encode([
+            'page' => (int)$msPagination['page'],
+            'per_page' => (int)$msPagination['per_page'],
+            'total' => (int)$msPagination['total'],
+            'total_all' => (int)$msPagination['total_all'],
+            'total_pages' => (int)$msPagination['total_pages'],
+            'from' => (int)$msPagination['from'],
+            'to' => (int)$msPagination['to'],
+            'q' => $msInitialQ,
+            'satuan_filter' => $msInitialSatuan,
+            'sort' => $msInitialSort
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    </script>
+    <script src="../../assets/js/modules/products/multisatuan.js?v=20261217"></script>
     <script src="../../assets/js/modules/products/multisatuan-excel.js?v=20261214b"></script>
 </body>
 </html>

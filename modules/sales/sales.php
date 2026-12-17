@@ -3652,7 +3652,116 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             return window.innerWidth <= 768 || ('ontouchstart' in window && (window.innerWidth <= 1024));
         }
 
-        // Load products and active discounts from database
+        // Cache & on-demand loaders for fast POS search + full detail hydration
+        window._salesDetailPromises = window._salesDetailPromises || {};
+        window._salesSearchTimer = null;
+        window._salesSearchController = null;
+
+        function upsertSalesProductItem(item) {
+            if (!item || !item.kode) return item;
+            if (!Array.isArray(dataBarang)) dataBarang = [];
+            const idx = dataBarang.findIndex(function(b) {
+                return (b.id && item.id && Number(b.id) === Number(item.id)) || b.kode === item.kode;
+            });
+            if (idx >= 0) {
+                // Never overwrite a hydrated detail object with a lightweight search stub
+                if (dataBarang[idx].has_detail === true && item.has_detail !== true) {
+                    return dataBarang[idx];
+                }
+                dataBarang[idx] = item;
+            } else {
+                dataBarang.push(item);
+            }
+            return item;
+        }
+
+        async function ensureProductDetailLoaded(criteria) {
+            if (!criteria) return null;
+            const lookup = typeof criteria === 'string' ? { kode: criteria } : criteria;
+            const id = lookup.id ? parseInt(lookup.id, 10) : 0;
+            const kode = (lookup.kode || '').trim();
+            const barcode = (lookup.barcode || '').trim();
+
+            const existing = (dataBarang || []).find(function(b) {
+                if (id > 0 && Number(b.id) === id) return true;
+                if (kode && (b.kode === kode || (b.kode_bar || '').toLowerCase() === kode.toLowerCase())) return true;
+                if (barcode && ((b.kode_bar || '').toLowerCase() === barcode.toLowerCase() || (b.kode || '').toLowerCase() === barcode.toLowerCase())) return true;
+                return false;
+            });
+            if (existing && (existing.has_detail === true || (Array.isArray(existing.satuan_list) && existing.satuan_list.length > 0 && existing.tier_rules !== undefined))) {
+                return existing;
+            }
+
+            const cacheKey = id > 0 ? ('id:' + id) : (kode ? ('kode:' + kode) : ('bar:' + barcode));
+            if (window._salesDetailPromises[cacheKey]) {
+                return window._salesDetailPromises[cacheKey];
+            }
+
+            const params = new URLSearchParams();
+            params.set('mode', 'detail');
+            if (id > 0) params.set('id', String(id));
+            else if (kode) params.set('kode', kode);
+            else if (barcode) params.set('barcode', barcode);
+
+            const p = fetch('get_products.php?' + params.toString(), { cache: 'no-store' })
+                .then(function(res) { return res.json(); })
+                .then(function(resp) {
+                    if (resp && resp.success && resp.item) {
+                        return upsertSalesProductItem(resp.item);
+                    }
+                    return null;
+                })
+                .catch(async function() {
+                    const cached = window.POSOfflineSnapshots ? await window.POSOfflineSnapshots.load('catalog_products') : null;
+                    if (Array.isArray(cached)) {
+                        const hit = cached.find(function(b) {
+                            if (id > 0 && Number(b.id) === id) return true;
+                            if (kode && b.kode === kode) return true;
+                            if (barcode && ((b.kode_bar || '').toLowerCase() === barcode.toLowerCase() || (b.kode || '').toLowerCase() === barcode.toLowerCase())) return true;
+                            return false;
+                        });
+                        if (hit) return upsertSalesProductItem(hit);
+                    }
+                    return null;
+                })
+                .finally(function() {
+                    delete window._salesDetailPromises[cacheKey];
+                });
+
+            window._salesDetailPromises[cacheKey] = p;
+            return p;
+        }
+
+        function scheduleSalesServerSearch(term, onResults) {
+            if (window._salesSearchTimer) clearTimeout(window._salesSearchTimer);
+            window._salesSearchTimer = setTimeout(function() {
+                if (window._salesSearchController && typeof window._salesSearchController.abort === 'function') {
+                    window._salesSearchController.abort();
+                }
+                window._salesSearchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const params = new URLSearchParams();
+                params.set('mode', 'search');
+                params.set('q', (term || '').trim());
+                params.set('limit', '15');
+
+                const opts = { cache: 'no-store' };
+                if (window._salesSearchController) opts.signal = window._salesSearchController.signal;
+
+                fetch('get_products.php?' + params.toString(), opts)
+                    .then(function(res) { return res.json(); })
+                    .then(function(resp) {
+                        if (resp && resp.success && Array.isArray(resp.items)) {
+                            resp.items.forEach(upsertSalesProductItem);
+                            if (typeof onResults === 'function') onResults(resp.items);
+                        }
+                    })
+                    .catch(function(err) {
+                        if (err && err.name === 'AbortError') return;
+                    });
+            }, 300);
+        }
+
+        // Load products (lightweight initial batch) and active discounts from database
         $(document).ready(function() {
             // Load cart from localStorage first
             loadCartFromStorage();
@@ -3666,14 +3775,16 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
 
             $.ajax({
-                url: 'get_products.php',
+                url: 'get_products.php?mode=search&limit=20',
                 method: 'GET',
                 dataType: 'json',
-                success: function(data) {
-                    console.log('Products loaded:', data);
-                    dataBarang = data;
-                    if (window.POSOfflineSnapshots && Array.isArray(data)) {
-                        window.POSOfflineSnapshots.save('catalog_products', data);
+                success: async function(resp) {
+                    const initialItems = (resp && Array.isArray(resp.items)) ? resp.items : (Array.isArray(resp) ? resp : []);
+                    dataBarang = initialItems;
+                    // Hydrate any items already in saved cart
+                    if (Array.isArray(cart) && cart.length > 0) {
+                        const uniqKodes = Array.from(new Set(cart.map(function(c) { return c.kode; }).filter(Boolean)));
+                        await Promise.all(uniqKodes.map(function(k) { return ensureProductDetailLoaded({ kode: k }); }));
                     }
                     syncCartSatuanDefaults();
                     recalculateAllCartPrices(false);
@@ -3687,6 +3798,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     if (typeof renderDesktopCartItems === 'function') {
                         renderDesktopCartItems();
                     }
+                    // Refresh full offline snapshot quietly in background after idle so offline mode remains ready
+                    setTimeout(function() {
+                        if (navigator.onLine !== false && window.POSOfflineSnapshots) {
+                            fetch('get_products.php', { cache: 'no-store' })
+                                .then(function(r) { return r.ok ? r.json() : null; })
+                                .then(function(fullData) {
+                                    if (Array.isArray(fullData)) {
+                                        window.POSOfflineSnapshots.save('catalog_products', fullData);
+                                    }
+                                })
+                                .catch(function() {});
+                        }
+                    }, 3000);
                 },
                 error: async function(xhr, status, error) {
                     console.warn('Products load failed, checking offline snapshot:', error);
@@ -4224,7 +4348,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             return clone;
         }
 
-        function tambahBarang() {
+        async function tambahBarang() {
             const inputEl = document.getElementById("product_search");
             let inputVal = (inputEl.value || '').trim();
             let barang = null;
@@ -4235,7 +4359,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
 
             if (lastSelectedItem && lastSelectedItem.code) {
-                barang = dataBarang.find(function(b) { return b.kode === lastSelectedItem.code; });
+                barang = await ensureProductDetailLoaded({ kode: lastSelectedItem.code });
             } else if (inputVal) {
                 var term = inputVal.toLowerCase();
                 barang = dataBarang.find(function(b) {
@@ -4244,14 +4368,26 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     return bKode === term || bBarcode === term;
                 });
                 if (!barang) {
-                    barang = dataBarang.find(function(b) {
-                        return (b.nama || '').toLowerCase() === term;
-                    });
+                    barang = await ensureProductDetailLoaded({ barcode: inputVal });
                 }
                 if (!barang) {
                     barang = dataBarang.find(function(b) {
+                        return (b.nama || '').toLowerCase() === term;
+                    }) || dataBarang.find(function(b) {
                         return (b.nama || '').toLowerCase().includes(term);
                     });
+                }
+                if (!barang) {
+                    try {
+                        const sRes = await fetch('get_products.php?mode=search&limit=1&q=' + encodeURIComponent(inputVal), { cache: 'no-store' });
+                        const sData = await sRes.json();
+                        if (sData && sData.success && Array.isArray(sData.items) && sData.items.length > 0) {
+                            barang = upsertSalesProductItem(sData.items[0]);
+                        }
+                    } catch (e) {}
+                }
+                if (barang && barang.kode) {
+                    barang = await ensureProductDetailLoaded({ id: barang.id, kode: barang.kode });
                 }
             }
 
@@ -7130,8 +7266,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             listContainer.innerHTML = html;
         }
 
-        function handleMobileProductTap(kode) {
-            const barang = dataBarang.find(function(b) { return b.kode === kode; });
+        async function handleMobileProductTap(kode) {
+            const barang = await ensureProductDetailLoaded({ kode: kode });
             if (!barang) return;
 
             if (navigator.vibrate) {
@@ -7161,7 +7297,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 try { $('#product_search').autocomplete('close'); } catch (e) {}
             }
 
-            tambahBarang();
+            await tambahBarang();
             renderMobileProductList();
         }
 
@@ -7984,15 +8120,13 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (listContainer) {
                 listContainer.innerHTML = '<div class="text-center py-5 text-muted"><i class="fas fa-spinner fa-spin fa-2x mb-2 text-primary"></i><div>Memuat ulang produk...</div></div>';
             }
+            window._salesDetailPromises = {};
             $.ajax({
-                url: 'get_products.php',
+                url: 'get_products.php?mode=search&limit=20',
                 method: 'GET',
                 dataType: 'json',
-                success: function(data) {
-                    dataBarang = data;
-                    if (window.POSOfflineSnapshots && Array.isArray(data)) {
-                        window.POSOfflineSnapshots.save('catalog_products', data);
-                    }
+                success: function(resp) {
+                    dataBarang = (resp && Array.isArray(resp.items)) ? resp.items : (Array.isArray(resp) ? resp : []);
                     syncCartSatuanDefaults();
                     setupAutocomplete();
                     initMobileKasirPintar();
@@ -8027,6 +8161,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     if (clearSearchBtn) clearSearchBtn.style.display = mobileSearchTerm ? 'block' : 'none';
                     if (mobileCatClear) mobileCatClear.style.display = mobileSearchTerm ? 'inline-flex' : 'none';
                     renderMobileProductList();
+                    scheduleSalesServerSearch(mobileSearchTerm, function() {
+                        renderMobileProductList();
+                    });
                 });
             }
 
@@ -8036,6 +8173,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     mobileSearchTerm = (this.value || '').trim();
                     if (mobileCatClear) mobileCatClear.style.display = mobileSearchTerm ? 'inline-flex' : 'none';
                     renderMobileProductList();
+                    scheduleSalesServerSearch(mobileSearchTerm, function() {
+                        renderMobileProductList();
+                    });
                 });
                 mobileCatSearch.addEventListener('keydown', function(e) {
                     if (e.key === 'Enter') {
@@ -8412,10 +8552,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             };
 
             // Consecutive selection: Pilih produk TETAP DI KATALOG (tidak langsung menutup)
-            window.selectProductFromOverlay = function(kode, opts) {
+            window.selectProductFromOverlay = async function(kode, opts) {
                 const keepFocus = opts && opts.keepItemFocus;
                 const prevIdx = overlaySelectedIndex;
-                handleMobileProductTap(kode);
+                await handleMobileProductTap(kode);
                 playPosBeepSound();
                 // Render ulang badge keranjang pada katalog tanpa menutup modal
                 renderOverlayProducts();
@@ -8608,6 +8748,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         btnClearOverlay.style.display = overlaySearchTerm ? 'block' : 'none';
                     }
                     renderOverlayProducts();
+                    scheduleSalesServerSearch(overlaySearchTerm, function() {
+                        renderOverlayProducts();
+                    });
                 });
 
                 overlaySearchInput.addEventListener('keydown', function(e) {
@@ -8649,12 +8792,15 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             title: 'Scan Barcode Katalog Produk',
                             allowModeSwitch: true,
                             restoreFocusTo: '#overlayProductSearchInput',
-                            onScan: function(barcode, _res, meta) {
+                            onScan: async function(barcode, _res, meta) {
                                 const cleanBarcode = (barcode || '').trim().toLowerCase();
-                                const found = (dataBarang || []).find(function(b) {
+                                let found = (dataBarang || []).find(function(b) {
                                     return ((b.kode_bar || '').toLowerCase() === cleanBarcode) ||
                                            ((b.kode || '').toLowerCase() === cleanBarcode);
                                 });
+                                if (!found && cleanBarcode) {
+                                    found = await ensureProductDetailLoaded({ barcode: barcode });
+                                }
                                 if (found) {
                                     if (overlaySearchInput) overlaySearchInput.value = '';
                                     overlaySearchTerm = '';

@@ -9,36 +9,39 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
 
-// Pastikan tabel dan kolom yang diperlukan tersedia agar query tidak gagal
-try {
-    $conn->query("CREATE TABLE IF NOT EXISTS produk_satuan (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        produk_id INT NOT NULL,
-        satuan_id INT NOT NULL,
-        harga_jual DECIMAL(10,2) NOT NULL DEFAULT 0,
-        is_default BOOLEAN DEFAULT FALSE,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        FOREIGN KEY (produk_id) REFERENCES produk(id) ON DELETE CASCADE,
-        FOREIGN KEY (satuan_id) REFERENCES satuan(id) ON DELETE CASCADE,
-        UNIQUE KEY unique_produk_satuan (produk_id, satuan_id)
-    )");
+// Pastikan tabel dan kolom yang diperlukan tersedia (sekali per sesi agar tidak membebani request AJAX)
+if (empty($_SESSION['_ps_schema_checked'])) {
+    try {
+        $conn->query("CREATE TABLE IF NOT EXISTS produk_satuan (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            produk_id INT NOT NULL,
+            satuan_id INT NOT NULL,
+            harga_jual DECIMAL(10,2) NOT NULL DEFAULT 0,
+            is_default BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (produk_id) REFERENCES produk(id) ON DELETE CASCADE,
+            FOREIGN KEY (satuan_id) REFERENCES satuan(id) ON DELETE CASCADE,
+            UNIQUE KEY unique_produk_satuan (produk_id, satuan_id)
+        )");
 
-    $colHarga = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'harga_jual'");
-    if (!$colHarga || $colHarga->num_rows === 0) {
-        $conn->query("ALTER TABLE produk_satuan ADD COLUMN harga_jual DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER satuan_id");
-    }
+        $colHarga = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'harga_jual'");
+        if (!$colHarga || $colHarga->num_rows === 0) {
+            $conn->query("ALTER TABLE produk_satuan ADD COLUMN harga_jual DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER satuan_id");
+        }
 
-    $colDefault = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'is_default'");
-    if (!$colDefault || $colDefault->num_rows === 0) {
-        $conn->query("ALTER TABLE produk_satuan ADD COLUMN is_default BOOLEAN DEFAULT FALSE AFTER harga_jual");
+        $colDefault = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'is_default'");
+        if (!$colDefault || $colDefault->num_rows === 0) {
+            $conn->query("ALTER TABLE produk_satuan ADD COLUMN is_default BOOLEAN DEFAULT FALSE AFTER harga_jual");
+        }
+        $colOverride = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
+        if (!$colOverride || $colOverride->num_rows === 0) {
+            $conn->query("ALTER TABLE produk_satuan ADD COLUMN konversi_override DECIMAL(10,3) NULL AFTER barcode");
+        }
+        $_SESSION['_ps_schema_checked'] = true;
+    } catch (Exception $e) {
+        // Biarkan lanjut; error akan terlihat saat query utama jika masih gagal
     }
-    $colOverride = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
-    if (!$colOverride || $colOverride->num_rows === 0) {
-        $conn->query("ALTER TABLE produk_satuan ADD COLUMN konversi_override DECIMAL(10,3) NULL AFTER barcode");
-    }
-} catch (Exception $e) {
-    // Biarkan lanjut; error akan terlihat saat query utama jika masih gagal
 }
 
 if (isset($_GET['produk_id'])) {

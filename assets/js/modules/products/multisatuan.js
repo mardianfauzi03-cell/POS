@@ -346,6 +346,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             if (m) m.hide();
                         }
                         loadProductUnits();
+                        if (typeof window.fetchMultisatuanPage === 'function') {
+                            window.fetchMultisatuanPage({});
+                        }
                     } else {
                         alert((res && res.message) || 'Gagal menyimpan perubahan satuan produk.');
                     }
@@ -354,4 +357,252 @@ document.addEventListener('DOMContentLoaded', function () {
                 .finally(() => { if (saveBtn) saveBtn.disabled = false; });
         });
     }
+
+    // =========================================================================
+    // Server-Side Pagination: Daftar Harga & Konversi Multisatuan Produk
+    // =========================================================================
+    let msListState = Object.assign({
+        page: 1,
+        per_page: 25,
+        total: 0,
+        total_all: 0,
+        total_pages: 1,
+        from: 0,
+        to: 0,
+        q: '',
+        satuan_filter: 0,
+        sort: 'nama_asc'
+    }, window.POS_MULTISATUAN_STATE || {});
+
+    let msListFetchSeq = 0;
+    let msListSearchTimer = null;
+
+    function msEscape(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function msFormatNum(num) {
+        return (Math.round(Number(num) || 0)).toLocaleString('id-ID');
+    }
+
+    function msFormatKonv(val) {
+        const n = Number(val) || 1;
+        if (Math.floor(n) === n) return String(n);
+        return n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+    }
+
+    function renderMultisatuanDesktopRows(items) {
+        const tbody = document.getElementById('msDesktopTableBody');
+        if (!tbody) return;
+        if (!items || items.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Tidak ada data multisatuan yang sesuai.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = items.map(it => {
+            const konvFmt = msFormatKonv(it.konversi_aktif);
+            const ovBadge = it.konversi_override !== null ? ' <span class="badge bg-info text-dark ms-1">Khusus</span>' : '';
+            const defCell = it.is_default
+                ? '<span class="badge bg-success">Default</span>'
+                : '<a href="process_produk_satuan.php?action=set_default&id=' + it.id + '" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;">Jadikan Default</a>';
+            return '<tr>'
+                + '<td><div class="fw-semibold">' + msEscape(it.produk_nama) + '</div><small class="text-muted">' + msEscape(it.produk_kode) + '</small></td>'
+                + '<td><span class="badge bg-light text-dark border">' + msEscape(it.nama_satuan) + '</span></td>'
+                + '<td class="text-center">1 ' + msEscape(it.nama_satuan) + ' = ' + konvFmt + ' ' + msEscape(it.satuan_default) + ovBadge + '</td>'
+                + '<td class="text-end fw-semibold text-primary">Rp ' + msFormatNum(it.harga_jual) + '</td>'
+                + '<td><code>' + msEscape(it.barcode || '-') + '</code></td>'
+                + '<td class="text-center">' + defCell + '</td>'
+                + '<td class="text-end text-nowrap">'
+                + '  <button type="button" class="btn btn-warning btn-sm py-0 px-2 btn-ms-edit" data-idx="' + it.id + '" title="Edit"><i class="fas fa-edit"></i></button> '
+                + '  <a href="process_produk_satuan.php?action=delete&id=' + it.id + '" class="btn btn-danger btn-sm py-0 px-2" onclick="return confirm(\'Hapus satuan produk ini?\');" title="Hapus"><i class="fas fa-trash"></i></a>'
+                + '</td>'
+                + '</tr>';
+        }).join('');
+
+        tbody.querySelectorAll('.btn-ms-edit').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const id = parseInt(this.getAttribute('data-idx'), 10);
+                const it = items.find(x => x.id === id);
+                if (it && typeof openEditProductUnitModal === 'function') {
+                    openEditProductUnitModal(it.id, it.produk_id, it.nama_satuan, msFormatKonv(it.konversi_aktif), it.harga_jual, it.barcode || '');
+                }
+            });
+        });
+    }
+
+    function renderMultisatuanMobileCards(items) {
+        const container = document.getElementById('msMobileList');
+        if (!container) return;
+        if (!items || items.length === 0) {
+            container.innerHTML = '<div class="text-center text-muted py-4">Tidak ada data multisatuan yang sesuai.</div>';
+            return;
+        }
+        container.innerHTML = items.map(it => {
+            const konvFmt = msFormatKonv(it.konversi_aktif);
+            const barHtml = it.barcode ? '<div class="small text-muted">Barcode: <code>' + msEscape(it.barcode) + '</code></div>' : '';
+            const defBtn = !it.is_default ? '<a href="process_produk_satuan.php?action=set_default&id=' + it.id + '" class="btn btn-outline-secondary btn-sm flex-fill">Default</a>' : '';
+            const defBadge = it.is_default ? '<span class="badge bg-success">Default</span>' : '';
+            return '<div class="border rounded-3 p-2 bg-white shadow-sm">'
+                + '<div class="d-flex justify-content-between align-items-start gap-2">'
+                + '  <div class="min-w-0">'
+                + '    <div class="fw-semibold text-truncate">' + msEscape(it.produk_nama) + '</div>'
+                + '    <div class="small text-muted">' + msEscape(it.produk_kode) + ' &bull; ' + msEscape(it.nama_satuan) + ' (&times;' + konvFmt + ' ' + msEscape(it.satuan_default) + ')</div>'
+                + barHtml
+                + '  </div>'
+                + '  <div class="text-end flex-shrink-0">'
+                + '    <div class="fw-bold text-primary">Rp ' + msFormatNum(it.harga_jual) + '</div>'
+                + defBadge
+                + '  </div>'
+                + '</div>'
+                + '<div class="d-flex gap-2 mt-2 pt-2 border-top justify-content-end">'
+                + defBtn
+                + '  <button type="button" class="btn btn-warning btn-sm flex-fill btn-ms-mob-edit" data-idx="' + it.id + '"><i class="fas fa-edit me-1"></i>Edit</button>'
+                + '  <a href="process_produk_satuan.php?action=delete&id=' + it.id + '" class="btn btn-outline-danger btn-sm" onclick="return confirm(\'Hapus satuan produk ini?\');"><i class="fas fa-trash"></i></a>'
+                + '</div>'
+                + '</div>';
+        }).join('');
+
+        container.querySelectorAll('.btn-ms-mob-edit').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const id = parseInt(this.getAttribute('data-idx'), 10);
+                const it = items.find(x => x.id === id);
+                if (it && typeof openEditProductUnitModal === 'function') {
+                    openEditProductUnitModal(it.id, it.produk_id, it.nama_satuan, msFormatKonv(it.konversi_aktif), it.harga_jual, it.barcode || '');
+                }
+            });
+        });
+    }
+
+    function renderMultisatuanPagination(p) {
+        const countBadge = document.getElementById('msListCountBadge');
+        const rangeInfo = document.getElementById('msListRangeInfo');
+        const deskSummary = document.getElementById('msDesktopPageSummary');
+        const deskList = document.getElementById('msDesktopPaginationList');
+        const mobSummary = document.getElementById('msMobilePageSummary');
+        const mobPrev = document.getElementById('msMobilePrevBtn');
+        const mobNext = document.getElementById('msMobileNextBtn');
+
+        if (countBadge) countBadge.textContent = 'Total: ' + msFormatNum(p.total_all) + ' data';
+        if (rangeInfo) rangeInfo.textContent = 'Menampilkan ' + p.from + '–' + p.to + ' dari ' + msFormatNum(p.total) + ' data';
+        if (deskSummary) deskSummary.textContent = 'Halaman ' + p.page + ' dari ' + p.total_pages;
+        if (mobSummary) mobSummary.textContent = 'Hal ' + p.page + '/' + p.total_pages + ' (' + p.total + ')';
+        if (mobPrev) mobPrev.disabled = p.page <= 1;
+        if (mobNext) mobNext.disabled = p.page >= p.total_pages;
+
+        if (deskList) {
+            const pages = [];
+            const startP = Math.max(1, p.page - 2);
+            const endP = Math.min(p.total_pages, p.page + 2);
+            if (startP > 1) pages.push(1);
+            if (startP > 2) pages.push('...');
+            for (let i = startP; i <= endP; i++) pages.push(i);
+            if (endP < p.total_pages - 1) pages.push('...');
+            if (endP < p.total_pages) pages.push(p.total_pages);
+
+            let html = '<li class="page-item ' + (p.page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="#" data-page="' + (p.page - 1) + '">&laquo; Prev</a></li>';
+            pages.forEach(item => {
+                if (item === '...') {
+                    html += '<li class="page-item disabled"><span class="page-link">...</span></li>';
+                } else {
+                    html += '<li class="page-item ' + (item === p.page ? 'active' : '') + '"><a class="page-link" href="#" data-page="' + item + '">' + item + '</a></li>';
+                }
+            });
+            html += '<li class="page-item ' + (p.page >= p.total_pages ? 'disabled' : '') + '"><a class="page-link" href="#" data-page="' + (p.page + 1) + '">Next &raquo;</a></li>';
+            deskList.innerHTML = html;
+
+            deskList.querySelectorAll('a.page-link[data-page]').forEach(a => {
+                a.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    const tp = parseInt(this.getAttribute('data-page'), 10);
+                    if (!isNaN(tp) && tp >= 1 && tp <= p.total_pages && tp !== p.page) {
+                        window.fetchMultisatuanPage({ page: tp });
+                    }
+                });
+            });
+        }
+    }
+
+    window.fetchMultisatuanPage = function (overrides) {
+        msListState = Object.assign({}, msListState, overrides || {});
+        const seq = ++msListFetchSeq;
+        const params = new URLSearchParams({
+            page: String(msListState.page || 1),
+            per_page: String(msListState.per_page || 25),
+            q: msListState.q || '',
+            satuan_filter: String(msListState.satuan_filter || 0),
+            sort: msListState.sort || 'nama_asc'
+        });
+
+        return fetch('multisatuan_api.php?' + params.toString(), { cache: 'no-store' })
+            .then(r => r.json())
+            .then(data => {
+                if (seq !== msListFetchSeq || !data || !data.success) return null;
+                msListState = Object.assign(msListState, data.pagination);
+                renderMultisatuanDesktopRows(data.items);
+                renderMultisatuanMobileCards(data.items);
+                renderMultisatuanPagination(data.pagination);
+                return data;
+            })
+            .catch(err => {
+                console.warn('Gagal memuat multisatuan:', err);
+                return null;
+            });
+    };
+
+    const msSearchInp = document.getElementById('msListSearch');
+    const msClearBtn = document.getElementById('msBtnClearSearch');
+    const msSatFilter = document.getElementById('msListSatuanFilter');
+    const msSortFilter = document.getElementById('msListSortFilter');
+    const msPerPageSel = document.getElementById('msListPerPage');
+    const msMobPrev = document.getElementById('msMobilePrevBtn');
+    const msMobNext = document.getElementById('msMobileNextBtn');
+
+    if (msSearchInp) {
+        msSearchInp.addEventListener('input', function () {
+            const val = this.value.trim();
+            if (msClearBtn) msClearBtn.style.display = val ? 'inline-block' : 'none';
+            clearTimeout(msListSearchTimer);
+            msListSearchTimer = setTimeout(() => {
+                window.fetchMultisatuanPage({ q: val, page: 1 });
+            }, 300);
+        });
+    }
+    if (msClearBtn && msSearchInp) {
+        msClearBtn.addEventListener('click', function () {
+            msSearchInp.value = '';
+            this.style.display = 'none';
+            window.fetchMultisatuanPage({ q: '', page: 1 });
+        });
+    }
+    if (msSatFilter) {
+        msSatFilter.addEventListener('change', function () {
+            window.fetchMultisatuanPage({ satuan_filter: parseInt(this.value, 10) || 0, page: 1 });
+        });
+    }
+    if (msSortFilter) {
+        msSortFilter.addEventListener('change', function () {
+            window.fetchMultisatuanPage({ sort: this.value || 'nama_asc', page: 1 });
+        });
+    }
+    if (msPerPageSel) {
+        msPerPageSel.addEventListener('change', function () {
+            window.fetchMultisatuanPage({ per_page: parseInt(this.value, 10) || 25, page: 1 });
+        });
+    }
+    if (msMobPrev) {
+        msMobPrev.addEventListener('click', function () {
+            if (msListState.page > 1) window.fetchMultisatuanPage({ page: msListState.page - 1 });
+        });
+    }
+    if (msMobNext) {
+        msMobNext.addEventListener('click', function () {
+            if (msListState.page < msListState.total_pages) window.fetchMultisatuanPage({ page: msListState.page + 1 });
+        });
+    }
+
+    renderMultisatuanPagination(msListState);
 });
