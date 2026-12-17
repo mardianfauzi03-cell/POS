@@ -3732,33 +3732,172 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             return p;
         }
 
-        function scheduleSalesServerSearch(term, onResults) {
-            if (window._salesSearchTimer) clearTimeout(window._salesSearchTimer);
-            window._salesSearchTimer = setTimeout(function() {
+        // Unified catalog pagination state (shared by Mobile Catalog & Desktop F1 Overlay)
+        window.salesCatalog = {
+            items: [],
+            categories: [],
+            q: '',
+            kategori: 'Semua',
+            limit: 20,
+            offset: 0,
+            total: 0,
+            hasMore: true,
+            isLoading: false,
+            seq: 0
+        };
+
+        function appendUniqueCatalogItems(targetList, newItems) {
+            const seen = new Set(targetList.map(function(x) { return String(x.id || x.kode); }));
+            (newItems || []).forEach(function(item) {
+                upsertSalesProductItem(item);
+                const key = String(item.id || item.kode);
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    targetList.push(item);
+                }
+            });
+        }
+
+        function rerenderCatalogViews() {
+            if (typeof renderMobileCategories === 'function') renderMobileCategories();
+            if (typeof renderMobileProductList === 'function') renderMobileProductList();
+            if (typeof populateOverlayCategories === 'function') populateOverlayCategories();
+            if (typeof renderOverlayProducts === 'function') renderOverlayProducts();
+        }
+
+        async function fetchSalesCatalogPage(opts) {
+            const options = opts || {};
+            const isReset = !!options.reset;
+            if (options.q !== undefined) window.salesCatalog.q = String(options.q || '').trim();
+            if (options.kategori !== undefined) window.salesCatalog.kategori = String(options.kategori || 'Semua').trim() || 'Semua';
+
+            if (!isReset && (!window.salesCatalog.hasMore || window.salesCatalog.isLoading)) {
+                return null;
+            }
+
+            if (isReset) {
+                window.salesCatalog.offset = 0;
+                window.salesCatalog.hasMore = true;
+                window.salesCatalog.items = [];
                 if (window._salesSearchController && typeof window._salesSearchController.abort === 'function') {
                     window._salesSearchController.abort();
                 }
-                window._salesSearchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                const params = new URLSearchParams();
-                params.set('mode', 'search');
-                params.set('q', (term || '').trim());
-                params.set('limit', '15');
+            }
 
-                const opts = { cache: 'no-store' };
-                if (window._salesSearchController) opts.signal = window._salesSearchController.signal;
+            window.salesCatalog.isLoading = true;
+            const reqSeq = ++window.salesCatalog.seq;
+            rerenderCatalogViews();
 
-                fetch('get_products.php?' + params.toString(), opts)
-                    .then(function(res) { return res.json(); })
-                    .then(function(resp) {
-                        if (resp && resp.success && Array.isArray(resp.items)) {
-                            resp.items.forEach(upsertSalesProductItem);
-                            if (typeof onResults === 'function') onResults(resp.items);
-                        }
-                    })
-                    .catch(function(err) {
-                        if (err && err.name === 'AbortError') return;
-                    });
+            window._salesSearchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const params = new URLSearchParams();
+            params.set('mode', 'search');
+            params.set('limit', String(window.salesCatalog.limit || 20));
+            params.set('offset', String(window.salesCatalog.offset || 0));
+            if (window.salesCatalog.q) params.set('q', window.salesCatalog.q);
+            if (window.salesCatalog.kategori && window.salesCatalog.kategori !== 'Semua') {
+                params.set('kategori_nama', window.salesCatalog.kategori);
+            }
+            if (options.includeCategories) params.set('include_categories', '1');
+
+            const fetchOpts = { cache: 'no-store' };
+            if (window._salesSearchController) fetchOpts.signal = window._salesSearchController.signal;
+
+            try {
+                const res = await fetch('get_products.php?' + params.toString(), fetchOpts);
+                const resp = await res.json();
+                if (reqSeq !== window.salesCatalog.seq) return null;
+                if (resp && resp.success && Array.isArray(resp.items)) {
+                    if (Array.isArray(resp.categories) && resp.categories.length > 0) {
+                        window.salesCatalog.categories = resp.categories.map(function(c) { return c.nama; });
+                    }
+                    appendUniqueCatalogItems(window.salesCatalog.items, resp.items);
+                    window.salesCatalog.offset = typeof resp.next_offset === 'number' ? resp.next_offset : window.salesCatalog.items.length;
+                    window.salesCatalog.total = typeof resp.total === 'number' ? resp.total : window.salesCatalog.items.length;
+                    window.salesCatalog.hasMore = !!resp.has_more;
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') return null;
+                // Offline fallback from POSOfflineSnapshots
+                const cached = window.POSOfflineSnapshots ? await window.POSOfflineSnapshots.load('catalog_products') : null;
+                if (Array.isArray(cached) && cached.length > 0) {
+                    cached.forEach(upsertSalesProductItem);
+                    let localList = cached;
+                    if (window.salesCatalog.kategori && window.salesCatalog.kategori !== 'Semua') {
+                        const catLow = window.salesCatalog.kategori.toLowerCase();
+                        localList = localList.filter(function(b) {
+                            return (b.kategori_nama || 'Lainnya').trim().toLowerCase() === catLow;
+                        });
+                    }
+                    if (window.salesCatalog.q) {
+                        const qLow = window.salesCatalog.q.toLowerCase();
+                        localList = localList.filter(function(b) {
+                            return (b.nama || '').toLowerCase().includes(qLow)
+                                || (b.kode || '').toLowerCase().includes(qLow)
+                                || (b.kode_bar || '').toLowerCase().includes(qLow);
+                        });
+                    }
+                    window.salesCatalog.items = localList;
+                    window.salesCatalog.total = localList.length;
+                    window.salesCatalog.hasMore = false;
+                }
+            } finally {
+                if (reqSeq === window.salesCatalog.seq) {
+                    window.salesCatalog.isLoading = false;
+                    rerenderCatalogViews();
+                }
+            }
+            return window.salesCatalog.items;
+        }
+
+        window.loadMoreSalesCatalog = function() {
+            return fetchSalesCatalogPage({ reset: false });
+        };
+
+        function scheduleSalesServerSearch(term, onResults) {
+            if (window._salesSearchTimer) clearTimeout(window._salesSearchTimer);
+            window._salesSearchTimer = setTimeout(function() {
+                fetchSalesCatalogPage({ reset: true, q: term }).then(function(items) {
+                    if (typeof onResults === 'function' && items) onResults(items);
+                });
             }, 300);
+        }
+
+        function buildCatalogFooterHtml(isTable) {
+            const sc = window.salesCatalog;
+            const loaded = sc.items.length;
+            const total = sc.total || loaded;
+            let content = '';
+            if (sc.isLoading) {
+                content = '<div class="py-2 text-center text-muted small"><i class="fas fa-spinner fa-spin me-1 text-primary"></i> Memuat produk berikutnya...</div>';
+            } else if (sc.hasMore) {
+                content = '<div class="py-2 text-center d-flex flex-column align-items-center gap-1">'
+                    + '<div class="small text-muted">Menampilkan ' + loaded + ' dari ' + total + ' produk</div>'
+                    + '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="loadMoreSalesCatalog()"><i class="fas fa-chevron-down me-1"></i> Muat 20 Produk Berikutnya</button>'
+                    + '</div>';
+            } else if (loaded > 0) {
+                content = '<div class="py-2 text-center text-muted small"><i class="fas fa-check-circle text-success me-1"></i> Semua ' + total + ' produk telah ditampilkan</div>';
+            }
+            if (!content) return '';
+            return isTable ? ('<tr><td colspan="8" class="bg-light border-0">' + content + '</td></tr>') : ('<div class="w-100 mt-2">' + content + '</div>');
+        }
+
+        function setupCatalogInfiniteScroll() {
+            const containers = [
+                document.getElementById('kpProductList'),
+                document.querySelector('.pos-mobile-catalog-panel'),
+                document.getElementById('overlayProductList'),
+                document.getElementById('overlayProductTableWrapper')
+            ];
+            containers.forEach(function(el) {
+                if (!el || el.dataset.infiniteBound) return;
+                el.dataset.infiniteBound = '1';
+                el.addEventListener('scroll', function() {
+                    if (window.salesCatalog.isLoading || !window.salesCatalog.hasMore) return;
+                    if (this.scrollTop + this.clientHeight >= this.scrollHeight - 160) {
+                        window.loadMoreSalesCatalog();
+                    }
+                }, { passive: true });
+            });
         }
 
         // Load products (lightweight initial batch) and active discounts from database
@@ -3775,12 +3914,20 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
 
             $.ajax({
-                url: 'get_products.php?mode=search&limit=20',
+                url: 'get_products.php?mode=search&limit=20&offset=0&include_categories=1',
                 method: 'GET',
                 dataType: 'json',
                 success: async function(resp) {
                     const initialItems = (resp && Array.isArray(resp.items)) ? resp.items : (Array.isArray(resp) ? resp : []);
-                    dataBarang = initialItems;
+                    if (resp && Array.isArray(resp.categories)) {
+                        window.salesCatalog.categories = resp.categories.map(function(c) { return c.nama; });
+                    }
+                    window.salesCatalog.items = [];
+                    appendUniqueCatalogItems(window.salesCatalog.items, initialItems);
+                    window.salesCatalog.offset = typeof resp.next_offset === 'number' ? resp.next_offset : initialItems.length;
+                    window.salesCatalog.total = typeof resp.total === 'number' ? resp.total : initialItems.length;
+                    window.salesCatalog.hasMore = !!(resp && resp.has_more);
+                    setupCatalogInfiniteScroll();
                     // Hydrate any items already in saved cart
                     if (Array.isArray(cart) && cart.length > 0) {
                         const uniqKodes = Array.from(new Set(cart.map(function(c) { return c.kode; }).filter(Boolean)));
@@ -7095,13 +7242,16 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
         function renderMobileCategories() {
             const chipContainer = document.getElementById('kpCategoryChips');
-            if (!chipContainer || !dataBarang) return;
+            if (!chipContainer) return;
 
             const categories = ['Semua'];
-            dataBarang.forEach(function(b) {
-                const cat = (b.kategori_nama || 'Lainnya').trim();
-                if (cat && categories.indexOf(cat) === -1) {
-                    categories.push(cat);
+            const sourceCats = (window.salesCatalog && Array.isArray(window.salesCatalog.categories) && window.salesCatalog.categories.length > 0)
+                ? window.salesCatalog.categories
+                : (dataBarang || []).map(function(b) { return (b.kategori_nama || 'Lainnya').trim(); });
+            sourceCats.forEach(function(cat) {
+                const c = String(cat || '').trim();
+                if (c && categories.indexOf(c) === -1) {
+                    categories.push(c);
                 }
             });
 
@@ -7117,7 +7267,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     chipContainer.querySelectorAll('.kp-chip').forEach(function(c) { c.classList.remove('active'); });
                     this.classList.add('active');
                     activeMobileCategory = this.getAttribute('data-category');
-                    renderMobileProductList();
+                    overlayActiveCategory = activeMobileCategory;
+                    fetchSalesCatalogPage({ reset: true, kategori: activeMobileCategory, q: mobileSearchTerm });
                 });
             });
         }
@@ -7150,25 +7301,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const listContainer = document.getElementById('kpProductList');
             if (!listContainer) return;
 
-            let filtered = dataBarang || [];
+            let filtered = (window.salesCatalog && Array.isArray(window.salesCatalog.items)) ? window.salesCatalog.items : (dataBarang || []);
 
-            if (activeMobileCategory && activeMobileCategory !== 'Semua') {
-                filtered = filtered.filter(function(b) {
-                    return (b.kategori_nama || 'Lainnya').trim().toLowerCase() === activeMobileCategory.toLowerCase();
-                });
-            }
-
-            if (mobileSearchTerm) {
-                const term = mobileSearchTerm.toLowerCase();
-                filtered = filtered.filter(function(b) {
-                    const name = (b.nama || '').toLowerCase();
-                    const code = (b.kode || '').toLowerCase();
-                    const barcode = (b.kode_bar || '').toLowerCase();
-                    return name.indexOf(term) !== -1 || code.indexOf(term) !== -1 || barcode.indexOf(term) !== -1;
-                });
-            }
-
-            if (filtered.length === 0) {
+            if (filtered.length === 0 && !window.salesCatalog.isLoading) {
                 listContainer.innerHTML = '<div class="text-center py-5 text-muted">' +
                     '<i class="fas fa-box-open fa-3x mb-2 text-secondary" style="opacity: 0.4;"></i>' +
                     '<div class="fw-semibold">Tidak ada produk ditemukan</div>' +
@@ -7263,7 +7398,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 });
             }
 
-            listContainer.innerHTML = html;
+            listContainer.innerHTML = html + buildCatalogFooterHtml(false);
         }
 
         async function handleMobileProductTap(kode) {
@@ -8121,27 +8256,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 listContainer.innerHTML = '<div class="text-center py-5 text-muted"><i class="fas fa-spinner fa-spin fa-2x mb-2 text-primary"></i><div>Memuat ulang produk...</div></div>';
             }
             window._salesDetailPromises = {};
-            $.ajax({
-                url: 'get_products.php?mode=search&limit=20',
-                method: 'GET',
-                dataType: 'json',
-                success: function(resp) {
-                    dataBarang = (resp && Array.isArray(resp.items)) ? resp.items : (Array.isArray(resp) ? resp : []);
-                    syncCartSatuanDefaults();
-                    setupAutocomplete();
-                    initMobileKasirPintar();
-                },
-                error: async function() {
-                    const cached = window.POSOfflineSnapshots ? await window.POSOfflineSnapshots.load('catalog_products') : null;
-                    if (Array.isArray(cached) && cached.length > 0) {
-                        dataBarang = cached;
-                        syncCartSatuanDefaults();
-                        setupAutocomplete();
-                        initMobileKasirPintar();
-                    } else {
-                        alert('Gagal memuat ulang data produk.');
-                    }
-                }
+            fetchSalesCatalogPage({ reset: true, includeCategories: true }).then(function() {
+                syncCartSatuanDefaults();
+                setupAutocomplete();
+                initMobileKasirPintar();
             });
         }
 
@@ -8202,7 +8320,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     mobileCatSearch.value = '';
                     mobileSearchTerm = '';
                     mobileCatClear.style.display = 'none';
-                    renderMobileProductList();
+                    fetchSalesCatalogPage({ reset: true, q: '' });
                 });
             }
 
@@ -8212,7 +8330,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     searchInput.value = '';
                     mobileSearchTerm = '';
                     clearSearchBtn.style.display = 'none';
-                    renderMobileProductList();
+                    fetchSalesCatalogPage({ reset: true, q: '' });
                     if (!isMobileDevice()) {
                         searchInput.focus();
                     } else {
@@ -8571,8 +8689,11 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 if (!chipsContainer) return;
 
                 const cats = ['Semua'];
-                (dataBarang || []).forEach(function(b) {
-                    const c = (b.kategori_nama || 'Lainnya').trim();
+                const sourceCats = (window.salesCatalog && Array.isArray(window.salesCatalog.categories) && window.salesCatalog.categories.length > 0)
+                    ? window.salesCatalog.categories
+                    : (dataBarang || []).map(function(b) { return (b.kategori_nama || 'Lainnya').trim(); });
+                sourceCats.forEach(function(cat) {
+                    const c = String(cat || '').trim();
                     if (c && !cats.includes(c)) cats.push(c);
                 });
 
@@ -8586,8 +8707,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
             window.setOverlayCategory = function(cat) {
                 overlayActiveCategory = cat;
+                activeMobileCategory = cat;
                 populateOverlayCategories();
-                renderOverlayProducts();
+                fetchSalesCatalogPage({ reset: true, kategori: cat, q: overlaySearchTerm });
                 const inp = document.getElementById('overlayProductSearchInput');
                 if (inp) inp.focus();
             };
@@ -8598,25 +8720,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 const tableBody = document.getElementById('overlayProductTableBody');
                 if (!gridContainer || !tableWrapper || !tableBody) return;
 
-                let filtered = dataBarang || [];
+                let filtered = (window.salesCatalog && Array.isArray(window.salesCatalog.items)) ? window.salesCatalog.items : (dataBarang || []);
 
-                if (overlayActiveCategory && overlayActiveCategory !== 'Semua') {
-                    filtered = filtered.filter(function(b) {
-                        return (b.kategori_nama || 'Lainnya').trim().toLowerCase() === overlayActiveCategory.toLowerCase();
-                    });
-                }
-
-                if (overlaySearchTerm) {
-                    const term = overlaySearchTerm.toLowerCase();
-                    filtered = filtered.filter(function(b) {
-                        const name = (b.nama || '').toLowerCase();
-                        const code = (b.kode || '').toLowerCase();
-                        const barcode = (b.kode_bar || '').toLowerCase();
-                        return name.indexOf(term) !== -1 || code.indexOf(term) !== -1 || barcode.indexOf(term) !== -1;
-                    });
-                }
-
-                if (filtered.length === 0) {
+                if (filtered.length === 0 && !window.salesCatalog.isLoading) {
                     gridContainer.style.display = 'flex';
                     tableWrapper.style.display = 'none';
                     gridContainer.innerHTML = '<div class="col-12 text-center py-5 text-muted">' +
@@ -8683,7 +8789,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             '</div>' +
                         '</div>';
                     });
-                    gridContainer.innerHTML = html;
+                    gridContainer.innerHTML = html + buildCatalogFooterHtml(false);
+                    setupCatalogInfiniteScroll();
                 } else {
                     // MODE LIST (Table Rows)
                     gridContainer.style.display = 'none';
@@ -8731,7 +8838,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             '</td>' +
                         '</tr>';
                     });
-                    tableBody.innerHTML = tableHtml;
+                    tableBody.innerHTML = tableHtml + buildCatalogFooterHtml(true);
+                    setupCatalogInfiniteScroll();
                 }
             }
 
@@ -8778,7 +8886,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     overlaySearchInput.value = '';
                     overlaySearchTerm = '';
                     btnClearOverlay.style.display = 'none';
-                    renderOverlayProducts();
+                    fetchSalesCatalogPage({ reset: true, q: '' });
                     overlaySearchInput.focus();
                 });
             }

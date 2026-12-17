@@ -206,8 +206,10 @@ function hydrateSalesProductRows($conn, $rows, $has_ps_table, $has_hb_table, $gl
 if ($mode === 'search') {
     $q = trim((string)($_GET['q'] ?? ''));
     $kategoriId = isset($_GET['kategori_id']) && $_GET['kategori_id'] !== '' ? intval($_GET['kategori_id']) : 0;
-    $limit = intval($_GET['limit'] ?? 15);
-    if ($limit < 1) $limit = 15;
+    $kategoriNama = trim((string)($_GET['kategori_nama'] ?? ''));
+    $includeCategories = ((string)($_GET['include_categories'] ?? '') === '1');
+    $limit = intval($_GET['limit'] ?? 20);
+    if ($limit < 1) $limit = 20;
     if ($limit > 50) $limit = 50;
     $offset = max(0, intval($_GET['offset'] ?? 0));
 
@@ -222,6 +224,14 @@ if ($mode === 'search') {
         $conds[] = 'p.kategori_id = ?';
         $types .= 'i';
         $args[] = $kategoriId;
+    } elseif ($has_kategori_column && $kategoriNama !== '' && strcasecmp($kategoriNama, 'Semua') !== 0) {
+        if (strcasecmp($kategoriNama, 'Lainnya') === 0) {
+            $conds[] = "(p.kategori_id IS NULL OR p.kategori_id = 0 OR k.id IS NULL OR LOWER(k.nama) = 'lainnya')";
+        } else {
+            $conds[] = 'LOWER(k.nama) = LOWER(?)';
+            $types .= 's';
+            $args[] = $kategoriNama;
+        }
     }
     if ($q !== '') {
         $like = '%' . $q . '%';
@@ -248,17 +258,32 @@ if ($mode === 'search') {
         : "0 AS kategori_id, 'Semua' AS kategori_nama";
     $joinKat = $has_kategori_column ? " LEFT JOIN kategori k ON p.kategori_id = k.id" : "";
 
+    // Total matching products for pagination state
+    $total = 0;
+    $countSql = "SELECT COUNT(*) AS cnt FROM produk p{$joinKat}{$whereSql}";
+    $stmtCount = $conn->prepare($countSql);
+    if ($stmtCount) {
+        if ($types !== '') {
+            $stmtCount->bind_param($types, ...$args);
+        }
+        $stmtCount->execute();
+        $cRow = $stmtCount->get_result()->fetch_assoc();
+        $total = (int)($cRow['cnt'] ?? 0);
+        $stmtCount->close();
+    }
+
     $sql = "SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_jual, p.harga_beli, p.stok,
                    p.satuan_default, COALESCE(p.is_bundle, 0) AS is_bundle,
                    p.bundle_harga_normal, p.bundle_diskon_nominal, p.bundle_diskon_persen,
                    p.bundle_tgl_mulai, p.bundle_tgl_berakhir, p.bundle_foto,
                    {$selectKat}
             FROM produk p{$joinKat}{$whereSql}
-            ORDER BY p.is_bundle DESC, p.nama ASC
+            ORDER BY p.is_bundle DESC, p.nama ASC, p.id ASC
             LIMIT ? OFFSET ?";
 
     $stmt = $conn->prepare($sql);
     $items = [];
+    $rawFetchedCount = 0;
     if ($stmt) {
         $qTypes = $types . 'ii';
         $qArgs = array_merge($args, [$limit, $offset]);
@@ -267,6 +292,7 @@ if ($mode === 'search') {
         $res = $stmt->get_result();
         if ($res) {
             while ($r = $res->fetch_assoc()) {
+                $rawFetchedCount++;
                 $isBundle = ((int)($r['is_bundle'] ?? 0) === 1);
                 if ($isBundle && !isBundlePromoActiveNow($r)) {
                     continue;
@@ -318,13 +344,38 @@ if ($mode === 'search') {
         unset($it);
     }
 
-    echo json_encode([
+    $categoriesList = null;
+    if ($includeCategories && $has_kategori_column) {
+        $categoriesList = [];
+        $katRes = @$conn->query("SELECT id, nama FROM kategori ORDER BY nama ASC");
+        if ($katRes) {
+            while ($kr = $katRes->fetch_assoc()) {
+                $categoriesList[] = [
+                    'id' => (int)$kr['id'],
+                    'nama' => (string)$kr['nama']
+                ];
+            }
+        }
+    }
+
+    $nextOffset = $offset + $rawFetchedCount;
+    $hasMore = ($rawFetchedCount >= $limit) && ($nextOffset < $total);
+
+    $payload = [
         'success' => true,
         'items' => $items,
+        'total' => $total,
         'limit' => $limit,
         'offset' => $offset,
+        'next_offset' => $nextOffset,
+        'has_more' => $hasMore,
         'query_time_ms' => round((microtime(true) - $tStart) * 1000, 2)
-    ], JSON_UNESCAPED_UNICODE);
+    ];
+    if ($categoriesList !== null) {
+        $payload['categories'] = $categoriesList;
+    }
+
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
