@@ -1981,6 +1981,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
         window.POS_PURCHASE_TAX_CONFIG = <?php echo json_encode($globalPurchaseTax); ?>;
     </script>
     <!-- Barcode Scanner & Image Share Dependencies -->
+    <script src="../../assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="../../assets/vendor/html2canvas/html2canvas.min.js"></script>
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
