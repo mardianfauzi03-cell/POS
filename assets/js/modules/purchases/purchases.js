@@ -1397,39 +1397,66 @@ async function capturePurchasePreviewBlob() {
     if (!srcEl || !srcEl.innerHTML.trim()) {
         throw new Error('Konten preview pembelian kosong.');
     }
-    if (typeof window.html2canvas === 'undefined') {
+    const h2c = window.__h2c_orig || window.html2canvas;
+    if (typeof h2c !== 'function') {
         throw new Error('Pustaka html2canvas belum dimuat.');
     }
 
-    const clone = srcEl.cloneNode(true);
-    clone.style.position = 'fixed';
-    clone.style.left = '0';
-    clone.style.top = '0';
-    clone.style.zIndex = '-1';
-    clone.style.background = '#ffffff';
-    clone.style.padding = '14px';
-    clone.style.maxHeight = 'none';
-    clone.style.overflow = 'visible';
-    clone.style.width = Math.max(srcEl.scrollWidth || 320, 320) + 'px';
-    document.body.appendChild(clone);
+    const targetWidth = 380;
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'position:fixed;left:0;top:0;width:' + targetWidth + 'px;max-width:' + targetWidth + 'px;min-width:' + targetWidth + 'px;background:#ffffff;padding:12px;box-sizing:border-box;z-index:-99999;opacity:1;visibility:visible;pointer-events:none;color:#000000;';
+    wrapper.innerHTML = srcEl.innerHTML;
+    wrapper.querySelectorAll('div').forEach(el => {
+        if (el.style && el.style.width && el.style.width.indexOf('mm') !== -1) {
+            el.style.width = '100%';
+            el.style.maxWidth = '100%';
+            el.style.boxSizing = 'border-box';
+        }
+    });
+    document.body.appendChild(wrapper);
 
     try {
-        const imgs = Array.from(clone.querySelectorAll('img'));
+        const imgs = Array.from(wrapper.querySelectorAll('img'));
         await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
             img.onload = res;
             img.onerror = res;
         })));
-        const canvas = await window.html2canvas(clone, {
+        await new Promise(res => setTimeout(res, 60));
+
+        const actualHeight = Math.max(wrapper.scrollHeight || 0, wrapper.offsetHeight || 0, 260);
+        const canvas = await h2c(wrapper, {
             scale: 2,
+            width: targetWidth,
+            height: actualHeight,
+            windowWidth: targetWidth,
+            windowHeight: actualHeight,
+            x: 0,
+            y: 0,
+            scrollX: 0,
+            scrollY: 0,
             backgroundColor: '#ffffff',
             useCORS: true,
             logging: false
         });
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!canvas || canvas.width === 0 || canvas.height === 0) {
+            throw new Error('Canvas struk kosong.');
+        }
+        const dataUrl = canvas.toDataURL('image/png');
+        let blob = await new Promise(resolve => {
+            if (typeof canvas.toBlob === 'function') {
+                canvas.toBlob(resolve, 'image/png');
+            } else {
+                resolve(null);
+            }
+        });
+        if (!blob && dataUrl) {
+            const resp = await fetch(dataUrl);
+            blob = await resp.blob();
+        }
         if (!blob) throw new Error('Gagal membuat gambar struk.');
-        return { blob, dataUrl: canvas.toDataURL('image/png') };
+        return { blob, dataUrl };
     } finally {
-        if (clone.parentNode) clone.parentNode.removeChild(clone);
+        if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
     }
 }
 
@@ -1494,7 +1521,10 @@ async function openPurchaseWaModal() {
     if (textEl && previewContent) {
         textEl.value = (previewContent.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
     }
-    if (loadingEl) loadingEl.style.display = 'block';
+    if (loadingEl) {
+        loadingEl.innerHTML = '<i class="fas fa-spinner fa-spin fa-2x mb-2 text-success"></i><div>Membuat gambar foto struk...</div>';
+        loadingEl.style.display = 'block';
+    }
     if (wrapEl) wrapEl.style.display = 'none';
 
     try {
@@ -1503,6 +1533,7 @@ async function openPurchaseWaModal() {
         if (loadingEl) loadingEl.style.display = 'none';
         if (wrapEl) wrapEl.style.display = 'block';
     } catch (err) {
+        console.error('[purchaseWaModal] Gagal membuat foto struk:', err);
         if (loadingEl) loadingEl.innerHTML = '<span class="text-danger">Gagal membuat foto struk. Gunakan tab Teks Struk.</span>';
     }
 }
