@@ -26,7 +26,7 @@ if ($id <= 0) {
 }
 
 ensureExpiryBatchSchema($conn);
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['expiry_action'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['expiry_action'])) {
     $expAct = $_POST['expiry_action'];
     if ($expAct === 'add_batch') {
         $edDate = normalizeExpiryDate($_POST['expired_date'] ?? '');
@@ -79,19 +79,33 @@ if ($katRes) {
 }
 
 // Pastikan kolom konversi_override ada di table produk_satuan
-$check_col = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
-if ($check_col && $check_col->num_rows == 0) {
-    $conn->query("ALTER TABLE produk_satuan ADD COLUMN konversi_override DECIMAL(10,3) NULL AFTER barcode");
+$hasKonversiOverride = false;
+try {
+    $check_col = $conn->query("SHOW COLUMNS FROM produk_satuan LIKE 'konversi_override'");
+    if ($check_col && $check_col->num_rows > 0) {
+        $hasKonversiOverride = true;
+    } else {
+        if ($conn->query("ALTER TABLE produk_satuan ADD COLUMN konversi_override DECIMAL(10,3) NULL AFTER barcode")) {
+            $hasKonversiOverride = true;
+        }
+    }
+} catch (Throwable $e) {
+    error_log('edit_product konversi_override check error: ' . $e->getMessage());
 }
 
 // Satuan untuk daftar konversi
 $satuan_list = [];
-$sql_ps = "SELECT ps.*, s.nama_satuan, s.konversi, COALESCE(ps.konversi_override, s.konversi) as konversi_aktif FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.produk_id = $id ORDER BY ps.is_default DESC, s.nama_satuan";
-$result_ps = $conn->query($sql_ps);
-if ($result_ps) {
-    while ($row_ps = $result_ps->fetch_assoc()) {
-        $satuan_list[] = $row_ps;
+$konvExpr = $hasKonversiOverride ? 'COALESCE(ps.konversi_override, s.konversi)' : 's.konversi';
+$sql_ps = "SELECT ps.*, s.nama_satuan, s.konversi, {$konvExpr} as konversi_aktif FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.produk_id = $id ORDER BY ps.is_default DESC, s.nama_satuan";
+try {
+    $result_ps = $conn->query($sql_ps);
+    if ($result_ps) {
+        while ($row_ps = $result_ps->fetch_assoc()) {
+            $satuan_list[] = $row_ps;
+        }
     }
+} catch (Throwable $e) {
+    error_log('edit_product satuan_list error: ' . $e->getMessage());
 }
 $max_konversi = 0;
 foreach ($satuan_list as $row_ps) {

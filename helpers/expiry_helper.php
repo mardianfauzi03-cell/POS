@@ -8,31 +8,37 @@
 
 if (!function_exists('ensureExpiryBatchSchema')) {
     function ensureExpiryBatchSchema($conn) {
-        static $done = false;
-        if ($done) return true;
-        $done = true;
+        static $done = null;
+        if ($done !== null) return $done;
 
-        @$conn->query("CREATE TABLE IF NOT EXISTS `produk_batch_expiry` (
-            `id` INT AUTO_INCREMENT PRIMARY KEY,
-            `produk_id` INT NOT NULL,
-            `sumber_transaksi` VARCHAR(30) NOT NULL DEFAULT 'pembelian',
-            `referensi_nomor` VARCHAR(100) NULL DEFAULT NULL,
-            `expired_date` DATE NOT NULL,
-            `qty_awal_base` DECIMAL(15,3) NOT NULL DEFAULT 0.000,
-            `qty_sisa_base` DECIMAL(15,3) NOT NULL DEFAULT 0.000,
-            `status` VARCHAR(20) NOT NULL DEFAULT 'active',
-            `catatan` VARCHAR(255) NULL DEFAULT NULL,
-            `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            INDEX `idx_pbe_prod_status_ed` (`produk_id`, `status`, `expired_date`),
-            INDEX `idx_pbe_ref` (`referensi_nomor`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        try {
+            $conn->query("CREATE TABLE IF NOT EXISTS `produk_batch_expiry` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `produk_id` INT NOT NULL,
+                `sumber_transaksi` VARCHAR(30) NOT NULL DEFAULT 'pembelian',
+                `referensi_nomor` VARCHAR(100) NULL DEFAULT NULL,
+                `expired_date` DATE NOT NULL,
+                `qty_awal_base` DECIMAL(15,3) NOT NULL DEFAULT 0.000,
+                `qty_sisa_base` DECIMAL(15,3) NOT NULL DEFAULT 0.000,
+                `status` VARCHAR(20) NOT NULL DEFAULT 'active',
+                `catatan` VARCHAR(255) NULL DEFAULT NULL,
+                `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_pbe_prod_status_ed` (`produk_id`, `status`, `expired_date`),
+                INDEX `idx_pbe_ref` (`referensi_nomor`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-        $colEd = @$conn->query("SHOW COLUMNS FROM pembelian LIKE 'expired_date'");
-        if ($colEd && $colEd->num_rows === 0) {
-            @$conn->query("ALTER TABLE pembelian ADD COLUMN expired_date DATE NULL DEFAULT NULL AFTER notes");
+            $colEd = $conn->query("SHOW COLUMNS FROM pembelian LIKE 'expired_date'");
+            if ($colEd && $colEd->num_rows === 0) {
+                $conn->query("ALTER TABLE pembelian ADD COLUMN expired_date DATE NULL DEFAULT NULL AFTER notes");
+            }
+            $done = true;
+            return true;
+        } catch (Throwable $e) {
+            error_log('ensureExpiryBatchSchema error: ' . $e->getMessage());
+            $done = false;
+            return false;
         }
-        return true;
     }
 }
 
@@ -78,16 +84,23 @@ if (!function_exists('addProductExpiryBatch')) {
         if ($pid <= 0 || $normDate === null || $qty <= 0) {
             return false;
         }
-        ensureExpiryBatchSchema($conn);
-        $stmt = $conn->prepare("INSERT INTO produk_batch_expiry (produk_id, sumber_transaksi, referensi_nomor, expired_date, qty_awal_base, qty_sisa_base, status, catatan) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)");
-        if (!$stmt) return false;
-        $src = substr(trim((string)$source), 0, 30) ?: 'manual';
-        $ref = trim((string)$refNo) !== '' ? substr(trim((string)$refNo), 0, 100) : null;
-        $cat = trim((string)$notes) !== '' ? substr(trim((string)$notes), 0, 255) : null;
-        $stmt->bind_param('isssdds', $pid, $src, $ref, $normDate, $qty, $qty, $cat);
-        $ok = $stmt->execute();
-        $stmt->close();
-        return $ok;
+        if (!ensureExpiryBatchSchema($conn)) {
+            return false;
+        }
+        try {
+            $stmt = $conn->prepare("INSERT INTO produk_batch_expiry (produk_id, sumber_transaksi, referensi_nomor, expired_date, qty_awal_base, qty_sisa_base, status, catatan) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)");
+            if (!$stmt) return false;
+            $src = substr(trim((string)$source), 0, 30) ?: 'manual';
+            $ref = trim((string)$refNo) !== '' ? substr(trim((string)$refNo), 0, 100) : null;
+            $cat = trim((string)$notes) !== '' ? substr(trim((string)$notes), 0, 255) : null;
+            $stmt->bind_param('isssdds', $pid, $src, $ref, $normDate, $qty, $qty, $cat);
+            $ok = $stmt->execute();
+            $stmt->close();
+            return $ok;
+        } catch (Throwable $e) {
+            error_log('addProductExpiryBatch error: ' . $e->getMessage());
+            return false;
+        }
     }
 }
 
@@ -96,9 +109,10 @@ if (!function_exists('deductProductExpiryFefo')) {
         $pid = (int)$produkId;
         $rem = (float)$qtyBase;
         if ($pid <= 0 || $rem <= 0) return true;
-        ensureExpiryBatchSchema($conn);
+        if (!ensureExpiryBatchSchema($conn)) return true;
 
-        $stmt = $conn->prepare("SELECT id, qty_sisa_base FROM produk_batch_expiry WHERE produk_id = ? AND status = 'active' AND qty_sisa_base > 0 ORDER BY expired_date ASC, id ASC");
+        try {
+            $stmt = $conn->prepare("SELECT id, qty_sisa_base FROM produk_batch_expiry WHERE produk_id = ? AND status = 'active' AND qty_sisa_base > 0 ORDER BY expired_date ASC, id ASC");
         if (!$stmt) return true;
         $stmt->bind_param('i', $pid);
         $stmt->execute();
@@ -123,8 +137,12 @@ if (!function_exists('deductProductExpiryFefo')) {
             $upd->execute();
             $rem = round($rem - $take, 3);
         }
-        $upd->close();
-        return true;
+            $upd->close();
+            return true;
+        } catch (Throwable $e) {
+            error_log('deductProductExpiryFefo error: ' . $e->getMessage());
+            return true;
+        }
     }
 }
 
@@ -133,9 +151,10 @@ if (!function_exists('restoreProductExpiryFefo')) {
         $pid = (int)$produkId;
         $rem = (float)$qtyBase;
         if ($pid <= 0 || $rem <= 0) return true;
-        ensureExpiryBatchSchema($conn);
+        if (!ensureExpiryBatchSchema($conn)) return true;
 
-        $stmt = $conn->prepare("SELECT id, qty_awal_base, qty_sisa_base FROM produk_batch_expiry WHERE produk_id = ? AND status = 'active' AND qty_sisa_base < qty_awal_base ORDER BY expired_date DESC, id DESC");
+        try {
+            $stmt = $conn->prepare("SELECT id, qty_awal_base, qty_sisa_base FROM produk_batch_expiry WHERE produk_id = ? AND status = 'active' AND qty_sisa_base < qty_awal_base ORDER BY expired_date DESC, id DESC");
         if (!$stmt) return true;
         $stmt->bind_param('i', $pid);
         $stmt->execute();
@@ -163,8 +182,12 @@ if (!function_exists('restoreProductExpiryFefo')) {
             $upd->execute();
             $rem = round($rem - $give, 3);
         }
-        $upd->close();
-        return true;
+            $upd->close();
+            return true;
+        } catch (Throwable $e) {
+            error_log('restoreProductExpiryFefo error: ' . $e->getMessage());
+            return true;
+        }
     }
 }
 
@@ -172,12 +195,16 @@ if (!function_exists('cancelPurchaseExpiryBatches')) {
     function cancelPurchaseExpiryBatches($conn, $nomorPembelian) {
         $ref = trim((string)$nomorPembelian);
         if ($ref === '') return true;
-        ensureExpiryBatchSchema($conn);
-        $stmt = $conn->prepare("UPDATE produk_batch_expiry SET status = 'cancelled', qty_sisa_base = 0 WHERE sumber_transaksi = 'pembelian' AND referensi_nomor = ?");
-        if ($stmt) {
-            $stmt->bind_param('s', $ref);
-            $stmt->execute();
-            $stmt->close();
+        if (!ensureExpiryBatchSchema($conn)) return true;
+        try {
+            $stmt = $conn->prepare("UPDATE produk_batch_expiry SET status = 'cancelled', qty_sisa_base = 0 WHERE sumber_transaksi = 'pembelian' AND referensi_nomor = ?");
+            if ($stmt) {
+                $stmt->bind_param('s', $ref);
+                $stmt->execute();
+                $stmt->close();
+            }
+        } catch (Throwable $e) {
+            error_log('cancelPurchaseExpiryBatches error: ' . $e->getMessage());
         }
         return true;
     }
@@ -186,47 +213,52 @@ if (!function_exists('cancelPurchaseExpiryBatches')) {
 if (!function_exists('getBatchExpirySummariesForProducts')) {
     function getBatchExpirySummariesForProducts($conn, $productIds) {
         if (empty($productIds)) return [];
-        $chk = @$conn->query("SHOW TABLES LIKE 'produk_batch_expiry'");
-        if (!$chk || $chk->num_rows === 0) return [];
-
         $ids = array_values(array_unique(array_filter(array_map('intval', $productIds), fn($x) => $x > 0)));
         if (empty($ids)) return [];
 
-        $inList = implode(',', $ids);
-        $sql = "SELECT id, produk_id, sumber_transaksi, referensi_nomor, expired_date, qty_awal_base, qty_sisa_base
-                FROM produk_batch_expiry
-                WHERE produk_id IN ({$inList}) AND status = 'active' AND qty_sisa_base > 0
-                ORDER BY produk_id ASC, expired_date ASC, id ASC";
-        $res = @$conn->query($sql);
-        $map = [];
-        if ($res) {
-            while ($r = $res->fetch_assoc()) {
-                $pid = (int)$r['produk_id'];
-                if (!isset($map[$pid])) {
-                    $cls = classifyExpiryStatus($r['expired_date']);
-                    $map[$pid] = [
-                        'nearest_expired_date' => $r['expired_date'],
-                        'status_slug' => $cls['slug'],
-                        'status_label' => $cls['label'],
-                        'days_left' => $cls['days_left'],
-                        'batch_count' => 0,
-                        'batches' => []
+        try {
+            $chk = $conn->query("SHOW TABLES LIKE 'produk_batch_expiry'");
+            if (!$chk || $chk->num_rows === 0) return [];
+
+            $inList = implode(',', $ids);
+            $sql = "SELECT id, produk_id, sumber_transaksi, referensi_nomor, expired_date, qty_awal_base, qty_sisa_base
+                    FROM produk_batch_expiry
+                    WHERE produk_id IN ({$inList}) AND status = 'active' AND qty_sisa_base > 0
+                    ORDER BY produk_id ASC, expired_date ASC, id ASC";
+            $res = $conn->query($sql);
+            $map = [];
+            if ($res) {
+                while ($r = $res->fetch_assoc()) {
+                    $pid = (int)$r['produk_id'];
+                    if (!isset($map[$pid])) {
+                        $cls = classifyExpiryStatus($r['expired_date']);
+                        $map[$pid] = [
+                            'nearest_expired_date' => $r['expired_date'],
+                            'status_slug' => $cls['slug'],
+                            'status_label' => $cls['label'],
+                            'days_left' => $cls['days_left'],
+                            'batch_count' => 0,
+                            'batches' => []
+                        ];
+                    }
+                    $map[$pid]['batch_count']++;
+                    $bCls = classifyExpiryStatus($r['expired_date']);
+                    $map[$pid]['batches'][] = [
+                        'id' => (int)$r['id'],
+                        'sumber_transaksi' => $r['sumber_transaksi'],
+                        'referensi_nomor' => $r['referensi_nomor'] ?? '',
+                        'expired_date' => $r['expired_date'],
+                        'qty_awal_base' => (float)$r['qty_awal_base'],
+                        'qty_sisa_base' => (float)$r['qty_sisa_base'],
+                        'status_slug' => $bCls['slug'],
+                        'status_label' => $bCls['label']
                     ];
                 }
-                $map[$pid]['batch_count']++;
-                $bCls = classifyExpiryStatus($r['expired_date']);
-                $map[$pid]['batches'][] = [
-                    'id' => (int)$r['id'],
-                    'sumber_transaksi' => $r['sumber_transaksi'],
-                    'referensi_nomor' => $r['referensi_nomor'] ?? '',
-                    'expired_date' => $r['expired_date'],
-                    'qty_awal_base' => (float)$r['qty_awal_base'],
-                    'qty_sisa_base' => (float)$r['qty_sisa_base'],
-                    'status_slug' => $bCls['slug'],
-                    'status_label' => $bCls['label']
-                ];
             }
+            return $map;
+        } catch (Throwable $e) {
+            error_log('getBatchExpirySummariesForProducts error: ' . $e->getMessage());
+            return [];
         }
-        return $map;
     }
 }

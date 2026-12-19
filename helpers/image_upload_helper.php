@@ -9,14 +9,21 @@
 
 if (!function_exists('ensureProductPhotoColumn')) {
     function ensureProductPhotoColumn($conn) {
-        static $checked = false;
-        if ($checked) return true;
-        $checked = true;
-        $res = @$conn->query("SHOW COLUMNS FROM produk LIKE 'foto'");
-        if ($res && $res->num_rows > 0) {
-            return true;
+        static $checked = null;
+        if ($checked !== null) return $checked;
+        try {
+            $res = $conn->query("SHOW COLUMNS FROM produk LIKE 'foto'");
+            if ($res && $res->num_rows > 0) {
+                $checked = true;
+                return true;
+            }
+            $checked = (bool)$conn->query("ALTER TABLE produk ADD COLUMN foto VARCHAR(255) NULL DEFAULT NULL AFTER nama");
+            return $checked;
+        } catch (Throwable $e) {
+            error_log('ensureProductPhotoColumn error: ' . $e->getMessage());
+            $checked = false;
+            return false;
         }
-        return (bool)@$conn->query("ALTER TABLE produk ADD COLUMN foto VARCHAR(255) NULL DEFAULT NULL AFTER nama");
     }
 }
 
