@@ -416,7 +416,7 @@ if ($po_result) {
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Harga Satuan</strong></label>
-                                                <input type="number" class="form-control" id="entryPoPrice" placeholder="0" min="0" step="100">
+                                                <input type="number" class="form-control" id="entryPoPrice" placeholder="0" min="0" step="any">
                                             </div>
                                             <div class="col-6 col-md-2 d-flex align-items-end">
                                                 <button type="button" class="btn btn-success w-100" id="entryPoAddBtn" style="min-height: 42px;">

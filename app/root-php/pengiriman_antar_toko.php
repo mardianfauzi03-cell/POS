@@ -442,7 +442,7 @@ function get_app_setting($key, $default = '') {
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Harga / Unit</strong></label>
-                                                <input type="number" class="form-control" id="entryDeliveryPrice" placeholder="0" min="0" step="100">
+                                                <input type="number" class="form-control" id="entryDeliveryPrice" placeholder="0" min="0" step="any">
                                             </div>
                                             <div class="col-6 col-md-2 d-flex align-items-end">
                                                 <button type="button" class="btn btn-success w-100" id="entryDeliveryAddBtn" style="min-height: 42px;">

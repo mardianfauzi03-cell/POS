@@ -739,7 +739,7 @@ function renderPoCart() {
                     ${modalKgText}
                 </td>
                 <td data-label="Harga Satuan" class="text-end">
-                    <input type="number" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="100" style="width: 110px; display: inline-block;">
+                    <input type="number" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="any" style="width: 110px; display: inline-block;">
                 </td>
                 <td data-label="Subtotal" class="text-end fw-bold text-primary">
                     Rp ${formatCurrency(item.subtotal)}
@@ -779,7 +779,7 @@ function renderPoCart() {
                         </div>
                         <label class="cart-grid-field">
                             <span>Harga Satuan</span>
-                            <input type="number" class="cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="100">
+                            <input type="number" class="cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="any">
                         </label>
                     </div>
                 </div>

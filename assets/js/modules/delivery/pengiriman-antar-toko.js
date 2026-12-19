@@ -868,7 +868,7 @@ function renderDeliveryCart() {
                     ${modalKgText}
                 </td>
                 <td data-label="Harga/Unit" class="text-end">
-                    <input type="number" class="form-control form-control-sm text-end delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="100" style="width: 105px; display: inline-block;">
+                    <input type="number" class="form-control form-control-sm text-end delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="any" style="width: 105px; display: inline-block;">
                 </td>
                 <td data-label="Subtotal" class="text-end fw-bold text-success">
                     Rp ${formatCurrency(item.subtotal)}
@@ -908,7 +908,7 @@ function renderDeliveryCart() {
                         </div>
                         <label class="cart-grid-field">
                             <span>Harga / Unit</span>
-                            <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="100">
+                            <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${item.harga_per_unit}" min="0" step="any">
                         </label>
                     </div>
                 </div>
