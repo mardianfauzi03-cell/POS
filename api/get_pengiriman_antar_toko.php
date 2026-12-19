@@ -16,7 +16,7 @@ if ($pengiriman_id <= 0) {
 
 try {
     $get_pengiriman = "SELECT pg.id, pg.nomor_pengiriman, pg.toko_asal, pg.toko_tujuan, pg.tanggal_pengiriman, pg.total_jumlah, pg.keterangan, pg.status,
-                             COALESCE(NULLIF(u.nama_pengguna, ''), u.username, '') AS pembuat_nama
+                             COALESCE(u.nama_pengguna, '') AS pembuat_nama
                       FROM pengiriman_antar_toko pg
                       LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id
                       WHERE pg.id = ? LIMIT 1";
