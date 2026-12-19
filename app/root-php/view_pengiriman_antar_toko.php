@@ -53,6 +53,12 @@ while ($row = $detail_result->fetch_assoc()) {
     $detail_items[] = $row;
 }
 
+// Helper function untuk format jumlah tanpa 0 di belakang koma
+function formatQtyNoTrailingZero($val) {
+    $s = number_format((float)$val, 2, ',', '.');
+    return rtrim(rtrim($s, '0'), ',');
+}
+
 // Helper function untuk mengekstrak kg dari nama produk
 function extractKgFromName($productName) {
     if (preg_match('/(\d+(?:\.\d+)?)\s*kg/i', $productName, $matches)) {
@@ -113,7 +119,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
                         <div class="col-md-6">
                             <p><strong>Toko Tujuan:</strong> <?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></p>
                             <p><strong>Status:</strong> <span class="badge bg-info"><?php echo htmlspecialchars($pengiriman['status']); ?></span></p>
-                            <p><strong>Total Jumlah:</strong> <?php echo number_format($pengiriman['total_jumlah'], 2, ',', '.'); ?> unit</p>
+                            <p><strong>Total Jumlah:</strong> <?php echo formatQtyNoTrailingZero($pengiriman['total_jumlah'] ?? 0); ?> unit</p>
                             <p><strong>Keterangan:</strong> <?php echo trim((string)($pengiriman['keterangan'] ?? '')) !== '' ? nl2br(htmlspecialchars((string)$pengiriman['keterangan'])) : '-'; ?></p>
                         </div>
                     </div>
@@ -136,7 +142,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
                                     </div>
                                     <div class="crud-subtitle">Kode: <?php echo htmlspecialchars($item['kode_produk']); ?></div>
                                     <div class="crud-meta-row">
-                                        <span class="crud-meta-pill">Qty: <?php echo number_format($item['jumlah'], 2, ',', '.'); ?> <?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></span>
+                                        <span class="crud-meta-pill">Qty: <?php echo formatQtyNoTrailingZero($item['jumlah'] ?? 0); ?> <?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></span>
                                         <span class="crud-meta-pill">@ Rp <?php echo number_format($item['harga_per_unit'], 0, ',', '.'); ?></span>
                                         <?php if ($hargaModalPerKg !== '-'): ?>
                                         <span class="crud-meta-pill">Modal/kg: <?php echo $hargaModalPerKg; ?></span>
@@ -179,7 +185,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
                                 <td data-label="No"><?php echo $i + 1; ?></td>
                                 <td data-label="Kode Produk"><?php echo htmlspecialchars($item['kode_produk']); ?></td>
                                 <td data-label="Nama Produk"><?php echo htmlspecialchars($item['nama_produk']); ?></td>
-                                <td data-label="Jumlah"><?php echo number_format($item['jumlah'], 2, ',', '.'); ?></td>
+                                <td data-label="Jumlah"><?php echo formatQtyNoTrailingZero($item['jumlah'] ?? 0); ?></td>
                                 <td data-label="Satuan"><?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></td>
                                 <td data-label="Harga Modal/kg"><?php echo $hargaModalPerKg; ?></td>
                                 <td data-label="Harga/Unit">Rp <?php echo number_format($item['harga_per_unit'], 0, ',', '.'); ?></td>
