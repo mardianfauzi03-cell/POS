@@ -8,6 +8,7 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
@@ -61,28 +62,7 @@ function is_duplicate_submission($moduleKey, $fingerprint, $windowSeconds = 8) {
 }
 
 function get_current_user_id($conn) {
-    $user_id = intval($_SESSION['user_id'] ?? $_SESSION['id'] ?? $_SESSION['pengguna_id'] ?? 0);
-    if ($user_id <= 0 && !empty($_SESSION['username'])) {
-        $u_stmt = $conn->prepare("SELECT id FROM pengguna WHERE nama_pengguna = ? LIMIT 1");
-        if ($u_stmt) {
-            $u_stmt->bind_param("s", $_SESSION['username']);
-            $u_stmt->execute();
-            $u_res = $u_stmt->get_result();
-            if ($u_row = $u_res->fetch_assoc()) {
-                $user_id = intval($u_row['id']);
-                $_SESSION['user_id'] = $user_id;
-            }
-            $u_stmt->close();
-        }
-    }
-    if ($user_id <= 0) {
-        $first_user = $conn->query("SELECT id FROM pengguna ORDER BY id ASC LIMIT 1");
-        if ($first_user && ($fu = $first_user->fetch_assoc())) {
-            $user_id = intval($fu['id']);
-            $_SESSION['user_id'] = $user_id;
-        }
-    }
-    return $user_id > 0 ? $user_id : 1;
+    return getAuthenticatedCreatorUserId($conn);
 }
 
 // User sudah divalidasi di awal file dengan enforceMenuAccess
@@ -197,7 +177,7 @@ try {
             $supplier_id = intval($_POST['supplier_id'] ?? 0);
             $tanggal_po = $_POST['tanggal_po'] ?? date('Y-m-d');
             $keterangan = $_POST['keterangan'] ?? '';
-            $user_id = intval($_SESSION['user_id'] ?? 0);
+            $user_id = get_current_user_id($conn);
             
             // Ambil biaya tambahan
             $biaya_sopir = isset($_POST['biaya_sopir']) ? (float)$_POST['biaya_sopir'] : 0;
@@ -371,26 +351,27 @@ try {
             exit;
         }
         
-        // Generate nomor PO
-        $tanggal_format = date('Ymd', strtotime($tanggal_po));
-        $nomor_po = 'PO' . $tanggal_format;
-        
-        // Hitung counter untuk hari ini
-        $counter_query = "SELECT COUNT(*) as count FROM po_barang WHERE DATE(tanggal_po) = ?";
-        $stmt = $conn->prepare($counter_query);
-        $stmt->bind_param("s", $tanggal_po);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $row = $result->fetch_assoc();
-        $counter = $row['count'] + 1;
-        $nomor_po .= str_pad($counter, 4, '0', STR_PAD_LEFT);
-        
         // Hitung total harga
         $total_harga = array_reduce($items, function($sum, $item) {
             return $sum + ($item['jumlah'] * $item['harga_satuan']);
         }, 0);
         
         $conn->begin_transaction();
+
+        // Generate nomor PO secara atomik di dalam transaksi
+        $tanggal_format = date('Ymd', strtotime($tanggal_po));
+        $po_prefix = 'PO' . $tanggal_format;
+        $like_po = $po_prefix . '%';
+        $max_stmt = $conn->prepare("SELECT MAX(nomor_po) AS max_no FROM po_barang WHERE nomor_po LIKE ? FOR UPDATE");
+        $max_stmt->bind_param("s", $like_po);
+        $max_stmt->execute();
+        $max_row = $max_stmt->get_result()->fetch_assoc();
+        $max_stmt->close();
+        $next_seq = 1;
+        if (!empty($max_row['max_no']) && preg_match('/(\d{4})$/', (string)$max_row['max_no'], $m)) {
+            $next_seq = ((int)$m[1]) + 1;
+        }
+        $nomor_po = $po_prefix . str_pad($next_seq, 4, '0', STR_PAD_LEFT);
         
         // Insert PO
         $insert_po = "INSERT INTO po_barang (nomor_po, supplier_id, tanggal_po, total_harga, keterangan, dibuat_oleh, status, biaya_sopir, biaya_kuli, dp) 
@@ -462,9 +443,11 @@ try {
             header('Content-Type: application/json');
             // Get the created PO data for print
             $get_po = "SELECT pb.id, pb.nomor_po, pb.supplier_id, pb.tanggal_po, pb.total_harga, pb.keterangan, 
-                              pb.biaya_sopir, pb.biaya_kuli, pb.dp, pm.nama as nama_supplier
+                              pb.biaya_sopir, pb.biaya_kuli, pb.dp, pm.nama as nama_supplier,
+                              COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
                        FROM po_barang pb
                        LEFT JOIN pemasok pm ON pb.supplier_id = pm.id
+                       LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
                        WHERE pb.id = ?";
             $stmt = $conn->prepare($get_po);
             $stmt->bind_param("i", $po_id);
@@ -474,7 +457,7 @@ try {
             
             // Get detail items
             $detail_items = [];
-                $get_detail = "SELECT pbd.produk_id, pr.nama as nama_produk, pr.kode, pr.harga_beli,
+                $get_detail = "SELECT pbd.produk_id, COALESCE(pbd.nama_produk, pr.nama) as nama_produk, pr.kode, pr.harga_beli,
                           pbd.jumlah, pbd.satuan as satuan_display,
                           pbd.harga_satuan, pbd.subtotal
                       FROM po_barang_detail pbd

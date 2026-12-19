@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
 ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'pengiriman_antar_toko'
@@ -18,8 +19,11 @@ if (!$pengiriman_id) {
     exit;
 }
 
-// Get pengiriman data
-$query = "SELECT * FROM pengiriman_antar_toko WHERE id = ?";
+// Get pengiriman data with creator identity
+$query = "SELECT pg.*, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
+          FROM pengiriman_antar_toko pg
+          LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id
+          WHERE pg.id = ?";
 $stmt = $conn->prepare($query);
 $stmt->bind_param("i", $pengiriman_id);
 $stmt->execute();
@@ -32,13 +36,13 @@ if (!$pengiriman) {
     exit;
 }
 
-// Get pengiriman detail
+// Get pengiriman detail (LEFT JOIN so inactive/deleted products remain readable)
 $detail_query = "SELECT pd.*, 
-                        COALESCE(pd.nama_produk, p.nama) as nama_produk,
-                        p.kode as kode_produk, p.harga_beli,
+                        COALESCE(pd.nama_produk, p.nama, '-') as nama_produk,
+                        COALESCE(p.kode, '-') as kode_produk, COALESCE(p.harga_beli, 0) as harga_beli,
                         pd.satuan as satuan_display
                  FROM pengiriman_antar_toko_detail pd 
-                 JOIN produk p ON pd.produk_id = p.id
+                 LEFT JOIN produk p ON pd.produk_id = p.id
                  WHERE pd.pengiriman_id = ?";
 $detail_stmt = $conn->prepare($detail_query);
 $detail_stmt->bind_param("i", $pengiriman_id);
@@ -100,14 +104,17 @@ if ($result_toko && $result_toko->num_rows > 0) {
                 <div class="card-body">
                     <div class="row mb-4">
                         <div class="col-md-6">
+                            <p><strong>Jenis Transaksi:</strong> <span class="badge bg-success">PENGIRIMAN ANTAR TOKO</span></p>
                             <p><strong>Nomor Pengiriman:</strong> <?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></p>
                             <p><strong>Tanggal:</strong> <?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></p>
                             <p><strong>Toko Asal:</strong> <?php echo htmlspecialchars($pengiriman['toko_asal']); ?></p>
+                            <p><strong>Dibuat Oleh:</strong> <?php echo htmlspecialchars(resolveCreatorDisplayName($pengiriman['pembuat_nama'] ?? '')); ?></p>
                         </div>
                         <div class="col-md-6">
                             <p><strong>Toko Tujuan:</strong> <?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></p>
                             <p><strong>Status:</strong> <span class="badge bg-info"><?php echo htmlspecialchars($pengiriman['status']); ?></span></p>
                             <p><strong>Total Jumlah:</strong> <?php echo number_format($pengiriman['total_jumlah'], 2, ',', '.'); ?> unit</p>
+                            <p><strong>Keterangan:</strong> <?php echo trim((string)($pengiriman['keterangan'] ?? '')) !== '' ? nl2br(htmlspecialchars((string)$pengiriman['keterangan'])) : '-'; ?></p>
                         </div>
                     </div>
 

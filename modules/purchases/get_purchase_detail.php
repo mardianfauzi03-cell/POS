@@ -49,6 +49,9 @@ if (empty($no_sj)) {
 }
 
 // Get purchase details - with proper column names
+$has_dibuat_oleh = get_purchase_detail_column_exists($conn, 'dibuat_oleh');
+$creator_select = $has_dibuat_oleh ? "COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') as user_name" : "'Pengguna tidak diketahui' as user_name";
+$creator_join = $has_dibuat_oleh ? "LEFT JOIN pengguna u ON p.dibuat_oleh = u.id" : "";
 $sql = "SELECT 
             p.nomor_pembelian,
             p.tanggal_pembelian,
@@ -56,10 +59,10 @@ $sql = "SELECT
             s.alamat as supplier_address,
             p.status_pembayaran,
             p.notes as catatan,
-            COALESCE(u.nama_lengkap, u.nama_pengguna, 'User') as user_name
+            {$creator_select}
         FROM pembelian p
         LEFT JOIN pemasok s ON p.pemasok_id = s.id
-        LEFT JOIN pengguna u ON p.user_id = u.id
+        {$creator_join}
         WHERE p.nomor_pembelian = ?
         LIMIT 1";
 

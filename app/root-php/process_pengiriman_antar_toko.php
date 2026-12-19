@@ -9,6 +9,7 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
 
 // Check menu access untuk pengiriman_antar_toko
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
@@ -76,28 +77,7 @@ function is_duplicate_submission($moduleKey, $fingerprint, $windowSeconds = 8) {
 }
 
 function get_current_user_id($conn) {
-    $user_id = intval($_SESSION['user_id'] ?? $_SESSION['id'] ?? $_SESSION['pengguna_id'] ?? 0);
-    if ($user_id <= 0 && !empty($_SESSION['username'])) {
-        $u_stmt = $conn->prepare("SELECT id FROM pengguna WHERE nama_pengguna = ? LIMIT 1");
-        if ($u_stmt) {
-            $u_stmt->bind_param("s", $_SESSION['username']);
-            $u_stmt->execute();
-            $u_res = $u_stmt->get_result();
-            if ($u_row = $u_res->fetch_assoc()) {
-                $user_id = intval($u_row['id']);
-                $_SESSION['user_id'] = $user_id;
-            }
-            $u_stmt->close();
-        }
-    }
-    if ($user_id <= 0) {
-        $first_user = $conn->query("SELECT id FROM pengguna ORDER BY id ASC LIMIT 1");
-        if ($first_user && ($fu = $first_user->fetch_assoc())) {
-            $user_id = intval($fu['id']);
-            $_SESSION['user_id'] = $user_id;
-        }
-    }
-    return $user_id > 0 ? $user_id : 1;
+    return getAuthenticatedCreatorUserId($conn);
 }
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'pengiriman_antar_toko'
@@ -205,14 +185,19 @@ try {
                     if ($qtyKonv <= 0) {
                         $qtyKonv = (float)($dr['jumlah'] ?? 0) * max(0.001, (float)($dr['konversi_satuan'] ?? 1));
                     }
-                    $qtyInt = (int)round($qtyKonv);
-                    if ($pid > 0 && $qtyInt > 0) {
+                    if ($pid > 0 && $qtyKonv > 0) {
+                        $lockProd = prepare_or_throw($conn, "SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = ? FOR UPDATE", 'Lock produk batal pengiriman');
+                        $lockProd->bind_param('i', $pid);
+                        $lockProd->execute();
+                        $sRes = $lockProd->get_result()->fetch_assoc();
+                        $lockProd->close();
+
                         $upS = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
-                        $upS->bind_param('ii', $qtyInt, $pid);
+                        $upS->bind_param('di', $qtyKonv, $pid);
                         $upS->execute();
                         $upS->close();
-                        $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $pid)->fetch_assoc();
-                        logStockMutation($conn, $pid, 'penyesuaian_stok', $deliv['nomor_pengiriman'], (float)$qtyInt, 0, (float)($sRes['stok'] ?? 0), (string)($dr['satuan'] ?? ($sRes['sat'] ?? 'pcs')), "Batal Pengiriman #{$deliv['nomor_pengiriman']}: {$reason}", $auth['user_id'], $auth['display_name']);
+                        $newStok = isset($sRes['stok']) ? ((float)$sRes['stok'] + $qtyKonv) : $qtyKonv;
+                        logStockMutation($conn, $pid, 'penyesuaian_stok', $deliv['nomor_pengiriman'], $qtyKonv, 0, $newStok, (string)($dr['satuan'] ?? ($sRes['sat'] ?? 'pcs')), "Batal Pengiriman #{$deliv['nomor_pengiriman']}: {$reason}", $auth['user_id'], $auth['display_name']);
                         $restored++;
                     }
                 }
@@ -292,54 +277,58 @@ try {
             exit;
         }
         
-        // Validasi stok sebelum proses
+        // Hitung total kebutuhan stok per produk_id dan total jumlah
+        $neededByProduct = [];
+        $total_jumlah = 0.0;
         foreach ($items as $item) {
-            $produk_id = intval($item['produk_id']);
-            $jumlah = floatval($item['jumlah']);
+            $produk_id = intval($item['produk_id'] ?? 0);
+            $jumlah = floatval($item['jumlah'] ?? 0);
             $konversi_satuan = floatval($item['konversi_satuan'] ?? 1);
             if ($konversi_satuan <= 0) {
                 $konversi_satuan = 1;
             }
             $jumlah_konversi = floatval($item['jumlah_konversi'] ?? ($jumlah * $konversi_satuan));
-            
-            $stok_query = "SELECT stok FROM produk WHERE id = ?";
-            $stmt = prepare_or_throw($conn, $stok_query, 'Cek stok produk');
-            $stmt->bind_param("i", $produk_id);
-            $stmt->execute();
-            $result = $stmt->get_result();
-            $produk = $result->fetch_assoc();
-            
-            if (!$produk || $produk['stok'] < $jumlah_konversi) {
-                throw new Exception("Stok produk tidak cukup untuk pengiriman");
+            if ($produk_id <= 0 || $jumlah <= 0 || $jumlah_konversi <= 0) {
+                throw new Exception("Data produk atau jumlah pengiriman tidak valid.");
             }
+            $neededByProduct[$produk_id] = ($neededByProduct[$produk_id] ?? 0.0) + $jumlah_konversi;
+            $total_jumlah += $jumlah_konversi;
         }
-        
-        // Generate nomor pengiriman
-        $tanggal_format = date('Ymd', strtotime($tanggal_pengiriman));
-        $nomor_pengiriman = 'PGR' . $tanggal_format;
-        
-        // Hitung counter untuk hari ini
-        $counter_query = "SELECT COUNT(*) as count FROM pengiriman_antar_toko WHERE DATE(tanggal_pengiriman) = ?";
-        $stmt = prepare_or_throw($conn, $counter_query, 'Hitung nomor pengiriman');
-        $stmt->bind_param("s", $tanggal_pengiriman);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $row = $result->fetch_assoc();
-        $counter = $row['count'] + 1;
-        $nomor_pengiriman .= str_pad($counter, 4, '0', STR_PAD_LEFT);
-        
-        // Hitung total jumlah
-        $total_jumlah = array_reduce($items, function($sum, $item) {
-            $jumlah = floatval($item['jumlah'] ?? 0);
-            $konversi = floatval($item['konversi_satuan'] ?? 1);
-            if ($konversi <= 0) {
-                $konversi = 1;
-            }
-            $jumlah_konversi = floatval($item['jumlah_konversi'] ?? ($jumlah * $konversi));
-            return $sum + $jumlah_konversi;
-        }, 0);
-        
+        ksort($neededByProduct);
+
         $conn->begin_transaction();
+
+        // Validasi stok secara atomik dengan row locking (FOR UPDATE)
+        $lockedProducts = [];
+        foreach ($neededByProduct as $pid => $totalNeed) {
+            $stok_stmt = prepare_or_throw($conn, "SELECT id, nama, stok, COALESCE(satuan_default, 'pcs') AS satuan_default FROM produk WHERE id = ? FOR UPDATE", 'Lock stok produk');
+            $stok_stmt->bind_param("i", $pid);
+            $stok_stmt->execute();
+            $produk_row = $stok_stmt->get_result()->fetch_assoc();
+            $stok_stmt->close();
+            if (!$produk_row) {
+                throw new Exception("Produk dengan ID {$pid} tidak ditemukan.");
+            }
+            if ((float)$produk_row['stok'] + 0.0001 < $totalNeed) {
+                throw new Exception("Stok produk \"{$produk_row['nama']}\" tidak cukup untuk pengiriman (tersedia: {$produk_row['stok']}, dibutuhkan: {$totalNeed}).");
+            }
+            $lockedProducts[$pid] = $produk_row;
+        }
+
+        // Generate nomor pengiriman secara atomik di dalam transaksi
+        $tanggal_format = date('Ymd', strtotime($tanggal_pengiriman));
+        $pgr_prefix = 'PGR' . $tanggal_format;
+        $like_pgr = $pgr_prefix . '%';
+        $max_stmt = prepare_or_throw($conn, "SELECT MAX(nomor_pengiriman) AS max_no FROM pengiriman_antar_toko WHERE nomor_pengiriman LIKE ? FOR UPDATE", 'Hitung nomor pengiriman');
+        $max_stmt->bind_param("s", $like_pgr);
+        $max_stmt->execute();
+        $max_row = $max_stmt->get_result()->fetch_assoc();
+        $max_stmt->close();
+        $next_seq = 1;
+        if (!empty($max_row['max_no']) && preg_match('/(\d{4})$/', (string)$max_row['max_no'], $m)) {
+            $next_seq = ((int)$m[1]) + 1;
+        }
+        $nomor_pengiriman = $pgr_prefix . str_pad($next_seq, 4, '0', STR_PAD_LEFT);
         
         // Insert pengiriman
         $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
@@ -411,6 +400,23 @@ try {
             if (!$stmt->execute()) {
                 throw new Exception("Error mengupdate stok: " . $stmt->error);
             }
+            $lockedProducts[$produk_id]['stok'] = (float)$lockedProducts[$produk_id]['stok'] - $jumlah_konversi;
+            $stok_sesudah = (float)$lockedProducts[$produk_id]['stok'];
+
+            // Log mutasi stok resmi
+            logStockMutation(
+                $conn,
+                $produk_id,
+                'pengiriman',
+                $nomor_pengiriman,
+                0,
+                $jumlah_konversi,
+                $stok_sesudah,
+                $satuan,
+                "Pengiriman antar toko #{$nomor_pengiriman} ({$toko_asal} -> {$toko_tujuan})",
+                $user_id,
+                resolveCreatorDisplayName($_SESSION['username'] ?? '')
+            );
             
             // Log pengurangan stok
             if ($has_stock_log_table) {
@@ -436,8 +442,11 @@ try {
         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
             header('Content-Type: application/json');
             // Get the created pengiriman data for print
-            $get_pengiriman = "SELECT id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan 
-                              FROM pengiriman_antar_toko WHERE id = ?";
+            $get_pengiriman = "SELECT pg.id, pg.nomor_pengiriman, pg.toko_asal, pg.toko_tujuan, pg.tanggal_pengiriman, pg.total_jumlah, pg.keterangan, pg.status,
+                                      COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
+                               FROM pengiriman_antar_toko pg
+                               LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id
+                               WHERE pg.id = ?";
             $stmt = prepare_or_throw($conn, $get_pengiriman, 'Ambil data pengiriman');
             $stmt->bind_param("i", $pengiriman_id);
             $stmt->execute();

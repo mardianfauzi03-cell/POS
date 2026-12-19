@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/cancel_transaction_helper.php';
+require_once __DIR__ . '/../../helpers/creator_identity_helper.php';
 
 // Check menu access untuk purchases
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -55,12 +56,18 @@ $ukuran_kertas = $settings['printer_laporan'] ?? '80';
 
 // Purchase header
 $has_cancel_cols = purchase_receipt_column_exists($conn, 'status') && purchase_receipt_column_exists($conn, 'cancelled_at');
+$has_creator_col = purchase_receipt_column_exists($conn, 'dibuat_oleh');
 $cancel_select = $has_cancel_cols
     ? ', p.status, p.cancelled_at, p.cancelled_by_name, p.cancel_reason'
     : ", 'completed' AS status, NULL AS cancelled_at, NULL AS cancelled_by_name, NULL AS cancel_reason";
-$stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.notes, p.status_pembayaran, s.nama AS supplier{$cancel_select}
+$creator_select = $has_creator_col
+    ? ", COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama"
+    : ", 'Pengguna tidak diketahui' AS pembuat_nama";
+$creator_join = $has_creator_col ? "LEFT JOIN pengguna u ON p.dibuat_oleh = u.id" : "";
+$stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.notes, p.status_pembayaran, s.nama AS supplier{$cancel_select}{$creator_select}
                         FROM pembelian p
                         LEFT JOIN pemasok s ON p.pemasok_id = s.id
+                        {$creator_join}
                         WHERE p.nomor_pembelian = ?
                         ORDER BY p.id ASC
                         LIMIT 1");
@@ -82,7 +89,7 @@ $jumlah_konversi_select = $has_jumlah_konversi ? 'p.jumlah_konversi' : 'p.jumlah
 $satuan_select = $has_satuan_digunakan ? 'p.satuan_digunakan' : "''";
 $produk_select = $has_nama_produk ? 'COALESCE(p.nama_produk, pr.nama)' : 'pr.nama';
 
-$stmt_items = $conn->prepare("SELECT {$produk_select} AS nama_produk, p.jumlah, {$jumlah_konversi_select} AS jumlah_konversi, {$satuan_select} AS satuan_digunakan, p.biaya
+$stmt_items = $conn->prepare("SELECT {$produk_select} AS nama_produk, p.jumlah, {$jumlah_konversi_select} AS jumlah_konversi, {$satuan_select} AS satuan_digunakan, p.biaya, p.total_biaya
                               FROM pembelian p
                               LEFT JOIN produk pr ON p.produk_id = pr.id
                               WHERE p.nomor_pembelian = ?
@@ -94,9 +101,13 @@ $items = [];
 $grand_total = 0;
 while ($row = $result_items->fetch_assoc()) {
     $items[] = $row;
-    $grand_total += ((float)$row['biaya'] * (int)$row['jumlah']);
+    $lineTotal = isset($row['total_biaya']) && (float)$row['total_biaya'] > 0
+        ? (float)$row['total_biaya']
+        : ((float)$row['biaya'] * (float)$row['jumlah']);
+    $grand_total += $lineTotal;
 }
 $stmt_items->close();
+$creator_display = resolveCreatorDisplayName($purchase['pembuat_nama'] ?? '');
 
 function format_decimal_id($value) {
     $formatted = number_format((float)$value, 3, ',', '.');
@@ -136,14 +147,20 @@ ob_start();
     
     <!-- Header Info -->
     <div style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #000;">
+        <div style="font-size: 10px; font-weight: 700; margin-bottom: 3px; letter-spacing: 0.4px;">
+            JENIS TRANSAKSI: PEMBELIAN BARANG
+        </div>
         <div style="font-size: 10px; margin-bottom: 2px;">
             <strong>No SJ:</strong> <?php echo htmlspecialchars($purchase['nomor_pembelian']); ?>
         </div>
         <div style="font-size: 10px; margin-bottom: 2px;">
             <strong>Supplier:</strong> <?php echo strtoupper(htmlspecialchars($purchase['supplier'] ?? '-')); ?>
         </div>
-        <div style="font-size: 10px;">
+        <div style="font-size: 10px; margin-bottom: 2px;">
             <strong>Tanggal:</strong> <?php echo date('d/m/Y H:i', strtotime($purchase['tanggal_pembelian'])); ?>
+        </div>
+        <div style="font-size: 10px;">
+            <strong>Dibuat Oleh:</strong> <?php echo htmlspecialchars($creator_display); ?>
         </div>
     </div>
     <?php
@@ -170,7 +187,9 @@ ob_start();
         <?php 
         $total_qty = 0;
         foreach ($items as $item):
-            $subtotal = (float)$item['biaya'] * (float)$item['jumlah'];
+            $subtotal = (isset($item['total_biaya']) && (float)$item['total_biaya'] > 0)
+                ? (float)$item['total_biaya']
+                : ((float)$item['biaya'] * (float)$item['jumlah']);
             $qty_total_val = (float)($item['jumlah_konversi'] ?? 0) > 0 ? (float)$item['jumlah_konversi'] : (float)$item['jumlah'];
             $total_qty += $qty_total_val;
             $qty_display = format_qty_unit_purchase($item['jumlah'] ?? 0, $item['satuan_digunakan'] ?? '', $item['jumlah_konversi'] ?? 0);
@@ -246,31 +265,32 @@ ob_start();
     
     <!-- Status -->
     <div style="text-align: center; font-size: 10px; margin-bottom: 12px;">
-        <strong>Status: <?php echo $purchase['status_pembayaran'] ?? 'PAID'; ?></strong>
+        <strong>Status: <?php echo strtoupper(htmlspecialchars((string)($purchase['status_pembayaran'] ?? 'PAID'))); ?></strong>
     </div>
     
     <!-- Catatan -->
-    <?php if (!empty($purchase['notes'])): ?>
-        <div style="font-size: 9px; margin-bottom: 12px;">
-            <strong>Catatan:</strong><br>
-            <?php echo nl2br(htmlspecialchars($purchase['notes'])); ?>
+    <?php if (trim((string)($purchase['notes'] ?? '')) !== ''): ?>
+        <div style="font-size: 9px; margin-bottom: 12px; word-break: break-word;">
+            <strong>Keterangan:</strong><br>
+            <?php echo nl2br(htmlspecialchars((string)$purchase['notes'])); ?>
         </div>
     <?php endif; ?>
     
     <!-- Signature Section -->
-    <div style="margin-top: 30px;">
+    <div style="margin-top: 24px;">
         <div style="display: flex; justify-content: space-between; gap: 20px;">
             <!-- Pengirim -->
             <div style="flex: 1; text-align: center;">
-                <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Pengirim</div>
-                <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
-                <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+                <div style="font-size: 10px; font-weight: bold;">Pengirim</div>
+                <div style="height: 44px;">&nbsp;</div>
+                <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 9px;">(...........................)</div>
             </div>
             <!-- Penerima -->
             <div style="flex: 1; text-align: center;">
-                <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Penerima</div>
-                <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
-                <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+                <div style="font-size: 10px; font-weight: bold;">Penerima</div>
+                <div style="height: 44px;">&nbsp;</div>
+                <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 9px;">(...........................)</div>
+                <div style="font-size: 9px; font-weight: 600; margin-top: 2px;"><?php echo htmlspecialchars($creator_display); ?></div>
             </div>
         </div>
     </div>

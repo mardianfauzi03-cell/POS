@@ -506,7 +506,14 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             if ($docRef === '') {
                 return null;
             }
-            $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, s.nama AS supplier_name, p.status_pembayaran, p.notes, p.status, p.cancelled_at, p.cancelled_by_name, p.cancel_reason FROM pembelian p LEFT JOIN pemasok s ON p.pemasok_id = s.id WHERE p.nomor_pembelian = ? LIMIT 1");
+            $hasCreatorCol = false;
+            try {
+                $chkCr = $conn->query("SHOW COLUMNS FROM pembelian LIKE 'dibuat_oleh'");
+                $hasCreatorCol = ($chkCr && $chkCr->num_rows > 0);
+            } catch (Throwable $e) {}
+            $creatorSel = $hasCreatorCol ? ", COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama" : ", 'Pengguna tidak diketahui' AS pembuat_nama";
+            $creatorJoin = $hasCreatorCol ? "LEFT JOIN pengguna u ON p.dibuat_oleh = u.id" : "";
+            $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, s.nama AS supplier_name, p.status_pembayaran, p.notes, p.status, p.cancelled_at, p.cancelled_by_name, p.cancel_reason{$creatorSel} FROM pembelian p LEFT JOIN pemasok s ON p.pemasok_id = s.id {$creatorJoin} WHERE p.nomor_pembelian = ? LIMIT 1");
             if (!$stmt) {
                 return null;
             }
@@ -539,8 +546,9 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             $itemsStmt->close();
 
             $purchaseMeta = [
-                ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($hdr['tanggal_pembelian']))],
+                ['label' => 'Tanggal', 'value' => date('d/m/Y H:i', strtotime($hdr['tanggal_pembelian']))],
                 ['label' => 'Supplier', 'value' => $hdr['supplier_name'] ?? 'Umum'],
+                ['label' => 'Dibuat Oleh', 'value' => trim((string)($hdr['pembuat_nama'] ?? '')) ?: 'Pengguna tidak diketahui'],
                 ['label' => 'Status', 'value' => strtoupper((string)($hdr['status_pembayaran'] ?? 'paid'))]
             ];
             $isPurchaseCancelled = (strtolower(trim((string)($hdr['status'] ?? ''))) === 'cancelled');
@@ -572,7 +580,7 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             if ($docRef === '') {
                 return null;
             }
-            $stmt = $conn->prepare("SELECT po.*, s.nama AS supplier_name FROM po_barang po LEFT JOIN pemasok s ON po.supplier_id = s.id WHERE po.id = ? OR po.nomor_po = ? LIMIT 1");
+            $stmt = $conn->prepare("SELECT po.*, s.nama AS supplier_name, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama FROM po_barang po LEFT JOIN pemasok s ON po.supplier_id = s.id LEFT JOIN pengguna u ON po.dibuat_oleh = u.id WHERE po.id = ? OR po.nomor_po = ? LIMIT 1");
             if (!$stmt) {
                 return null;
             }
@@ -605,6 +613,7 @@ if (!function_exists('buildEscPosDocumentBinary')) {
                 'meta' => [
                     ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($po['tanggal_po']))],
                     ['label' => 'Supplier', 'value' => $po['supplier_name'] ?? '-'],
+                    ['label' => 'Pembuat PO', 'value' => trim((string)($po['pembuat_nama'] ?? '')) ?: 'Pengguna tidak diketahui'],
                     ['label' => 'Status', 'value' => strtoupper((string)($po['status'] ?? 'Draft'))]
                 ],
                 'rows' => $rows,
@@ -619,7 +628,7 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             if ($docRef === '') {
                 return null;
             }
-            $stmt = $conn->prepare("SELECT * FROM pengiriman_antar_toko WHERE id = ? OR nomor_pengiriman = ? LIMIT 1");
+            $stmt = $conn->prepare("SELECT pg.*, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama FROM pengiriman_antar_toko pg LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id WHERE pg.id = ? OR pg.nomor_pengiriman = ? LIMIT 1");
             if (!$stmt) {
                 return null;
             }
@@ -656,6 +665,7 @@ if (!function_exists('buildEscPosDocumentBinary')) {
                     ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($deliv['tanggal_pengiriman']))],
                     ['label' => 'Asal', 'value' => $deliv['toko_asal'] ?? '-'],
                     ['label' => 'Tujuan', 'value' => $deliv['toko_tujuan'] ?? '-'],
+                    ['label' => 'Dibuat Oleh', 'value' => trim((string)($deliv['pembuat_nama'] ?? '')) ?: 'Pengguna tidak diketahui'],
                     ['label' => 'Status', 'value' => strtoupper((string)($deliv['status'] ?? 'Draft'))]
                 ],
                 'rows' => $rows,

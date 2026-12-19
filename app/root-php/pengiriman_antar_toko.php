@@ -1026,7 +1026,7 @@ function get_app_setting($key, $default = '') {
                     <div style="text-align: center; margin-bottom: 20px;">
                         <h3 style="margin: 0; font-size: 14px;">${nama_toko}</h3>
                         ${alamat_toko ? `<p style="margin: 4px 0; font-size: 10px;">${alamat_toko}</p>` : ''}
-                        <p style="margin: 5px 0; font-size: 11px;">FORMULIR PENGIRIMAN ANTAR TOKO</p>
+                        <p style="margin: 5px 0; font-size: 11px; font-weight: 700;">PENGIRIMAN ANTAR TOKO</p>
                     </div>
                     
                     <div style="border-bottom: 2px solid #000; margin-bottom: 15px;"></div>
@@ -1049,8 +1049,12 @@ function get_app_setting($key, $default = '') {
                             <td>${pengiriman.toko_tujuan}</td>
                         </tr>
                         <tr>
-                            <td><strong>Pembuat:</strong></td>
-                            <td>${pengiriman.pembuat_nama || <?php echo json_encode((string)($_SESSION['username'] ?? '-')); ?>}</td>
+                            <td><strong>Dibuat Oleh:</strong></td>
+                            <td>${pengiriman.pembuat_nama || 'Pengguna tidak diketahui'}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Status:</strong></td>
+                            <td>${String(pengiriman.status || 'Dikirim').toUpperCase()}</td>
                         </tr>
                     </table>
                     
@@ -1081,6 +1085,20 @@ function get_app_setting($key, $default = '') {
                     <div style="border-bottom: 2px solid #000; margin-bottom: 15px;"></div>
                     
                     ${pengiriman.keterangan ? `<p><strong>Keterangan:</strong> ${pengiriman.keterangan}</p>` : ''}
+
+                    <div style="margin-top: 24px; display: flex; justify-content: space-between; gap: 24px;">
+                        <div style="flex: 1; text-align: center;">
+                            <div style="font-size: 11px; font-weight: bold;">Pengirim</div>
+                            <div style="height: 44px;">&nbsp;</div>
+                            <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 10px;">(...........................)</div>
+                        </div>
+                        <div style="flex: 1; text-align: center;">
+                            <div style="font-size: 11px; font-weight: bold;">Penerima</div>
+                            <div style="height: 44px;">&nbsp;</div>
+                            <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 10px;">(...........................)</div>
+                            <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">${pengiriman.pembuat_nama || 'Pengguna tidak diketahui'}</div>
+                        </div>
+                    </div>
                     
                     <div style="text-align: center; margin-top: 30px; font-size: 10px; color: #666;">
                         <p>Dicetak: ${new Date().toLocaleDateString('id-ID')} ${new Date().toLocaleTimeString('id-ID')}</p>
@@ -1140,7 +1158,7 @@ function get_app_setting($key, $default = '') {
             };
             const itemsList = cart.map(it => ({
                 kode: it.kode || '-',
-                nama_produk: it.nama || '-',
+                nama_produk: it.nama_produk || it.nama || '-',
                 jumlah: it.jumlah || 0,
                 satuan_display: it.satuan || 'unit',
                 harga_beli: it.harga_modal || it.harga_per_unit || 0,

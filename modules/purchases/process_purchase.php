@@ -7,9 +7,11 @@ require_once __DIR__ . '/../../helpers/log_helper.php';
 require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
 require_once __DIR__ . '/../../helpers/expiry_helper.php';
+require_once __DIR__ . '/../../helpers/creator_identity_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 ensureExpiryBatchSchema($conn);
+ensurePurchaseCreatorColumn($conn);
 
 // Check if logged in
 if (!isset($_SESSION['loggedin'])) {
@@ -126,8 +128,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         error_log("[$request_id] No duplicates, proceeding with insert using: $no_sj");
         
         
+        $creatorUserId = getAuthenticatedCreatorUserId($conn);
+        $hasCreatorCol = ensurePurchaseCreatorColumn($conn);
+
         // IMPORTANT: Insert products WITHOUT nomor_pembelian in detail rows
         // Only FIRST row gets the nomor_pembelian, rest will be NULL or same group
+        if ($hasCreatorCol) {
+            $stmt = $conn->prepare("
+                INSERT INTO pembelian 
+                (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
+                 harga_sebelum_pajak, pajak_persen, pajak_nominal, pajak_inklusif, harga_setelah_pajak,
+                 status_pembayaran, dibuat_oleh, notes, expired_date, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+        } else {
             $stmt = $conn->prepare("
                 INSERT INTO pembelian 
                 (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
@@ -135,6 +149,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                  status_pembayaran, notes, expired_date, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
+        }
         
         if (!$stmt) {
             throw new Exception('Prepare statement failed: ' . $conn->error);
@@ -143,18 +158,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $globalTax = getGlobalTaxSettings($conn);
         $grand_total = 0;
         foreach ($cart as $index => $item) {
-            $product_id = (int)$item['id'];
+            $product_id = (int)($item['id'] ?? 0);
+            if ($product_id <= 0) {
+                throw new Exception('Produk pada keranjang pembelian tidak valid.');
+            }
             
-            // Get product tax policy & name for snapshot
-            $prod_query = $conn->prepare("SELECT id, nama, harga_jual, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ?");
+            // Get product tax policy & name for snapshot with row lock
+            $prod_query = $conn->prepare("SELECT id, nama, harga_jual, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ? FOR UPDATE");
             $prod_query->bind_param("i", $product_id);
             $prod_query->execute();
             $prod_result = $prod_query->get_result();
-            $prod_data = $prod_result->fetch_assoc() ?: [];
-            $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
+            $prod_data = $prod_result->fetch_assoc() ?: null;
             $prod_query->close();
+            if (!$prod_data) {
+                throw new Exception("Produk dengan ID {$product_id} tidak ditemukan.");
+            }
+            $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
             
-            $quantity = (int)$item['qty'];
+            $quantity = (float)($item['qty'] ?? 0);
+            if ($quantity <= 0) {
+                throw new Exception("Jumlah pembelian untuk {$nama_produk} harus lebih dari 0.");
+            }
             $satuan_digunakan = trim((string)($item['satuan'] ?? ''));
             $satuan_id = isset($item['satuan_id']) && $item['satuan_id'] !== '' ? (int)$item['satuan_id'] : 0;
             $konversi_satuan = isset($item['konversi']) ? (float)$item['konversi'] : 1;
@@ -192,33 +216,64 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $expired_date = normalizeExpiryDate($item['expired_date'] ?? '');
 
             // Set nomor pembelian untuk setiap baris
-            $stmt->bind_param(
-                'siisidsidddddddidssssddd',
-                $no_sj,
-                $supplier_id,
-                $product_id,
-                $nama_produk,
-                $quantity,
-                $jumlah_konversi,
-                $satuan_digunakan,
-                $satuan_id,
-                $konversi_satuan,
-                $unitTaxCalc['harga_setelah_pajak'],
-                $pajak_nominal_line,
-                $total,
-                $harga_sebelum_pajak_line,
-                $pajak_persen_line,
-                $pajak_nominal_line,
-                $pajak_inklusif_line,
-                $harga_setelah_pajak_line,
-                $payment_status,
-                $notes,
-                $expired_date,
-                $purchase_date,
-                $biaya_sopir,
-                $biaya_kuli,
-                $dp
-            );
+            if ($hasCreatorCol) {
+                $stmt->bind_param(
+                    'siisddsidddddddidsisssddd',
+                    $no_sj,
+                    $supplier_id,
+                    $product_id,
+                    $nama_produk,
+                    $quantity,
+                    $jumlah_konversi,
+                    $satuan_digunakan,
+                    $satuan_id,
+                    $konversi_satuan,
+                    $unitTaxCalc['harga_setelah_pajak'],
+                    $pajak_nominal_line,
+                    $total,
+                    $harga_sebelum_pajak_line,
+                    $pajak_persen_line,
+                    $pajak_nominal_line,
+                    $pajak_inklusif_line,
+                    $harga_setelah_pajak_line,
+                    $payment_status,
+                    $creatorUserId,
+                    $notes,
+                    $expired_date,
+                    $purchase_date,
+                    $biaya_sopir,
+                    $biaya_kuli,
+                    $dp
+                );
+            } else {
+                $stmt->bind_param(
+                    'siisddsidddddddidssssddd',
+                    $no_sj,
+                    $supplier_id,
+                    $product_id,
+                    $nama_produk,
+                    $quantity,
+                    $jumlah_konversi,
+                    $satuan_digunakan,
+                    $satuan_id,
+                    $konversi_satuan,
+                    $unitTaxCalc['harga_setelah_pajak'],
+                    $pajak_nominal_line,
+                    $total,
+                    $harga_sebelum_pajak_line,
+                    $pajak_persen_line,
+                    $pajak_nominal_line,
+                    $pajak_inklusif_line,
+                    $harga_setelah_pajak_line,
+                    $payment_status,
+                    $notes,
+                    $expired_date,
+                    $purchase_date,
+                    $biaya_sopir,
+                    $biaya_kuli,
+                    $dp
+                );
+            }
             if (!$stmt->execute()) {
                 $error_msg = $stmt->error;
                 $error_no = $stmt->errno;
@@ -258,8 +313,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $update_stmt->close();
 
             // Catat ke kartu stok (mutasi stok)
-            $user_id_tx = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
-            $username_tx = $_SESSION['username'] ?? 'Admin';
+            $user_id_tx = $creatorUserId;
+            $username_tx = resolveCreatorDisplayName($_SESSION['username'] ?? '');
             $stk_res = $conn->query("SELECT stok FROM produk WHERE id = $product_id");
             $new_bal = ($stk_res && $stk_row = $stk_res->fetch_assoc()) ? (float)$stk_row['stok'] : 0;
             logStockMutation($conn, $product_id, 'pembelian', $no_sj, $jumlah_konversi, 0, $new_bal, $satuan_digunakan, "Pembelian SJ $no_sj: $nama_produk x $quantity $satuan_digunakan", $user_id_tx, $username_tx);
@@ -303,6 +358,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             'supplier_id' => $supplier_id,
             'date' => $purchase_date,
             'payment_status' => $payment_status,
+            'dibuat_oleh' => $creatorUserId,
+            'creator_name' => resolveCreatorDisplayName($_SESSION['username'] ?? ''),
             'notes' => $notes,
             'items' => $cart,
             'total' => $grand_total,

@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/price_calculator.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
+require_once __DIR__ . '/../../helpers/creator_identity_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'purchases'
 enforceMenuAccess($conn, 'purchases');
@@ -62,6 +63,9 @@ if (in_array($format_query, ['58mm','65mm','80mm','a4'])) {
 }
 
 // Get purchase details
+$has_creator_col = print_purchase_column_exists($conn, 'dibuat_oleh');
+$creator_select = $has_creator_col ? ", COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') as pembuat_nama" : ", 'Pengguna tidak diketahui' as pembuat_nama";
+$creator_join = $has_creator_col ? "LEFT JOIN pengguna u ON p.dibuat_oleh = u.id" : "";
 $sql = "SELECT 
             p.nomor_pembelian as nomor_pembelian,
             p.tanggal_pembelian as tanggal_pembelian,
@@ -69,9 +73,10 @@ $sql = "SELECT
             s.alamat as supplier_address,
             s.telepon as supplier_phone,
             p.status_pembayaran as status_pembayaran,
-            p.notes as catatan
+            p.notes as catatan{$creator_select}
         FROM pembelian p
         LEFT JOIN pemasok s ON p.pemasok_id = s.id
+        {$creator_join}
         WHERE p.nomor_pembelian = ?
         LIMIT 1";
 
@@ -300,10 +305,12 @@ function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
     </div>
     
     <div class="receipt-info">
-        <strong>PEMBELIAN</strong><br>
+        <strong>PEMBELIAN BARANG</strong><br>
         No SJ: <?php echo htmlspecialchars($no_sj); ?><br>
         Tanggal: <?php echo date('d/m/Y H:i:s', strtotime($purchase['tanggal_pembelian'])); ?><br>
-        Supplier: <?php echo htmlspecialchars($purchase['supplier_name'] ?? '-'); ?>
+        Supplier: <?php echo htmlspecialchars($purchase['supplier_name'] ?? '-'); ?><br>
+        Dibuat Oleh: <?php echo htmlspecialchars(resolveCreatorDisplayName($purchase['pembuat_nama'] ?? '')); ?><br>
+        Status: <?php echo strtoupper(htmlspecialchars((string)($purchase['status_pembayaran'] ?? 'paid'))); ?>
     </div>
 
     <table class="receipt-table">
@@ -364,10 +371,12 @@ function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
                 </div>
             </div>
             <div class="meta" style="text-align:right;">
-                <div><strong>Pembelian</strong></div>
+                <div><strong>PEMBELIAN BARANG</strong></div>
                 <div>No SJ: <?php echo htmlspecialchars($no_sj); ?></div>
                 <div>Tanggal: <?php echo date('d/m/Y H:i:s', strtotime($purchase['tanggal_pembelian'])); ?></div>
                 <div>Supplier: <?php echo htmlspecialchars($purchase['supplier_name'] ?? '-'); ?></div>
+                <div>Dibuat Oleh: <?php echo htmlspecialchars(resolveCreatorDisplayName($purchase['pembuat_nama'] ?? '')); ?></div>
+                <div>Status: <?php echo strtoupper(htmlspecialchars((string)($purchase['status_pembayaran'] ?? 'paid'))); ?></div>
             </div>
         </div>
         <div class="divider"></div>
@@ -416,6 +425,7 @@ function format_qty_unit_purchase($jumlah, $satuan, $jumlah_konversi) {
             <div class="signature-box">
                 <div class="title">Penerima</div>
                 <div class="name-line">(&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)</div>
+                <div style="font-size: 11px; font-weight: 600; margin-top: 4px;"><?php echo htmlspecialchars(resolveCreatorDisplayName($purchase['pembuat_nama'] ?? '')); ?></div>
             </div>
         </div>
         

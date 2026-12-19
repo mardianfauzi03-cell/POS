@@ -1140,14 +1140,20 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             
             <!-- Header Info -->
             <div style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #000;">
+                <div style="font-size: 10px; font-weight: 700; margin-bottom: 3px; letter-spacing: 0.4px;">
+                    JENIS TRANSAKSI: PEMBELIAN BARANG
+                </div>
                 <div style="font-size: 10px; margin-bottom: 2px;">
                     <strong>No SJ:</strong> <?php echo htmlspecialchars($_SESSION['last_purchase']['no_sj']); ?>
                 </div>
                 <div style="font-size: 10px; margin-bottom: 2px;">
                     <strong>Supplier:</strong> <?php echo strtoupper(htmlspecialchars($supplier_name)); ?>
                 </div>
-                <div style="font-size: 10px;">
+                <div style="font-size: 10px; margin-bottom: 2px;">
                     <strong>Tanggal:</strong> <?php echo date('d/m/Y H:i', strtotime($_SESSION['last_purchase']['date'])); ?>
+                </div>
+                <div style="font-size: 10px;">
+                    <strong>Dibuat Oleh:</strong> <?php echo htmlspecialchars(trim((string)($_SESSION['last_purchase']['creator_name'] ?? '')) ?: 'Pengguna tidak diketahui'); ?>
                 </div>
             </div>
             
@@ -1272,26 +1278,27 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             
             <!-- Catatan -->
             <?php if (!empty($_SESSION['last_purchase']['notes'])): ?>
-                <div style="font-size: 9px; margin-bottom: 12px;">
-                    <strong>Catatan:</strong><br>
+                <div style="font-size: 9px; margin-bottom: 12px; word-break: break-word;">
+                    <strong>Keterangan:</strong><br>
                     <?php echo nl2br(htmlspecialchars($_SESSION['last_purchase']['notes'])); ?>
                 </div>
             <?php endif; ?>
             
             <!-- Signature Section -->
-            <div style="margin-top: 30px;">
+            <div style="margin-top: 24px;">
                 <div style="display: flex; justify-content: space-between; gap: 20px;">
                     <!-- Pengirim -->
                     <div style="flex: 1; text-align: center;">
-                        <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Pengirim</div>
-                        <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
-                        <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+                        <div style="font-size: 10px; font-weight: bold;">Pengirim</div>
+                        <div style="height: 44px;">&nbsp;</div>
+                        <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 9px;">(...........................)</div>
                     </div>
                     <!-- Penerima -->
                     <div style="flex: 1; text-align: center;">
-                        <div style="font-size: 10px; font-weight: bold; margin-bottom: 30px;">Penerima</div>
-                        <div style="border-top: 1px solid #000; height: 50px;">&nbsp;</div>
-                        <div style="font-size: 9px; margin-top: 5px;">(...........................)</div>
+                        <div style="font-size: 10px; font-weight: bold;">Penerima</div>
+                        <div style="height: 44px;">&nbsp;</div>
+                        <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 9px;">(...........................)</div>
+                        <div style="font-size: 9px; font-weight: 600; margin-top: 2px;"><?php echo htmlspecialchars(trim((string)($_SESSION['last_purchase']['creator_name'] ?? '')) ?: 'Pengguna tidak diketahui'); ?></div>
                     </div>
                 </div>
             </div>
@@ -1305,7 +1312,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             if (urlParams.get('show_print') === '1') {
                 const receiptContent = document.getElementById('receiptPurchase');
                 const previewContent = document.getElementById('printPreviewContent');
-                window.CURRENT_PREVIEW_PURCHASE_NO_SJ = <?php echo json_encode($receipt_data['nomor_pembelian'] ?? ''); ?>;
+                window.CURRENT_PREVIEW_PURCHASE_NO_SJ = <?php echo json_encode($_SESSION['last_purchase']['no_sj'] ?? ''); ?>;
                 if (receiptContent && previewContent) {
                     previewContent.innerHTML = receiptContent.innerHTML;
                     const modalEl = document.getElementById('printPreviewModal');
@@ -1326,7 +1333,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             const noSjEl = receiptContent.textContent ? receiptContent.textContent.match(/SJ-[A-Za-z0-9\-]+/) : null;
             const noSj = noSjEl ? noSjEl[0] : '';
 
-            const printBtn = document.querySelector('#receiptPurchaseModal button[onclick*="printPurchaseReceipt"]');
+            const printBtn = document.querySelector('#printPreviewModal button[onclick*="printPurchaseReceipt"]');
             if (typeof window.printPurchaseHtmlSafe === 'function') {
                 window.printPurchaseHtmlSafe(htmlContent, noSj, true, printBtn);
                 return;

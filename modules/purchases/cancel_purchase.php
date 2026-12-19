@@ -83,23 +83,32 @@ try {
         if ($qtyRev <= 0) {
             $qtyRev = (float)($row['jumlah'] ?? 0) * max(0.001, (float)($row['konversi_satuan'] ?? 1));
         }
-        $qtyRevInt = (int)round($qtyRev);
 
-        if ($prodId > 0 && $qtyRevInt > 0) {
+        if ($prodId > 0 && $qtyRev > 0) {
+            $lockStmt = $conn->prepare("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = ? FOR UPDATE");
+            if ($lockStmt) {
+                $lockStmt->bind_param('i', $prodId);
+                $lockStmt->execute();
+                $sRes = $lockStmt->get_result()->fetch_assoc();
+                $lockStmt->close();
+            } else {
+                $sRes = null;
+            }
+
             $upStk = $conn->prepare("UPDATE produk SET stok = stok - ? WHERE id = ?");
-            $upStk->bind_param('ii', $qtyRevInt, $prodId);
+            $upStk->bind_param('di', $qtyRev, $prodId);
             $upStk->execute();
             $upStk->close();
 
-            $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $prodId)->fetch_assoc();
+            $newStok = isset($sRes['stok']) ? ((float)$sRes['stok'] - $qtyRev) : 0;
             logStockMutation(
                 $conn,
                 $prodId,
                 'penyesuaian_stok',
                 $nomorPembelian,
                 0,
-                (float)$qtyRevInt,
-                (float)($sRes['stok'] ?? 0),
+                $qtyRev,
+                $newStok,
                 (string)($row['satuan_digunakan'] ?? ($sRes['sat'] ?? 'pcs')),
                 "Pembatalan Pembelian {$nomorPembelian}: {$reason}",
                 $adminId,

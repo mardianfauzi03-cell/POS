@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
 ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
@@ -18,8 +19,11 @@ if (!$po_id) {
     exit;
 }
 
-// Get PO data
-$query = "SELECT * FROM po_barang WHERE id = ?";
+// Get PO data with creator identity
+$query = "SELECT pb.*, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
+          FROM po_barang pb
+          LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
+          WHERE pb.id = ?";
 $stmt = $conn->prepare($query);
 $stmt->bind_param("i", $po_id);
 $stmt->execute();
@@ -32,13 +36,13 @@ if (!$po) {
     exit;
 }
 
-// Get PO detail
+// Get PO detail (LEFT JOIN so inactive/deleted products remain readable)
 $detail_query = "SELECT pd.*, 
-                        COALESCE(pd.nama_produk, p.nama) as nama_produk,
-                        p.kode as kode_produk, p.harga_beli,
+                        COALESCE(pd.nama_produk, p.nama, '-') as nama_produk,
+                        COALESCE(p.kode, '-') as kode_produk, COALESCE(p.harga_beli, 0) as harga_beli,
                         pd.satuan as satuan_display
                  FROM po_barang_detail pd 
-                 JOIN produk p ON pd.produk_id = p.id
+                 LEFT JOIN produk p ON pd.produk_id = p.id
                  WHERE pd.po_id = ?";
 $detail_stmt = $conn->prepare($detail_query);
 $detail_stmt->bind_param("i", $po_id);
@@ -114,14 +118,17 @@ if ($result_toko && $result_toko->num_rows > 0) {
                 <div class="card-body">
                     <div class="row mb-4">
                         <div class="col-md-6">
+                            <p><strong>Jenis Transaksi:</strong> <span class="badge bg-primary">PURCHASE ORDER (PO)</span></p>
                             <p><strong>Nomor PO:</strong> <?php echo htmlspecialchars($po['nomor_po']); ?></p>
                             <p><strong>Tanggal:</strong> <?php echo date('d/m/Y', strtotime($po['tanggal_po'])); ?></p>
                             <p><strong>Supplier:</strong> <?php echo htmlspecialchars($supplier['nama'] ?? 'Tidak Ada'); ?></p>
+                            <p><strong>Dibuat Oleh:</strong> <?php echo htmlspecialchars(resolveCreatorDisplayName($po['pembuat_nama'] ?? '')); ?></p>
                         </div>
                         <div class="col-md-6">
                             <p><strong>Status:</strong> <span class="badge bg-info"><?php echo htmlspecialchars($po['status']); ?></span></p>
                             <p><strong>Total Jumlah:</strong> <?php echo number_format($total_jumlah, 2, ',', '.'); ?> unit</p>
                             <p><strong>Total Harga:</strong> Rp <?php echo number_format($po['total_harga'] ?? 0, 0, ',', '.'); ?></p>
+                            <p><strong>Keterangan:</strong> <?php echo trim((string)($po['keterangan'] ?? '')) !== '' ? nl2br(htmlspecialchars((string)$po['keterangan'])) : '-'; ?></p>
                         </div>
                     </div>
 

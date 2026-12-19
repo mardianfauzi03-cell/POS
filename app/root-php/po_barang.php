@@ -987,7 +987,7 @@ if ($po_result) {
                     <div style="text-align: center; margin-bottom: 20px;">
                         <h3 style="margin: 0; font-size: 14px;">${nama_toko}</h3>
                         ${alamat_toko ? `<p style="margin: 4px 0; font-size: 10px;">${alamat_toko}</p>` : ''}
-                        <p style="margin: 5px 0; font-size: 11px;">PURCHASE ORDER BARANG</p>
+                        <p style="margin: 5px 0; font-size: 11px; font-weight: 700;">PURCHASE ORDER (PO)</p>
                     </div>
                     
                     <div style="border-bottom: 2px solid #000; margin-bottom: 15px;"></div>
@@ -1007,7 +1007,11 @@ if ($po_result) {
                         </tr>
                         <tr>
                             <td><strong>Pembuat PO:</strong></td>
-                            <td>${po.pembuat_nama || <?php echo json_encode((string)($_SESSION['username'] ?? '-')); ?>}</td>
+                            <td>${po.pembuat_nama || 'Pengguna tidak diketahui'}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Status:</strong></td>
+                            <td>${String(po.status || 'Draft').toUpperCase()}</td>
                         </tr>
                     </table>
                     
@@ -1102,7 +1106,7 @@ if ($po_result) {
             };
             const itemsList = cart.map(it => ({
                 kode: it.kode || '-',
-                nama_produk: it.nama || '-',
+                nama_produk: it.nama_produk || it.nama || '-',
                 jumlah: it.jumlah || 0,
                 satuan_display: it.satuan || 'unit',
                 harga_beli: it.harga_modal || it.harga_satuan || 0,
