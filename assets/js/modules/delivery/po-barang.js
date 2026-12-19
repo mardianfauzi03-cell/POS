@@ -702,8 +702,14 @@ function renderPoCart() {
     $tbody.empty();
     if ($mobileList.length) $mobileList.empty();
 
+    const hasModalKg = poCart.some(it => Number(it.modal_per_kg || 0) > 0);
+    $('#poCartTable thead th:nth-child(4)').toggle(hasModalKg);
+    $('#poCartTable tfoot tr td').eq(0).attr('colspan', hasModalKg ? 5 : 4);
+
     if (poCart.length === 0) {
-        $tbody.html('<tr id="emptyPoCartRow"><td colspan="7" class="text-center text-muted py-3">Belum ada produk yang ditambahkan ke PO</td></tr>');
+        $('#poCartTable thead th:nth-child(4)').hide();
+        $('#poCartTable tfoot tr td').eq(0).attr('colspan', 4);
+        $tbody.html('<tr id="emptyPoCartRow"><td colspan="6" class="text-center text-muted py-3">Belum ada produk yang ditambahkan ke PO</td></tr>');
         if ($mobileList.length) {
             $mobileList.html('<div class="text-center text-muted small py-3">Belum ada produk yang ditambahkan ke PO</div>');
         }
@@ -735,9 +741,7 @@ function renderPoCart() {
                 <td data-label="Satuan" class="text-center">
                     <span class="badge bg-light text-dark border">${esc(item.satuan)}</span>
                 </td>
-                <td data-label="Harga Modal/kg" class="text-center text-muted small">
-                    ${modalKgText}
-                </td>
+                ${hasModalKg ? `<td data-label="Harga Modal/kg" class="text-center text-muted small">${modalKgText}</td>` : ''}
                 <td data-label="Harga Satuan" class="text-end">
                     <input type="number" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_satuan, 0))}" min="0" step="any" style="width: 110px; display: inline-block;">
                 </td>

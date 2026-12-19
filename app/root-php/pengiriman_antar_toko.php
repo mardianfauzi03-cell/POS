@@ -1001,6 +1001,11 @@ function get_app_setting($key, $default = '') {
                 return match ? parseFloat(match[1]) : null;
             };
             
+            const hasAnyModalKg = items.some((item) => {
+                const kg = extractKgFromName(item.nama_produk);
+                return kg && kg > 0 && parseFloat(item.harga_beli || 0) > 0;
+            });
+
             let itemsHTML = '';
             let totalSubtotal = 0;
             
@@ -1021,7 +1026,7 @@ function get_app_setting($key, $default = '') {
                         <td>${item.nama_produk || '-'}</td>
                         <td style="text-align: right; padding-right: 14px; white-space: nowrap;">${jumlah.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
                         <td style="padding-left: 14px; white-space: nowrap;">${item.satuan_display || item.satuan || 'unit'}</td>
-                        <td>${hargaModalPerKg}</td>
+                        ${hasAnyModalKg ? `<td>${hargaModalPerKg}</td>` : ''}
                         <td style="text-align: right;">Rp ${parseFloat(item.harga_per_unit || 0).toLocaleString('id-ID')}</td>
                         <td style="text-align: right;">Rp ${parseInt(subtotal).toLocaleString('id-ID')}</td>
                     </tr>
@@ -1075,7 +1080,7 @@ function get_app_setting($key, $default = '') {
                                 <th style="text-align: left; padding: 5px;">Nama Produk</th>
                                 <th style="text-align: right; padding: 5px 14px 5px 5px; width: 85px;">Qty</th>
                                 <th style="text-align: left; padding: 5px 5px 5px 14px; width: 90px;">Satuan</th>
-                                <th style="text-align: left; padding: 5px;">Harga Modal/kg</th>
+                                ${hasAnyModalKg ? '<th style="text-align: left; padding: 5px;">Harga Modal/kg</th>' : ''}
                                 <th style="text-align: right; padding: 5px;">Harga/Unit</th>
                                 <th style="text-align: right; padding: 5px;">Subtotal</th>
                             </tr>
@@ -1083,7 +1088,7 @@ function get_app_setting($key, $default = '') {
                         <tbody>
                             ${itemsHTML}
                             <tr style="border-top: 1px solid #000; font-weight: bold;">
-                                <td colspan="7" style="text-align: right; padding: 10px 5px;">TOTAL:</td>
+                                <td colspan="${hasAnyModalKg ? 7 : 6}" style="text-align: right; padding: 10px 5px;">TOTAL:</td>
                                 <td style="text-align: right; padding: 10px 5px;">Rp ${parseInt(totalSubtotal).toLocaleString('id-ID')}</td>
                             </tr>
                         </tbody>

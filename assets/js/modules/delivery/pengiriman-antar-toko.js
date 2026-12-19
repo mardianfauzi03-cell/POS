@@ -827,8 +827,14 @@ function renderDeliveryCart() {
     $tbody.empty();
     if ($mobileList.length) $mobileList.empty();
 
+    const hasModalKg = deliveryCart.some(it => Number(it.modal_per_kg || 0) > 0);
+    $('#deliveryCartTable thead th:nth-child(5)').toggle(hasModalKg);
+    $('#deliveryCartTable tfoot tr td').eq(2).attr('colspan', hasModalKg ? 3 : 2);
+
     if (deliveryCart.length === 0) {
-        $tbody.html('<tr id="emptyDeliveryCartRow"><td colspan="8" class="text-center text-muted py-3">Belum ada barang yang dimasukkan ke pengiriman</td></tr>');
+        $('#deliveryCartTable thead th:nth-child(5)').hide();
+        $('#deliveryCartTable tfoot tr td').eq(2).attr('colspan', 2);
+        $tbody.html('<tr id="emptyDeliveryCartRow"><td colspan="7" class="text-center text-muted py-3">Belum ada barang yang dimasukkan ke pengiriman</td></tr>');
         if ($mobileList.length) {
             $mobileList.html('<div class="text-center text-muted small py-3">Belum ada barang yang dimasukkan</div>');
         }
@@ -864,9 +870,7 @@ function renderDeliveryCart() {
                 <td data-label="Satuan" class="text-center">
                     <span class="badge bg-light text-dark border">${esc(item.satuan)}</span>
                 </td>
-                <td data-label="Harga Modal/kg" class="text-center text-muted small">
-                    ${modalKgText}
-                </td>
+                ${hasModalKg ? `<td data-label="Harga Modal/kg" class="text-center text-muted small">${modalKgText}</td>` : ''}
                 <td data-label="Harga/Unit" class="text-end">
                     <input type="number" class="form-control form-control-sm text-end delivery-cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_per_unit, 0))}" min="0" step="any" style="width: 105px; display: inline-block;">
                 </td>

@@ -168,6 +168,16 @@ if ($result_toko && $result_toko->num_rows > 0) {
                         </div>
                     </div>
 
+                    <?php
+                    $hasAnyModalKg = false;
+                    foreach ($detail_items as $_di) {
+                        $_kg = extractKgFromName($_di['nama_produk']);
+                        if ($_kg && $_kg > 0 && ($_di['harga_beli'] ?? 0) > 0) {
+                            $hasAnyModalKg = true;
+                            break;
+                        }
+                    }
+                    ?>
                     <div class="desktop-table-hide-mobile">
                     <div class="table-responsive">
                     <table class="table table-sm table-bordered">
@@ -178,7 +188,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
                                 <th>Nama Produk</th>
                                 <th>Jumlah</th>
                                 <th>Satuan</th>
-                                <th>Harga Modal/kg</th>
+                                <?php if ($hasAnyModalKg): ?><th>Harga Modal/kg</th><?php endif; ?>
                                 <th>Harga/Unit</th>
                                 <th>Subtotal</th>
                             </tr>
@@ -201,7 +211,7 @@ if ($result_toko && $result_toko->num_rows > 0) {
                                 <td data-label="Nama Produk"><?php echo htmlspecialchars($item['nama_produk']); ?></td>
                                 <td data-label="Jumlah"><?php echo formatQtyNoTrailingZero($item['jumlah'] ?? 0); ?></td>
                                 <td data-label="Satuan"><?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan'] ?? ''); ?></td>
-                                <td data-label="Harga Modal/kg"><?php echo $hargaModalPerKg; ?></td>
+                                <?php if ($hasAnyModalKg): ?><td data-label="Harga Modal/kg"><?php echo $hargaModalPerKg; ?></td><?php endif; ?>
                                 <td data-label="Harga/Unit">Rp <?php echo number_format($item['harga_satuan'] ?? 0, 0, ',', '.'); ?></td>
                                 <td data-label="Subtotal">Rp <?php echo number_format($item['subtotal'] ?? 0, 0, ',', '.'); ?></td>
                             </tr>
