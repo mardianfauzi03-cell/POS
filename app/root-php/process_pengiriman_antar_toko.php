@@ -407,7 +407,7 @@ try {
             logStockMutation(
                 $conn,
                 $produk_id,
-                'pengiriman',
+                'penyesuaian_stok',
                 $nomor_pengiriman,
                 0,
                 $jumlah_konversi,

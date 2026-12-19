@@ -506,8 +506,8 @@ function setupProductTypeahead() {
         const konversi = parseNumber($opt.data('konversi'), 1);
         const modalDasar = parseNumber($('#entryPoUnit').data('modal-dasar'), 0);
         if (modalDasar > 0) {
-            const estimasiHarga = modalDasar * konversi;
-            $('#entryPoPrice').val(estimasiHarga > 0 ? estimasiHarga : modalDasar);
+            const estimasiHarga = Math.round(modalDasar * konversi);
+            $('#entryPoPrice').val(estimasiHarga > 0 ? estimasiHarga : Math.round(modalDasar));
         }
     });
 }
@@ -557,8 +557,8 @@ function loadUnitsForProduct(produkId) {
             $unitSelect.data('modal-dasar', modalDasar);
 
             const konversiDefault = parseNumber($unitSelect.find('option:selected').data('konversi'), 1);
-            const hargaEstimasi = modalDasar * konversiDefault;
-            $('#entryPoPrice').val(hargaEstimasi > 0 ? hargaEstimasi : modalDasar);
+            const hargaEstimasi = Math.round(modalDasar * konversiDefault);
+            $('#entryPoPrice').val(hargaEstimasi > 0 ? hargaEstimasi : Math.round(modalDasar));
 
             // Info harga modal/kg
             const kg = extractKgFromName(data.nama);
@@ -739,7 +739,7 @@ function renderPoCart() {
                     ${modalKgText}
                 </td>
                 <td data-label="Harga Satuan" class="text-end">
-                    <input type="number" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="any" style="width: 110px; display: inline-block;">
+                    <input type="number" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_satuan, 0))}" min="0" step="any" style="width: 110px; display: inline-block;">
                 </td>
                 <td data-label="Subtotal" class="text-end fw-bold text-primary">
                     Rp ${formatCurrency(item.subtotal)}
@@ -779,7 +779,7 @@ function renderPoCart() {
                         </div>
                         <label class="cart-grid-field">
                             <span>Harga Satuan</span>
-                            <input type="number" class="cart-price-input" data-index="${index}" value="${item.harga_satuan}" min="0" step="any">
+                            <input type="number" class="cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_satuan, 0))}" min="0" step="any">
                         </label>
                     </div>
                 </div>
