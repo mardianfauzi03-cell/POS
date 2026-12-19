@@ -95,8 +95,9 @@ jobs:
               echo "  -> Uploading: $f"
               curl --silent --show-error --fail \
                 --ftp-ssl -k --ftp-create-dirs \
-                --connect-timeout 20 --max-time 60 \
-                --retry 3 --retry-delay 2 \
+                --disable-epsv --ftp-skip-pasv-ip \
+                --connect-timeout 15 --max-time 30 \
+                --retry 2 --retry-delay 2 \
                 --user "${FTP_USERNAME}:${FTP_PASSWORD}" \
                 -T "$f" "ftp://${FTP_SERVER}/${f}"
               echo "     [OK] $f"
