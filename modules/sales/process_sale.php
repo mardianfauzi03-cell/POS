@@ -10,10 +10,12 @@ require_once dirname(__DIR__, 2) . '/helpers/shift_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/tax_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/bundle_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/expiry_helper.php';
 
 ensurePointSchema($conn);
 ensureMasterPosSchema($conn);
 ensureTaxBundlePrintSchema($conn);
+ensureExpiryBatchSchema($conn);
 
 ob_start();
 
@@ -603,6 +605,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $upStk->execute();
                         $upStk->close();
 
+                        deductProductExpiryFefo($conn, $compId, $qtySoldBase);
+
                         logStockMutation(
                             $conn,
                             $compId,
@@ -638,6 +642,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $updStockStmt->bind_param("ii", $newStockInt, $product_id);
                     $updStockStmt->execute();
                     $updStockStmt->close();
+
+                    deductProductExpiryFefo($conn, $product_id, $qty_berkurang);
 
                     logStockMutation(
                         $conn,

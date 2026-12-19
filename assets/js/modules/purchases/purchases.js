@@ -805,6 +805,8 @@ function clearProductFields() {
     document.getElementById('productQty').value = '0';
     document.getElementById('productCost').value = '';
     document.getElementById('productSell').value = '';
+    const expEl = document.getElementById('productExpiredDate');
+    if (expEl) expEl.value = '';
     const unitSelect = document.getElementById('productUnit');
     if (unitSelect) {
         unitSelect.innerHTML = '<option value="">-- Pilih Satuan --</option>';
@@ -872,11 +874,12 @@ function addToCart() {
     }
 
     const applyDefaultSell = !!(document.getElementById('purchaseApplyDefaultSellPrice')?.checked);
+    const expiredDateInput = (document.getElementById('productExpiredDate')?.value || '').trim();
     const taxPol = resolveSelectedProductPurchaseTax();
     const taxPreview = calcPurchaseTaxPreview(price, taxPol.rate, taxPol.isIncl);
 
-    // Check if product already exists
-    const existingIndex = cart.findIndex(item => item.id === String(productId) && String(item.satuan || '') === String(satuan));
+    // Check if product with same satuan AND same expired_date already exists
+    const existingIndex = cart.findIndex(item => item.id === String(productId) && String(item.satuan || '') === String(satuan) && String(item.expired_date || '') === expiredDateInput);
 
     if (existingIndex !== -1) {
         // Update quantity and latest prices if product exists
@@ -923,7 +926,8 @@ function addToCart() {
             tax_per_unit: taxPreview.tax,
             post_tax_price: taxPreview.post,
             apply_default_sell: applyDefaultSell,
-            sell_changed: applyDefaultSell
+            sell_changed: applyDefaultSell,
+            expired_date: expiredDateInput
         });
         console.log('Added new product to cart:', cart[cart.length - 1]);
     }
@@ -951,6 +955,8 @@ function resetForm() {
     }
     document.getElementById('productCost').value = '';
     document.getElementById('productSell').value = '';
+    const expEl = document.getElementById('productExpiredDate');
+    if (expEl) expEl.value = '';
     const mobileBanner = document.getElementById('mobileSelectedPurchaseBanner');
     if (mobileBanner) mobileBanner.style.display = 'none';
     const mobileText = document.getElementById('mobileSelectedPurchaseText');
@@ -1008,7 +1014,13 @@ function updateCartDisplay() {
         const unitLabel = item.satuan ? `<small class="text-muted d-block">Satuan: ${escapeHtml(item.satuan)}</small>` : '';
         const row = `
             <tr>
-                <td class="txn-cell-title" data-label="Produk">${escapeHtml(item.name)}${unitLabel}${taxNote}${changeIndicator}</td>
+                <td class="txn-cell-title" data-label="Produk">
+                    ${escapeHtml(item.name)}${unitLabel}${taxNote}${changeIndicator}
+                    <div class="mt-1">
+                        <small class="text-muted">ED:</small>
+                        <input type="date" class="form-control form-control-sm d-inline-block" style="width: 138px; padding: 1px 6px; font-size: 0.75rem;" value="${escapeHtml(item.expired_date || '')}" onchange="updateExpiryDirect(${index}, this.value)" title="Tanggal kedaluwarsa (opsional)">
+                    </div>
+                </td>
                 <td data-label="Jumlah" style="text-align: center;">
                     <input type="number" class="form-control form-control-sm qty-input" min="1" step="1"
                         value="${item.qty}" inputmode="numeric"
@@ -1073,6 +1085,10 @@ function updateCartDisplay() {
                         <label class="cart-grid-field">
                             <span>Harga Jual</span>
                             <input type="number" min="1" step="0.01" inputmode="decimal" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
+                        </label>
+                        <label class="cart-grid-field" style="grid-column: 1 / -1;">
+                            <span>Tgl Expiry (Opsional)</span>
+                            <input type="date" value="${escapeHtml(item.expired_date || '')}" onchange="updateExpiryDirect(${index}, this.value)">
                         </label>
                     </div>
                 </div>
@@ -1150,6 +1166,12 @@ function updateQty(index, delta) {
 /**
  * Update quantity directly from input
  */
+function updateExpiryDirect(index, value) {
+    if (!cart[index]) return;
+    cart[index].expired_date = String(value || '').trim();
+    saveCartToStorage();
+}
+
 function updateQtyDirect(index, value) {
     if (index < 0 || index >= cart.length) return;
 

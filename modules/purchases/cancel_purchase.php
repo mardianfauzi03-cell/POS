@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/expiry_helper.php';
 
 ensureCancelTransactionSchema($conn);
 
@@ -114,6 +115,8 @@ try {
         throw new Exception('Gagal memperbarui status pembatalan pembelian: ' . $upPb->error);
     }
     $upPb->close();
+
+    cancelPurchaseExpiryBatches($conn, $nomorPembelian);
 
     $summaryStr = "Stok dikurangi kembali ({$reversedCount} item pembelian)";
     recordTransactionCancellation($conn, 'pembelian', $nomorPembelian, $totalAmount, $reason, $adminId, $adminName, $summaryStr);

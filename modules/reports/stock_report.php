@@ -323,6 +323,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                                 data-status="<?php echo $status_slug; ?>"
                                 data-status-label="<?php echo $row['status_stok']; ?>"
                                 data-price-per-kg="<?php echo htmlspecialchars($row['price_per_kg'] ?? ''); ?>"
+                                data-expiry-batches="<?php echo htmlspecialchars(json_encode($row['expiry_batches'] ?? [])); ?>"
                                 onclick="openStockDetailModal(this)">
                                 <td class="hide-in-print col-kode"><?php echo htmlspecialchars($row['kode']); ?></td>
                                 <td class="col-nama">
@@ -330,6 +331,11 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                                         <div class="stock-prod-title fw-semibold"><?php echo htmlspecialchars($row['nama']); ?></div>
                                         <?php if (!empty($row['price_per_kg'])): ?>
                                             <small class="stock-desktop-perkg" style="font-style: italic; color: #666;">(<?php echo htmlspecialchars($row['price_per_kg']); ?>)</small>
+                                        <?php endif; ?>
+                                        <?php if (!empty($row['expiry_nearest_date'])):
+                                            $edBadge = ($row['expiry_status_slug'] === 'expired') ? 'bg-danger' : (($row['expiry_status_slug'] === 'near_expiry') ? 'bg-warning text-dark' : 'bg-light text-muted border');
+                                        ?>
+                                            <div class="mt-1"><span class="badge <?php echo $edBadge; ?>" style="font-size: 10px;">ED: <?php echo date('d/m/Y', strtotime($row['expiry_nearest_date'])); ?> (<?php echo htmlspecialchars($row['expiry_status_label']); ?>)</span></div>
                                         <?php endif; ?>
                                     </div>
                                 </td>
@@ -476,6 +482,14 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                                     <span class="fw-bold text-success fs-6" id="stockModalPotensiLaba">Rp 0</span>
                                 </div>
                             </div>
+                        </div>
+
+                        <!-- Info Batch Kedaluwarsa (Multi-Batch) -->
+                        <div class="stock-modal-card mt-2" id="stockModalExpirySection" style="display:none;">
+                            <div class="stock-modal-card-title">
+                                <i class="fas fa-calendar-times text-danger me-2"></i> Batch Kedaluwarsa (Expiry)
+                            </div>
+                            <div id="stockModalExpiryList" class="small"></div>
                         </div>
                     </div>
 

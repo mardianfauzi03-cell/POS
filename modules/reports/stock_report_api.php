@@ -3,6 +3,7 @@
  * Stock Report Server-Side Pagination & Filter API
  * Supports both direct HTTP JSON requests and SSR inclusion from stock_report.php.
  */
+require_once dirname(__DIR__, 2) . '/helpers/expiry_helper.php';
 
 if (!function_exists('getProductInitials')) {
     function getProductInitials($name) {
@@ -320,6 +321,8 @@ if (!function_exists('queryStockReportData')) {
             }
         }
 
+        $expiryMap = getBatchExpirySummariesForProducts($conn, $productIds);
+
         $items = [];
         foreach ($rawRows as $row) {
             $stokVal = (float)($row['stok'] ?? 0);
@@ -367,7 +370,12 @@ if (!function_exists('queryStockReportData')) {
                 'margin_pct' => $marginPct,
                 'status_stok' => $status,
                 'status_slug' => $statusSlug,
-                'price_per_kg' => $pricePerKg
+                'price_per_kg' => $pricePerKg,
+                'expiry_nearest_date' => $expiryMap[$pid]['nearest_expired_date'] ?? '',
+                'expiry_status_slug' => $expiryMap[$pid]['status_slug'] ?? 'none',
+                'expiry_status_label' => $expiryMap[$pid]['status_label'] ?? '-',
+                'expiry_batch_count' => $expiryMap[$pid]['batch_count'] ?? 0,
+                'expiry_batches' => $expiryMap[$pid]['batches'] ?? []
             ];
         }
 

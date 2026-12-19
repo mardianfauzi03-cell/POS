@@ -101,6 +101,30 @@
         if (elPotensiOmset) elPotensiOmset.textContent = formatRupiah(potensiOmset);
         if (elPotensiLaba) elPotensiLaba.textContent = formatRupiah(potensiLaba);
 
+        var expSec = document.getElementById('stockModalExpirySection');
+        var expListEl = document.getElementById('stockModalExpiryList');
+        if (expSec && expListEl) {
+            var batches = [];
+            try {
+                batches = JSON.parse(element.getAttribute('data-expiry-batches') || '[]');
+            } catch (e) { batches = []; }
+            if (Array.isArray(batches) && batches.length > 0) {
+                expListEl.innerHTML = batches.map(function(b) {
+                    var cls = b.status_slug === 'expired' ? 'bg-danger' : (b.status_slug === 'near_expiry' ? 'bg-warning text-dark' : 'bg-success');
+                    var dParts = String(b.expired_date || '').split('-');
+                    var dFmt = dParts.length === 3 ? (dParts[2] + '/' + dParts[1] + '/' + dParts[0]) : b.expired_date;
+                    return '<div class="d-flex justify-content-between align-items-center py-1 border-bottom">'
+                        + '<div><strong>' + dFmt + '</strong> <span class="badge ' + cls + ' ms-1">' + (b.status_label || '') + '</span></div>'
+                        + '<div class="text-muted">Sisa: <strong>' + Number(b.qty_sisa_base || 0).toLocaleString('id-ID', { maximumFractionDigits: 3 }) + '</strong> ' + satuan + '</div>'
+                        + '</div>';
+                }).join('');
+                expSec.style.display = 'block';
+            } else {
+                expListEl.innerHTML = '';
+                expSec.style.display = 'none';
+            }
+        }
+
         // Buka modal via Bootstrap
         var modalEl = document.getElementById('modalStockDetail');
         if (modalEl && typeof bootstrap !== 'undefined') {
@@ -202,7 +226,8 @@
             + ' data-margin-pct="' + escapeHtml(row.margin_pct) + '"'
             + ' data-status="' + escapeHtml(row.status_slug) + '"'
             + ' data-status-label="' + escapeHtml(row.status_stok) + '"'
-            + ' data-price-per-kg="' + escapeHtml(row.price_per_kg || '') + '"';
+            + ' data-price-per-kg="' + escapeHtml(row.price_per_kg || '') + '"'
+            + ' data-expiry-batches="' + escapeHtml(JSON.stringify(row.expiry_batches || [])) + '"';
     }
 
     function renderMobileItems(items) {
@@ -248,13 +273,22 @@
             div.setAttribute('data-status', row.status_slug);
             div.setAttribute('data-status-label', row.status_stok);
             div.setAttribute('data-price-per-kg', row.price_per_kg || '');
+            div.setAttribute('data-expiry-batches', JSON.stringify(row.expiry_batches || []));
             div.onclick = function() { window.openStockDetailModal(this); };
+
+            var edMobHtml = '';
+            if (row.expiry_nearest_date) {
+                var edCls = row.expiry_status_slug === 'expired' ? 'text-danger fw-bold' : (row.expiry_status_slug === 'near_expiry' ? 'text-warning fw-bold' : 'text-muted');
+                var dp = String(row.expiry_nearest_date).split('-');
+                var dStr = dp.length === 3 ? (dp[2] + '/' + dp[1] + '/' + dp[0]) : row.expiry_nearest_date;
+                edMobHtml = ' <span class="' + edCls + '" style="font-size:10.5px;">• ED ' + dStr + '</span>';
+            }
 
             div.innerHTML = ''
                 + '<div class="prod-avatar">' + escapeHtml(row.initials || 'Pr') + '</div>'
                 + '<div class="prod-info">'
                 + '  <div class="prod-title">' + escapeHtml(row.nama) + '</div>'
-                + '  <div class="badge-hrg-dasar">Hrg Dasar Rp ' + formatIdInt(row.harga_beli) + '</div>'
+                + '  <div class="badge-hrg-dasar">Hrg Dasar Rp ' + formatIdInt(row.harga_beli) + edMobHtml + '</div>'
                 + '</div>'
                 + '<div class="prod-meta-right">'
                 + '  <div class="prod-stock ' + stockClass + '">' + formatIdQty(stokVal) + '</div>'
@@ -283,6 +317,13 @@
             var perKgHtml = row.price_per_kg
                 ? '<small class="stock-desktop-perkg" style="font-style: italic; color: #666;">(' + escapeHtml(row.price_per_kg) + ')</small>'
                 : '';
+            var edDeskHtml = '';
+            if (row.expiry_nearest_date) {
+                var edBadge = row.expiry_status_slug === 'expired' ? 'bg-danger' : (row.expiry_status_slug === 'near_expiry' ? 'bg-warning text-dark' : 'bg-light text-muted border');
+                var dp2 = String(row.expiry_nearest_date).split('-');
+                var dStr2 = dp2.length === 3 ? (dp2[2] + '/' + dp2[1] + '/' + dp2[0]) : row.expiry_nearest_date;
+                edDeskHtml = '<div class="mt-1"><span class="badge ' + edBadge + '" style="font-size:10px;">ED: ' + dStr2 + ' (' + escapeHtml(row.expiry_status_label || '') + ')</span></div>';
+            }
 
             return '<tr class="stock-item-row" style="cursor: pointer;"'
                 + (includeActions ? renderDataAttributes(row) + ' onclick="openStockDetailModal(this)"' : '')
@@ -290,7 +331,7 @@
                 + '<td class="hide-in-print col-kode">' + escapeHtml(row.kode) + '</td>'
                 + '<td class="col-nama"><div class="prod-card-header-inner">'
                 + '  <div class="stock-prod-title fw-semibold">' + escapeHtml(row.nama) + '</div>'
-                + perKgHtml
+                + perKgHtml + edDeskHtml
                 + '</div></td>'
                 + '<td class="col-harga-beli text-end"><span class="val-beli">Rp ' + formatIdInt(row.harga_beli) + '</span></td>'
                 + '<td class="col-harga-jual text-end"><span class="val-jual fw-semibold text-primary">Rp ' + formatIdInt(row.harga_jual) + '</span></td>'

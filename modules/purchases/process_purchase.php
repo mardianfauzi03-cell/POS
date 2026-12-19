@@ -6,8 +6,10 @@ require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/expiry_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
+ensureExpiryBatchSchema($conn);
 
 // Check if logged in
 if (!isset($_SESSION['loggedin'])) {
@@ -130,8 +132,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 INSERT INTO pembelian 
                 (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
                  harga_sebelum_pajak, pajak_persen, pajak_nominal, pajak_inklusif, harga_setelah_pajak,
-                 status_pembayaran, notes, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 status_pembayaran, notes, expired_date, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
         
         if (!$stmt) {
@@ -187,9 +189,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $total = $harga_setelah_pajak_line;
             $grand_total += $total;
 
+            $expired_date = normalizeExpiryDate($item['expired_date'] ?? '');
+
             // Set nomor pembelian untuk setiap baris
             $stmt->bind_param(
-                'siisidsidddddddidsssddd',
+                'siisidsidddddddidssssddd',
                 $no_sj,
                 $supplier_id,
                 $product_id,
@@ -209,6 +213,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $harga_setelah_pajak_line,
                 $payment_status,
                 $notes,
+                $expired_date,
                 $purchase_date,
                 $biaya_sopir,
                 $biaya_kuli,
@@ -258,6 +263,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $stk_res = $conn->query("SELECT stok FROM produk WHERE id = $product_id");
             $new_bal = ($stk_res && $stk_row = $stk_res->fetch_assoc()) ? (float)$stk_row['stok'] : 0;
             logStockMutation($conn, $product_id, 'pembelian', $no_sj, $jumlah_konversi, 0, $new_bal, $satuan_digunakan, "Pembelian SJ $no_sj: $nama_produk x $quantity $satuan_digunakan", $user_id_tx, $username_tx);
+
+            // Catat batch expiry jika diisi (tidak menimpa batch lama)
+            if ($expired_date !== null) {
+                addProductExpiryBatch($conn, $product_id, $expired_date, $jumlah_konversi, 'pembelian', $no_sj, "Pembelian SJ $no_sj");
+            }
 
             // Update harga jual multisatuan default jika diberikan
             if ($ms_price > 0 && $ps_id > 0) {

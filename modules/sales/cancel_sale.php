@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/expiry_helper.php';
 
 ensureCancelTransactionSchema($conn);
 
@@ -116,6 +117,8 @@ try {
                         $up->execute();
                         $up->close();
 
+                        restoreProductExpiryFefo($conn, $cProdId, $qtyRestore);
+
                         $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $cProdId)->fetch_assoc();
                         logStockMutation(
                             $conn,
@@ -142,6 +145,8 @@ try {
                 $up->bind_param('ii', $qtyRestore, $prodId);
                 $up->execute();
                 $up->close();
+
+                restoreProductExpiryFefo($conn, $prodId, $qtyRestore);
 
                 $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $prodId)->fetch_assoc();
                 logStockMutation(

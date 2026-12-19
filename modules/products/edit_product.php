@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
 require_once __DIR__ . '/../../helpers/price_calculator.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/expiry_helper.php';
 
 $globalTax = getGlobalTaxSettings($conn);
 
@@ -21,6 +22,35 @@ if ($id <= 0) {
         'message' => 'Produk tidak ditemukan.'
     ];
     header('Location: products.php');
+    exit;
+}
+
+ensureExpiryBatchSchema($conn);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['expiry_action'])) {
+    $expAct = $_POST['expiry_action'];
+    if ($expAct === 'add_batch') {
+        $edDate = normalizeExpiryDate($_POST['expired_date'] ?? '');
+        $edQty = (float)($_POST['qty_awal_base'] ?? 0);
+        $edNote = trim((string)($_POST['catatan'] ?? ''));
+        if ($edDate === null || $edQty <= 0) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Tanggal expiry dan jumlah batch harus valid.'];
+        } else {
+            addProductExpiryBatch($conn, $id, $edDate, $edQty, 'manual', 'MANUAL', $edNote);
+            $_SESSION['alert'] = ['type' => 'success', 'message' => 'Batch kedaluwarsa berhasil ditambahkan.'];
+        }
+    } elseif ($expAct === 'delete_batch') {
+        $bid = (int)($_POST['batch_id'] ?? 0);
+        if ($bid > 0) {
+            $delB = $conn->prepare("UPDATE produk_batch_expiry SET status = 'cancelled', qty_sisa_base = 0 WHERE id = ? AND produk_id = ?");
+            if ($delB) {
+                $delB->bind_param('ii', $bid, $id);
+                $delB->execute();
+                $delB->close();
+                $_SESSION['alert'] = ['type' => 'success', 'message' => 'Batch kedaluwarsa dinonaktifkan.'];
+            }
+        }
+    }
+    header('Location: edit_product.php?id=' . $id);
     exit;
 }
 
@@ -424,6 +454,72 @@ foreach ($satuan_list as $row_ps) {
                             <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i> Simpan Produk</button>
                         </div>
                     </form>
+                </div>
+            </div>
+
+            <!-- Batch & Tanggal Kedaluwarsa (Multi-Batch, tidak menimpa stok lama) -->
+            <div class="card shadow-sm mb-3">
+                <div class="card-body" style="padding: 0.9rem 1rem;">
+                    <h6 class="mb-2"><i class="fas fa-calendar-times me-2 text-danger"></i>Batch &amp; Tanggal Kedaluwarsa (Opsional)</h6>
+                    <p class="small text-muted mb-3">Setiap pembelian atau penambahan batch memiliki tanggal kedaluwarsa masing-masing dan berkurang otomatis (FEFO) saat penjualan, tanpa mengubah total stok master secara paksa saat tanggal terlewati.</p>
+                    <?php
+                    $prodBatches = getBatchExpirySummariesForProducts($conn, [(int)$product['id']]);
+                    $activeBatches = $prodBatches[(int)$product['id']]['batches'] ?? [];
+                    ?>
+                    <form method="post" action="edit_product.php?id=<?php echo (int)$product['id']; ?>" class="row g-2 align-items-end mb-3">
+                        <input type="hidden" name="expiry_action" value="add_batch">
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small mb-1">Tanggal Expiry</label>
+                            <input type="date" class="form-control form-control-sm" name="expired_date" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small mb-1">Jumlah (<?php echo htmlspecialchars($product['satuan_default'] ?? 'pcs'); ?>)</label>
+                            <input type="number" class="form-control form-control-sm" name="qty_awal_base" step="0.001" min="0.001" required>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small mb-1">Catatan (Opsional)</label>
+                            <input type="text" class="form-control form-control-sm" name="catatan" placeholder="Mis. Batch gudang depan">
+                        </div>
+                        <div class="col-12 col-md-2">
+                            <button type="submit" class="btn btn-outline-primary btn-sm w-100"><i class="fas fa-plus me-1"></i>Tambah Batch</button>
+                        </div>
+                    </form>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Tgl Expiry</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Sisa / Awal</th>
+                                    <th>Sumber</th>
+                                    <th class="text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($activeBatches)): ?>
+                                    <tr><td colspan="5" class="text-center text-muted small py-2">Belum ada catatan batch kedaluwarsa untuk produk ini.</td></tr>
+                                <?php else: ?>
+                                    <?php foreach ($activeBatches as $b):
+                                        $badgeCls = $b['status_slug'] === 'expired' ? 'bg-danger' : ($b['status_slug'] === 'near_expiry' ? 'bg-warning text-dark' : 'bg-success');
+                                    ?>
+                                    <tr>
+                                        <td class="fw-semibold"><?php echo date('d/m/Y', strtotime($b['expired_date'])); ?></td>
+                                        <td><span class="badge <?php echo $badgeCls; ?>"><?php echo htmlspecialchars($b['status_label']); ?></span></td>
+                                        <td class="text-end"><?php echo rtrim(rtrim(number_format($b['qty_sisa_base'], 3, ',', '.'), '0'), ','); ?> / <?php echo rtrim(rtrim(number_format($b['qty_awal_base'], 3, ',', '.'), '0'), ','); ?> <?php echo htmlspecialchars($product['satuan_default'] ?? 'pcs'); ?></td>
+                                        <td class="small text-muted"><?php echo htmlspecialchars($b['sumber_transaksi'] . ($b['referensi_nomor'] ? ' #' . $b['referensi_nomor'] : '')); ?></td>
+                                        <td class="text-center">
+                                            <form method="post" action="edit_product.php?id=<?php echo (int)$product['id']; ?>" class="d-inline" onsubmit="return confirm('Nonaktifkan batch expiry ini?');">
+                                                <input type="hidden" name="expiry_action" value="delete_batch">
+                                                <input type="hidden" name="batch_id" value="<?php echo (int)$b['id']; ?>">
+                                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2"><i class="fas fa-trash"></i></button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

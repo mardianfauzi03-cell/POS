@@ -633,7 +633,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                         </div>
                                     </div>
                                 </div>
-                                <div class="row mt-2">
+                                <div class="row g-2 mt-2 align-items-end">
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label mb-1 small text-muted">Tgl Kedaluwarsa / Expiry <span class="fw-normal">(Opsional)</span></label>
+                                        <input type="date" class="form-control form-control-sm" id="productExpiredDate">
+                                    </div>
                                     <div class="col-12 col-md-3 ms-auto">
                                         <button type="button" class="btn btn-success w-100" id="addToCartBtn" style="min-height: 40px;">
                                             <i class="fas fa-plus me-1"></i> Tambah ke Keranjang
