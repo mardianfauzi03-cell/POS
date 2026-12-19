@@ -5,21 +5,116 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      since_commit:
+        description: 'Commit dasar (commit terakhir yang sukses deploy, default: 1cfc974)'
+        required: false
+        default: '1cfc974'
+      stage:
+        description: 'Tahap deploy (all = bertahap 1->2->3, atau pilih tahap tertentu)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - stage1_pengiriman
+          - stage2_po
+          - stage3_pembelian
+          - full_ftps_sync
 
 concurrency:
   group: deploy-production
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
     name: Deploy to Hosting
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Sync files via FTPS
+      - name: Incremental Staged FTPS Deploy (Changed Files Only)
+        if: ${{ inputs.stage != 'full_ftps_sync' }}
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          SINCE_COMMIT: ${{ inputs.since_commit || '1cfc974' }}
+          STAGE: ${{ inputs.stage || 'all' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! git cat-file -e "${SINCE_COMMIT}^{commit}" 2>/dev/null; then
+            echo "Commit dasar ${SINCE_COMMIT} tidak ditemukan, fallback ke HEAD~1"
+            SINCE_COMMIT="HEAD~1"
+          fi
+
+          echo "=== Mengumpulkan file berubah dari ${SINCE_COMMIT}..HEAD ==="
+          mapfile -t ALL_CHANGED < <(git diff --name-only --diff-filter=ACMRT "${SINCE_COMMIT}..HEAD" | grep -Ev '^(^\.git|\.github/|\.cpanel\.yml|\.vscode/|\.venv/|\.env|database/backup_|database/bck|uploads/|includes/|cgi-bin/|cleanup/|docs/|logs/|android/|audit/|tools/|.*\.bat$|.*\.log$|.*\.apk$|.*\.aab$)' || true)
+
+          if [ "${#ALL_CHANGED[@]}" -eq 0 ]; then
+            echo "Tidak ada file berubah untuk dideploy."
+            exit 0
+          fi
+
+          STAGE1=()
+          STAGE2=()
+          STAGE3=()
+
+          for f in "${ALL_CHANGED[@]}"; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *pengiriman*)
+                STAGE1+=("$f")
+                ;;
+              *po_barang*|*po-barang*)
+                STAGE2+=("$f")
+                ;;
+              *)
+                STAGE3+=("$f")
+                ;;
+            esac
+          done
+
+          upload_batch() {
+            local label="$1"
+            shift
+            local files=("$@")
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "[$label] Tidak ada file pada tahap ini."
+              return 0
+            fi
+            echo "=== [$label] Mengunggah ${#files[@]} file ==="
+            for f in "${files[@]}"; do
+              echo "  -> Uploading: $f"
+              curl --silent --show-error --fail \
+                --ftp-ssl -k --ftp-create-dirs \
+                --connect-timeout 20 --max-time 60 \
+                --retry 3 --retry-delay 2 \
+                --user "${FTP_USERNAME}:${FTP_PASSWORD}" \
+                -T "$f" "ftp://${FTP_SERVER}/${f}"
+              echo "     [OK] $f"
+            done
+          }
+
+          if [ "$STAGE" = "all" ] || [ "$STAGE" = "stage1_pengiriman" ]; then
+            upload_batch "Tahap 1: Pengiriman Antar Toko" "${STAGE1[@]}"
+          fi
+          if [ "$STAGE" = "all" ] || [ "$STAGE" = "stage2_po" ]; then
+            upload_batch "Tahap 2: PO Barang" "${STAGE2[@]}"
+          fi
+          if [ "$STAGE" = "all" ] || [ "$STAGE" = "stage3_pembelian" ]; then
+            upload_batch "Tahap 3: Pembelian, Helper & Lainnya" "${STAGE3[@]}"
+          fi
+
+      - name: Full Sync via FTPS (Manual Only)
+        if: ${{ inputs.stage == 'full_ftps_sync' }}
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -42,6 +137,7 @@ jobs:
             .env.*
             *.bat
             *.log
+            assets/vendor/**
             database/backup_*.sql
             database/bck*.sql
             uploads/**
