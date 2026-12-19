@@ -166,9 +166,52 @@
         global.open(url, '_blank');
     }
 
+    async function downloadPdf(contentId, fileNameBase, btn) {
+        const orig = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>...';
+        }
+        try {
+            const srcEl = document.getElementById(contentId || 'printPreviewContent');
+            if (!srcEl || !srcEl.innerHTML.trim()) {
+                throw new Error('Konten preview dokumen masih kosong.');
+            }
+            if (typeof global.html2pdf !== 'function') {
+                throw new Error('Pustaka html2pdf belum dimuat. Silakan muat ulang halaman.');
+            }
+            const safeBase = String(fileNameBase || 'Dokumen').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const clone = document.createElement('div');
+            clone.style.cssText = 'background:#ffffff;color:#000000;padding:12px;width:740px;max-width:740px;box-sizing:border-box;';
+            clone.innerHTML = srcEl.innerHTML;
+            clone.querySelectorAll('div, table').forEach(el => {
+                if (el.style && el.style.width && el.style.width.indexOf('mm') !== -1) {
+                    el.style.width = '100%';
+                    el.style.maxWidth = '100%';
+                    el.style.boxSizing = 'border-box';
+                }
+            });
+            await global.html2pdf().set({
+                margin: [8, 8, 8, 8],
+                filename: safeBase + '.pdf',
+                image: { type: 'jpeg', quality: 0.96 },
+                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            }).from(clone).save();
+        } catch (err) {
+            alert('Gagal mengunduh PDF: ' + (err && err.message ? err.message : err));
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = orig;
+            }
+        }
+    }
+
     global.PosDocShare = {
         captureElementBlob,
         downloadImage,
+        downloadPdf,
         shareImage,
         openWaModal,
         sendWa

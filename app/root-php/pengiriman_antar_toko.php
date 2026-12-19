@@ -713,9 +713,9 @@ function get_app_setting($key, $default = '') {
                                                     <td><strong style="color: #059669;">Rp <?php echo number_format((float)($pengiriman['total_harga'] ?? 0), 0, ',', '.'); ?></strong></td>
                                                     <td class="text-center">
                                                         <div class="btn-group">
-                                                            <a href="view_pengiriman_antar_toko.php?id=<?php echo $pengiriman['id']; ?>" class="btn btn-sm btn-info" title="Lihat">
+                                                            <button type="button" class="btn btn-sm btn-info text-white print-pengiriman-btn" data-id="<?php echo $pengiriman['id']; ?>" title="Lihat Preview">
                                                                 <i class="fas fa-eye"></i>
-                                                            </a>
+                                                            </button>
                                                             <button class="btn btn-sm btn-secondary print-pengiriman-btn" data-id="<?php echo $pengiriman['id']; ?>" title="Print">
                                                                 <i class="fas fa-print"></i>
                                                             </button>
@@ -751,11 +751,14 @@ function get_app_setting($key, $default = '') {
                     <h5 class="modal-title mb-0" id="printPengirimanLabel" style="font-size: 15.5px; font-weight: 700;">
                         <i class="fas fa-truck me-2"></i> Preview Pengiriman Barang
                     </h5>
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="btnDownloadDeliveryPhoto" onclick="downloadDeliveryPreviewImage(this)">
-                            <i class="fas fa-download me-1"></i> Download
+                    <div class="d-flex align-items-center flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="btnDownloadDeliveryPhoto" onclick="downloadDeliveryPreviewImage(this)" title="Download Foto PNG">
+                            <i class="fas fa-image me-1"></i> Foto
                         </button>
-                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnShareDeliveryPhoto" onclick="shareDeliveryPreviewImage()">
+                        <button type="button" class="btn btn-sm btn-light text-danger fw-bold" id="btnDownloadDeliveryPdf" onclick="downloadDeliveryPreviewPdf(this)" title="Download PDF">
+                            <i class="fas fa-file-pdf me-1"></i> PDF
+                        </button>
+                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnShareDeliveryPhoto" onclick="shareDeliveryPreviewImage()" title="Bagikan Foto">
                             <i class="fas fa-share-alt me-1"></i> Bagikan
                         </button>
                         <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -794,10 +797,14 @@ function get_app_setting($key, $default = '') {
             const d = el.dataset;
             const actions = [
                 {
-                    label: 'Lihat Detail',
+                    label: 'Lihat Preview',
                     icon: 'fas fa-eye',
                     btnClass: 'btn-info text-white',
-                    onClick: function() { window.location.href = 'view_pengiriman_antar_toko.php?id=' + encodeURIComponent(d.id); }
+                    onClick: function() {
+                        const btn = document.querySelector('#pengirimanMainTable .print-pengiriman-btn[data-id="' + d.id + '"]');
+                        if (btn) btn.click();
+                        else window.location.href = 'view_pengiriman_antar_toko.php?id=' + encodeURIComponent(d.id);
+                    }
                 },
                 {
                     label: 'Print',
@@ -1181,6 +1188,12 @@ function get_app_setting($key, $default = '') {
             }
         }
 
+        function downloadDeliveryPreviewPdf(btn) {
+            if (window.PosDocShare) {
+                window.PosDocShare.downloadPdf('printPreviewContent', getDeliveryDocFileName(), btn || document.getElementById('btnDownloadDeliveryPdf'));
+            }
+        }
+
         function openDeliveryWaModal() {
             if (!window.PosDocShare) return;
             const dlBtn = document.getElementById('docWaBtnDownload');
@@ -1198,7 +1211,7 @@ function get_app_setting($key, $default = '') {
     </script>
     <script src="assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="assets/vendor/html2canvas/html2canvas.min.js"></script>
-    <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219"></script>
+    <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219b"></script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="assets/js/barcode-scanner.js?v=20261214"></script>
 </body>

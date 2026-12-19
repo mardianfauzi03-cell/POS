@@ -696,9 +696,9 @@ if ($po_result) {
                                                     <td><strong style="color: #4f46e5;">Rp <?php echo number_format($po['total_harga'], 0, ',', '.'); ?></strong></td>
                                                     <td class="text-center">
                                                         <div class="btn-group">
-                                                            <a href="view_po_barang.php?id=<?php echo $po['id']; ?>" class="btn btn-sm btn-info" title="Lihat">
+                                                            <button type="button" class="btn btn-sm btn-info text-white print-po-btn" data-id="<?php echo $po['id']; ?>" title="Lihat Preview">
                                                                 <i class="fas fa-eye"></i>
-                                                            </a>
+                                                            </button>
                                                             <button class="btn btn-sm btn-secondary print-po-btn" data-id="<?php echo $po['id']; ?>" title="Print">
                                                                 <i class="fas fa-print"></i>
                                                             </button>
@@ -734,11 +734,14 @@ if ($po_result) {
                     <h5 class="modal-title mb-0" id="printPoLabel" style="font-size: 15.5px; font-weight: 700;">
                         <i class="fas fa-file-invoice me-2"></i> Preview PO Barang
                     </h5>
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="btnDownloadPoPhoto" onclick="downloadPoPreviewImage(this)">
-                            <i class="fas fa-download me-1"></i> Download
+                    <div class="d-flex align-items-center flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="btnDownloadPoPhoto" onclick="downloadPoPreviewImage(this)" title="Download Foto PNG">
+                            <i class="fas fa-image me-1"></i> Foto
                         </button>
-                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnSharePoPhoto" onclick="sharePoPreviewImage()">
+                        <button type="button" class="btn btn-sm btn-light text-danger fw-bold" id="btnDownloadPoPdf" onclick="downloadPoPreviewPdf(this)" title="Download PDF">
+                            <i class="fas fa-file-pdf me-1"></i> PDF
+                        </button>
+                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnSharePoPhoto" onclick="sharePoPreviewImage()" title="Bagikan Foto">
                             <i class="fas fa-share-alt me-1"></i> Bagikan
                         </button>
                         <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -776,10 +779,14 @@ if ($po_result) {
             const d = el.dataset;
             const actions = [
                 {
-                    label: 'Lihat Detail',
+                    label: 'Lihat Preview',
                     icon: 'fas fa-eye',
                     btnClass: 'btn-info text-white',
-                    onClick: function() { window.location.href = 'view_po_barang.php?id=' + encodeURIComponent(d.id); }
+                    onClick: function() {
+                        const btn = document.querySelector('#poMainTable .print-po-btn[data-id="' + d.id + '"]');
+                        if (btn) btn.click();
+                        else window.location.href = 'view_po_barang.php?id=' + encodeURIComponent(d.id);
+                    }
                 },
                 {
                     label: 'Print',
@@ -1129,6 +1136,12 @@ if ($po_result) {
             }
         }
 
+        function downloadPoPreviewPdf(btn) {
+            if (window.PosDocShare) {
+                window.PosDocShare.downloadPdf('printPreviewContent', getPoDocFileName(), btn || document.getElementById('btnDownloadPoPdf'));
+            }
+        }
+
         function openPoWaModal() {
             if (!window.PosDocShare) return;
             const dlBtn = document.getElementById('docWaBtnDownload');
@@ -1146,7 +1159,7 @@ if ($po_result) {
     </script>
     <script src="assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="assets/vendor/html2canvas/html2canvas.min.js"></script>
-    <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219"></script>
+    <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219b"></script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="assets/js/barcode-scanner.js?v=20261214"></script>
 </body>
