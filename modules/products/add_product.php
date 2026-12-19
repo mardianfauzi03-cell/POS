@@ -3,8 +3,10 @@ session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/image_upload_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
+ensureProductPhotoColumn($conn);
 
 // Ensure produk_satuan table exists
 $create_table_sql = "CREATE TABLE IF NOT EXISTS produk_satuan (
@@ -132,12 +134,22 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         ? trim($_POST['satuanTerkecilSelect']) 
         : (isset($_POST['satuan_terkecil_nama']) ? trim($_POST['satuan_terkecil_nama']) : 'pcs');
 
+    // Optional product photo upload (validated & compressed to WEBP <=800px)
+    $fotoPath = null;
+    if (isset($_FILES['foto']) && (int)($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+        $uploadRes = processAndSaveProductPhoto($_FILES['foto']);
+        if (!$uploadRes['ok']) {
+            respondAddProductFail($uploadRes['message'] ?? 'Upload foto gagal', $is_ajax);
+        }
+        $fotoPath = $uploadRes['path'];
+    }
+
     if ($kategori_id > 0) {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, kategori_id, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssddiissdidddsd", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
+        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, foto, harga_beli, harga_jual, stok, kategori_id, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssssddiissdidddsd", $kode, $kode_bar, $nama, $fotoPath, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
     } else {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssddissdidddsd", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
+        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, foto, harga_beli, harga_jual, stok, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssssddissdidddsd", $kode, $kode_bar, $nama, $fotoPath, $harga_beli, $harga_jual, $stok, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
     }
     
     if ($stmt->execute()) {

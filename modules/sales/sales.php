@@ -7295,6 +7295,16 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             });
         }
 
+        function renderSalesProductThumb(barang, initials) {
+            const rawPhoto = String((barang && (barang.foto || barang.bundle_foto)) || '').trim();
+            if (!rawPhoto) {
+                return '<span>' + initials + '</span>';
+            }
+            const cleanRel = rawPhoto.replace(/^\/+/, '');
+            return '<img src="../../' + escapeHtml(cleanRel) + '" alt="' + escapeHtml((barang && barang.nama) || '') + '" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'inline\';">'
+                + '<span style="display:none;">' + initials + '</span>';
+        }
+
         function getBundleBadgeHtml(barang, compact) {
             if (!barang || parseInt(barang.is_bundle || 0, 10) !== 1) {
                 return { badge: '', strike: '', components: '' };
@@ -7359,7 +7369,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     html += '<div class="kp-product-card" onclick="handleMobileProductTap(\'' + escapeHtml(barang.kode) + '\')">' +
                         (inCartQty > 0 ? '<span class="kp-card-badge">' + inCartQty + '</span>' : '') +
                         '<div class="kp-card-top">' +
-                            '<div class="kp-card-avatar">' + initials + '</div>' +
+                            '<div class="kp-card-avatar" style="overflow:hidden;">' + renderSalesProductThumb(barang, initials) + '</div>' +
                             '<div class="kp-card-details">' +
                                 '<div class="kp-card-name" title="' + escapeHtml(barang.nama) + '">' + escapeHtml(barang.nama) + bMeta.badge + '</div>' +
                                 '<div class="kp-card-code">' + escapeHtml(barang.kode) + '</div>' +
@@ -7401,8 +7411,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     const bMeta = getBundleBadgeHtml(barang, true);
 
                     html += '<div class="kp-product-item" onclick="handleMobileProductTap(\'' + escapeHtml(barang.kode) + '\')">' +
-                        '<div class="kp-product-avatar">' +
-                            '<span>' + initials + '</span>' +
+                        '<div class="kp-product-avatar" style="overflow:hidden;">' +
+                            renderSalesProductThumb(barang, initials) +
                         '</div>' +
                         '<div class="kp-product-info">' +
                             '<div class="kp-product-name" title="' + escapeHtml(barang.nama) + '">' + escapeHtml(barang.nama) + bMeta.badge + '</div>' +
@@ -8787,7 +8797,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 (inCartQty > 0 ? '<span class="badge bg-success position-absolute top-0 end-0 m-2 rounded-pill px-2 py-1 fs-7 shadow-sm"><i class="fas fa-shopping-cart me-1"></i>' + inCartQty + '</span>' : '') +
                                 '<div class="card-body p-3 d-flex flex-column justify-content-between">' +
                                     '<div class="d-flex align-items-start gap-2 mb-2">' +
-                                        '<div style="width: 42px; height: 42px; border-radius: 10px; background: #e0e7ff; color: #4338ca; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">' + initials + '</div>' +
+                                        '<div style="width: 42px; height: 42px; border-radius: 10px; background: #e0e7ff; color: #4338ca; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;">' + renderSalesProductThumb(barang, initials) + '</div>' +
                                         '<div style="min-width: 0; flex: 1;">' +
                                             '<h6 class="mb-1 text-dark fw-bold text-truncate" title="' + escapeHtml(barang.nama) + '" style="font-size: 14px;">' + escapeHtml(barang.nama) + '</h6>' +
                                             '<div class="d-flex align-items-center gap-1 flex-wrap">' +
@@ -8844,10 +8854,17 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 (barang.kode_bar ? '<span class="text-muted small" style="font-size: 10px;"><i class="fas fa-barcode me-1"></i>' + escapeHtml(barang.kode_bar) + '</span>' : '') +
                             '</td>' +
                             '<td>' +
-                                '<span class="text-dark fw-bold" style="font-size: 12.5px;">' + escapeHtml(barang.nama) + '</span>' +
-                                bTblMeta.badge +
-                                (inCartQty > 0 ? '<span class="badge bg-success rounded-pill ms-1.5" style="font-size: 9.5px; padding: 1px 5px;"><i class="fas fa-shopping-cart me-1"></i>' + inCartQty + ' di keranjang</span>' : '') +
-                                bTblMeta.components +
+                                '<div class="d-flex align-items-center gap-2">' +
+                                    '<div style="width: 28px; height: 28px; border-radius: 6px; background: #e0e7ff; color: #4338ca; font-weight: 700; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;">' +
+                                        renderSalesProductThumb(barang, ((barang.nama || 'PR').trim().substring(0, 2).toUpperCase())) +
+                                    '</div>' +
+                                    '<div class="min-w-0">' +
+                                        '<span class="text-dark fw-bold" style="font-size: 12.5px;">' + escapeHtml(barang.nama) + '</span>' +
+                                        bTblMeta.badge +
+                                        (inCartQty > 0 ? '<span class="badge bg-success rounded-pill ms-1.5" style="font-size: 9.5px; padding: 1px 5px;"><i class="fas fa-shopping-cart me-1"></i>' + inCartQty + ' di keranjang</span>' : '') +
+                                        bTblMeta.components +
+                                    '</div>' +
+                                '</div>' +
                             '</td>' +
                             '<td><span class="badge bg-info-subtle text-info border border-info-subtle" style="font-size: 10px; padding: 2px 6px;">' + escapeHtml(barang.kategori_nama || 'Umum') + '</span></td>' +
                             '<td class="text-center">' + stockBadge + '</td>' +

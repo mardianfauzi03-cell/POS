@@ -116,7 +116,7 @@ foreach ($satuan_list as $row_ps) {
             <div class="card shadow-sm mb-3">
                 <div class="card-body" style="padding: 0.9rem 1rem;">
                     <h6 class="mb-3"><i class="fas fa-box-open me-2"></i>Data Produk</h6>
-                    <form method="post" action="update_product.php" class="row g-2">
+                    <form method="post" action="update_product.php" enctype="multipart/form-data" class="row g-2">
                         <input type="hidden" name="id" value="<?php echo $product['id']; ?>">
                         <div class="col-md-6">
                             <label class="form-label">Kode <span class="text-danger">*</span></label>
@@ -171,6 +171,46 @@ foreach ($satuan_list as $row_ps) {
                         <div class="col-md-4">
                             <label class="form-label">Stok <span class="text-danger">*</span></label>
                             <input type="number" class="form-control form-control-sm" name="stok" value="<?php echo (int) $product['stok']; ?>" required>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <label class="form-label">Foto Produk <span class="text-muted fw-normal">(Opsional - JPG, PNG, WEBP)</span></label>
+                            <div class="d-flex align-items-center gap-3 flex-wrap">
+                                <?php $curFoto = trim((string)($product['foto'] ?? '')); ?>
+                                <img id="previewFotoEdit" src="<?php echo $curFoto !== '' ? '../../' . htmlspecialchars($curFoto) : ''; ?>" alt="Foto Produk" style="<?php echo $curFoto !== '' ? 'display:inline-block;' : 'display:none;'; ?> width:64px; height:64px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1;">
+                                <div class="flex-grow-1" style="max-width: 360px;">
+                                    <input type="file" class="form-control form-control-sm" name="foto" id="inputFotoEdit" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onchange="previewEditProductPhoto(this)">
+                                    <?php if ($curFoto !== ''): ?>
+                                        <div class="form-check mt-1">
+                                            <input class="form-check-input" type="checkbox" name="hapus_foto" value="1" id="chkHapusFotoEdit" onchange="toggleHapusFotoEdit(this)">
+                                            <label class="form-check-label small text-danger" for="chkHapusFotoEdit">Hapus foto produk ini</label>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                            <script>
+                            function previewEditProductPhoto(input) {
+                                const prev = document.getElementById('previewFotoEdit');
+                                const chk = document.getElementById('chkHapusFotoEdit');
+                                const file = input && input.files && input.files[0];
+                                if (!file) return;
+                                if (chk) chk.checked = false;
+                                const reader = new FileReader();
+                                reader.onload = function(e) {
+                                    if (prev) { prev.src = e.target.result; prev.style.display = 'inline-block'; }
+                                };
+                                reader.readAsDataURL(file);
+                            }
+                            function toggleHapusFotoEdit(chk) {
+                                const prev = document.getElementById('previewFotoEdit');
+                                const inp = document.getElementById('inputFotoEdit');
+                                if (chk && chk.checked) {
+                                    if (inp) inp.value = '';
+                                    if (prev) prev.style.opacity = '0.35';
+                                } else if (prev) {
+                                    prev.style.opacity = '1';
+                                }
+                            }
+                            </script>
                         </div>
 
                         <!-- Pengaturan Pajak Produk (Mekanisme C + Pengecualian) -->

@@ -530,11 +530,14 @@ function get_app_setting($key, $default = '') {
                                 </div>
 
                                 <div class="row">
-                                    <div class="col-md-12">
+                                    <div class="col-md-12 d-flex flex-wrap gap-2">
                                         <button type="submit" class="btn btn-success px-4" id="simpan-pengiriman-btn">
                                             <i class="fas fa-save me-1"></i> Simpan Pengiriman (Stok akan dikurangi)
                                         </button>
-                                        <button type="button" class="btn btn-secondary ms-2" id="reset-pengiriman-btn">
+                                        <button type="button" class="btn btn-outline-success" id="preview-delivery-draft-btn" onclick="previewCurrentDeliveryDraft()">
+                                            <i class="fas fa-eye me-1"></i> Preview
+                                        </button>
+                                        <button type="button" class="btn btn-secondary" id="reset-pengiriman-btn">
                                             <i class="fas fa-redo me-1"></i> Reset
                                         </button>
                                     </div>
@@ -740,32 +743,44 @@ function get_app_setting($key, $default = '') {
         </div>
     </div>
 
-    <!-- Modal Print Pengiriman -->
+    <!-- Modal Print Pengiriman & Bagikan -->
     <div class="modal fade" id="printPengirimanModal" tabindex="-1" aria-labelledby="printPengirimanLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="printPengirimanLabel">
-                        <i class="fas fa-print"></i> Pratinjau & Cetak Pengiriman
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content" style="border-radius: 15px; overflow: hidden;">
+                <div class="modal-header d-flex justify-content-between align-items-center text-white" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 12px 16px;">
+                    <h5 class="modal-title mb-0" id="printPengirimanLabel" style="font-size: 15.5px; font-weight: 700;">
+                        <i class="fas fa-truck me-2"></i> Preview Pengiriman Barang
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="btnDownloadDeliveryPhoto" onclick="downloadDeliveryPreviewImage(this)">
+                            <i class="fas fa-download me-1"></i> Download
+                        </button>
+                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnShareDeliveryPhoto" onclick="shareDeliveryPreviewImage()">
+                            <i class="fas fa-share-alt me-1"></i> Bagikan
+                        </button>
+                        <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
                 </div>
-                <div class="modal-body">
-                    <div id="printPreviewContent" style="background: white; padding: 20px; border: 1px solid #ddd; border-radius: 4px; max-height: 500px; overflow-y: auto;">
+                <div class="modal-body" style="background: #f1f5f9;">
+                    <div id="printPreviewContent" style="background: white; padding: 18px; border: 1px solid #ddd; border-radius: 6px; max-height: 60vh; overflow-y: auto;">
                         <!-- Print preview akan diisi dengan JavaScript -->
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                        <i class="fas fa-times"></i> Tutup
+                <div class="modal-footer justify-content-center flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-1"></i> Tutup
                     </button>
-                    <button type="button" class="btn btn-primary" id="printBtnModal">
-                        <i class="fas fa-print"></i> Cetak dengan Browser
+                    <button type="button" class="btn btn-success btn-sm px-3 fw-bold" onclick="openDeliveryWaModal()" style="background-color: #25D366; border-color: #25D366;">
+                        <i class="fab fa-whatsapp me-1"></i> Kirim WA
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm px-3 fw-bold" id="printBtnModal">
+                        <i class="fas fa-print me-1"></i> Cetak
                     </button>
                 </div>
             </div>
         </div>
     </div>
+    <?php include 'templates/doc_wa_share_modal.php'; ?>
 
     <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
@@ -1033,6 +1048,10 @@ function get_app_setting($key, $default = '') {
                             <td><strong>Toko Tujuan:</strong></td>
                             <td>${pengiriman.toko_tujuan}</td>
                         </tr>
+                        <tr>
+                            <td><strong>Pembuat:</strong></td>
+                            <td>${pengiriman.pembuat_nama || <?php echo json_encode((string)($_SESSION['username'] ?? '-')); ?>}</td>
+                        </tr>
                     </table>
                     
                     <div style="border-bottom: 1px solid #000; margin-bottom: 10px;"></div>
@@ -1104,7 +1123,64 @@ function get_app_setting($key, $default = '') {
                 openBrowserPrintDialog(htmlContent);
             }, 220);
         });
+
+        function previewCurrentDeliveryDraft() {
+            const cart = Array.isArray(window.deliveryCart) ? window.deliveryCart : [];
+            if (cart.length === 0) {
+                alert('Keranjang pengiriman masih kosong. Tambahkan minimal 1 produk untuk melihat preview.');
+                return;
+            }
+            const delObj = {
+                nomor_pengiriman: 'DRAFT-PENGIRIMAN',
+                tanggal_pengiriman: document.getElementById('tanggal_pengiriman')?.value || new Date().toISOString().slice(0, 10),
+                toko_asal: document.getElementById('toko_asal')?.value || '-',
+                toko_tujuan: document.getElementById('toko_tujuan')?.value || '-',
+                keterangan: document.getElementById('keterangan')?.value || '',
+                pembuat_nama: <?php echo json_encode((string)($_SESSION['username'] ?? '-')); ?>
+            };
+            const itemsList = cart.map(it => ({
+                kode: it.kode || '-',
+                nama_produk: it.nama || '-',
+                jumlah: it.jumlah || 0,
+                satuan_display: it.satuan || 'unit',
+                harga_beli: it.harga_modal || it.harga_per_unit || 0,
+                harga_per_unit: it.harga_per_unit || 0,
+                subtotal: it.subtotal || ((parseFloat(it.jumlah || 0)) * (parseFloat(it.harga_per_unit || 0)))
+            }));
+            window.CURRENT_DELIVERY_DOC_NO = 'DRAFT_PENGIRIMAN';
+            showPrintModal(delObj, itemsList);
+        }
+
+        function getDeliveryDocFileName() {
+            const el = document.getElementById('printPreviewContent');
+            const m = el ? (el.innerText || '').match(/Nomor Pengiriman:\s*([A-Za-z0-9_-]+)/i) : null;
+            return 'Pengiriman_' + (m && m[1] ? m[1] : (window.CURRENT_DELIVERY_DOC_NO || 'Barang'));
+        }
+
+        function downloadDeliveryPreviewImage(btn) {
+            if (window.PosDocShare) {
+                window.PosDocShare.downloadImage('printPreviewContent', getDeliveryDocFileName(), btn || document.getElementById('btnDownloadDeliveryPhoto'));
+            }
+        }
+
+        function openDeliveryWaModal() {
+            if (!window.PosDocShare) return;
+            const dlBtn = document.getElementById('docWaBtnDownload');
+            if (dlBtn) {
+                dlBtn.onclick = function() { downloadDeliveryPreviewImage(dlBtn); };
+            }
+            window.PosDocShare.openWaModal({ contentId: 'printPreviewContent' });
+        }
+
+        function shareDeliveryPreviewImage() {
+            if (!window.PosDocShare) return;
+            const name = getDeliveryDocFileName();
+            window.PosDocShare.shareImage('printPreviewContent', name, 'Pengiriman Barang ' + name, 'Berikut dokumen Pengiriman Barang ' + name, openDeliveryWaModal);
+        }
     </script>
+    <script src="assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
+    <script src="assets/vendor/html2canvas/html2canvas.min.js"></script>
+    <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219"></script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="assets/js/barcode-scanner.js?v=20261214"></script>
 </body>

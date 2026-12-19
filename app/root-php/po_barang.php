@@ -514,11 +514,14 @@ if ($po_result) {
                                 </div>
 
                                 <div class="row">
-                                    <div class="col-md-12">
+                                    <div class="col-md-12 d-flex flex-wrap gap-2">
                                         <button type="submit" class="btn btn-primary px-4" id="simpan-po-btn">
                                             <i class="fas fa-save me-1"></i> Simpan PO
                                         </button>
-                                        <button type="button" class="btn btn-secondary ms-2" id="reset-po-btn">
+                                        <button type="button" class="btn btn-outline-primary" id="preview-po-draft-btn" onclick="previewCurrentPoDraft()">
+                                            <i class="fas fa-eye me-1"></i> Preview
+                                        </button>
+                                        <button type="button" class="btn btn-secondary" id="reset-po-btn">
                                             <i class="fas fa-redo me-1"></i> Reset
                                         </button>
                                     </div>
@@ -723,32 +726,44 @@ if ($po_result) {
         </div>
     </div>
 
-    <!-- Modal Print PO Barang -->
+    <!-- Modal Print PO Barang & Bagikan -->
     <div class="modal fade" id="printPoModal" tabindex="-1" aria-labelledby="printPoLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="printPoLabel">
-                        <i class="fas fa-print"></i> Pratinjau & Cetak PO Barang
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content" style="border-radius: 15px; overflow: hidden;">
+                <div class="modal-header d-flex justify-content-between align-items-center text-white" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 12px 16px;">
+                    <h5 class="modal-title mb-0" id="printPoLabel" style="font-size: 15.5px; font-weight: 700;">
+                        <i class="fas fa-file-invoice me-2"></i> Preview PO Barang
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold" id="btnDownloadPoPhoto" onclick="downloadPoPreviewImage(this)">
+                            <i class="fas fa-download me-1"></i> Download
+                        </button>
+                        <button type="button" class="btn btn-sm btn-light text-success fw-bold" id="btnSharePoPhoto" onclick="sharePoPreviewImage()">
+                            <i class="fas fa-share-alt me-1"></i> Bagikan
+                        </button>
+                        <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
                 </div>
-                <div class="modal-body">
-                    <div id="printPreviewContent" style="background: white; padding: 20px; border: 1px solid #ddd; border-radius: 4px; max-height: 500px; overflow-y: auto;">
+                <div class="modal-body" style="background: #f1f5f9;">
+                    <div id="printPreviewContent" style="background: white; padding: 18px; border: 1px solid #ddd; border-radius: 6px; max-height: 60vh; overflow-y: auto;">
                         <!-- Print preview akan diisi dengan JavaScript -->
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                        <i class="fas fa-times"></i> Tutup
+                <div class="modal-footer justify-content-center flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-1"></i> Tutup
                     </button>
-                    <button type="button" class="btn btn-primary" id="printBtnModal">
-                        <i class="fas fa-print"></i> Cetak dengan Browser
+                    <button type="button" class="btn btn-success btn-sm px-3 fw-bold" onclick="openPoWaModal()" style="background-color: #25D366; border-color: #25D366;">
+                        <i class="fab fa-whatsapp me-1"></i> Kirim WA
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm px-3 fw-bold" id="printBtnModal">
+                        <i class="fas fa-print me-1"></i> Cetak
                     </button>
                 </div>
             </div>
         </div>
     </div>
+    <?php include 'templates/doc_wa_share_modal.php'; ?>
 
     <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
@@ -990,6 +1005,10 @@ if ($po_result) {
                             <td><strong>Supplier:</strong></td>
                             <td>${po.nama_supplier || '-'}</td>
                         </tr>
+                        <tr>
+                            <td><strong>Pembuat PO:</strong></td>
+                            <td>${po.pembuat_nama || <?php echo json_encode((string)($_SESSION['username'] ?? '-')); ?>}</td>
+                        </tr>
                     </table>
                     
                     <div style="border-bottom: 1px solid #000; margin-bottom: 10px;"></div>
@@ -1062,7 +1081,68 @@ if ($po_result) {
                 openBrowserPrintDialog(htmlContent);
             }, 220);
         });
+
+        function previewCurrentPoDraft() {
+            const cart = Array.isArray(window.poCart) ? window.poCart : [];
+            if (cart.length === 0) {
+                alert('Keranjang PO masih kosong. Tambahkan minimal 1 produk untuk melihat preview.');
+                return;
+            }
+            const supplierSel = document.getElementById('supplier_id');
+            const supplierName = (supplierSel && supplierSel.selectedIndex >= 0) ? (supplierSel.options[supplierSel.selectedIndex].text || '-') : '-';
+            const poObj = {
+                nomor_po: 'DRAFT-PO',
+                tanggal_po: document.getElementById('tanggal_po')?.value || new Date().toISOString().slice(0, 10),
+                nama_supplier: supplierName,
+                keterangan: document.getElementById('keterangan')?.value || '',
+                biaya_sopir: document.getElementById('biaya_sopir')?.value || 0,
+                biaya_kuli: document.getElementById('biaya_kuli')?.value || 0,
+                dp: document.getElementById('dp')?.value || 0,
+                pembuat_nama: <?php echo json_encode((string)($_SESSION['username'] ?? '-')); ?>
+            };
+            const itemsList = cart.map(it => ({
+                kode: it.kode || '-',
+                nama_produk: it.nama || '-',
+                jumlah: it.jumlah || 0,
+                satuan_display: it.satuan || 'unit',
+                harga_beli: it.harga_modal || it.harga_satuan || 0,
+                harga_satuan: it.harga_satuan || 0,
+                subtotal: it.subtotal || ((parseFloat(it.jumlah || 0)) * (parseFloat(it.harga_satuan || 0)))
+            }));
+            window.CURRENT_PO_DOC_NO = 'DRAFT_PO';
+            showPrintModal(poObj, itemsList);
+        }
+
+        function getPoDocFileName() {
+            const el = document.getElementById('printPreviewContent');
+            const m = el ? (el.innerText || '').match(/Nomor PO:\s*([A-Za-z0-9_-]+)/i) : null;
+            return 'PO_' + (m && m[1] ? m[1] : (window.CURRENT_PO_DOC_NO || 'Barang'));
+        }
+
+        function downloadPoPreviewImage(btn) {
+            if (window.PosDocShare) {
+                window.PosDocShare.downloadImage('printPreviewContent', getPoDocFileName(), btn || document.getElementById('btnDownloadPoPhoto'));
+            }
+        }
+
+        function openPoWaModal() {
+            if (!window.PosDocShare) return;
+            const dlBtn = document.getElementById('docWaBtnDownload');
+            if (dlBtn) {
+                dlBtn.onclick = function() { downloadPoPreviewImage(dlBtn); };
+            }
+            window.PosDocShare.openWaModal({ contentId: 'printPreviewContent' });
+        }
+
+        function sharePoPreviewImage() {
+            if (!window.PosDocShare) return;
+            const name = getPoDocFileName();
+            window.PosDocShare.shareImage('printPreviewContent', name, 'Purchase Order ' + name, 'Berikut dokumen PO Barang ' + name, openPoWaModal);
+        }
     </script>
+    <script src="assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
+    <script src="assets/vendor/html2canvas/html2canvas.min.js"></script>
+    <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219"></script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="assets/js/barcode-scanner.js?v=20261214"></script>
 </body>

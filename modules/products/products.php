@@ -474,7 +474,7 @@ if (!function_exists('getProductInitials')) {
             <h5 class="modal-title" id="modalTambahProdukLabel">Tambah Produk</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
-          <form method="post" action="add_product.php" id="formTambahProduk">
+          <form method="post" action="add_product.php" id="formTambahProduk" enctype="multipart/form-data">
           <div class="modal-body" style="padding: 1rem;">
             <h6 class="border-bottom pb-1 mb-2" style="font-size: 0.95rem;"><i class="fas fa-box"></i> Data Produk</h6>
             <div class="row g-2">
@@ -516,7 +516,41 @@ if (!function_exists('getProductInitials')) {
                         </button>
                     </div>
                 </div>
+                <div class="col-12">
+                    <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Foto Produk <span class="text-muted fw-normal">(Opsional - JPG, PNG, WEBP)</span></label>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <img id="previewFotoTambah" src="" alt="Preview" style="display:none; width:56px; height:56px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1;">
+                        <input type="file" class="form-control form-control-sm flex-grow-1" style="max-width: 340px;" name="foto" id="inputFotoTambah" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onchange="previewProductPhotoInput(this, 'previewFotoTambah', 'btnClearFotoTambah')">
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="btnClearFotoTambah" style="display:none;" onclick="clearProductPhotoInput('inputFotoTambah', 'previewFotoTambah', 'btnClearFotoTambah')"><i class="fas fa-times me-1"></i>Batal</button>
+                    </div>
+                </div>
             </div>
+            <script>
+            function previewProductPhotoInput(input, previewId, clearBtnId) {
+                const prev = document.getElementById(previewId);
+                const clr = document.getElementById(clearBtnId);
+                const file = input && input.files && input.files[0];
+                if (!file) {
+                    if (prev) { prev.src = ''; prev.style.display = 'none'; }
+                    if (clr) clr.style.display = 'none';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    if (prev) { prev.src = e.target.result; prev.style.display = 'inline-block'; }
+                    if (clr) clr.style.display = 'inline-block';
+                };
+                reader.readAsDataURL(file);
+            }
+            function clearProductPhotoInput(inputId, previewId, clearBtnId) {
+                const inp = document.getElementById(inputId);
+                const prev = document.getElementById(previewId);
+                const clr = document.getElementById(clearBtnId);
+                if (inp) inp.value = '';
+                if (prev) { prev.src = ''; prev.style.display = 'none'; }
+                if (clr) clr.style.display = 'none';
+            }
+            </script>
             <div class="row g-2 mt-1">
                 <div class="col-md-4">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Beli <span class="text-danger">*</span></label>

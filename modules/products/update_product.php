@@ -2,8 +2,10 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/image_upload_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
+ensureProductPhotoColumn($conn);
 
 function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefault, float $hargaJual, string $barcode): bool
 {
@@ -111,8 +113,8 @@ function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefa
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
 
-    // Ambil data lama untuk fallback (misal form lama tidak kirim kode/barcode)
-    $stmtCurrent = $conn->prepare("SELECT kode, kode_bar FROM produk WHERE id = ?");
+    // Ambil data lama untuk fallback (misal form lama tidak kirim kode/barcode) & foto lama
+    $stmtCurrent = $conn->prepare("SELECT kode, kode_bar, foto FROM produk WHERE id = ?");
     $stmtCurrent->bind_param('i', $id);
     $stmtCurrent->execute();
     $current = $stmtCurrent->get_result()->fetch_assoc();
@@ -171,11 +173,36 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
     }
 
+    $oldFoto = trim((string)($current['foto'] ?? ''));
+    $newFoto = $oldFoto !== '' ? $oldFoto : null;
+    $hapusFoto = (($_POST['hapus_foto'] ?? '') === '1');
+    $photoReplacedOrRemoved = false;
+
+    if (isset($_FILES['foto']) && (int)($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+        $uploadRes = processAndSaveProductPhoto($_FILES['foto']);
+        if (!$uploadRes['ok']) {
+            $_SESSION['alert'] = [
+                'type' => 'danger',
+                'message' => '❌ ' . ($uploadRes['message'] ?? 'Upload foto gagal')
+            ];
+            header('Location: edit_product.php?id=' . $id);
+            exit;
+        }
+        $newFoto = $uploadRes['path'];
+        $photoReplacedOrRemoved = ($oldFoto !== '' && $oldFoto !== $newFoto);
+    } elseif ($hapusFoto && $oldFoto !== '') {
+        $newFoto = null;
+        $photoReplacedOrRemoved = true;
+    }
+
     // Use prepared statement for security
-    $stmt = $conn->prepare("UPDATE produk SET kode = ?, nama = ?, kode_bar = ?, kategori_id = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ?, pajak_pembelian_mode = ?, pajak_pembelian_persen = ?, harga_beli_inklusif_pajak = ?, harga_modal_sebelum_pajak = ?, nominal_pajak_modal = ?, harga_modal_setelah_pajak = ?, pajak_penjualan_mode = ?, pajak_penjualan_persen = ? WHERE id = ?");
-    $stmt->bind_param("sssiddissdidddsdi", $kode, $name, $barcode, $kategori_id, $cost_price, $price, $stock, $satuan_default, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen, $id);
+    $stmt = $conn->prepare("UPDATE produk SET kode = ?, nama = ?, foto = ?, kode_bar = ?, kategori_id = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ?, pajak_pembelian_mode = ?, pajak_pembelian_persen = ?, harga_beli_inklusif_pajak = ?, harga_modal_sebelum_pajak = ?, nominal_pajak_modal = ?, harga_modal_setelah_pajak = ?, pajak_penjualan_mode = ?, pajak_penjualan_persen = ? WHERE id = ?");
+    $stmt->bind_param("ssssiddissdidddsdi", $kode, $name, $newFoto, $barcode, $kategori_id, $cost_price, $price, $stock, $satuan_default, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen, $id);
     
     if ($stmt->execute()) {
+        if ($photoReplacedOrRemoved && $oldFoto !== '') {
+            safeDeleteProductPhotoIfUnused($conn, $oldFoto, $id);
+        }
         $syncOk = syncDefaultSatuanProduk($conn, $id, $satuan_default, $price, $barcode);
         if (!$syncOk) {
             $_SESSION['alert'] = [

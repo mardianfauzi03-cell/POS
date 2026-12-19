@@ -16,9 +16,12 @@ if ($po_id <= 0) {
 
 try {
     $get_po = "SELECT pb.id, pb.nomor_po, pb.supplier_id, pb.tanggal_po, pb.total_harga, pb.keterangan,
-                      pb.biaya_sopir, pb.biaya_kuli, pb.dp, pm.nama as nama_supplier
+                      pb.biaya_sopir, pb.biaya_kuli, pb.dp, pb.status,
+                      pm.nama as nama_supplier,
+                      COALESCE(NULLIF(u.nama_pengguna, ''), u.username, '') AS pembuat_nama
                FROM po_barang pb
                LEFT JOIN pemasok pm ON pb.supplier_id = pm.id
+               LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
                WHERE pb.id = ? LIMIT 1";
     $stmt = $conn->prepare($get_po);
     $stmt->bind_param("i", $po_id);
