@@ -4,6 +4,7 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/config/printers/sales.php';
 require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 
 // Fetch settings
 $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
@@ -123,6 +124,10 @@ if (!empty($nomor_struk) || $id > 0) {
             'split_non_tunai' => (float)($pj['split_non_tunai'] ?? $pj['uang_non_tunai'] ?? 0),
             'split_method' => $pj['split_method'] ?? $pj['metode_non_tunai'] ?? 'Transfer',
             'diskon_transaksi' => (float)($pj['diskon_transaksi'] ?? 0),
+            'status' => (string)($pj['status'] ?? 'completed'),
+            'cancelled_at' => (string)($pj['cancelled_at'] ?? ''),
+            'cancelled_by_name' => (string)($pj['cancelled_by_name'] ?? ''),
+            'cancel_reason' => (string)($pj['cancel_reason'] ?? ''),
             'items' => $items
         ];
     }
@@ -400,6 +405,15 @@ $footerFW = $printer_layout['footer_font_weight'];
                         No: <?php echo htmlspecialchars($vr_receipt); ?>
                     </div>
                     <?php endif; ?>
+                    <?php
+                        echo renderReceiptCancellationBannerHtml(
+                            $vr_receipt,
+                            $sale['status'] ?? 'completed',
+                            $sale['cancelled_by_name'] ?? '',
+                            $sale['cancelled_at'] ?? '',
+                            $sale['cancel_reason'] ?? ''
+                        );
+                    ?>
 
                     <!-- Dashed line -->
                     <div class="dashed-line"></div>

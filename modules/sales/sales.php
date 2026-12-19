@@ -348,6 +348,10 @@ if (isset($_GET['get_receipt'])) {
                 'split_cash' => (float)($pj['split_cash'] ?? $pj['uang_tunai'] ?? 0),
                 'split_non_tunai' => (float)($pj['split_non_tunai'] ?? $pj['uang_non_tunai'] ?? 0),
                 'split_method' => $pj['split_method'] ?? $pj['metode_non_tunai'] ?? 'Transfer',
+                'status' => (string)($pj['status'] ?? 'completed'),
+                'cancelled_at' => (string)($pj['cancelled_at'] ?? ''),
+                'cancelled_by_name' => (string)($pj['cancelled_by_name'] ?? ''),
+                'cancel_reason' => (string)($pj['cancel_reason'] ?? ''),
                 'items' => $items
             ];
         }
@@ -450,6 +454,24 @@ if (isset($_GET['get_receipt'])) {
             No: <?php echo htmlspecialchars($receipt_number); ?>
         </div>
         <?php endif; ?>
+        <?php
+            require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
+            $saleStatus = (string)($sale['status'] ?? 'completed');
+            $saleCancelledBy = (string)($sale['cancelled_by_name'] ?? '');
+            $saleCancelledAt = (string)($sale['cancelled_at'] ?? '');
+            $saleCancelReason = (string)($sale['cancel_reason'] ?? '');
+            if ($saleStatus !== 'cancelled' && !empty($receipt_number)) {
+                $rcEsc = $conn->real_escape_string($receipt_number);
+                $rcRes = @$conn->query("SELECT status, cancelled_at, cancelled_by_name, cancel_reason FROM penjualan WHERE nomor_struk = '{$rcEsc}' LIMIT 1");
+                if ($rcRes && ($rcRow = $rcRes->fetch_assoc())) {
+                    $saleStatus = (string)($rcRow['status'] ?? 'completed');
+                    $saleCancelledBy = (string)($rcRow['cancelled_by_name'] ?? '');
+                    $saleCancelledAt = (string)($rcRow['cancelled_at'] ?? '');
+                    $saleCancelReason = (string)($rcRow['cancel_reason'] ?? '');
+                }
+            }
+            echo renderReceiptCancellationBannerHtml($receipt_number, $saleStatus, $saleCancelledBy, $saleCancelledAt, $saleCancelReason);
+        ?>
         </div>
         
         <div style="border-top: 1.5px dashed #444; margin: 1.2mm 0;"></div>

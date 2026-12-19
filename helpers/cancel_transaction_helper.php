@@ -127,3 +127,30 @@ if (!function_exists('recordTransactionCancellation')) {
         }
     }
 }
+
+if (!function_exists('renderReceiptCancellationBannerHtml')) {
+    function renderReceiptCancellationBannerHtml($docRef, $status, $cancelledByName = '', $cancelledAt = '', $cancelReason = '') {
+        if (strtolower(trim((string)$status)) !== 'cancelled') {
+            return '';
+        }
+        $refEsc = htmlspecialchars((string)$docRef);
+        $byEsc = htmlspecialchars(trim((string)$cancelledByName) !== '' ? (string)$cancelledByName : '-');
+        $atFormatted = '-';
+        if (!empty($cancelledAt)) {
+            $ts = strtotime((string)$cancelledAt);
+            $atFormatted = $ts ? date('d/m/Y H:i:s', $ts) : htmlspecialchars((string)$cancelledAt);
+        }
+        $reasonTrim = trim((string)$cancelReason);
+        $reasonHtml = $reasonTrim !== ''
+            ? '<div><strong>Alasan:</strong> ' . htmlspecialchars($reasonTrim) . '</div>'
+            : '';
+
+        return '<div class="receipt-cancelled-banner" style="border: 2px solid #dc2626; background: #fef2f2; color: #991b1b; padding: 6px 8px; margin: 6px 0; border-radius: 4px; text-align: left; font-size: 11px; line-height: 1.35;">'
+            . '<div style="text-align: center; font-weight: 800; font-size: 12.5px; letter-spacing: 0.5px; color: #dc2626; margin-bottom: 3px;">STATUS: TRANSAKSI DIBATALKAN</div>'
+            . ($refEsc !== '' ? '<div><strong>No. Transaksi:</strong> ' . $refEsc . '</div>' : '')
+            . '<div><strong>Dibatalkan oleh:</strong> ' . $byEsc . '</div>'
+            . '<div><strong>Waktu Batal:</strong> ' . $atFormatted . '</div>'
+            . $reasonHtml
+            . '</div>';
+    }
+}

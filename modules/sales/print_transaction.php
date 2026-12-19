@@ -661,6 +661,17 @@ $sales_print_css_url = getAppBasePath() . '/assets/css/print/sales-print.css';
                         </div>
             ` : '';
 
+            const isCancelled = String(t.status || '').toLowerCase() === 'cancelled';
+            const cancelledHTML = isCancelled ? `
+                <div class="receipt-cancelled-banner" style="border: 2px solid #dc2626; background: #fef2f2; color: #991b1b; padding: 6px 8px; margin: 6px 0; border-radius: 4px; text-align: left; font-size: 11px; line-height: 1.35;">
+                    <div style="text-align: center; font-weight: 800; font-size: 12px; color: #dc2626; margin-bottom: 3px;">STATUS: TRANSAKSI DIBATALKAN</div>
+                    <div><strong>No. Transaksi:</strong> ${t.receipt_number || '-'}</div>
+                    <div><strong>Dibatalkan oleh:</strong> ${t.cancelled_by_name || '-'}</div>
+                    <div><strong>Waktu Batal:</strong> ${t.cancelled_at ? new Date(t.cancelled_at).toLocaleString('id-ID') : '-'}</div>
+                    ${t.cancel_reason ? `<div><strong>Alasan:</strong> ${String(t.cancel_reason).replace(/</g, '&lt;')}</div>` : ''}
+                </div>
+            ` : '';
+
             return `
                 <div class="receipt-container">
                     <div class="receipt-header">
@@ -669,6 +680,7 @@ $sales_print_css_url = getAppBasePath() . '/assets/css/print/sales-print.css';
                         <p>${storeSettings.alamat_toko}</p>
                         ${storeSettings.no_tlp_toko ? `<p>Tel: ${storeSettings.no_tlp_toko}</p>` : ''}
                     </div>
+                    ${cancelledHTML}
                     <div class="receipt-info">
                         <table style="width:100%; font-size:inherit;">
                             <tr><td>No Struk</td><td style="text-align:right">${t.receipt_number}</td></tr>

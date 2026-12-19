@@ -6,6 +6,7 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/cancel_transaction_helper.php';
 
 // Check menu access untuk purchases
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -53,7 +54,11 @@ $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $ukuran_kertas = $settings['printer_laporan'] ?? '80';
 
 // Purchase header
-$stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.notes, s.nama AS supplier
+$has_cancel_cols = purchase_receipt_column_exists($conn, 'status') && purchase_receipt_column_exists($conn, 'cancelled_at');
+$cancel_select = $has_cancel_cols
+    ? ', p.status, p.cancelled_at, p.cancelled_by_name, p.cancel_reason'
+    : ", 'completed' AS status, NULL AS cancelled_at, NULL AS cancelled_by_name, NULL AS cancel_reason";
+$stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.notes, p.status_pembayaran, s.nama AS supplier{$cancel_select}
                         FROM pembelian p
                         LEFT JOIN pemasok s ON p.pemasok_id = s.id
                         WHERE p.nomor_pembelian = ?
@@ -141,6 +146,15 @@ ob_start();
             <strong>Tanggal:</strong> <?php echo date('d/m/Y H:i', strtotime($purchase['tanggal_pembelian'])); ?>
         </div>
     </div>
+    <?php
+        echo renderReceiptCancellationBannerHtml(
+            $purchase['nomor_pembelian'] ?? '',
+            $purchase['status'] ?? 'completed',
+            $purchase['cancelled_by_name'] ?? '',
+            $purchase['cancelled_at'] ?? '',
+            $purchase['cancel_reason'] ?? ''
+        );
+    ?>
     
     <!-- Items Table -->
     <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10px; border: 1px solid #000;">

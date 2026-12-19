@@ -178,6 +178,10 @@ if (!function_exists('getStructuredReceiptData')) {
             'grand_total' => round($grandTotal, 2),
             'payment' => round($payment, 2),
             'change' => round($change, 2),
+            'status' => (string)($first['status'] ?? 'completed'),
+            'cancelled_at' => (string)($first['cancelled_at'] ?? ''),
+            'cancelled_by_name' => (string)($first['cancelled_by_name'] ?? ''),
+            'cancel_reason' => (string)($first['cancel_reason'] ?? ''),
         ];
     }
 }
@@ -502,7 +506,7 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             if ($docRef === '') {
                 return null;
             }
-            $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, s.nama AS supplier_name, p.status_pembayaran, p.notes FROM pembelian p LEFT JOIN pemasok s ON p.pemasok_id = s.id WHERE p.nomor_pembelian = ? LIMIT 1");
+            $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, s.nama AS supplier_name, p.status_pembayaran, p.notes, p.status, p.cancelled_at, p.cancelled_by_name, p.cancel_reason FROM pembelian p LEFT JOIN pemasok s ON p.pemasok_id = s.id WHERE p.nomor_pembelian = ? LIMIT 1");
             if (!$stmt) {
                 return null;
             }
@@ -534,14 +538,28 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             }
             $itemsStmt->close();
 
+            $purchaseMeta = [
+                ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($hdr['tanggal_pembelian']))],
+                ['label' => 'Supplier', 'value' => $hdr['supplier_name'] ?? 'Umum'],
+                ['label' => 'Status', 'value' => strtoupper((string)($hdr['status_pembayaran'] ?? 'paid'))]
+            ];
+            $isPurchaseCancelled = (strtolower(trim((string)($hdr['status'] ?? ''))) === 'cancelled');
+            if ($isPurchaseCancelled) {
+                $purchaseMeta[] = ['label' => 'KET', 'value' => 'TRANSAKSI DIBATALKAN'];
+                $purchaseMeta[] = ['label' => 'Batal oleh', 'value' => trim((string)($hdr['cancelled_by_name'] ?? '')) ?: '-'];
+                if (!empty($hdr['cancelled_at'])) {
+                    $tsC = strtotime((string)$hdr['cancelled_at']);
+                    $purchaseMeta[] = ['label' => 'Waktu Batal', 'value' => $tsC ? date('d/m/Y H:i', $tsC) : (string)$hdr['cancelled_at']];
+                }
+                if (!empty($hdr['cancel_reason'])) {
+                    $purchaseMeta[] = ['label' => 'Alasan', 'value' => trim((string)$hdr['cancel_reason'])];
+                }
+            }
+
             return buildEscPosGenericReportBinary([
-                'title' => 'BUKTI PEMBELIAN BARANG',
+                'title' => $isPurchaseCancelled ? 'BUKTI PEMBELIAN (DIBATALKAN)' : 'BUKTI PEMBELIAN BARANG',
                 'subtitle' => 'No SJ: ' . $hdr['nomor_pembelian'],
-                'meta' => [
-                    ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($hdr['tanggal_pembelian']))],
-                    ['label' => 'Supplier', 'value' => $hdr['supplier_name'] ?? 'Umum'],
-                    ['label' => 'Status', 'value' => strtoupper((string)($hdr['status_pembayaran'] ?? 'paid'))]
-                ],
+                'meta' => $purchaseMeta,
                 'rows' => $rows,
                 'totals' => [
                     ['label' => 'TOTAL PEMBELIAN', 'value' => escposFormatMoneyId($grandTotal), 'bold' => true]
@@ -914,6 +932,19 @@ if (!function_exists('buildEscPosReceiptBinary')) {
         $single .= "Tgl  : " . date('d/m/Y H:i', strtotime($receiptData['tanggal'])) . "\n";
         $single .= "Kasir: " . escposNormalizeIndonesianText($receiptData['kasir']) . "\n";
         $single .= "Plg  : " . escposNormalizeIndonesianText($receiptData['pelanggan']) . "\n";
+        if (strtolower(trim((string)($receiptData['status'] ?? ''))) === 'cancelled') {
+            $single .= $sep . $alignCenter . $boldOn . "STATUS: TRANSAKSI DIBATALKAN\n" . $boldOff . $alignLeft;
+            $cBy = trim((string)($receiptData['cancelled_by_name'] ?? ''));
+            $single .= "Batal: " . escposNormalizeIndonesianText($cBy !== '' ? $cBy : '-') . "\n";
+            if (!empty($receiptData['cancelled_at'])) {
+                $tsC = strtotime((string)$receiptData['cancelled_at']);
+                $single .= "Waktu: " . ($tsC ? date('d/m/Y H:i', $tsC) : (string)$receiptData['cancelled_at']) . "\n";
+            }
+            $cReason = trim((string)($receiptData['cancel_reason'] ?? ''));
+            if ($cReason !== '') {
+                $single .= wordwrap("Alasan: " . escposNormalizeIndonesianText($cReason), $cols, "\n", true) . "\n";
+            }
+        }
         $single .= $sep;
 
         foreach ($receiptData['items'] as $it) {

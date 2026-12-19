@@ -15,7 +15,7 @@ if ($id <= 0) {
 }
 
 $sql = "SELECT s.id, s.total, s.tanggal_penjualan as sale_date, s.nama_pelanggan as customer_name, s.level_pelanggan_id, s.nama_level_pelanggan, s.nomor_struk as receipt_number,
-               s.metode_pembayaran, s.status_pembayaran, s.biaya_ongkir,
+               s.metode_pembayaran, s.status_pembayaran, s.status, s.cancelled_at, s.cancelled_by_name, s.cancel_reason, s.biaya_ongkir,
                COALESCE(s.diskon_transaksi, 0) as diskon_transaksi,
                p.nama as product_name, s.jumlah as quantity,
                COALESCE(u.username, '') as kasir_name
