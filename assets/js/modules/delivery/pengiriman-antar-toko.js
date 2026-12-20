@@ -470,7 +470,7 @@ function loadRememberedTokoList() {
     try {
         const saved = JSON.parse(localStorage.getItem(TOKO_HISTORY_STORAGE_KEY) || '[]');
         if (Array.isArray(saved)) saved.forEach(pushName);
-    } catch (e) {}
+    } catch (e) { }
 
     merged.sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
     tokoList.length = 0;
@@ -498,7 +498,7 @@ function rememberTokoName(raw) {
             list.push(val);
             localStorage.setItem(TOKO_HISTORY_STORAGE_KEY, JSON.stringify(list));
         }
-    } catch (e) {}
+    } catch (e) { }
 }
 
 function setupTokoAutocomplete() {
@@ -1327,7 +1327,7 @@ $(function () {
                             matched = data.items[0];
                             upsertDeliveryCatalogCache(matched);
                         }
-                    } catch (e) {}
+                    } catch (e) { }
                 }
 
                 if (matched) {
