@@ -55,7 +55,15 @@ enforceMenuAccess($conn, 'users');
 
             <?php if (isset($_GET['error'])): ?>
                 <div class="alert alert-danger alert-dismissible fade show">
-                    Terjadi kesalahan sistem!
+                    <?php
+                    if ($_GET['error'] === 'fk') {
+                        echo "Pengguna tidak dapat dihapus karena masih memiliki riwayat transaksi atau aktivitas di sistem.";
+                    } elseif ($_GET['error'] === 'self_delete') {
+                        echo "Tidak dapat menghapus akun yang sedang digunakan untuk login.";
+                    } else {
+                        echo "Terjadi kesalahan sistem!";
+                    }
+                    ?>
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             <?php endif; ?>

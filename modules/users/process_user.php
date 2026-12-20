@@ -38,58 +38,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->bind_param("sss", $username, $password, $role);
     }
 
-    if ($stmt->execute()) {
-        $userId = $id > 0 ? $id : $conn->insert_id;
-        
-        // Log aktivitas
-        $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
-        if ($user_id) {
-            $action = $id > 0 ? 'Edit' : 'Tambah';
-            logActivity($conn, $user_id, "$action pengguna - $username ($role)", "pengguna", $userId);
+    try {
+        if ($stmt->execute()) {
+            $userId = $id > 0 ? $id : $conn->insert_id;
+
+            // Log aktivitas
+            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+            if ($user_id) {
+                $action = $id > 0 ? 'Edit' : 'Tambah';
+                logActivity($conn, $user_id, "$action pengguna - $username ($role)", "pengguna", $userId);
+            }
+
+            // Ensure user_menu_access table exists
+            ensureUserMenuAccessTable($conn);
+
+            // Set default menu access berdasarkan role
+            if (strtolower($role) !== 'admin') {
+                $defaultMenus = getDefaultAllowedMenuKeysForRole($role);
+                saveUserAllowedMenuKeys($conn, $userId, $defaultMenus, $role);
+            }
+
+            header("Location: users.php?success=" . ($id > 0 ? "3" : "1"));
+        } else {
+            header("Location: users.php?error=1");
         }
-        
-        // Ensure user_menu_access table exists
-        ensureUserMenuAccessTable($conn);
-        
-        // Set default menu access berdasarkan role
-        if (strtolower($role) !== 'admin') {
-            $defaultMenus = getDefaultAllowedMenuKeysForRole($role);
-            saveUserAllowedMenuKeys($conn, $userId, $defaultMenus, $role);
-        }
-        
-        header("Location: users.php?success=" . ($id > 0 ? "3" : "1"));
-    } else {
+    } catch (Throwable $e) {
+        error_log('process_user save error: ' . $e->getMessage());
         header("Location: users.php?error=1");
     }
     exit;
 }
 
 if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])) {
-    $id = $_GET['id'];
-    
-    // Get user details for logging
-    $getStmt = $conn->prepare("SELECT nama_pengguna FROM pengguna WHERE id = ?");
-    $getStmt->bind_param("i", $id);
-    $getStmt->execute();
-    $getResult = $getStmt->get_result();
-    $user = $getResult->fetch_assoc();
-    $getStmt->close();
-    
-    $sql = "DELETE FROM pengguna WHERE id = ?";
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $id);
+    $id = (int)$_GET['id'];
+    $currentUserId = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
+    if ($id <= 0 || $id === $currentUserId) {
+        header("Location: users.php?error=self_delete");
+        exit;
+    }
 
-    if ($stmt->execute()) {
-        if ($stmt->affected_rows > 0) {
-            // Log aktivitas
-            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
-            if ($user_id && $user) {
-                logActivity($conn, $user_id, "Hapus pengguna - " . $user['nama_pengguna'], "pengguna", $id);
+    try {
+        // Get user details for logging
+        $getStmt = $conn->prepare("SELECT nama_pengguna FROM pengguna WHERE id = ?");
+        $getStmt->bind_param("i", $id);
+        $getStmt->execute();
+        $getResult = $getStmt->get_result();
+        $user = $getResult->fetch_assoc();
+        $getStmt->close();
+
+        // Hapus hak akses menu user jika ada
+        try {
+            $delAccess = $conn->prepare("DELETE FROM user_menu_access WHERE user_id = ?");
+            if ($delAccess) {
+                $delAccess->bind_param("i", $id);
+                $delAccess->execute();
+                $delAccess->close();
             }
+        } catch (Throwable $ignored) {}
+
+        $sql = "DELETE FROM pengguna WHERE id = ?";
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param("i", $id);
+
+        if ($stmt->execute()) {
+            if ($stmt->affected_rows > 0) {
+                $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+                if ($user_id && $user) {
+                    logActivity($conn, $user_id, "Hapus pengguna - " . $user['nama_pengguna'], "pengguna", $id);
+                }
+            }
+            header("Location: users.php?success=2");
+        } else {
+            header("Location: users.php?error=2");
         }
-        header("Location: users.php?success=2");
-    } else {
-        header("Location: users.php?error=2");
+    } catch (Throwable $e) {
+        error_log('process_user delete error: ' . $e->getMessage());
+        $code = method_exists($e, 'getCode') ? (int)$e->getCode() : 0;
+        if ($code === 1451 || stripos($e->getMessage(), 'foreign key constraint') !== false) {
+            header("Location: users.php?error=fk");
+        } else {
+            header("Location: users.php?error=2");
+        }
     }
     exit;
 }
