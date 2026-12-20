@@ -1273,7 +1273,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             
             <!-- Status -->
             <div style="text-align: center; font-size: 10px; margin-bottom: 12px;">
-                <strong>Status: <?php echo strtoupper($_SESSION['last_purchase']['payment_status'] ?? 'PAID'); ?></strong>
+                <strong>Status: <?php echo htmlspecialchars(strtoupper((string)($_SESSION['last_purchase']['payment_status'] ?? 'PAID'))); ?></strong>
             </div>
             
             <!-- Catatan -->
