@@ -102,6 +102,9 @@ function discardDeliveryDraft() {
         if ($('#pengiriman-form').length && $('#pengiriman-form')[0]) {
             $('#pengiriman-form')[0].reset();
         }
+        if (typeof defaultTokoAsal === 'string' && defaultTokoAsal.trim() !== '') {
+            $('#toko_asal').val(defaultTokoAsal);
+        }
         $('#tanggal_pengiriman').val(new Date().toISOString().slice(0, 10));
         $('#entryDeliverySearchInput').val('').removeData('selected-id').removeData('selected-name');
         $('#entryDeliveryProductSelect').val('');
@@ -1085,6 +1088,9 @@ $(function () {
                         window.deliveryCart = deliveryCart;
                         renderDeliveryCart();
                         $('#pengiriman-form')[0].reset();
+                        if (typeof defaultTokoAsal === 'string' && defaultTokoAsal.trim() !== '') {
+                            $('#toko_asal').val(defaultTokoAsal);
+                        }
                         $('#tanggal_pengiriman').val(new Date().toISOString().slice(0, 10));
                         $('#entryDeliverySearchInput').val('').removeData('selected-id').removeData('selected-name');
                         $('#entryDeliveryProductSelect').val('');

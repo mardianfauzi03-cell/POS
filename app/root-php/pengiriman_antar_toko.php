@@ -367,7 +367,7 @@ function get_app_setting($key, $default = '') {
                                 <div class="row g-2 mb-3">
                                     <div class="col-6 col-md-4">
                                         <label for="toko_asal" class="form-label mb-1"><strong>Toko Asal</strong> <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_asal" name="toko_asal" placeholder="Toko asal..." required>
+                                        <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_asal" name="toko_asal" value="<?php echo htmlspecialchars($nama_toko, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Toko asal..." required>
                                         <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
                                     </div>
                                     <div class="col-6 col-md-4">
@@ -853,8 +853,9 @@ function get_app_setting($key, $default = '') {
         }
     </script>
     <script>
-        // Pass toko list to JavaScript
+        // Pass toko list & default toko asal to JavaScript
         const tokoList = <?php echo json_encode(array_values($toko_list), JSON_UNESCAPED_UNICODE); ?>;
+        const defaultTokoAsal = <?php echo json_encode($nama_toko, JSON_UNESCAPED_UNICODE); ?>;
     </script>
     <script src="assets/js/modules/delivery/pengiriman-antar-toko.js?v=<?php echo time(); ?>"></script>
 
@@ -1103,12 +1104,12 @@ function get_app_setting($key, $default = '') {
                             <div style="font-size: 11px; font-weight: bold;">Pengirim</div>
                             <div style="height: 44px;">&nbsp;</div>
                             <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 10px;">(...........................)</div>
+                            <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">${pengiriman.pembuat_nama || 'Pengguna tidak diketahui'}</div>
                         </div>
                         <div style="flex: 1; text-align: center;">
                             <div style="font-size: 11px; font-weight: bold;">Penerima</div>
                             <div style="height: 44px;">&nbsp;</div>
                             <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 10px;">(...........................)</div>
-                            <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">${pengiriman.pembuat_nama || 'Pengguna tidak diketahui'}</div>
                         </div>
                     </div>
                     
