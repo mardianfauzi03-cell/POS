@@ -82,8 +82,8 @@ try {
             </button>
         </div>
 
-        <!-- Add Unit Form -->
-        <div class="card mb-4">
+        <!-- Add Unit Form (hidden per UI preference) -->
+        <div class="card mb-4 d-none" aria-hidden="true">
             <div class="card-header">
                 <h5>Tambah Satuan Baru</h5>
             </div>
@@ -118,8 +118,8 @@ try {
         }
         ?>
 
-        <!-- Mobile Units Card List (< 768px) -->
-        <div class="mobile-only-view mb-4">
+        <!-- Mobile Units Card List (< 768px) (hidden per UI preference) -->
+        <div class="mobile-only-view mb-4 d-none" aria-hidden="true">
             <div class="mobile-crud-container" data-mobile-crud-container data-active-filter="all">
                 <div class="mobile-crud-toolbar">
                     <div class="mobile-crud-search-wrap">
@@ -170,8 +170,8 @@ try {
             </div>
         </div>
 
-        <!-- Units Table (Desktop >= 768px) -->
-        <div class="card mb-4 desktop-table-hide-mobile">
+        <!-- Units Table (Desktop >= 768px) (hidden per UI preference) -->
+        <div class="card mb-4 desktop-table-hide-mobile d-none" aria-hidden="true">
             <div class="card-header">
                 <h5>Daftar Satuan</h5>
             </div>
