@@ -1031,7 +1031,7 @@ h1, h2, h3, h4, h5, h6 {
         margin-bottom: 14px !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) {
         display: block !important;
         width: 100% !important;
         min-width: 0 !important;
@@ -1040,11 +1040,11 @@ h1, h2, h3, h4, h5, h6 {
         margin-bottom: 0 !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) thead {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) thead {
         display: none !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) tbody {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) tbody {
         display: flex !important;
         flex-direction: column !important;
         gap: 12px !important;
@@ -1052,7 +1052,7 @@ h1, h2, h3, h4, h5, h6 {
         border: none !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) tbody tr {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) tbody tr {
         display: flex !important;
         flex-direction: column !important;
         background: #ffffff !important;
@@ -1066,7 +1066,7 @@ h1, h2, h3, h4, h5, h6 {
         position: relative !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) tbody td {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) tbody td {
         display: flex !important;
         justify-content: space-between !important;
         align-items: center !important;
@@ -1081,12 +1081,12 @@ h1, h2, h3, h4, h5, h6 {
         color: #1e293b !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) tbody td:last-child {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) tbody td:last-child {
         border-bottom: none !important;
         padding-top: 8px !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) tbody td:first-child {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) tbody td:first-child {
         font-weight: 700 !important;
         font-size: 14.5px !important;
         color: #0f172a !important;
@@ -1096,7 +1096,7 @@ h1, h2, h3, h4, h5, h6 {
         text-align: left !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) tbody td[data-label]::before {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) tbody td[data-label]::before {
         content: attr(data-label);
         font-weight: 600 !important;
         color: #64748b !important;
@@ -1108,8 +1108,8 @@ h1, h2, h3, h4, h5, h6 {
         text-align: left !important;
     }
 
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) td .btn-group,
-    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless) td .d-flex {
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) td .btn-group,
+    .table:has(tbody td[data-label]):not(.product-table):not(#posTable):not(#cartTable):not(#mainPosCartTable):not(.modal table):not(.keep-desktop-table):not(.table-slip-keuangan):not(.slip-table):not(.table-borderless):not(.satuan-edit-table-compact) td .d-flex {
         display: flex !important;
         flex-wrap: wrap !important;
         gap: 6px !important;
@@ -1117,7 +1117,7 @@ h1, h2, h3, h4, h5, h6 {
         justify-content: flex-end !important;
     }
 
-    .table:has(tbody td[data-label]) td .btn-sm {
+    .table:has(tbody td[data-label]):not(.satuan-edit-table-compact) td .btn-sm {
         min-height: 38px !important;
         padding: 6px 12px !important;
         display: inline-flex !important;
