@@ -82,6 +82,7 @@ try {
             </button>
         </div>
 
+        <?php if (false): // Hidden per UI preference: Tambah Satuan Baru & Daftar Satuan ?>
         <!-- Add Unit Form (hidden per UI preference) -->
         <div class="card mb-4 d-none" aria-hidden="true">
             <div class="card-header">
@@ -214,6 +215,7 @@ try {
                 </div>
             </div>
         </div>
+        <?php endif; ?>
 
         <!-- Product Units Management -->
         <div class="card">
