@@ -281,45 +281,82 @@ document.addEventListener('DOMContentLoaded', function () {
         konvOverrideInp.addEventListener('input', calculatePrice);
     }
 
-    // Debounced AJAX product search for #produkSelect (supports 3,000+ products)
+    // Single searchable product selector (#multisatuanProductSearch -> #produkSelect hidden)
     const msProdSearch = document.getElementById('multisatuanProductSearch');
     const msProdSelect = document.getElementById('produkSelect');
-    if (msProdSearch && msProdSelect) {
+    const msProdSug = document.getElementById('multisatuanProductSuggestions');
+    if (msProdSearch && msProdSelect && msProdSug) {
         let msSearchTimer = null;
+        const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+
+        const fetchMsProducts = (q) => {
+            const params = new URLSearchParams({
+                page: '1',
+                per_page: '30',
+                status_filter: '1',
+                sort: 'nama',
+                q: q
+            });
+            msProdSug.innerHTML = '<div class="list-group-item text-muted small py-2"><i class="fas fa-spinner fa-spin me-1"></i> Mencari produk...</div>';
+            msProdSug.style.display = 'block';
+            fetch('products_api.php?' + params.toString(), { cache: 'no-store' })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data || !data.success) return;
+                    const items = Array.isArray(data.items) ? data.items : [];
+                    if (items.length === 0) {
+                        msProdSug.innerHTML = '<div class="list-group-item text-muted small py-2">Produk tidak ditemukan</div>';
+                        return;
+                    }
+                    msProdSug.innerHTML = items.map(item => {
+                        const label = item.nama + (item.kode ? ' (' + item.kode + ')' : '');
+                        return `<button type="button" class="list-group-item list-group-item-action py-2 px-3 small ms-prod-sug-item" data-id="${escHtml(item.id)}" data-label="${escHtml(label)}">${escHtml(label)}</button>`;
+                    }).join('');
+                })
+                .catch(err => {
+                    console.warn('Gagal mencari produk:', err);
+                    msProdSug.style.display = 'none';
+                });
+        };
+
         msProdSearch.addEventListener('input', function () {
             const q = this.value.trim();
+            msProdSelect.value = '';
             clearTimeout(msSearchTimer);
-            msSearchTimer = setTimeout(function () {
-                const params = new URLSearchParams({
-                    page: '1',
-                    per_page: '50',
-                    status_filter: '1',
-                    sort: 'nama',
-                    q: q
-                });
-                fetch('products_api.php?' + params.toString(), { cache: 'no-store' })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (!data || !data.success) return;
-                        const prevVal = msProdSelect.value;
-                        const items = Array.isArray(data.items) ? data.items : [];
-                        msProdSelect.innerHTML = '<option value="">-- Pilih Produk --</option>';
-                        items.forEach(item => {
-                            const opt = document.createElement('option');
-                            opt.value = String(item.id);
-                            opt.textContent = item.nama + (item.kode ? ' (' + item.kode + ')' : '');
-                            msProdSelect.appendChild(opt);
-                        });
-                        if (prevVal && items.some(it => String(it.id) === String(prevVal))) {
-                            msProdSelect.value = prevVal;
-                        } else if (items.length === 1 && q !== '') {
-                            msProdSelect.value = String(items[0].id);
-                            loadProductUnits();
-                        }
-                    })
-                    .catch(err => console.warn('Gagal mencari produk:', err));
-            }, 250);
+            msSearchTimer = setTimeout(() => fetchMsProducts(q), 250);
         });
+
+        msProdSearch.addEventListener('focus', function () {
+            if (!msProdSug.innerHTML.trim() || msProdSug.style.display === 'none') {
+                fetchMsProducts(this.value.trim());
+            }
+        });
+
+        msProdSug.addEventListener('click', function (e) {
+            const btn = e.target.closest('.ms-prod-sug-item');
+            if (!btn) return;
+            msProdSelect.value = btn.getAttribute('data-id') || '';
+            msProdSearch.value = btn.getAttribute('data-label') || '';
+            msProdSug.style.display = 'none';
+            loadProductUnits();
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!msProdSearch.contains(e.target) && !msProdSug.contains(e.target)) {
+                msProdSug.style.display = 'none';
+            }
+        });
+
+        const puForm = document.getElementById('productUnitForm');
+        if (puForm) {
+            puForm.addEventListener('submit', function (e) {
+                if (!msProdSelect.value) {
+                    e.preventDefault();
+                    alert('Silakan pilih produk terlebih dahulu dari daftar saran.');
+                    msProdSearch.focus();
+                }
+            });
+        }
     }
 
     // Submit edit product unit modal via AJAX

@@ -225,21 +225,11 @@ try {
             <div class="card-body">
                 <form method="post" action="process_produk_satuan.php" id="productUnitForm">
                     <div class="row g-2 mb-3">
-                        <div class="col-md-3">
+                        <div class="col-md-3 position-relative">
                             <label class="form-label">Pilih Produk</label>
-                            <input type="text" class="form-control form-control-sm mb-1" id="multisatuanProductSearch" placeholder="Cari nama / kode / barcode produk..." autocomplete="off">
-                            <select class="form-control" name="produk_id" id="produkSelect" required onchange="loadProductUnits()">
-                                <option value="">-- Pilih Produk --</option>
-                                <?php
-                                $sql = "SELECT id, kode, nama FROM produk WHERE COALESCE(is_active, 1) = 1 ORDER BY nama ASC LIMIT 50";
-                                if ($result = $conn->query($sql)) {
-                                    while ($row = $result->fetch_assoc()) {
-                                        echo "<option value='" . intval($row['id']) . "'>" . htmlspecialchars($row['nama']) . " (" . htmlspecialchars($row['kode']) . ")</option>";
-                                    }
-                                    $result->free();
-                                }
-                                ?>
-                            </select>
+                            <input type="text" class="form-control" id="multisatuanProductSearch" placeholder="Ketik nama / kode / barcode produk..." autocomplete="off">
+                            <div id="multisatuanProductSuggestions" class="list-group position-absolute w-100 shadow-sm" style="display: none; z-index: 1050; max-height: 240px; overflow-y: auto; top: 100%; left: 0;"></div>
+                            <input type="hidden" name="produk_id" id="produkSelect" required>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">Pilih Satuan</label>

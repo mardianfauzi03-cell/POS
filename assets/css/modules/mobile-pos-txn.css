@@ -13,6 +13,27 @@
         display: block;
     }
 
+    /* Full-width form layout on mobile without outer card padding/border */
+    .pos-txn-page-wrap {
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+    }
+
+    .pos-txn-outer-card {
+        border: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+    }
+
+    .pos-txn-outer-card > .card-header {
+        border-radius: 10px !important;
+        margin-bottom: 10px !important;
+    }
+
+    .pos-txn-outer-card > .card-body {
+        padding: 4px 0 !important;
+    }
+
     /* Perbaiki kontras heading card berwarna di mobile */
     .card-header.text-white h5,
     .card-header.bg-primary h5,

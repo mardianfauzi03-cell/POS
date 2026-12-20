@@ -298,7 +298,7 @@ if ($po_result) {
         </nav>
 
         <!-- Content -->
-        <div class="container-fluid px-2 px-md-4">
+        <div class="container-fluid px-2 px-md-4 pos-txn-page-wrap">
             <!-- Tab Navigation -->
             <ul class="nav nav-tabs mb-4" role="tablist">
                 <li class="nav-item" role="presentation">
@@ -317,7 +317,7 @@ if ($po_result) {
             <div class="tab-content">
                 <!-- Form Tab -->
                 <div class="tab-pane fade show active" id="form-content" role="tabpanel" aria-labelledby="form-tab">
-                    <div class="card shadow-sm border-0">
+                    <div class="card shadow-sm border-0 pos-txn-outer-card">
                         <div class="card-header bg-primary text-white">
                             <h5 class="mb-0"><i class="fas fa-file-invoice"></i> Form Purchase Order (PO) Baru</h5>
                         </div>
