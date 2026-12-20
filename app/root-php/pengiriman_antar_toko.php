@@ -1104,12 +1104,13 @@ function get_app_setting($key, $default = '') {
                             <div style="font-size: 11px; font-weight: bold;">Pengirim</div>
                             <div style="height: 44px;">&nbsp;</div>
                             <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 10px;">(...........................)</div>
-                            <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">${pengiriman.pembuat_nama || 'Pengguna tidak diketahui'}</div>
+                            <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">${pengiriman.toko_asal || '-'}</div>
                         </div>
                         <div style="flex: 1; text-align: center;">
                             <div style="font-size: 11px; font-weight: bold;">Penerima</div>
                             <div style="height: 44px;">&nbsp;</div>
                             <div style="border-top: 1px solid #000; padding-top: 4px; font-size: 10px;">(...........................)</div>
+                            <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">${pengiriman.toko_tujuan || '-'}</div>
                         </div>
                     </div>
                     
