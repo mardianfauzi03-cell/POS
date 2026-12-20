@@ -149,7 +149,16 @@ if ($filter_date_end !== '') {
 
 $where_clause = !empty($pgr_where) ? ('WHERE ' . implode(' AND ', $pgr_where)) : '';
 
-$pengiriman_query = "SELECT p.*, COALESCE(pd.total_harga, 0) as total_harga
+$has_price_ship_cols = false;
+try {
+    $chk_ps = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko LIKE 'metode_harga'");
+    $has_price_ship_cols = ($chk_ps && $chk_ps->num_rows > 0);
+} catch (Throwable $e) {}
+$ps_select = $has_price_ship_cols
+    ? "COALESCE(NULLIF(p.metode_harga, ''), 'harga_modal') AS metode_harga, COALESCE(p.ongkos_kirim, 0) AS ongkos_kirim, (COALESCE(pd.total_harga, 0) + COALESCE(p.ongkos_kirim, 0)) AS total_harga"
+    : "'harga_modal' AS metode_harga, 0 AS ongkos_kirim, COALESCE(pd.total_harga, 0) AS total_harga";
+
+$pengiriman_query = "SELECT p.*, COALESCE(pd.total_harga, 0) as total_barang, {$ps_select}
                      FROM pengiriman_antar_toko p
                      LEFT JOIN (
                          SELECT d.pengiriman_id, SUM(COALESCE(d.subtotal, 0)) AS total_harga
@@ -381,6 +390,26 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                 </div>
 
+                                <!-- Pilihan Metode Harga Pengiriman -->
+                                <div class="card mb-3 border border-success border-opacity-25 bg-light bg-opacity-50">
+                                    <div class="card-body py-2 px-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+                                        <div>
+                                            <strong class="text-dark"><i class="fas fa-tags text-success me-1"></i> Metode Harga Pengiriman <span class="text-danger">*</span></strong>
+                                            <div class="small text-muted">Berlaku untuk seluruh item dalam dokumen pengiriman ini</div>
+                                        </div>
+                                        <div class="btn-group" role="group" aria-label="Metode Harga Pengiriman">
+                                            <input type="radio" class="btn-check" name="metode_harga" id="metode_harga_modal" value="harga_modal" autocomplete="off" checked>
+                                            <label class="btn btn-outline-success btn-sm fw-semibold px-3" for="metode_harga_modal">
+                                                <i class="fas fa-coins me-1"></i> Harga Modal
+                                            </label>
+                                            <input type="radio" class="btn-check" name="metode_harga" id="metode_harga_jual" value="harga_jual" autocomplete="off">
+                                            <label class="btn btn-outline-primary btn-sm fw-semibold px-3" for="metode_harga_jual">
+                                                <i class="fas fa-tag me-1"></i> Harga Jual
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <!-- Card Entry Produk -->
                                 <div class="card mb-3 border pos-txn-flat-card">
                                     <div class="card-header bg-light">
@@ -503,6 +532,33 @@ function get_app_setting($key, $default = '') {
                                                 </tfoot>
                                             </table>
                                         </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-3">
+                                    <div class="col-12 col-md-6">
+                                        <label for="ongkos_kirim" class="form-label mb-1"><strong><i class="fas fa-shipping-fast text-success me-1"></i> Ongkos Kirim (Rp)</strong></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">Rp</span>
+                                            <input type="number" class="form-control" id="ongkos_kirim" name="ongkos_kirim" value="0" min="0" step="any" placeholder="0">
+                                        </div>
+                                        <small class="text-muted">Opsional, biaya kirim terpisah (tidak mengubah stok maupun harga produk).</small>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <div class="border rounded p-2 px-3 bg-light h-100 d-flex flex-column justify-content-center">
+                                            <div class="d-flex justify-content-between small mb-1">
+                                                <span class="text-muted">Total Barang:</span>
+                                                <strong id="totalBarangSummary">Rp 0</strong>
+                                            </div>
+                                            <div class="d-flex justify-content-between small mb-1">
+                                                <span class="text-muted">Ongkos Kirim:</span>
+                                                <strong id="ongkosKirimSummary">Rp 0</strong>
+                                            </div>
+                                            <div class="d-flex justify-content-between border-top pt-1">
+                                                <span class="fw-bold text-dark">Total Pengiriman:</span>
+                                                <strong id="totalPengirimanSummary" style="color: #059669; font-size: 1.05rem;">Rp 0</strong>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -635,7 +691,9 @@ function get_app_setting($key, $default = '') {
                                                 $stBadgeClass = $stLower === 'diterima' ? 'status-success' : ($stLower === 'dikirim' ? 'status-primary' : ($stLower === 'dibatalkan' ? 'status-danger' : 'status-warning'));
                                                 $qtyLabel = format_qty_no_trailing($pengiriman['total_jumlah']) . ' unit';
                                                 $hargaFormatted = 'Rp ' . number_format((float)($pengiriman['total_harga'] ?? 0), 0, ',', '.');
-                                                $searchHay = strtolower(($pengiriman['nomor_pengiriman'] ?? '') . ' ' . ($pengiriman['toko_asal'] ?? '') . ' ' . ($pengiriman['toko_tujuan'] ?? '') . ' ' . ($pengiriman['status'] ?? ''));
+                                                $ongkosFormatted = 'Rp ' . number_format((float)($pengiriman['ongkos_kirim'] ?? 0), 0, ',', '.');
+                                                $metodeLbl = (trim((string)($pengiriman['metode_harga'] ?? 'harga_modal')) === 'harga_jual') ? 'Harga Jual' : 'Harga Modal';
+                                                $searchHay = strtolower(($pengiriman['nomor_pengiriman'] ?? '') . ' ' . ($pengiriman['toko_asal'] ?? '') . ' ' . ($pengiriman['toko_tujuan'] ?? '') . ' ' . ($pengiriman['status'] ?? '') . ' ' . $metodeLbl);
                                             ?>
                                             <div class="mobile-crud-item"
                                                  data-search="<?php echo htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8'); ?>"
@@ -645,6 +703,8 @@ function get_app_setting($key, $default = '') {
                                                  data-tanggal="<?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?>"
                                                  data-asal="<?php echo htmlspecialchars($pengiriman['toko_asal'], ENT_QUOTES, 'UTF-8'); ?>"
                                                  data-tujuan="<?php echo htmlspecialchars($pengiriman['toko_tujuan'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-metode="<?php echo htmlspecialchars($metodeLbl, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-ongkir="<?php echo htmlspecialchars($ongkosFormatted, ENT_QUOTES, 'UTF-8'); ?>"
                                                  data-status="<?php echo htmlspecialchars($pengiriman['status'], ENT_QUOTES, 'UTF-8'); ?>"
                                                  data-status-class="<?php echo $stBadgeClass; ?>"
                                                  data-qty="<?php echo htmlspecialchars($qtyLabel, ENT_QUOTES, 'UTF-8'); ?>"
@@ -661,6 +721,7 @@ function get_app_setting($key, $default = '') {
                                                     </div>
                                                     <div class="crud-meta-row">
                                                         <span class="crud-meta-pill"><i class="far fa-calendar-alt me-1"></i><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></span>
+                                                        <span class="crud-meta-pill"><?php echo htmlspecialchars($metodeLbl); ?></span>
                                                         <span class="crud-meta-pill text-success fw-bold"><?php echo $hargaFormatted; ?></span>
                                                     </div>
                                                 </div>
@@ -687,18 +748,22 @@ function get_app_setting($key, $default = '') {
                                             <th>Dari Toko</th>
                                             <th>Ke Toko</th>
                                             <th>Status</th>
+                                            <th>Metode Harga</th>
                                             <th>Total Barang</th>
-                                            <th>Total Harga</th>
+                                            <th>Ongkos Kirim</th>
+                                            <th>Total Pengiriman</th>
                                             <th class="text-center">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <?php if (empty($pengiriman_list)): ?>
                                             <tr>
-                                                <td colspan="8" class="text-center text-muted py-4">Belum ada data pengiriman yang sesuai filter</td>
+                                                <td colspan="10" class="text-center text-muted py-4">Belum ada data pengiriman yang sesuai filter</td>
                                             </tr>
                                         <?php else: ?>
-                                            <?php foreach ($pengiriman_list as $pengiriman): ?>
+                                            <?php foreach ($pengiriman_list as $pengiriman):
+                                                $isJualRow = (trim((string)($pengiriman['metode_harga'] ?? 'harga_modal')) === 'harga_jual');
+                                            ?>
                                                 <tr>
                                                     <td><strong><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></strong></td>
                                                     <td><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></td>
@@ -709,7 +774,13 @@ function get_app_setting($key, $default = '') {
                                                             <?php echo $pengiriman['status']; ?>
                                                         </span>
                                                     </td>
+                                                    <td>
+                                                        <span class="badge <?php echo $isJualRow ? 'bg-primary' : 'bg-success'; ?>">
+                                                            <?php echo $isJualRow ? 'Harga Jual' : 'Harga Modal'; ?>
+                                                        </span>
+                                                    </td>
                                                     <td><?php echo format_qty_no_trailing($pengiriman['total_jumlah']); ?> unit</td>
+                                                    <td>Rp <?php echo number_format((float)($pengiriman['ongkos_kirim'] ?? 0), 0, ',', '.'); ?></td>
                                                     <td><strong style="color: #059669;">Rp <?php echo number_format((float)($pengiriman['total_harga'] ?? 0), 0, ',', '.'); ?></strong></td>
                                                     <td class="text-center">
                                                         <div class="btn-group">
@@ -845,8 +916,10 @@ function get_app_setting($key, $default = '') {
                     { label: 'Tanggal', value: d.tanggal },
                     { label: 'Toko Asal', value: d.asal },
                     { label: 'Toko Tujuan', value: d.tujuan },
+                    { label: 'Metode Harga', value: d.metode || 'Harga Modal' },
                     { label: 'Total Barang', value: d.qty },
-                    { label: 'Total Harga', value: d.total, valueClass: 'text-success fw-bold' }
+                    { label: 'Ongkos Kirim', value: d.ongkir || 'Rp 0' },
+                    { label: 'Total Pengiriman', value: d.total, valueClass: 'text-success fw-bold' }
                 ],
                 actions: actions
             });
@@ -1034,6 +1107,10 @@ function get_app_setting($key, $default = '') {
                 `;
             });
             
+            const metodeLabel = (String(pengiriman.metode_harga || 'harga_modal') === 'harga_jual') ? 'Harga Jual' : 'Harga Modal';
+            const ongkosKirim = Math.max(0, parseFloat(pengiriman.ongkos_kirim || 0) || 0);
+            const totalPengiriman = totalSubtotal + ongkosKirim;
+
             return `
                 <div style="font-family: Arial, sans-serif; font-size: 12px; line-height: 1.4;">
                     <div style="text-align: center; margin-bottom: 20px;">
@@ -1062,6 +1139,10 @@ function get_app_setting($key, $default = '') {
                             <td>${pengiriman.toko_tujuan}</td>
                         </tr>
                         <tr>
+                            <td><strong>Metode Harga:</strong></td>
+                            <td>${metodeLabel}</td>
+                        </tr>
+                        <tr>
                             <td><strong>Dibuat Oleh:</strong></td>
                             <td>${pengiriman.pembuat_nama || 'Pengguna tidak diketahui'}</td>
                         </tr>
@@ -1088,9 +1169,17 @@ function get_app_setting($key, $default = '') {
                         </thead>
                         <tbody>
                             ${itemsHTML}
+                            <tr style="border-top: 1px solid #000;">
+                                <td colspan="${hasAnyModalKg ? 7 : 6}" style="text-align: right; padding: 6px 5px;">Total Barang:</td>
+                                <td style="text-align: right; padding: 6px 5px;">Rp ${Math.round(totalSubtotal).toLocaleString('id-ID')}</td>
+                            </tr>
+                            <tr>
+                                <td colspan="${hasAnyModalKg ? 7 : 6}" style="text-align: right; padding: 4px 5px;">Ongkos Kirim:</td>
+                                <td style="text-align: right; padding: 4px 5px;">Rp ${Math.round(ongkosKirim).toLocaleString('id-ID')}</td>
+                            </tr>
                             <tr style="border-top: 1px solid #000; font-weight: bold;">
-                                <td colspan="${hasAnyModalKg ? 7 : 6}" style="text-align: right; padding: 10px 5px;">TOTAL:</td>
-                                <td style="text-align: right; padding: 10px 5px;">Rp ${parseInt(totalSubtotal).toLocaleString('id-ID')}</td>
+                                <td colspan="${hasAnyModalKg ? 7 : 6}" style="text-align: right; padding: 8px 5px;">TOTAL PENGIRIMAN:</td>
+                                <td style="text-align: right; padding: 8px 5px;">Rp ${Math.round(totalPengiriman).toLocaleString('id-ID')}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -1167,6 +1256,8 @@ function get_app_setting($key, $default = '') {
                 tanggal_pengiriman: document.getElementById('tanggal_pengiriman')?.value || new Date().toISOString().slice(0, 10),
                 toko_asal: document.getElementById('toko_asal')?.value || '-',
                 toko_tujuan: document.getElementById('toko_tujuan')?.value || '-',
+                metode_harga: (typeof getSelectedDeliveryPriceMethod === 'function') ? getSelectedDeliveryPriceMethod() : 'harga_modal',
+                ongkos_kirim: (typeof getDeliveryOngkosKirim === 'function') ? getDeliveryOngkosKirim() : 0,
                 keterangan: document.getElementById('keterangan')?.value || '',
                 pembuat_nama: <?php echo json_encode((string)($_SESSION['username'] ?? '-')); ?>
             };

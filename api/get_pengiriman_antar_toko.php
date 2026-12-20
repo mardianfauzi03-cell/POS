@@ -15,7 +15,16 @@ if ($pengiriman_id <= 0) {
 }
 
 try {
-    $get_pengiriman = "SELECT pg.id, pg.nomor_pengiriman, pg.toko_asal, pg.toko_tujuan, pg.tanggal_pengiriman, pg.total_jumlah, pg.keterangan, pg.status,
+    $hasPriceShipCols = false;
+    try {
+        $chkCol = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko LIKE 'metode_harga'");
+        $hasPriceShipCols = ($chkCol && $chkCol->num_rows > 0);
+    } catch (Throwable $e) {}
+    $extraCols = $hasPriceShipCols
+        ? "COALESCE(NULLIF(pg.metode_harga, ''), 'harga_modal') AS metode_harga, COALESCE(pg.ongkos_kirim, 0) AS ongkos_kirim,"
+        : "'harga_modal' AS metode_harga, 0 AS ongkos_kirim,";
+
+    $get_pengiriman = "SELECT pg.id, pg.nomor_pengiriman, pg.toko_asal, pg.toko_tujuan, pg.tanggal_pengiriman, pg.total_jumlah, {$extraCols} pg.keterangan, pg.status,
                              COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
                       FROM pengiriman_antar_toko pg
                       LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id

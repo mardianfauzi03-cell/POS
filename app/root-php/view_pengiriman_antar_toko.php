@@ -53,6 +53,16 @@ while ($row = $detail_result->fetch_assoc()) {
     $detail_items[] = $row;
 }
 
+// Calculate subtotal barang & ongkos kirim
+$total_barang_nominal = 0.0;
+foreach ($detail_items as $_di) {
+    $total_barang_nominal += (float)($_di['subtotal'] ?? 0);
+}
+$metode_harga_val = trim((string)($pengiriman['metode_harga'] ?? 'harga_modal'));
+$metode_harga_label = ($metode_harga_val === 'harga_jual') ? 'Harga Jual' : 'Harga Modal';
+$ongkos_kirim_val = max(0.0, (float)($pengiriman['ongkos_kirim'] ?? 0));
+$total_pengiriman_nominal = $total_barang_nominal + $ongkos_kirim_val;
+
 // Helper function untuk format jumlah tanpa 0 di belakang koma
 function formatQtyNoTrailingZero($val) {
     $s = number_format((float)$val, 2, ',', '.');
@@ -119,7 +129,11 @@ if ($result_toko && $result_toko->num_rows > 0) {
                         <div class="col-md-6">
                             <p><strong>Toko Tujuan:</strong> <?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></p>
                             <p><strong>Status:</strong> <span class="badge bg-info"><?php echo htmlspecialchars($pengiriman['status']); ?></span></p>
+                            <p><strong>Metode Harga:</strong> <span class="badge <?php echo $metode_harga_val === 'harga_jual' ? 'bg-primary' : 'bg-success'; ?>"><?php echo htmlspecialchars($metode_harga_label); ?></span></p>
                             <p><strong>Total Jumlah:</strong> <?php echo formatQtyNoTrailingZero($pengiriman['total_jumlah'] ?? 0); ?> unit</p>
+                            <p><strong>Total Barang:</strong> Rp <?php echo number_format($total_barang_nominal, 0, ',', '.'); ?></p>
+                            <p><strong>Ongkos Kirim:</strong> Rp <?php echo number_format($ongkos_kirim_val, 0, ',', '.'); ?></p>
+                            <p><strong>Total Pengiriman:</strong> <strong class="text-success">Rp <?php echo number_format($total_pengiriman_nominal, 0, ',', '.'); ?></strong></p>
                             <p><strong>Keterangan:</strong> <?php echo trim((string)($pengiriman['keterangan'] ?? '')) !== '' ? nl2br(htmlspecialchars((string)$pengiriman['keterangan'])) : '-'; ?></p>
                         </div>
                     </div>

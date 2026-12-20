@@ -86,8 +86,32 @@ enforceMenuAccess($conn, 'pengiriman_antar_toko');
 
 $action = $_GET['action'] ?? $_POST['action'] ?? null;
 
+function ensure_delivery_price_shipping_columns($conn) {
+    static $checked = null;
+    if ($checked !== null) return $checked;
+    try {
+        $cols = [
+            'metode_harga' => "ALTER TABLE pengiriman_antar_toko ADD COLUMN metode_harga VARCHAR(20) NOT NULL DEFAULT 'harga_modal' AFTER total_jumlah",
+            'ongkos_kirim' => "ALTER TABLE pengiriman_antar_toko ADD COLUMN ongkos_kirim DECIMAL(15,2) NOT NULL DEFAULT 0.00 AFTER metode_harga"
+        ];
+        foreach ($cols as $col => $sql) {
+            $r = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko LIKE '{$col}'");
+            if ($r && $r->num_rows === 0) {
+                $conn->query($sql);
+            }
+        }
+        $checked = true;
+        return true;
+    } catch (Throwable $e) {
+        error_log('ensure_delivery_price_shipping_columns error: ' . $e->getMessage());
+        $checked = false;
+        return false;
+    }
+}
+
 try {
     ensure_pengiriman_detail_columns($conn);
+    $has_price_shipping_cols = ensure_delivery_price_shipping_columns($conn);
     $supports_extended_detail = pengiriman_detail_supports_extended_columns($conn);
     $user_id = get_current_user_id($conn);
 
@@ -249,12 +273,31 @@ try {
             throw new Exception("Tidak ada produk dalam pengiriman. Silakan tambahkan barang ke daftar pengiriman terlebih dahulu.");
         }
 
+        $metode_harga = trim((string)($_POST['metode_harga'] ?? 'harga_modal'));
+        if (!in_array($metode_harga, ['harga_modal', 'harga_jual'], true)) {
+            throw new Exception("Metode harga tidak valid. Pilih Harga Modal atau Harga Jual.");
+        }
+
+        $ongkos_kirim_raw = $_POST['ongkos_kirim'] ?? '0';
+        if ($ongkos_kirim_raw === '' || $ongkos_kirim_raw === null) {
+            $ongkos_kirim_raw = '0';
+        }
+        if (!is_numeric($ongkos_kirim_raw)) {
+            throw new Exception("Ongkos kirim harus berupa angka yang valid.");
+        }
+        $ongkos_kirim = round((float)$ongkos_kirim_raw, 2);
+        if ($ongkos_kirim < 0) {
+            throw new Exception("Ongkos kirim tidak boleh bernilai negatif.");
+        }
+
         $duplicateFingerprint = hash('sha256', json_encode([
             'module' => 'pengiriman_create',
             'user_id' => $user_id,
             'toko_asal' => trim((string)$toko_asal),
             'toko_tujuan' => trim((string)$toko_tujuan),
             'tanggal_pengiriman' => $tanggal_pengiriman,
+            'metode_harga' => $metode_harga,
+            'ongkos_kirim' => $ongkos_kirim,
             'keterangan' => trim((string)$keterangan),
             'items_json' => $items_json
         ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
@@ -301,7 +344,7 @@ try {
         // Validasi stok secara atomik dengan row locking (FOR UPDATE)
         $lockedProducts = [];
         foreach ($neededByProduct as $pid => $totalNeed) {
-            $stok_stmt = prepare_or_throw($conn, "SELECT id, nama, stok, COALESCE(satuan_default, 'pcs') AS satuan_default FROM produk WHERE id = ? FOR UPDATE", 'Lock stok produk');
+            $stok_stmt = prepare_or_throw($conn, "SELECT id, nama, stok, harga_beli, harga_jual, COALESCE(satuan_default, 'pcs') AS satuan_default FROM produk WHERE id = ? FOR UPDATE", 'Lock stok produk');
             $stok_stmt->bind_param("i", $pid);
             $stok_stmt->execute();
             $produk_row = $stok_stmt->get_result()->fetch_assoc();
@@ -331,11 +374,19 @@ try {
         $nomor_pengiriman = $pgr_prefix . str_pad($next_seq, 4, '0', STR_PAD_LEFT);
         
         // Insert pengiriman
-        $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
-                             (nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan, dibuat_oleh, status) 
-                             VALUES (?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
-        $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
-        $stmt->bind_param("ssssdsi", $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $keterangan, $user_id);
+        if ($has_price_shipping_cols) {
+            $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
+                                 (nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, status) 
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
+            $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
+            $stmt->bind_param("ssssdsdsi", $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id);
+        } else {
+            $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
+                                 (nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan, dibuat_oleh, status) 
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
+            $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
+            $stmt->bind_param("ssssdsi", $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $keterangan, $user_id);
+        }
         if (!$stmt->execute()) {
             throw new Exception("Error menyimpan pengiriman: " . $stmt->error);
         }
@@ -375,13 +426,47 @@ try {
             $jumlah = floatval($item['jumlah']);
             $satuan = $item['satuan'] ?? 'unit';
             $satuan_id = isset($item['satuan_id']) && $item['satuan_id'] !== '' ? intval($item['satuan_id']) : null;
+            $produk_satuan_id = isset($item['produk_satuan_id']) && $item['produk_satuan_id'] !== '' ? intval($item['produk_satuan_id']) : 0;
             $konversi_satuan = floatval($item['konversi_satuan'] ?? 1);
             if ($konversi_satuan <= 0) {
                 $konversi_satuan = 1;
             }
             $jumlah_konversi = floatval($item['jumlah_konversi'] ?? ($jumlah * $konversi_satuan));
-            $harga_per_unit = floatval($item['harga_per_unit']);
-            $subtotal = floatval($item['subtotal']);
+
+            // Hitung harga otoritatif server berdasarkan metode_harga dan satuan
+            $baseBuy = (float)($lockedProducts[$produk_id]['harga_beli'] ?? 0);
+            $baseSell = (float)($lockedProducts[$produk_id]['harga_jual'] ?? 0);
+            $unitSellOverride = 0.0;
+            if ($produk_satuan_id > 0) {
+                $psStmt = $conn->prepare("SELECT ps.harga_jual, COALESCE(ps.konversi_override, s.konversi) AS konv FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.id = ? AND ps.produk_id = ? LIMIT 1");
+                if ($psStmt) {
+                    $psStmt->bind_param("ii", $produk_satuan_id, $produk_id);
+                    $psStmt->execute();
+                    $psRow = $psStmt->get_result()->fetch_assoc();
+                    $psStmt->close();
+                    if ($psRow) {
+                        $unitSellOverride = (float)($psRow['harga_jual'] ?? 0);
+                        if ((float)($psRow['konv'] ?? 0) > 0) {
+                            $konversi_satuan = (float)$psRow['konv'];
+                            $jumlah_konversi = $jumlah * $konversi_satuan;
+                        }
+                    }
+                }
+            }
+            $serverDefaultPrice = ($metode_harga === 'harga_jual')
+                ? ($unitSellOverride > 0 ? round($unitSellOverride) : round($baseSell * $konversi_satuan))
+                : round($baseBuy * $konversi_satuan);
+
+            $rawClientPrice = $item['harga_per_unit'] ?? null;
+            if ($rawClientPrice !== null && $rawClientPrice !== '' && is_numeric($rawClientPrice)) {
+                $harga_per_unit = (float)$rawClientPrice;
+                if ($harga_per_unit < 0) {
+                    throw new Exception("Harga satuan untuk {$nama_produk} tidak boleh negatif.");
+                }
+            } else {
+                $harga_per_unit = $serverDefaultPrice;
+            }
+            $subtotal = round($jumlah * $harga_per_unit, 2);
             
             // Insert detail pengiriman
             $stmt = prepare_or_throw($conn, $insert_detail, 'Simpan detail pengiriman');
@@ -442,7 +527,8 @@ try {
         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
             header('Content-Type: application/json');
             // Get the created pengiriman data for print
-            $get_pengiriman = "SELECT pg.id, pg.nomor_pengiriman, pg.toko_asal, pg.toko_tujuan, pg.tanggal_pengiriman, pg.total_jumlah, pg.keterangan, pg.status,
+            $mhSel = $has_price_shipping_cols ? "COALESCE(NULLIF(pg.metode_harga, ''), 'harga_modal') AS metode_harga, COALESCE(pg.ongkos_kirim, 0) AS ongkos_kirim," : "'harga_modal' AS metode_harga, 0 AS ongkos_kirim,";
+            $get_pengiriman = "SELECT pg.id, pg.nomor_pengiriman, pg.toko_asal, pg.toko_tujuan, pg.tanggal_pengiriman, pg.total_jumlah, {$mhSel} pg.keterangan, pg.status,
                                       COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
                                FROM pengiriman_antar_toko pg
                                LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id

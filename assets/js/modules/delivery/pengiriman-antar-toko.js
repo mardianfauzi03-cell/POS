@@ -38,9 +38,23 @@ function updateDeliveryDraftBanner() {
     }
 }
 
+function getSelectedDeliveryPriceMethod() {
+    const val = String($('input[name="metode_harga"]:checked').val() || 'harga_modal').trim();
+    return val === 'harga_jual' ? 'harga_jual' : 'harga_modal';
+}
+
+function getDeliveryOngkosKirim() {
+    const raw = parseNumber($('#ongkos_kirim').val(), 0);
+    return raw > 0 ? raw : 0;
+}
+
+let activeDeliveryPriceMethod = 'harga_modal';
+
 function saveDeliveryDraftStorage() {
     try {
-        if (!Array.isArray(deliveryCart) || deliveryCart.length === 0) {
+        const ongkos = getDeliveryOngkosKirim();
+        const metode = getSelectedDeliveryPriceMethod();
+        if ((!Array.isArray(deliveryCart) || deliveryCart.length === 0) && ongkos <= 0 && metode === 'harga_modal') {
             localStorage.removeItem(DELIVERY_DRAFT_STORAGE_KEY);
             updateDeliveryDraftBanner();
             return;
@@ -50,6 +64,8 @@ function saveDeliveryDraftStorage() {
             toko_asal: ($('#toko_asal').val() || ''),
             toko_tujuan: ($('#toko_tujuan').val() || ''),
             tanggal_pengiriman: ($('#tanggal_pengiriman').val() || ''),
+            metode_harga: metode,
+            ongkos_kirim: ongkos,
             keterangan: ($('#keterangan').val() || ''),
             updatedAt: new Date().toISOString()
         };
@@ -68,14 +84,26 @@ function loadDeliveryDraftStorage() {
             return;
         }
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.cart) && parsed.cart.length > 0) {
-            deliveryCart = parsed.cart;
-            window.deliveryCart = deliveryCart;
+        if (parsed) {
+            if (parsed.metode_harga === 'harga_jual' || parsed.metode_harga === 'harga_modal') {
+                $('input[name="metode_harga"][value="' + parsed.metode_harga + '"]').prop('checked', true);
+                activeDeliveryPriceMethod = parsed.metode_harga;
+            }
+            if (parsed.ongkos_kirim !== undefined && parsed.ongkos_kirim !== null) {
+                const okVal = Math.max(0, parseNumber(parsed.ongkos_kirim, 0));
+                $('#ongkos_kirim').val(okVal);
+            }
             if (typeof parsed.toko_asal === 'string' && parsed.toko_asal !== '') $('#toko_asal').val(parsed.toko_asal);
             if (typeof parsed.toko_tujuan === 'string' && parsed.toko_tujuan !== '') $('#toko_tujuan').val(parsed.toko_tujuan);
             if (typeof parsed.tanggal_pengiriman === 'string' && parsed.tanggal_pengiriman !== '') $('#tanggal_pengiriman').val(parsed.tanggal_pengiriman);
             if (typeof parsed.keterangan === 'string' && parsed.keterangan !== '') $('#keterangan').val(parsed.keterangan);
-            renderDeliveryCart();
+            if (Array.isArray(parsed.cart) && parsed.cart.length > 0) {
+                deliveryCart = parsed.cart;
+                window.deliveryCart = deliveryCart;
+                renderDeliveryCart();
+            } else {
+                calculateDeliveryTotal();
+            }
         }
         updateDeliveryDraftBanner();
     } catch (e) {
@@ -105,7 +133,11 @@ function discardDeliveryDraft() {
         if (typeof defaultTokoAsal === 'string' && defaultTokoAsal.trim() !== '') {
             $('#toko_asal').val(defaultTokoAsal);
         }
+        $('#metode_harga_modal').prop('checked', true);
+        activeDeliveryPriceMethod = 'harga_modal';
+        $('#ongkos_kirim').val('0');
         $('#tanggal_pengiriman').val(new Date().toISOString().slice(0, 10));
+        calculateDeliveryTotal();
         $('#entryDeliverySearchInput').val('').removeData('selected-id').removeData('selected-name');
         $('#entryDeliveryProductSelect').val('');
         $('#entryDeliveryUnit').empty().append('<option value="">-- Satuan --</option>');
@@ -279,6 +311,57 @@ $(document).ready(function () {
     $('#toko_asal, #toko_tujuan, #tanggal_pengiriman, #keterangan').on('input change', function () {
         if (Array.isArray(deliveryCart) && deliveryCart.length > 0) {
             saveDeliveryDraftStorage();
+        }
+    });
+
+    // Ongkos kirim perubahan
+    $('#ongkos_kirim').on('input change', function () {
+        const val = parseNumber($(this).val(), 0);
+        if (val < 0) {
+            $(this).val('0');
+        }
+        calculateDeliveryTotal();
+        saveDeliveryDraftStorage();
+    });
+
+    // Pilihan metode harga (Harga Modal / Harga Jual)
+    $('input[name="metode_harga"]').on('change', function () {
+        const nextMethod = getSelectedDeliveryPriceMethod();
+        if (nextMethod === activeDeliveryPriceMethod) return;
+        const prevMethod = activeDeliveryPriceMethod;
+
+        const applyMethodChange = function () {
+            activeDeliveryPriceMethod = nextMethod;
+            if (Array.isArray(deliveryCart) && deliveryCart.length > 0) {
+                recalculateCartForPriceMethod(nextMethod);
+            }
+            if ($('#entryDeliveryUnit').data('produk-id')) {
+                updateUnitStockAndPrice();
+            }
+            saveDeliveryDraftStorage();
+        };
+
+        if (Array.isArray(deliveryCart) && deliveryCart.length > 0) {
+            const label = nextMethod === 'harga_jual' ? 'Harga Jual' : 'Harga Modal';
+            const ask = (message, options) => {
+                if (typeof showConfirmDialog === 'function') {
+                    return showConfirmDialog(message, options);
+                }
+                return Promise.resolve(confirm(message));
+            };
+            ask(`Ganti metode harga menjadi ${label}? Harga seluruh item di keranjang akan dihitung ulang.`, {
+                title: 'Konfirmasi Ubah Metode Harga',
+                confirmText: 'Ya, Hitung Ulang',
+                tone: 'warning'
+            }).then(function (confirmed) {
+                if (confirmed) {
+                    applyMethodChange();
+                } else {
+                    $('input[name="metode_harga"][value="' + prevMethod + '"]').prop('checked', true);
+                }
+            });
+        } else {
+            applyMethodChange();
         }
     });
 
@@ -638,6 +721,7 @@ function loadUnitsForDeliveryProduct(produkId) {
 
             unitList.forEach(function (unit) {
                 const konversi = parseNumber(unit.konversi, 1);
+                const unitSell = parseNumber(unit.harga_jual, 0);
                 const option = $('<option>', {
                     value: unit.nama_satuan,
                     text: unit.nama_satuan,
@@ -645,7 +729,8 @@ function loadUnitsForDeliveryProduct(produkId) {
                 })
                     .attr('data-satuan-id', unit.satuan_id ?? '')
                     .attr('data-produk-satuan-id', unit.produk_satuan_id ?? '')
-                    .attr('data-konversi', konversi);
+                    .attr('data-konversi', konversi)
+                    .attr('data-harga-jual', unitSell);
 
                 $unitSelect.append(option);
             });
@@ -656,8 +741,10 @@ function loadUnitsForDeliveryProduct(produkId) {
 
             const rawStok = parseNumber(data.stok, 0);
             const modalDasar = parseNumber(data.harga_modal, 0);
+            const jualDasar = parseNumber(data.harga, 0);
             $unitSelect.data('raw-stok', rawStok);
             $unitSelect.data('modal-dasar', modalDasar);
+            $unitSelect.data('jual-dasar', jualDasar);
 
             updateUnitStockAndPrice(data.nama);
         },
@@ -673,22 +760,68 @@ function updateUnitStockAndPrice(productName = '') {
     const konversi = parseNumber($opt.data('konversi'), 1);
     const rawStok = parseNumber($unitSelect.data('raw-stok'), 0);
     const modalDasar = parseNumber($unitSelect.data('modal-dasar'), 0);
+    const jualDasar = parseNumber($unitSelect.data('jual-dasar'), 0);
+    const unitJual = parseNumber($opt.data('harga-jual'), 0);
+    const method = getSelectedDeliveryPriceMethod();
 
     const unitName = $opt.val() || 'pcs';
     const stokSatuan = konversi > 0 ? (rawStok / konversi) : rawStok;
 
     $('#entryDeliveryStockInfo').html(`✓ Stok Tersedia: <strong>${formatNumber(stokSatuan)} ${unitName}</strong> (Dasar: ${formatNumber(rawStok)})`);
 
-    const estimasiHarga = Math.round(modalDasar * konversi);
-    $('#entryDeliveryPrice').val(estimasiHarga > 0 ? estimasiHarga : Math.round(modalDasar));
+    const estimasiModal = Math.round(modalDasar * konversi);
+    const estimasiJual = unitJual > 0 ? Math.round(unitJual) : Math.round(jualDasar * konversi);
+    const selectedPrice = method === 'harga_jual'
+        ? (estimasiJual > 0 ? estimasiJual : Math.round(jualDasar))
+        : (estimasiModal > 0 ? estimasiModal : Math.round(modalDasar));
+    $('#entryDeliveryPrice').val(selectedPrice);
 
     const name = productName || $('#entryDeliverySearchInput').val();
     const kg = extractKgFromName(name);
-    if (kg && kg > 0 && modalDasar > 0) {
+    if (method === 'harga_modal' && kg && kg > 0 && modalDasar > 0) {
         $('#entryDeliveryPriceInfo').text(`Estimasi Modal: Rp ${formatCurrency(modalDasar / kg)} / kg`);
     } else {
-        $('#entryDeliveryPriceInfo').text('');
+        $('#entryDeliveryPriceInfo').text(method === 'harga_jual' ? 'Metode aktif: Harga Jual' : 'Metode aktif: Harga Modal');
     }
+}
+
+async function recalculateCartForPriceMethod(method) {
+    for (let i = 0; i < deliveryCart.length; i++) {
+        const it = deliveryCart[i];
+        let nextPrice = method === 'harga_jual'
+            ? parseNumber(it.harga_jual_unit, 0)
+            : parseNumber(it.harga_modal_unit, 0);
+
+        if (nextPrice <= 0 && it.produk_id) {
+            try {
+                const detail = await $.ajax({
+                    url: 'api/get_produk_detail.php',
+                    type: 'GET',
+                    data: { id: it.produk_id },
+                    dataType: 'json'
+                });
+                const konv = parseNumber(it.konversi_satuan, 1) || 1;
+                const modalD = parseNumber(detail.harga_modal, 0);
+                const jualD = parseNumber(detail.harga, 0);
+                let unitJ = 0;
+                if (Array.isArray(detail.satuan_list)) {
+                    const matchedU = detail.satuan_list.find(u => String(u.nama_satuan || '').toLowerCase() === String(it.satuan || '').toLowerCase());
+                    if (matchedU) unitJ = parseNumber(matchedU.harga_jual, 0);
+                }
+                it.harga_modal_unit = Math.round(modalD * konv);
+                it.harga_jual_unit = unitJ > 0 ? Math.round(unitJ) : Math.round(jualD * konv);
+                nextPrice = method === 'harga_jual' ? it.harga_jual_unit : it.harga_modal_unit;
+            } catch (e) { }
+        }
+
+        if (nextPrice >= 0) {
+            it.harga_per_unit = nextPrice;
+            it.subtotal = it.jumlah * nextPrice;
+            const kg = extractKgFromName(it.nama_produk);
+            it.modal_per_kg = (kg && kg > 0 && nextPrice > 0) ? (nextPrice / kg) : null;
+        }
+    }
+    renderDeliveryCart();
 }
 
 function addEntryToCart() {
@@ -763,9 +896,14 @@ function addEntryToCart() {
         return;
     }
 
-    // Ekstrak info modal/kg
+    // Ekstrak info modal/kg & snapshot kedua metode harga
     const kg = extractKgFromName(produkName);
     const modalPerKg = (kg && kg > 0 && price > 0) ? (price / kg) : null;
+    const modalDasarUnit = parseNumber($('#entryDeliveryUnit').data('modal-dasar'), 0);
+    const jualDasarUnit = parseNumber($('#entryDeliveryUnit').data('jual-dasar'), 0);
+    const optJualUnit = parseNumber($unitOpt.data('harga-jual'), 0);
+    const hargaModalUnit = Math.round(modalDasarUnit * konversi);
+    const hargaJualUnit = optJualUnit > 0 ? Math.round(optJualUnit) : Math.round(jualDasarUnit * konversi);
 
     // Check if item already in cart
     const existingIndex = deliveryCart.findIndex(item => item.produk_id === produkId && item.satuan === unitName);
@@ -778,6 +916,8 @@ function addEntryToCart() {
         deliveryCart[existingIndex].jumlah = newTotalQty;
         deliveryCart[existingIndex].jumlah_konversi = newTotalQty * konversi;
         deliveryCart[existingIndex].harga_per_unit = price;
+        deliveryCart[existingIndex].harga_modal_unit = hargaModalUnit;
+        deliveryCart[existingIndex].harga_jual_unit = hargaJualUnit;
         deliveryCart[existingIndex].subtotal = newTotalQty * price;
     } else {
         deliveryCart.push({
@@ -792,6 +932,8 @@ function addEntryToCart() {
             konversi_satuan: konversi,
             jumlah_konversi: qty * konversi,
             harga_per_unit: price,
+            harga_modal_unit: hargaModalUnit,
+            harga_jual_unit: hargaJualUnit,
             modal_per_kg: modalPerKg,
             subtotal: qty * price
         });
@@ -982,21 +1124,27 @@ function stepDeliveryCartQty(idx, delta) {
 
 function calculateDeliveryTotal() {
     let totalQty = 0;
-    let totalCost = 0;
+    let totalBarang = 0;
 
     deliveryCart.forEach(function (item) {
         totalQty += item.jumlah;
-        totalCost += item.subtotal;
+        totalBarang += item.subtotal;
     });
+
+    const ongkosKirim = getDeliveryOngkosKirim();
+    const totalPengiriman = totalBarang + ongkosKirim;
 
     $('#total_jumlah').val(formatNumber(totalQty));
     $('#totalQtySummary').text(formatNumber(totalQty));
-    $('#totalCostSummary').text('Rp ' + formatCurrency(totalCost));
+    $('#totalBarangSummary').text('Rp ' + formatCurrency(totalBarang));
+    $('#ongkosKirimSummary').text('Rp ' + formatCurrency(ongkosKirim));
+    $('#totalPengirimanSummary').text('Rp ' + formatCurrency(totalPengiriman));
+    $('#totalCostSummary').text('Rp ' + formatCurrency(totalPengiriman));
 
     const itemCount = Array.isArray(deliveryCart) ? deliveryCart.length : 0;
     $('#mobileDeliveryBottomCount').text(itemCount);
     $('#mobileDeliveryChipCount').text(itemCount);
-    $('#mobileDeliveryBottomTotal').text('Rp ' + formatCurrency(totalCost));
+    $('#mobileDeliveryBottomTotal').text('Rp ' + formatCurrency(totalPengiriman));
 }
 
 function buildPengirimanItemsFromForm() {
@@ -1091,7 +1239,11 @@ $(function () {
                         if (typeof defaultTokoAsal === 'string' && defaultTokoAsal.trim() !== '') {
                             $('#toko_asal').val(defaultTokoAsal);
                         }
+                        $('#metode_harga_modal').prop('checked', true);
+                        activeDeliveryPriceMethod = 'harga_modal';
+                        $('#ongkos_kirim').val('0');
                         $('#tanggal_pengiriman').val(new Date().toISOString().slice(0, 10));
+                        calculateDeliveryTotal();
                         $('#entryDeliverySearchInput').val('').removeData('selected-id').removeData('selected-name');
                         $('#entryDeliveryProductSelect').val('');
                         $('#entryDeliveryUnit').empty().append('<option value="">-- Satuan --</option>');

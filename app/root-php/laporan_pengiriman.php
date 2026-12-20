@@ -70,9 +70,19 @@ if ($filter_type === 'all' || $filter_type === 'po') {
 // Get data untuk tab PENGIRIMAN
 $pengiriman_data = [];
 if ($filter_type === 'all' || $filter_type === 'pengiriman') {
+    $has_pgr_price_ship = false;
+    try {
+        $chk_lps = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko LIKE 'metode_harga'");
+        $has_pgr_price_ship = ($chk_lps && $chk_lps->num_rows > 0);
+    } catch (Throwable $e) {}
+    $lps_cols = $has_pgr_price_ship
+        ? "COALESCE(NULLIF(p.metode_harga, ''), 'harga_modal') as metode_harga, COALESCE(p.ongkos_kirim, 0) as ongkos_kirim, (COALESCE(SUM(pd.subtotal), 0) + COALESCE(p.ongkos_kirim, 0)) as total_nominal"
+        : "'harga_modal' as metode_harga, 0 as ongkos_kirim, COALESCE(SUM(pd.subtotal), 0) as total_nominal";
+
     $pengiriman_query = "SELECT p.*, 
                                 COUNT(pd.id) as jumlah_item,
-                                SUM(pd.subtotal) as total_nominal
+                                COALESCE(SUM(pd.subtotal), 0) as total_barang,
+                                {$lps_cols}
                          FROM pengiriman_antar_toko p
                          LEFT JOIN pengiriman_antar_toko_detail pd ON p.id = pd.pengiriman_id
                          WHERE DATE(p.tanggal_pengiriman) BETWEEN ? AND ?";
@@ -416,8 +426,10 @@ if (!empty($pengiriman_data)) {
                                     $stL = strtolower((string)($pengiriman['status'] ?? 'draft'));
                                     $stClass = $stL === 'diterima' ? 'status-success' : ($stL === 'dikirim' ? 'status-primary' : ($stL === 'dibatalkan' ? 'status-danger' : 'status-warning'));
                                     $nominal = format_rupiah_id($pengiriman['total_nominal'] ?? 0);
+                                    $ongkirLbl = format_rupiah_id($pengiriman['ongkos_kirim'] ?? 0);
+                                    $metodeLbl = (trim((string)($pengiriman['metode_harga'] ?? 'harga_modal')) === 'harga_jual') ? 'Harga Jual' : 'Harga Modal';
                                     $itemLbl = format_item_count_label($pengiriman['jumlah_item']);
-                                    $hay = strtolower(($pengiriman['nomor_pengiriman'] ?? '') . ' ' . ($pengiriman['toko_asal'] ?? '') . ' ' . ($pengiriman['toko_tujuan'] ?? '') . ' ' . ($pengiriman['status'] ?? ''));
+                                    $hay = strtolower(($pengiriman['nomor_pengiriman'] ?? '') . ' ' . ($pengiriman['toko_asal'] ?? '') . ' ' . ($pengiriman['toko_tujuan'] ?? '') . ' ' . ($pengiriman['status'] ?? '') . ' ' . $metodeLbl);
                                 ?>
                                 <div class="mobile-crud-item"
                                      data-search="<?php echo htmlspecialchars($hay, ENT_QUOTES, 'UTF-8'); ?>"
@@ -426,6 +438,8 @@ if (!empty($pengiriman_data)) {
                                      data-tanggal="<?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?>"
                                      data-asal="<?php echo htmlspecialchars($pengiriman['toko_asal'], ENT_QUOTES, 'UTF-8'); ?>"
                                      data-tujuan="<?php echo htmlspecialchars($pengiriman['toko_tujuan'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-metode="<?php echo htmlspecialchars($metodeLbl, ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ongkir="<?php echo htmlspecialchars($ongkirLbl, ENT_QUOTES, 'UTF-8'); ?>"
                                      data-items="<?php echo htmlspecialchars($itemLbl, ENT_QUOTES, 'UTF-8'); ?>"
                                      data-nominal="<?php echo htmlspecialchars($nominal, ENT_QUOTES, 'UTF-8'); ?>"
                                      data-status="<?php echo htmlspecialchars($pengiriman['status'], ENT_QUOTES, 'UTF-8'); ?>"
@@ -440,6 +454,7 @@ if (!empty($pengiriman_data)) {
                                         <div class="crud-subtitle"><?php echo htmlspecialchars($pengiriman['toko_asal']); ?> &rarr; <?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></div>
                                         <div class="crud-meta-row">
                                             <span class="crud-meta-pill"><i class="far fa-calendar-alt me-1"></i><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></span>
+                                            <span class="crud-meta-pill"><?php echo htmlspecialchars($metodeLbl); ?></span>
                                             <span class="crud-meta-pill text-success fw-bold"><?php echo htmlspecialchars($nominal); ?></span>
                                         </div>
                                     </div>
@@ -463,25 +478,31 @@ if (!empty($pengiriman_data)) {
                                         <th>Tanggal</th>
                                         <th>Dari Toko</th>
                                         <th>Ke Toko</th>
+                                        <th>Metode Harga</th>
                                         <th>Jumlah Item</th>
-                                        <th>Total Nominal</th>
+                                        <th>Ongkos Kirim</th>
+                                        <th>Total Pengiriman</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php if (empty($pengiriman_data)): ?>
                                         <tr>
-                                            <td colspan="7" class="text-center text-muted py-4">Tidak ada data pengiriman</td>
+                                            <td colspan="9" class="text-center text-muted py-4">Tidak ada data pengiriman</td>
                                         </tr>
                                     <?php else: ?>
-                                        <?php foreach ($pengiriman_data as $pengiriman): ?>
+                                        <?php foreach ($pengiriman_data as $pengiriman):
+                                            $isJualLap = (trim((string)($pengiriman['metode_harga'] ?? 'harga_modal')) === 'harga_jual');
+                                        ?>
                                             <tr>
                                                 <td data-label="No Pengiriman"><strong><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></strong></td>
                                                 <td data-label="Tanggal"><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></td>
                                                 <td data-label="Dari Toko"><?php echo htmlspecialchars($pengiriman['toko_asal']); ?></td>
                                                 <td data-label="Ke Toko"><?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></td>
+                                                <td data-label="Metode Harga"><span class="badge <?php echo $isJualLap ? 'bg-primary' : 'bg-success'; ?>"><?php echo $isJualLap ? 'Harga Jual' : 'Harga Modal'; ?></span></td>
                                                 <td data-label="Jumlah Item"><?php echo format_item_count_label($pengiriman['jumlah_item']); ?></td>
-                                                <td data-label="Total Nominal"><?php echo format_rupiah_id($pengiriman['total_nominal'] ?? 0); ?></td>
+                                                <td data-label="Ongkos Kirim"><?php echo format_rupiah_id($pengiriman['ongkos_kirim'] ?? 0); ?></td>
+                                                <td data-label="Total Pengiriman"><strong><?php echo format_rupiah_id($pengiriman['total_nominal'] ?? 0); ?></strong></td>
                                                 <td data-label="Status">
                                                     <span class="status-badge status-<?php echo str_replace(' ', '', strtolower($pengiriman['status'])); ?>">
                                                         <?php echo $pengiriman['status']; ?>
@@ -549,7 +570,9 @@ if (!empty($pengiriman_data)) {
                     { label: 'Jumlah Item', value: d.items },
                     { label: 'Toko Asal', value: d.asal },
                     { label: 'Toko Tujuan', value: d.tujuan },
-                    { label: 'Total Nominal', value: d.nominal, valueClass: 'text-success fw-bold', fullWidth: true }
+                    { label: 'Metode Harga', value: d.metode || 'Harga Modal' },
+                    { label: 'Ongkos Kirim', value: d.ongkir || 'Rp 0' },
+                    { label: 'Total Pengiriman', value: d.nominal, valueClass: 'text-success fw-bold', fullWidth: true }
                 ],
                 actions: [
                     {

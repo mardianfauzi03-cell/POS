@@ -658,6 +658,18 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             }
             $detailStmt->close();
 
+            $metodeHargaLabel = (trim((string)($deliv['metode_harga'] ?? 'harga_modal')) === 'harga_jual') ? 'Harga Jual' : 'Harga Modal';
+            $ongkosKirimDeliv = max(0.0, (float)($deliv['ongkos_kirim'] ?? 0));
+            $grandTotalDeliv = $totalNominal + $ongkosKirimDeliv;
+            $delivTotals = [
+                ['label' => 'Total Unit', 'value' => escposFormatQtyId($deliv['total_jumlah'] ?? 0)],
+                ['label' => 'Total Barang', 'value' => escposFormatMoneyId($totalNominal)]
+            ];
+            if ($ongkosKirimDeliv > 0) {
+                $delivTotals[] = ['label' => 'Ongkos Kirim', 'value' => escposFormatMoneyId($ongkosKirimDeliv)];
+            }
+            $delivTotals[] = ['label' => 'TOTAL PENGIRIMAN', 'value' => escposFormatMoneyId($grandTotalDeliv), 'bold' => true];
+
             return buildEscPosGenericReportBinary([
                 'title' => 'PENGIRIMAN ANTAR TOKO',
                 'subtitle' => 'No: ' . $deliv['nomor_pengiriman'],
@@ -665,14 +677,12 @@ if (!function_exists('buildEscPosDocumentBinary')) {
                     ['label' => 'Tanggal', 'value' => date('d/m/Y', strtotime($deliv['tanggal_pengiriman']))],
                     ['label' => 'Asal', 'value' => $deliv['toko_asal'] ?? '-'],
                     ['label' => 'Tujuan', 'value' => $deliv['toko_tujuan'] ?? '-'],
+                    ['label' => 'Metode Harga', 'value' => $metodeHargaLabel],
                     ['label' => 'Dibuat Oleh', 'value' => trim((string)($deliv['pembuat_nama'] ?? '')) ?: 'Pengguna tidak diketahui'],
                     ['label' => 'Status', 'value' => strtoupper((string)($deliv['status'] ?? 'Draft'))]
                 ],
                 'rows' => $rows,
-                'totals' => [
-                    ['label' => 'Total Unit', 'value' => escposFormatQtyId($deliv['total_jumlah'] ?? 0)],
-                    ['label' => 'TOTAL NOMINAL', 'value' => escposFormatMoneyId($totalNominal), 'bold' => true]
-                ],
+                'totals' => $delivTotals,
                 'footer' => !empty($deliv['keterangan']) ? ('Ket: ' . $deliv['keterangan']) : ('Dicetak: ' . date('d/m/Y H:i'))
             ], $settings, $paperWidthMm, $copies, $autoCut);
         }
