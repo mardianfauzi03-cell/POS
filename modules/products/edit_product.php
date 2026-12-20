@@ -421,7 +421,7 @@ foreach ($satuan_list as $row_ps) {
                                 </div>
                                 <div class="card-body" style="padding: 0.65rem;">
                                     <div class="table-responsive">
-                                        <table class="table table-sm table-bordered mb-0" id="tableSatuanEditKP<?php echo $product['id']; ?>" style="font-size: 0.85rem;">
+                                        <table class="table table-sm table-bordered mb-0 satuan-edit-table-compact" id="tableSatuanEditKP<?php echo $product['id']; ?>" style="font-size: 0.85rem;">
                                             <thead class="table-light">
                                                 <tr>
                                                     <th width="25%">Satuan</th>
