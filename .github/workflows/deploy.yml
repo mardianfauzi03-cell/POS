@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       since_commit:
-        description: 'Commit dasar (commit terakhir yang sukses deploy, default: 1cfc974)'
+        description: 'Commit dasar (opsional saat Run workflow manual, default: HEAD~1)'
         required: false
-        default: '1cfc974'
+        default: 'HEAD~1'
       stage:
         description: 'Tahap deploy (all = bertahap 1->2->3, atau pilih tahap tertentu)'
         required: false
@@ -44,11 +44,21 @@ jobs:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          SINCE_COMMIT: ${{ inputs.since_commit || '1cfc974' }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          INPUT_SINCE: ${{ inputs.since_commit }}
           STAGE: ${{ inputs.stage || 'all' }}
         shell: bash
         run: |
           set -euo pipefail
+
+          if [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            SINCE_COMMIT="$PUSH_BEFORE"
+          elif [ -n "$INPUT_SINCE" ]; then
+            SINCE_COMMIT="$INPUT_SINCE"
+          else
+            SINCE_COMMIT="HEAD~1"
+          fi
 
           if ! git cat-file -e "${SINCE_COMMIT}^{commit}" 2>/dev/null; then
             echo "Commit dasar ${SINCE_COMMIT} tidak ditemukan, fallback ke HEAD~1"
