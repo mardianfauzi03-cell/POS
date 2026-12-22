@@ -8,8 +8,23 @@ if (!empty($_SESSION['super_admin_loggedin']) && !empty($_SESSION['super_admin_i
     exit;
 }
 
-$cntRes = @$conn->query("SELECT COUNT(*) AS cnt FROM super_admins");
-$hasSuperAdmin = $cntRes && ((int)($cntRes->fetch_assoc()['cnt'] ?? 0) > 0);
+$hasSuperAdmin = false;
+try {
+    $tblChk = @$conn->query("SHOW TABLES LIKE 'super_admins'");
+    if (!$tblChk || $tblChk->num_rows === 0) {
+        $migHelper = dirname(__DIR__) . '/helpers/saas_migration_helper.php';
+        if (file_exists($migHelper)) {
+            require_once $migHelper;
+            if (function_exists('ensureSaasV1Schema')) {
+                ensureSaasV1Schema($conn);
+            }
+        }
+    }
+    $cntRes = @$conn->query("SELECT COUNT(*) AS cnt FROM super_admins");
+    $hasSuperAdmin = $cntRes && ((int)($cntRes->fetch_assoc()['cnt'] ?? 0) > 0);
+} catch (Throwable $e) {
+    $hasSuperAdmin = false;
+}
 $error = '';
 $success = '';
 
@@ -83,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <i class="fas fa-shield-alt fa-2x text-primary mb-2"></i>
                 <h4 class="fw-bold mb-0"><?php echo $hasSuperAdmin ? 'Super Admin Login' : 'Setup Super Admin Awal'; ?></h4>
                 <small class="text-muted">Platform & License Management Center</small>
+                <div class="text-muted mt-1" style="font-size: 11px;">Gunakan akun khusus Super Admin (terpisah dari akun Admin Toko/Kasir).</div>
             </div>
             <?php if ($error): ?><div class="alert alert-danger py-2 small"><?php echo htmlspecialchars($error); ?></div><?php endif; ?>
             <?php if ($success): ?><div class="alert alert-success py-2 small"><?php echo htmlspecialchars($success); ?></div><?php endif; ?>
