@@ -1,62 +1,127 @@
 <?php
 session_start();
-// Load DB config directly from config/db.php
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../helpers/log_helper.php';
+require_once __DIR__ . '/../helpers/csrf_helper.php';
 
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    $username = trim($_POST['username']);
-    $password = trim($_POST['password']);
+function ensureLoginAttemptsTable(mysqli $conn): void {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    @$conn->query("CREATE TABLE IF NOT EXISTS login_attempts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ip_address VARCHAR(45) NOT NULL,
+        username VARCHAR(100) NOT NULL,
+        attempted_at DATETIME NOT NULL,
+        INDEX idx_ip_time (ip_address, attempted_at),
+        INDEX idx_user_time (username, attempted_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
 
-    // Validate input
-    if (empty($username) || empty($password)) {
-        $_SESSION['error'] = "Username dan password tidak boleh kosong";
-        header("Location: login.php");
-        exit;
-    }
-
-    $sql = "SELECT * FROM pengguna WHERE nama_pengguna = ?";
-    $stmt = $conn->prepare($sql);
-    
-    if (!$stmt) {
-        error_log("Login prepare error: " . $conn->error);
-        $_SESSION['error'] = "Terjadi kesalahan sistem. Silakan coba beberapa saat lagi.";
-        header("Location: login.php");
-        exit;
-    }
-    
-    $stmt->bind_param("s", $username);
+function isLoginRateLimited(mysqli $conn, string $ip, string $username, int $maxAttempts = 5, int $windowMinutes = 15): bool {
+    ensureLoginAttemptsTable($conn);
+    $since = date('Y-m-d H:i:s', time() - ($windowMinutes * 60));
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM login_attempts WHERE (ip_address = ? OR username = ?) AND attempted_at >= ?");
+    if (!$stmt) return false;
+    $stmt->bind_param("sss", $ip, $username, $since);
     $stmt->execute();
-    $result = $stmt->get_result();
+    $res = $stmt->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
+    $stmt->close();
+    return (int)($row['cnt'] ?? 0) >= $maxAttempts;
+}
 
-    if ($result->num_rows > 0) {
-        $user = $result->fetch_assoc();
-        if (password_verify($password, $user['kata_sandi'])) {
-            // Prevent Session Fixation
-            session_regenerate_id(true);
-            
-            $_SESSION['loggedin'] = true;
-            $_SESSION['username'] = $user['nama_pengguna'];
-            $_SESSION['role'] = $user['peran'];
-            $_SESSION['user_id'] = $user['id'];
-            
-            // Log aktivitas login
-            logLogin($conn, $user['id'], $user['nama_pengguna']);
-            
-            header("Location: ../index.php");
-            exit;
-        } else {
-            $_SESSION['error'] = "Username atau password salah";
-            header("Location: login.php");
-            exit;
-        }
-    } else {
-        $_SESSION['error'] = "Username atau password salah";
-        header("Location: login.php");
-        exit;
+function recordFailedLoginAttempt(mysqli $conn, string $ip, string $username): void {
+    ensureLoginAttemptsTable($conn);
+    $now = date('Y-m-d H:i:s');
+    $stmt = $conn->prepare("INSERT INTO login_attempts (ip_address, username, attempted_at) VALUES (?, ?, ?)");
+    if ($stmt) {
+        $stmt->bind_param("sss", $ip, $username, $now);
+        $stmt->execute();
+        $stmt->close();
     }
-} else {
+    // Cleanup old attempts (> 24 hours)
+    $cutoff = date('Y-m-d H:i:s', time() - 86400);
+    $del = $conn->prepare("DELETE FROM login_attempts WHERE attempted_at < ?");
+    if ($del) {
+        $del->bind_param("s", $cutoff);
+        $del->execute();
+        $del->close();
+    }
+}
+
+function clearLoginAttempts(mysqli $conn, string $ip, string $username): void {
+    ensureLoginAttemptsTable($conn);
+    $stmt = $conn->prepare("DELETE FROM login_attempts WHERE ip_address = ? OR username = ?");
+    if ($stmt) {
+        $stmt->bind_param("ss", $ip, $username);
+        $stmt->execute();
+        $stmt->close();
+    }
+}
+
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
     header("Location: login.php");
     exit;
 }
-?>
+
+if (!validateCsrfToken()) {
+    $_SESSION['error'] = "Sesi keamanan tidak valid atau kedaluwarsa. Silakan coba lagi.";
+    header("Location: login.php");
+    exit;
+}
+
+$username = trim((string)($_POST['username'] ?? ''));
+$password = (string)($_POST['password'] ?? '');
+$clientIp = substr((string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 0, 45);
+
+if ($username === '' || $password === '') {
+    $_SESSION['error'] = "Username dan password tidak boleh kosong";
+    header("Location: login.php");
+    exit;
+}
+
+if (isLoginRateLimited($conn, $clientIp, $username)) {
+    $_SESSION['error'] = "Terlalu banyak percobaan login gagal. Silakan tunggu 15 menit sebelum mencoba lagi.";
+    header("Location: login.php");
+    exit;
+}
+
+$sql = "SELECT * FROM pengguna WHERE nama_pengguna = ? LIMIT 1";
+$stmt = $conn->prepare($sql);
+
+if (!$stmt) {
+    error_log("Login prepare error: " . $conn->error);
+    $_SESSION['error'] = "Terjadi kesalahan sistem. Silakan coba beberapa saat lagi.";
+    header("Location: login.php");
+    exit;
+}
+
+$stmt->bind_param("s", $username);
+$stmt->execute();
+$result = $stmt->get_result();
+
+if ($result && $result->num_rows > 0) {
+    $user = $result->fetch_assoc();
+    if (password_verify($password, $user['kata_sandi'])) {
+        clearLoginAttempts($conn, $clientIp, $username);
+        session_regenerate_id(true);
+        unset($_SESSION['csrf_token']);
+        getCsrfToken();
+
+        $_SESSION['loggedin'] = true;
+        $_SESSION['username'] = $user['nama_pengguna'];
+        $_SESSION['role'] = $user['peran'];
+        $_SESSION['user_id'] = (int)$user['id'];
+
+        logLogin($conn, (int)$user['id'], $user['nama_pengguna']);
+
+        header("Location: ../index.php");
+        exit;
+    }
+}
+
+recordFailedLoginAttempt($conn, $clientIp, $username);
+$_SESSION['error'] = "Username atau password salah";
+header("Location: login.php");
+exit;

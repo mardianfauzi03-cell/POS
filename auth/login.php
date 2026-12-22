@@ -3,6 +3,7 @@ session_start();
 // Load DB config directly from config/db.php to avoid missing root db.php
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../helpers/store_helper.php';
+require_once __DIR__ . '/../helpers/csrf_helper.php';
 
 // Fetch nama toko & logo toko dari helper
 $storeSettings = getStoreSettings($conn);
@@ -394,6 +395,7 @@ $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
                 <?php endif; ?>
 
                 <form method="post" action="process_login.php">
+                    <?php echo csrfField(); ?>
                     <div class="form-group">
                         <label for="username"><i class="fas fa-user"></i> Username</label>
                         <input 
@@ -423,17 +425,6 @@ $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
                         <i class="fas fa-sign-in-alt"></i> Login
                     </button>
                 </form>
-
-                <div class="divider">atau</div>
-
-                <div class="text-center">
-                    <p style="font-size: 14px; color: #666; margin-bottom: 12px;">
-                        Belum memiliki akun?
-                    </p>
-                    <a href="register.php" class="btn-register">
-                        <i class="fas fa-user-plus"></i> Buat Akun Baru
-                    </a>
-                </div>
             </div>
 
             <!-- Footer -->

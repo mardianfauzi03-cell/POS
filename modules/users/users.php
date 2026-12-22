@@ -6,6 +6,7 @@ if (!isset($_SESSION['loggedin'])) {
 } 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'users'
 enforceMenuAccess($conn, 'users'); 
@@ -188,6 +189,7 @@ enforceMenuAccess($conn, 'users');
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <form action="process_user.php" method="POST">
+                    <?php echo csrfField(); ?>
                     <input type="hidden" name="id" id="edit_id">
                     <div class="modal-body">
                         <div class="mb-3">
@@ -229,7 +231,12 @@ enforceMenuAccess($conn, 'users');
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                    <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Hapus</button>
+                    <form id="deleteUserForm" action="process_user.php" method="POST" class="d-inline">
+                        <?php echo csrfField(); ?>
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="id" id="delete_user_id" value="">
+                        <button type="submit" class="btn btn-danger" id="confirmDeleteBtn">Hapus</button>
+                    </form>
                 </div>
             </div>
         </div>
@@ -256,12 +263,15 @@ enforceMenuAccess($conn, 'users');
 
         function showDeleteConfirm(id) {
             pendingDeleteId = id;
+            const deleteInput = document.getElementById('delete_user_id');
+            if (deleteInput) deleteInput.value = id;
             deleteConfirmModal.show();
         }
 
         function confirmDelete() {
             if (pendingDeleteId) {
-                window.location.href = 'process_user.php?action=delete&id=' + pendingDeleteId;
+                const form = document.getElementById('deleteUserForm');
+                if (form) form.submit();
             }
         }
         
