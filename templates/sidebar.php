@@ -4,6 +4,9 @@ if (!isset($conn)) {
     require_once __DIR__ . '/../config/db.php';
 }
 require_once __DIR__ . '/../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../helpers/feature_gate_helper.php';
+require_once __DIR__ . '/../helpers/permission_helper.php';
+require_once __DIR__ . '/../helpers/store_helper.php';
 require_once __DIR__ . '/../helpers/layout_helper.php';
 
 $currentUserRole = strtolower((string)($_SESSION['role'] ?? ''));
@@ -22,31 +25,22 @@ if ($currentUserRole === 'admin') {
 
 if (!function_exists('sidebarCanAccess')) {
     function sidebarCanAccess($menuAccessMap, $key, $role) {
+        global $conn;
+        if (isset($conn) && $conn instanceof mysqli) {
+            if (!hasTenantFeature($conn, (string)$key)) {
+                return false;
+            }
+            if (!empty($_SESSION['role_id'])) {
+                return hasPermission($conn, (string)$key, 'view');
+            }
+        }
         return canUserAccessMenu($menuAccessMap, $key, $role);
     }
 }
 
-$nama_toko = 'POS Toko Beras'; // Default value
-$logo_toko = '';
-if (isset($conn)) {
-    $nama_toko_query = "SELECT nama_toko, logo_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-    try {
-        $nama_toko_result = $conn->query($nama_toko_query);
-        if ($nama_toko_result && $nama_toko_result->num_rows > 0) {
-            $row = $nama_toko_result->fetch_assoc();
-            if (isset($row['nama_toko']) && $row['nama_toko'] !== '') {
-                $nama_toko = $row['nama_toko'];
-            }
-            if (!empty($row['logo_toko'])) {
-                $logo_toko = $row['logo_toko'];
-            }
-        }
-    } catch (mysqli_sql_exception $e) {
-        // Table missing or other DB error — fall back to default name
-    } catch (Exception $e) {
-        // Generic fallback
-    }
-}
+$storeSettingsSidebar = isset($conn) ? getStoreSettings($conn) : [];
+$nama_toko = !empty($storeSettingsSidebar['nama_toko']) ? $storeSettingsSidebar['nama_toko'] : 'POS Toko Beras';
+$logo_toko = (string)($storeSettingsSidebar['logo_toko'] ?? '');
 
 // Dapatkan path dari URL untuk menentukan halaman aktif
 $current_page = basename($_SERVER['PHP_SELF'] ?? '');

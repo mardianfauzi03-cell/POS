@@ -279,6 +279,25 @@ function enforceMenuAccess($conn, $menuKey) {
         return;
     }
 
+    // Lapisan 1: Cek Feature Gate paket tenant
+    if (file_exists(__DIR__ . '/feature_gate_helper.php')) {
+        require_once __DIR__ . '/feature_gate_helper.php';
+        if (function_exists('enforceTenantFeature')) {
+            enforceTenantFeature($conn, (string)$menuKey, false);
+        }
+    }
+
+    // Lapisan 2: Cek Granular Permission jika user terikat ke role_id dengan role_permissions
+    if (file_exists(__DIR__ . '/permission_helper.php')) {
+        require_once __DIR__ . '/permission_helper.php';
+        if (function_exists('hasPermission') && !empty($_SESSION['role_id'])) {
+            if (!hasPermission($conn, (string)$menuKey, 'view')) {
+                denyMenuAccess($menuKey);
+            }
+            return;
+        }
+    }
+
     $role = strtolower((string)($_SESSION['role'] ?? ''));
     $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
 

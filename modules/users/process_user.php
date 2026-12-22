@@ -84,25 +84,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim((string)($_POST['username'] ?? ''));
     $rawRole = strtolower(trim((string)($_POST['role'] ?? 'user')));
     $role = in_array($rawRole, ['user', 'admin'], true) ? $rawRole : 'user';
+    $roleId = isset($_POST['role_id']) && (int)$_POST['role_id'] > 0 ? (int)$_POST['role_id'] : null;
+
+    if ($roleId !== null) {
+        $chkRole = $conn->prepare("SELECT id, is_system_admin FROM roles WHERE id = ? AND tenant_id = ? LIMIT 1");
+        if ($chkRole) {
+            $chkRole->bind_param("ii", $roleId, $tenantId);
+            $chkRole->execute();
+            $roleRes = $chkRole->get_result()->fetch_assoc();
+            $chkRole->close();
+            if (!$roleRes) {
+                $roleId = null;
+            } elseif ((int)$roleRes['is_system_admin'] === 1) {
+                $role = 'admin';
+            }
+        }
+    }
     
     if ($id > 0) {
         // Update existing user (hanya milik tenant ini)
         if (!empty($_POST['password'])) {
             $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ? WHERE id = ? AND tenant_id = ?";
+            $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ? WHERE id = ? AND tenant_id = ?";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sssii", $username, $password, $role, $id, $tenantId);
+            $stmt->bind_param("sssiii", $username, $password, $role, $roleId, $id, $tenantId);
         } else {
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ? WHERE id = ? AND tenant_id = ?";
+            $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ? WHERE id = ? AND tenant_id = ?";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("ssii", $username, $role, $id, $tenantId);
+            $stmt->bind_param("ssiii", $username, $role, $roleId, $id, $tenantId);
         }
     } else {
         // Insert new user
         $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-        $sql = "INSERT INTO pengguna (nama_pengguna, kata_sandi, peran, tenant_id, store_id, default_store_id) VALUES (?, ?, ?, ?, ?, ?)";
+        $sql = "INSERT INTO pengguna (nama_pengguna, kata_sandi, peran, role_id, tenant_id, store_id, default_store_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param("sssiii", $username, $password, $role, $tenantId, $storeId, $storeId);
+        $stmt->bind_param("sssiiii", $username, $password, $role, $roleId, $tenantId, $storeId, $storeId);
     }
 
     try {

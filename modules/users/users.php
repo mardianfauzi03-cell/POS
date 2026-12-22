@@ -6,6 +6,7 @@ if (!isset($_SESSION['loggedin'])) {
 } 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/permission_helper.php';
 require_once __DIR__ . '/../../helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'users'
@@ -69,11 +70,16 @@ enforceMenuAccess($conn, 'users');
                 </div>
             <?php endif; ?>
 
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h3>Daftar Pengguna</h3>
-                <button class="btn btn-primary" onclick="addUser()">
-                    <i class="fas fa-plus"></i> Tambah Pengguna
-                </button>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h3 class="mb-0">Daftar Pengguna</h3>
+                <div class="d-flex gap-2">
+                    <a href="roles.php" class="btn btn-outline-primary">
+                        <i class="fas fa-user-shield"></i> Kelola Role
+                    </a>
+                    <button class="btn btn-primary" onclick="addUser()">
+                        <i class="fas fa-plus"></i> Tambah Pengguna
+                    </button>
+                </div>
             </div>
 
             <?php
@@ -208,10 +214,19 @@ enforceMenuAccess($conn, 'users');
                             <small class="text-muted" id="passwordHelp">Kosongkan jika tidak ingin mengubah password.</small>
                         </div>
                         <div class="mb-3">
-                            <label for="edit_role" class="form-label">Role</label>
+                            <label for="edit_role" class="form-label">Role Dasar</label>
                             <select class="form-control" id="edit_role" name="role" required>
                                 <option value="user">User</option>
                                 <option value="admin">Admin</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="edit_role_id" class="form-label">Custom Role / Permission (Opsional)</label>
+                            <select class="form-control" id="edit_role_id" name="role_id">
+                                <option value="">-- Gunakan Hak Akses Default/Menu --</option>
+                                <?php foreach (getTenantRoles($conn) as $tRole): ?>
+                                    <option value="<?php echo (int)$tRole['id']; ?>"><?php echo htmlspecialchars($tRole['role_name']); ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
                     </div>
@@ -262,6 +277,8 @@ enforceMenuAccess($conn, 'users');
             document.getElementById('edit_password').required = true;
             document.getElementById('passwordHelp').style.display = 'none';
             document.getElementById('edit_role').value = 'user';
+            const roleIdEl = document.getElementById('edit_role_id');
+            if (roleIdEl) roleIdEl.value = '';
             document.getElementById('btnSubmit').innerText = 'Simpan';
             const modal = new bootstrap.Modal(document.getElementById('editUserModal'));
             modal.show();
@@ -289,6 +306,8 @@ enforceMenuAccess($conn, 'users');
                     e.preventDefault();
                     const data = JSON.parse(this.getAttribute('data-user'));
                     editUser(data);
+                    const roleIdEl = document.getElementById('edit_role_id');
+                    if (roleIdEl) roleIdEl.value = data.role_id ? String(data.role_id) : '';
                 });
             });
             
