@@ -449,10 +449,10 @@ if (isset($conn) && $conn instanceof mysqli) {
 
         if ($showLicBanner) {
             $licUrl = htmlspecialchars($base_url . '/modules/settings/license.php');
-            echo '<div id="posLicenseBanner" style="background:' . $bannerBg . ';border-bottom:1px solid ' . $bannerBorder . ';color:' . $bannerText . ';padding:8px 16px;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;z-index:1020;position:relative;">';
-            echo '<span><i class="fas fa-exclamation-triangle me-1"></i> ' . $bannerMsg . '</span>';
+            echo '<div id="posLicenseBanner" style="background:' . $bannerBg . ';border-bottom:2px solid ' . $bannerBorder . ';color:' . $bannerText . ';padding:14px 20px;font-size:15px;line-height:1.45;font-weight:500;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;z-index:1020;position:relative;box-shadow:0 2px 6px rgba(0,0,0,0.06);">';
+            echo '<span style="display:flex;align-items:center;gap:10px;"><i class="fas fa-exclamation-triangle" style="font-size:19px;flex-shrink:0;"></i> <span>' . $bannerMsg . '</span></span>';
             if ($currentUserRole === 'admin') {
-                echo '<a href="' . $licUrl . '" style="background:#0d6efd;color:#fff;padding:3px 10px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:600;">Kelola Lisensi</a>';
+                echo '<a href="' . $licUrl . '" style="background:#0d6efd;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 2px 4px rgba(13,110,253,0.25);">Kelola Lisensi</a>';
             }
             echo '</div>';
             echo '<style>@media(min-width:992px){#posLicenseBanner{margin-left:var(--sidebar-width,250px);}}</style>';
