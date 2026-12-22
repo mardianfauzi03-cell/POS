@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth_guard.php';
 require_once dirname(__DIR__) . '/helpers/feature_gate_helper.php';
+require_once dirname(__DIR__) . '/helpers/license_helper.php';
 $superAdminId = requireSuperAdmin();
 
 $filterTenantId = isset($_GET['tenant_id']) ? (int)$_GET['tenant_id'] : 0;
@@ -28,7 +29,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfOrDie(false);
     $action = trim((string)($_POST['action'] ?? ''));
 
-    if ($action === 'issue_license') {
+    if ($action === 'upload_private_key') {
+        $pemText = '';
+        if (isset($_FILES['private_key_file']) && (int)$_FILES['private_key_file']['error'] === UPLOAD_ERR_OK) {
+            $pemText = trim((string)file_get_contents($_FILES['private_key_file']['tmp_name']));
+        } elseif (!empty($_POST['private_key_pem'])) {
+            $pemText = trim((string)$_POST['private_key_pem']);
+        }
+        $privRes = $pemText !== '' ? @openssl_pkey_get_private($pemText) : false;
+        $testSig = '';
+        $probe = 'POS-KEYPAIR-VERIFY-' . time();
+        if (!$privRes || !@openssl_sign($probe, $testSig, $privRes, OPENSSL_ALGO_SHA256) || !verifySignedLicensePayload($probe, base64_encode($testSig))) {
+            $alert = ['type' => 'danger', 'message' => 'Private Key tidak valid atau tidak cocok dengan Public Key aplikasi POS.'];
+        } else {
+            $keyDir = dirname($privateKeyPath);
+            if (!is_dir($keyDir)) {
+                @mkdir($keyDir, 0700, true);
+            }
+            @file_put_contents($keyDir . DIRECTORY_SEPARATOR . '.htaccess', "Deny from all\n");
+            if (@file_put_contents($privateKeyPath, $pemText) !== false) {
+                @chmod($privateKeyPath, 0600);
+                logPlatformAudit($conn, 'install_private_key', null, 'system', 'license_private_key');
+                $alert = ['type' => 'success', 'message' => 'Private Signing Key berhasil dipasang di server Super Admin. Anda sekarang dapat menerbitkan lisensi.'];
+            } else {
+                $alert = ['type' => 'danger', 'message' => 'Gagal menyimpan file Private Key ke ' . htmlspecialchars($privateKeyPath)];
+            }
+        }
+    } elseif ($action === 'issue_license') {
         $tid = (int)($_POST['tenant_id'] ?? 0);
         $depType = ($_POST['deployment_type'] ?? 'offline') === 'online' ? 'online' : 'offline';
         $licType = ($_POST['license_type'] ?? 'subscription') === 'perpetual' ? 'perpetual' : 'subscription';
@@ -42,8 +69,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($deviceFp === '') $deviceFp = '*';
         $amount = max(0, (float)($_POST['payment_amount'] ?? 0));
 
-        if ($tid <= 0 || !is_file($privateKeyPath)) {
-            $alert = ['type' => 'danger', 'message' => 'Tenant tidak valid atau Private Signing Key belum tersedia di server Super Admin.'];
+        if ($tid <= 0) {
+            $alert = ['type' => 'danger', 'message' => 'Silakan pilih pelanggan (tenant) yang valid.'];
+        } elseif (!is_file($privateKeyPath)) {
+            $alert = ['type' => 'danger', 'message' => 'Private Signing Key belum dipasang di server Super Admin. Silakan upload file license_private.pem terlebih dahulu pada panel di bawah.'];
         } else {
             $planRow = $conn->query("SELECT plan_code FROM plans WHERE id = $planId LIMIT 1")->fetch_assoc();
             $planCode = $planRow['plan_code'] ?? 'standard';
@@ -123,6 +152,21 @@ $licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name FROM 
     </nav>
     <div class="container-fluid py-4">
         <?php if ($alert): ?><div class="alert alert-<?php echo $alert['type']; ?>"><?php echo htmlspecialchars($alert['message']); ?></div><?php endif; ?>
+        <?php if (!is_file($privateKeyPath)): ?>
+        <div class="card border-warning shadow-sm mb-3">
+            <div class="card-header bg-warning text-dark fw-bold"><i class="fas fa-exclamation-triangle"></i> Pasang Private Signing Key Server Super Admin</div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">Demi keamanan, <code>license_private.pem</code> tidak disertakan di GitHub. Upload file <code>database/keys/license_private.pem</code> dari komputer lokal Anda (atau tempel isinya) satu kali saja di server ini.</p>
+                <form method="POST" enctype="multipart/form-data" class="row g-2 align-items-end">
+                    <?php echo csrfField(); ?>
+                    <input type="hidden" name="action" value="upload_private_key">
+                    <div class="col-md-4"><label class="form-label small fw-bold">File license_private.pem</label><input type="file" name="private_key_file" class="form-control form-control-sm" accept=".pem,.key,.txt"></div>
+                    <div class="col-md-6"><label class="form-label small">Atau Tempel Isi PEM</label><textarea name="private_key_pem" class="form-control form-control-sm" rows="2" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-warning btn-sm w-100 fw-bold">Simpan Key</button></div>
+                </form>
+            </div>
+        </div>
+        <?php endif; ?>
         <div class="row g-3">
             <div class="col-lg-4">
                 <div class="card border-0 shadow-sm">
