@@ -87,8 +87,37 @@ if (isLoginRateLimited($conn, $clientIp, $username)) {
     exit;
 }
 
-$sql = "SELECT p.*, t.status AS tenant_status FROM pengguna p LEFT JOIN tenants t ON t.id = p.tenant_id WHERE p.nama_pengguna = ? LIMIT 1";
-$stmt = $conn->prepare($sql);
+// Auto-run SaaS v1 schema migration sekali jika database hosting belum dimigrasi
+try {
+    $tblChk = @$conn->query("SHOW TABLES LIKE 'tenants'");
+    if (!$tblChk || $tblChk->num_rows === 0) {
+        $migHelper = __DIR__ . '/../helpers/saas_migration_helper.php';
+        if (file_exists($migHelper)) {
+            require_once $migHelper;
+            if (function_exists('ensureSaasV1Schema')) {
+                ensureSaasV1Schema($conn);
+            }
+        }
+    }
+} catch (Throwable $e) {
+    error_log("Auto SaaS v1 migration on login skipped/failed: " . $e->getMessage());
+}
+
+$stmt = null;
+try {
+    $sql = "SELECT p.*, t.status AS tenant_status FROM pengguna p LEFT JOIN tenants t ON t.id = p.tenant_id WHERE p.nama_pengguna = ? LIMIT 1";
+    $stmt = $conn->prepare($sql);
+} catch (Throwable $e) {
+    $stmt = null;
+}
+
+if (!$stmt) {
+    try {
+        $stmt = $conn->prepare("SELECT * FROM pengguna WHERE nama_pengguna = ? LIMIT 1");
+    } catch (Throwable $e) {
+        $stmt = null;
+    }
+}
 
 if (!$stmt) {
     error_log("Login prepare error: " . $conn->error);

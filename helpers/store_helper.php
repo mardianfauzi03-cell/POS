@@ -30,30 +30,53 @@ if (!function_exists('getStoreSettings')) {
 
         try {
             $row = null;
-            $stmt = $conn->prepare("SELECT * FROM pengaturan WHERE tenant_id = ? AND store_id = ? ORDER BY id ASC LIMIT 1");
-            if ($stmt) {
-                $stmt->bind_param("ii", $tid, $sid);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                if ($res && $res->num_rows > 0) {
-                    $row = $res->fetch_assoc();
-                }
-                $stmt->close();
+            $hasTenantCol = false;
+            $colChk = @$conn->query("SHOW COLUMNS FROM pengaturan LIKE 'tenant_id'");
+            if ($colChk && $colChk->num_rows > 0) {
+                $hasTenantCol = true;
             }
-            if (!$row) {
-                $stmt2 = $conn->prepare("SELECT * FROM pengaturan WHERE tenant_id = ? ORDER BY id ASC LIMIT 1");
-                if ($stmt2) {
-                    $stmt2->bind_param("i", $tid);
-                    $stmt2->execute();
-                    $res2 = $stmt2->get_result();
-                    if ($res2 && $res2->num_rows > 0) {
-                        $row = $res2->fetch_assoc();
+
+            if ($hasTenantCol) {
+                $stmt = $conn->prepare("SELECT * FROM pengaturan WHERE tenant_id = ? AND store_id = ? ORDER BY id ASC LIMIT 1");
+                if ($stmt) {
+                    $stmt->bind_param("ii", $tid, $sid);
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    if ($res && $res->num_rows > 0) {
+                        $row = $res->fetch_assoc();
                     }
-                    $stmt2->close();
+                    $stmt->close();
+                }
+                if (!$row) {
+                    $stmt2 = $conn->prepare("SELECT * FROM pengaturan WHERE tenant_id = ? ORDER BY id ASC LIMIT 1");
+                    if ($stmt2) {
+                        $stmt2->bind_param("i", $tid);
+                        $stmt2->execute();
+                        $res2 = $stmt2->get_result();
+                        if ($res2 && $res2->num_rows > 0) {
+                            $row = $res2->fetch_assoc();
+                        }
+                        $stmt2->close();
+                    }
                 }
             }
+
+            if (!$row) {
+                $resFallback = @$conn->query("SELECT * FROM pengaturan ORDER BY id ASC LIMIT 1");
+                if ($resFallback && $resFallback->num_rows > 0) {
+                    $row = $resFallback->fetch_assoc();
+                }
+            }
+
             $cachedByScope[$cacheKey] = $row ? array_merge($default, $row) : $default;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
+            try {
+                $resFallback = @$conn->query("SELECT * FROM pengaturan ORDER BY id ASC LIMIT 1");
+                if ($resFallback && $resFallback->num_rows > 0) {
+                    $cachedByScope[$cacheKey] = array_merge($default, $resFallback->fetch_assoc());
+                    return $cachedByScope[$cacheKey];
+                }
+            } catch (Throwable $ignored) {}
             $cachedByScope[$cacheKey] = $default;
         }
 
