@@ -133,8 +133,8 @@ $licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name FROM 
                             <input type="hidden" name="action" value="issue_license">
                             <div class="mb-2"><label class="form-label small fw-bold">Pelanggan</label><select name="tenant_id" class="form-select" required><?php foreach ($tenants as $t): ?><option value="<?php echo (int)$t['id']; ?>" <?php echo $filterTenantId === (int)$t['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($t['business_name']); ?></option><?php endforeach; ?></select></div>
                             <div class="row g-2 mb-2">
-                                <div class="col-6"><label class="form-label small fw-bold">Deployment</label><select name="deployment_type" class="form-select"><option value="offline">Offline</option><option value="online">Online</option></select></div>
-                                <div class="col-6"><label class="form-label small fw-bold">Jenis Lisensi</label><select name="license_type" class="form-select"><option value="subscription">Subscription</option><option value="perpetual">Perpetual</option></select></div>
+                                <div class="col-6"><label class="form-label small fw-bold">Mode Aplikasi</label><select name="deployment_type" class="form-select"><option value="offline">Offline (Lokal / LAN)</option><option value="online">Online (Cloud / Hosting)</option></select></div>
+                                <div class="col-6"><label class="form-label small fw-bold">Jenis Lisensi</label><select name="license_type" class="form-select"><option value="subscription">Berlangganan (Bulanan/Tahunan)</option><option value="perpetual">Sekali Beli (Permanen)</option></select></div>
                             </div>
                             <div class="row g-2 mb-2">
                                 <div class="col-6"><label class="form-label small fw-bold">Paket</label><select name="plan_id" class="form-select"><?php foreach ($plans as $pl): ?><option value="<?php echo (int)$pl['id']; ?>"><?php echo htmlspecialchars($pl['name']); ?></option><?php endforeach; ?></select></div>
@@ -166,7 +166,7 @@ $licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name FROM 
                                     <tr>
                                         <td><code><?php echo htmlspecialchars($l['license_key']); ?></code></td>
                                         <td><?php echo htmlspecialchars($l['business_name']); ?></td>
-                                        <td><?php echo strtoupper($l['deployment_type'] . ' / ' . $l['license_type']); ?><br><small class="text-muted"><?php echo htmlspecialchars($l['plan_name'] ?? '-'); ?> (<?php echo (int)$l['max_devices']; ?> dev)</small></td>
+                                        <td><?php echo strtoupper($l['deployment_type']) . ' / ' . ($l['license_type'] === 'perpetual' ? 'Sekali Beli (Permanen)' : 'Berlangganan'); ?><br><small class="text-muted"><?php echo htmlspecialchars($l['plan_name'] ?? '-'); ?> (<?php echo (int)$l['max_devices']; ?> perangkat)</small></td>
                                         <td><?php echo htmlspecialchars($l['starts_at']); ?> s/d <?php echo $l['expires_at'] ? htmlspecialchars($l['expires_at']) : '<strong>Permanen</strong>'; ?></td>
                                         <td><span class="badge bg-<?php echo $l['status'] === 'active' ? 'success' : 'danger'; ?>"><?php echo strtoupper($l['status']); ?></span></td>
                                         <td class="text-end">

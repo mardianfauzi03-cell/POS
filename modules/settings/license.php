@@ -72,9 +72,9 @@ $deviceFp = getDeviceFingerprint();
                                 <tr><th width="40%">Status</th><td><span class="badge bg-<?php echo ($licenseInfo['status'] === 'active') ? 'success' : (($licenseInfo['status'] === 'grace') ? 'warning text-dark' : (($licenseInfo['status'] === 'unlicensed') ? 'secondary' : 'danger')); ?>"><?php echo strtoupper((string)$licenseInfo['status']); ?></span></td></tr>
                                 <tr><th>Keterangan</th><td><?php echo htmlspecialchars((string)($licenseInfo['message'] ?? '-')); ?></td></tr>
                                 <tr><th>License Key</th><td><code><?php echo htmlspecialchars((string)($licenseInfo['license_key'] ?? 'Belum diaktivasi')); ?></code></td></tr>
-                                <tr><th>Jenis Lisensi</th><td><?php echo htmlspecialchars(ucfirst((string)($licenseInfo['license_type'] ?? '-'))); ?></td></tr>
+                                <tr><th>Jenis Lisensi</th><td><?php echo ($licenseInfo['license_type'] ?? '') === 'perpetual' ? 'Sekali Beli (Permanen)' : (($licenseInfo['license_type'] ?? '') === 'subscription' ? 'Berlangganan' : '-'); ?></td></tr>
                                 <tr><th>Paket</th><td><?php echo htmlspecialchars((string)($licenseInfo['plan_name'] ?? '-')); ?></td></tr>
-                                <tr><th>Berlaku Sampai</th><td><?php echo !empty($licenseInfo['expires_at']) ? htmlspecialchars($licenseInfo['expires_at']) : (($licenseInfo['license_type'] ?? '') === 'perpetual' ? 'Permanen (Perpetual)' : '-'); ?></td></tr>
+                                <tr><th>Berlaku Sampai</th><td><?php echo !empty($licenseInfo['expires_at']) ? htmlspecialchars($licenseInfo['expires_at']) : (($licenseInfo['license_type'] ?? '') === 'perpetual' ? 'Permanen (Tanpa Batas Waktu)' : '-'); ?></td></tr>
                                 <tr><th>Device ID Instalasi</th><td><code class="small user-select-all"><?php echo htmlspecialchars($deviceFp); ?></code></td></tr>
                             </table>
                         </div>
