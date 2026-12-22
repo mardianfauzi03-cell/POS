@@ -106,6 +106,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($ins->execute()) {
                 $newLicId = (int)$conn->insert_id;
                 $ins->close();
+                // Sinkronkan deployment_mode pada tabel tenants
+                $updT = $conn->prepare("UPDATE tenants SET deployment_mode = ? WHERE id = ?");
+                if ($updT) {
+                    $updT->bind_param("si", $depType, $tid);
+                    $updT->execute();
+                    $updT->close();
+                }
                 if ($amount > 0) {
                     $pay = $conn->prepare("INSERT INTO subscription_payments (tenant_id, license_id, payment_type, amount, payment_method, payment_status, paid_at, recorded_by) VALUES (?, ?, ?, ?, 'manual', 'paid', NOW(), ?)");
                     $pType = $licType === 'perpetual' ? 'perpetual' : 'subscription';

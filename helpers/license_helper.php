@@ -316,3 +316,20 @@ if (!function_exists('getCurrentLicenseStatus')) {
         ]);
     }
 }
+
+if (!function_exists('enforceWritableLicense')) {
+    function enforceWritableLicense(mysqli $conn, bool $isAjax = false): void {
+        $lic = getCurrentLicenseStatus($conn);
+        if (isset($lic['writable']) && $lic['writable'] === false) {
+            http_response_code(403);
+            $msg = (string)($lic['message'] ?? 'Lisensi kedaluwarsa atau tidak aktif. Aplikasi dalam mode baca saja.');
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'message' => $msg]);
+            } else {
+                echo $msg;
+            }
+            exit;
+        }
+    }
+}

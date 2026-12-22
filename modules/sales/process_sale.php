@@ -11,6 +11,9 @@ require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/tax_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/bundle_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/expiry_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
+
+enforceWritableLicense($conn, true);
 
 ensurePointSchema($conn);
 ensureMasterPosSchema($conn);

@@ -408,5 +408,51 @@ window.POS_CURRENT_USER_ID = <?php echo json_encode((int)$currentUserId); ?>;
 window.POS_CURRENT_USERNAME = <?php echo json_encode((string)$currentUsername); ?>;
 window.POS_CURRENT_ROLE = <?php echo json_encode((string)$currentUserRole); ?>;
 </script>
+<?php
+// Tampilkan notifikasi masa aktif lisensi jika mendekati habis (<= 14 hari), masa tenggang, atau kedaluwarsa
+if (isset($conn) && $conn instanceof mysqli) {
+    try {
+        require_once __DIR__ . '/../helpers/license_helper.php';
+        $licBannerInfo = getCurrentLicenseStatus($conn);
+        $licStatus = (string)($licBannerInfo['status'] ?? 'unlicensed');
+        $daysLeft = $licBannerInfo['days_remaining'] ?? null;
+        $showLicBanner = false;
+        $bannerBg = '#fff3cd';
+        $bannerBorder = '#ffecb5';
+        $bannerText = '#664d03';
+        $bannerMsg = '';
+
+        if ($licStatus === 'active' && $daysLeft !== null && (int)$daysLeft <= 14) {
+            $showLicBanner = true;
+            $expStr = !empty($licBannerInfo['expires_at']) ? date('d/m/Y', strtotime($licBannerInfo['expires_at'])) : '-';
+            $bannerMsg = 'Peringatan Lisensi: Masa aktif tersisa <strong>' . (int)$daysLeft . ' hari</strong> (berakhir ' . htmlspecialchars($expStr) . ').';
+        } elseif ($licStatus === 'grace') {
+            $showLicBanner = true;
+            $bannerBg = '#ffe5d0';
+            $bannerBorder = '#fecba1';
+            $bannerText = '#653208';
+            $graceLeft = (int)($licBannerInfo['grace_days_left'] ?? 0);
+            $bannerMsg = 'Masa Tenggang Lisensi: Tersisa <strong>' . $graceLeft . ' hari</strong> sebelum aplikasi masuk Mode Baca Saja.';
+        } elseif (isset($licBannerInfo['writable']) && $licBannerInfo['writable'] === false) {
+            $showLicBanner = true;
+            $bannerBg = '#f8d7da';
+            $bannerBorder = '#f5c2c7';
+            $bannerText = '#842029';
+            $bannerMsg = htmlspecialchars((string)($licBannerInfo['message'] ?? 'Lisensi kedaluwarsa. Aplikasi dalam Mode Baca Saja.'));
+        }
+
+        if ($showLicBanner) {
+            $licUrl = htmlspecialchars($base_url . '/modules/settings/license.php');
+            echo '<div id="posLicenseBanner" style="background:' . $bannerBg . ';border-bottom:1px solid ' . $bannerBorder . ';color:' . $bannerText . ';padding:8px 16px;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;z-index:1020;position:relative;">';
+            echo '<span><i class="fas fa-exclamation-triangle me-1"></i> ' . $bannerMsg . '</span>';
+            if ($currentUserRole === 'admin') {
+                echo '<a href="' . $licUrl . '" style="background:#0d6efd;color:#fff;padding:3px 10px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:600;">Kelola Lisensi</a>';
+            }
+            echo '</div>';
+            echo '<style>@media(min-width:992px){#posLicenseBanner{margin-left:var(--sidebar-width,250px);}}</style>';
+        }
+    } catch (Throwable $ignored) {}
+}
+?>
 <script src="<?php echo htmlspecialchars($base_url . '/assets/js/modules/sales/offline-queue.js?v=20261214'); ?>"></script>
 <script src="<?php echo htmlspecialchars($base_url . '/assets/js/mobile-ux.js?v=' . $asset_ver); ?>"></script>
