@@ -41,6 +41,25 @@ $actions = getPermissionActions();
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
+    <style>
+        .perm-checkbox {
+            width: 1.25rem;
+            height: 1.25rem;
+            border: 2px solid #475569 !important;
+            border-radius: 0.25rem;
+            background-color: #ffffff;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .perm-checkbox:hover {
+            border-color: #0d6efd !important;
+            box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.15);
+        }
+        .perm-checkbox:checked {
+            background-color: #0d6efd !important;
+            border-color: #0d6efd !important;
+        }
+    </style>
 </head>
 <body>
     <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
@@ -122,7 +141,7 @@ $actions = getPermissionActions();
                                                         <?php foreach ($actions as $act): ?>
                                                             <?php $checked = !empty($permMap[$fKey][$act]); ?>
                                                             <td class="text-center">
-                                                                <input type="checkbox" class="form-check-input" name="perms[<?php echo htmlspecialchars($fKey); ?>][<?php echo $act; ?>]" value="1" <?php echo $checked ? 'checked' : ''; ?>>
+                                                                <input type="checkbox" class="form-check-input perm-checkbox" name="perms[<?php echo htmlspecialchars($fKey); ?>][<?php echo $act; ?>]" value="1" <?php echo $checked ? 'checked' : ''; ?>>
                                                             </td>
                                                         <?php endforeach; ?>
                                                     </tr>

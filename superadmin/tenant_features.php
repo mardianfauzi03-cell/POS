@@ -53,6 +53,19 @@ $enabledMap = getTenantEnabledFeatures($conn, $tenantId);
     <title>Checklist Fitur Pelanggan - Super Admin</title>
     <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <style>
+        .feature-checkbox {
+            width: 1.25rem;
+            height: 1.25rem;
+            border: 2px solid #475569 !important;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .feature-checkbox:checked {
+            background-color: #0d6efd !important;
+            border-color: #0d6efd !important;
+        }
+    </style>
 </head>
 <body class="bg-light">
     <nav class="navbar navbar-dark bg-dark px-3">
@@ -72,7 +85,7 @@ $enabledMap = getTenantEnabledFeatures($conn, $tenantId);
                         <?php foreach ($defs as $fKey => $fLabel): ?>
                             <div class="col-md-4 col-sm-6">
                                 <label class="border rounded p-2 d-flex align-items-center gap-2 bg-white w-100">
-                                    <input type="checkbox" class="form-check-input mt-0" name="features[<?php echo htmlspecialchars($fKey); ?>]" value="1" <?php echo !empty($enabledMap[$fKey]) ? 'checked' : ''; ?>>
+                                    <input type="checkbox" class="form-check-input mt-0 feature-checkbox" name="features[<?php echo htmlspecialchars($fKey); ?>]" value="1" <?php echo !empty($enabledMap[$fKey]) ? 'checked' : ''; ?>>
                                     <span><strong><?php echo htmlspecialchars($fLabel); ?></strong><br><small class="text-muted"><?php echo htmlspecialchars($fKey); ?></small></span>
                                 </label>
                             </div>
