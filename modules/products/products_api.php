@@ -10,9 +10,10 @@ if (!function_exists('queryPaginatedProducts')) {
         $statusFilter = trim((string)($params['status_filter'] ?? ''));
         $sort = trim((string)($params['sort'] ?? 'terbaru'));
 
-        $whereParts = [];
-        $types = '';
-        $bindVals = [];
+        $tenantId = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+        $whereParts = ["p.tenant_id = ?"];
+        $types = 'i';
+        $bindVals = [$tenantId];
         $needsKategoriJoinForCount = false;
 
         if ($q !== '') {

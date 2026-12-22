@@ -78,12 +78,18 @@ enforceMenuAccess($conn, 'users');
 
             <?php
             $userRows = [];
-            $sql = "SELECT * FROM pengguna ORDER BY dibuat_pada DESC";
-            $result = $conn->query($sql);
-            if ($result && $result->num_rows > 0) {
-                while ($r = $result->fetch_assoc()) {
-                    $userRows[] = $r;
+            $tenantId = getCurrentTenantId();
+            $stmtUsers = $conn->prepare("SELECT * FROM pengguna WHERE tenant_id = ? ORDER BY dibuat_pada DESC");
+            if ($stmtUsers) {
+                $stmtUsers->bind_param("i", $tenantId);
+                $stmtUsers->execute();
+                $result = $stmtUsers->get_result();
+                if ($result && $result->num_rows > 0) {
+                    while ($r = $result->fetch_assoc()) {
+                        $userRows[] = $r;
+                    }
                 }
+                $stmtUsers->close();
             }
             ?>
 

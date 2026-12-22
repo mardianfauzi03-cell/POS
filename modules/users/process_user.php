@@ -21,6 +21,7 @@ verifyCsrfOrDie(false);
 
 if (($_POST['action'] ?? '') === 'delete') {
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
+    $tenantId = requireValidTenantContext(false);
     $currentUserId = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
     if ($id <= 0 || $id === $currentUserId) {
         header("Location: users.php?error=self_delete");
@@ -28,25 +29,30 @@ if (($_POST['action'] ?? '') === 'delete') {
     }
 
     try {
-        $getStmt = $conn->prepare("SELECT nama_pengguna FROM pengguna WHERE id = ?");
-        $getStmt->bind_param("i", $id);
+        $getStmt = $conn->prepare("SELECT nama_pengguna FROM pengguna WHERE id = ? AND tenant_id = ?");
+        $getStmt->bind_param("ii", $id, $tenantId);
         $getStmt->execute();
         $getResult = $getStmt->get_result();
         $user = $getResult->fetch_assoc();
         $getStmt->close();
 
+        if (!$user) {
+            header("Location: users.php?error=2");
+            exit;
+        }
+
         try {
-            $delAccess = $conn->prepare("DELETE FROM user_menu_access WHERE user_id = ?");
+            $delAccess = $conn->prepare("DELETE FROM user_menu_access WHERE user_id = ? AND tenant_id = ?");
             if ($delAccess) {
-                $delAccess->bind_param("i", $id);
+                $delAccess->bind_param("ii", $id, $tenantId);
                 $delAccess->execute();
                 $delAccess->close();
             }
         } catch (Throwable $ignored) {}
 
-        $sql = "DELETE FROM pengguna WHERE id = ?";
+        $sql = "DELETE FROM pengguna WHERE id = ? AND tenant_id = ?";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param("i", $id);
+        $stmt->bind_param("ii", $id, $tenantId);
 
         if ($stmt->execute()) {
             if ($stmt->affected_rows > 0) {
@@ -72,31 +78,31 @@ if (($_POST['action'] ?? '') === 'delete') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $tenantId = requireValidTenantContext(false);
+    $storeId = max(1, getCurrentStoreId());
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
     $username = trim((string)($_POST['username'] ?? ''));
     $rawRole = strtolower(trim((string)($_POST['role'] ?? 'user')));
     $role = in_array($rawRole, ['user', 'admin'], true) ? $rawRole : 'user';
     
     if ($id > 0) {
-        // Update existing user
+        // Update existing user (hanya milik tenant ini)
         if (!empty($_POST['password'])) {
-            // Update with new password
             $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ? WHERE id = ?";
+            $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ? WHERE id = ? AND tenant_id = ?";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sssi", $username, $password, $role, $id);
+            $stmt->bind_param("sssii", $username, $password, $role, $id, $tenantId);
         } else {
-            // Update without changing password
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ? WHERE id = ?";
+            $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ? WHERE id = ? AND tenant_id = ?";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("ssi", $username, $role, $id);
+            $stmt->bind_param("ssii", $username, $role, $id, $tenantId);
         }
     } else {
         // Insert new user
         $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-        $sql = "INSERT INTO pengguna (nama_pengguna, kata_sandi, peran) VALUES (?, ?, ?)";
+        $sql = "INSERT INTO pengguna (nama_pengguna, kata_sandi, peran, tenant_id, store_id, default_store_id) VALUES (?, ?, ?, ?, ?, ?)";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param("sss", $username, $password, $role);
+        $stmt->bind_param("sssiii", $username, $password, $role, $tenantId, $storeId, $storeId);
     }
 
     try {

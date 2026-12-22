@@ -222,9 +222,10 @@ if ($mode === 'search') {
     if ($limit > 50) $limit = 50;
     $offset = max(0, intval($_GET['offset'] ?? 0));
 
-    $conds = [];
-    $types = '';
-    $args = [];
+    $tenantId = getCurrentTenantId();
+    $conds = ['p.tenant_id = ?'];
+    $types = 'i';
+    $args = [$tenantId];
 
     if ($has_active_column) {
         $conds[] = 'p.is_active = 1';
@@ -407,10 +408,11 @@ if ($mode === 'detail') {
     }
 
     // If barcode is provided and doesn't match produk.kode_bar/kode directly, check produk_satuan.barcode
+    $tenantId = getCurrentTenantId();
     if ($id <= 0 && $barcode !== '' && $has_ps_table) {
-        $stmtPsBar = $conn->prepare("SELECT ps.produk_id, ps.id AS ps_id, ps.satuan_id FROM produk_satuan ps JOIN produk p ON p.id = ps.produk_id WHERE ps.barcode = ?" . ($has_active_column ? " AND p.is_active = 1" : "") . " LIMIT 1");
+        $stmtPsBar = $conn->prepare("SELECT ps.produk_id, ps.id AS ps_id, ps.satuan_id FROM produk_satuan ps JOIN produk p ON p.id = ps.produk_id WHERE p.tenant_id = ? AND ps.barcode = ?" . ($has_active_column ? " AND p.is_active = 1" : "") . " LIMIT 1");
         if ($stmtPsBar) {
-            $stmtPsBar->bind_param('s', $barcode);
+            $stmtPsBar->bind_param('is', $tenantId, $barcode);
             $stmtPsBar->execute();
             $psBarRow = $stmtPsBar->get_result()->fetch_assoc();
             $stmtPsBar->close();
@@ -427,9 +429,9 @@ if ($mode === 'detail') {
         : "0 AS kategori_id, 'inherit' AS cat_pajak_mode, NULL AS cat_pajak_persen, 'Semua' AS kategori_nama";
     $joinKat = $has_kategori_column ? " LEFT JOIN kategori k ON p.kategori_id = k.id" : "";
 
-    $whereParts = [];
-    $types = '';
-    $args = [];
+    $whereParts = ['p.tenant_id = ?'];
+    $types = 'i';
+    $args = [$tenantId];
     if ($has_active_column) $whereParts[] = 'p.is_active = 1';
 
     if ($id > 0) {
@@ -497,6 +499,7 @@ if ($mode === 'detail') {
 // DEFAULT MODE (Full catalog array for offline snapshot / backward compat)
 // =========================================================================
 $globalTax = getGlobalTaxSettings($conn);
+$tenantId = (int)getCurrentTenantId();
 if ($has_kategori_column) {
     $query = "SELECT p.id, p.kode, p.kode_bar, p.nama, {$foto_select_expr}, p.harga_jual, p.harga_beli, p.stok, p.satuan_default, p.kategori_id,
                      p.pajak_penjualan_mode, p.pajak_penjualan_persen,
@@ -505,8 +508,9 @@ if ($has_kategori_column) {
                      k.pajak_penjualan_mode AS cat_pajak_mode, k.pajak_penjualan_persen AS cat_pajak_persen,
                      COALESCE(k.nama, 'Lainnya') as kategori_nama
               FROM produk p
-              LEFT JOIN kategori k ON p.kategori_id = k.id"
-           . ($has_active_column ? " WHERE p.is_active = 1" : "")
+              LEFT JOIN kategori k ON p.kategori_id = k.id
+              WHERE p.tenant_id = {$tenantId}"
+           . ($has_active_column ? " AND p.is_active = 1" : "")
            . " ORDER BY p.is_bundle DESC, p.nama ASC";
 } else {
     $foto_plain_expr = $has_foto_column ? "COALESCE(NULLIF(foto, ''), bundle_foto) AS foto" : "bundle_foto AS foto";
@@ -515,8 +519,9 @@ if ($has_kategori_column) {
                      COALESCE(is_bundle, 0) AS is_bundle, bundle_harga_normal, bundle_diskon_nominal, bundle_diskon_persen,
                      bundle_tgl_mulai, bundle_tgl_berakhir, bundle_foto,
                      'inherit' AS cat_pajak_mode, NULL AS cat_pajak_persen,
-                     'Semua' as kategori_nama FROM produk"
-           . ($has_active_column ? " WHERE is_active = 1" : "")
+                     'Semua' as kategori_nama FROM produk
+              WHERE tenant_id = {$tenantId}"
+           . ($has_active_column ? " AND is_active = 1" : "")
            . " ORDER BY is_bundle DESC, nama ASC";
 }
 

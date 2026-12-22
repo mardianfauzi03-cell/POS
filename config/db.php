@@ -38,9 +38,9 @@ $envFile = dirname(__DIR__) . '/.env';
 $appEnv = loadPosEnv($envFile);
 
 $servername = $appEnv['DB_HOST'] ?? 'localhost';
-$username   = $appEnv['DB_USER'] ?? 'aktivasi_toko';
-$password   = $appEnv['DB_PASS'] ?? '96J3VSJU8N';
-$dbname     = $appEnv['DB_NAME'] ?? 'aktivasi_pos';
+$username   = $appEnv['DB_USER'] ?? 'root';
+$password   = $appEnv['DB_PASS'] ?? '';
+$dbname     = $appEnv['DB_NAME'] ?? 'pos';
 $port       = (int)($appEnv['DB_PORT'] ?? 3306);
 $charset    = $appEnv['DB_CHARSET'] ?? 'utf8mb4';
 $timeout    = (int)($appEnv['DB_TIMEOUT'] ?? 5);
@@ -76,4 +76,8 @@ if (!$conn || $connectErr !== '') {
 
 // Pastikan charset menggunakan utf8mb4
 $conn->set_charset($charset);
+
+// Muat konfigurasi edisi & helper isolasi tenant
+require_once __DIR__ . '/edition.php';
+require_once dirname(__DIR__) . '/helpers/tenant_helper.php';
 ?>

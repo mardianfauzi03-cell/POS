@@ -125,14 +125,14 @@ if (!function_exists('processAndSaveProductPhoto')) {
         imagedestroy($srcImg);
 
         $rootDir = dirname(__DIR__);
-        $relDir = 'uploads/products';
-        $absDir = $rootDir . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'products';
+        $relDir = function_exists('getTenantUploadRelDir') ? getTenantUploadRelDir('products') : 'uploads/products';
+        $absDir = $rootDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relDir);
         if (!is_dir($absDir)) {
             @mkdir($absDir, 0755, true);
         }
         if (!is_dir($absDir) || !is_writable($absDir)) {
             imagedestroy($dstImg);
-            return ['ok' => false, 'skipped' => false, 'message' => 'Folder penyimpanan uploads/products tidak dapat ditulis'];
+            return ['ok' => false, 'skipped' => false, 'message' => 'Folder penyimpanan ' . $relDir . ' tidak dapat ditulis'];
         }
 
         $fileExt = $useWebp ? 'webp' : 'jpg';
@@ -176,13 +176,17 @@ if (!function_exists('processAndSaveProductPhoto')) {
 if (!function_exists('safeDeleteProductPhotoIfUnused')) {
     function safeDeleteProductPhotoIfUnused($conn, $photoPath, $excludeProductId = 0) {
         $rel = ltrim(str_replace('\\', '/', trim((string)$photoPath)), '/');
-        if ($rel === '' || strpos($rel, 'uploads/products/') !== 0 || strpos($rel, '..') !== false) {
+        $tid = function_exists('getCurrentTenantId') ? max(1, getCurrentTenantId()) : 1;
+        $tenantPrefix = 'uploads/tenants/' . $tid . '/products/';
+        $isTenantPath = strpos($rel, $tenantPrefix) === 0;
+        $isLegacyPath = ($tid === 1 && strpos($rel, 'uploads/products/') === 0);
+        if ($rel === '' || (!$isTenantPath && !$isLegacyPath) || strpos($rel, '..') !== false) {
             return false;
         }
-        $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM produk WHERE foto = ? AND id != ?");
+        $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM produk WHERE foto = ? AND id != ? AND tenant_id = ?");
         if ($stmt) {
             $exId = (int)$excludeProductId;
-            $stmt->bind_param('si', $rel, $exId);
+            $stmt->bind_param('sii', $rel, $exId, $tid);
             $stmt->execute();
             $cnt = (int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
             $stmt->close();

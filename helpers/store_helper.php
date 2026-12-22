@@ -3,10 +3,17 @@
 require_once __DIR__ . '/../app/root-php/migrate_create_discounts_and_logo.php';
 
 if (!function_exists('getStoreSettings')) {
-    function getStoreSettings($conn) {
-        static $cachedSettings = null;
-        if ($cachedSettings !== null) {
-            return $cachedSettings;
+    function getStoreSettings($conn, $tenantId = null, $storeId = null) {
+        static $cachedByScope = [];
+
+        $tid = $tenantId !== null ? (int)$tenantId : (function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1);
+        $sid = $storeId !== null ? (int)$storeId : (function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1);
+        if ($tid <= 0) $tid = 1;
+        if ($sid <= 0) $sid = 1;
+        $cacheKey = $tid . '_' . $sid;
+
+        if (isset($cachedByScope[$cacheKey])) {
+            return $cachedByScope[$cacheKey];
         }
 
         $default = [
@@ -22,18 +29,35 @@ if (!function_exists('getStoreSettings')) {
         }
 
         try {
-            $query = "SELECT * FROM pengaturan WHERE id = 1 LIMIT 1";
-            $res = $conn->query($query);
-            if ($res && $res->num_rows > 0) {
-                $cachedSettings = array_merge($default, $res->fetch_assoc());
-            } else {
-                $cachedSettings = $default;
+            $row = null;
+            $stmt = $conn->prepare("SELECT * FROM pengaturan WHERE tenant_id = ? AND store_id = ? ORDER BY id ASC LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("ii", $tid, $sid);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($res && $res->num_rows > 0) {
+                    $row = $res->fetch_assoc();
+                }
+                $stmt->close();
             }
+            if (!$row) {
+                $stmt2 = $conn->prepare("SELECT * FROM pengaturan WHERE tenant_id = ? ORDER BY id ASC LIMIT 1");
+                if ($stmt2) {
+                    $stmt2->bind_param("i", $tid);
+                    $stmt2->execute();
+                    $res2 = $stmt2->get_result();
+                    if ($res2 && $res2->num_rows > 0) {
+                        $row = $res2->fetch_assoc();
+                    }
+                    $stmt2->close();
+                }
+            }
+            $cachedByScope[$cacheKey] = $row ? array_merge($default, $row) : $default;
         } catch (Exception $e) {
-            $cachedSettings = $default;
+            $cachedByScope[$cacheKey] = $default;
         }
 
-        return $cachedSettings;
+        return $cachedByScope[$cacheKey];
     }
 }
 

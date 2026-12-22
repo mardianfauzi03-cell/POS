@@ -87,7 +87,7 @@ if (isLoginRateLimited($conn, $clientIp, $username)) {
     exit;
 }
 
-$sql = "SELECT * FROM pengguna WHERE nama_pengguna = ? LIMIT 1";
+$sql = "SELECT p.*, t.status AS tenant_status FROM pengguna p LEFT JOIN tenants t ON t.id = p.tenant_id WHERE p.nama_pengguna = ? LIMIT 1";
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
@@ -104,15 +104,33 @@ $result = $stmt->get_result();
 if ($result && $result->num_rows > 0) {
     $user = $result->fetch_assoc();
     if (password_verify($password, $user['kata_sandi'])) {
+        if (isset($user['is_active']) && (int)$user['is_active'] === 0) {
+            $_SESSION['error'] = "Akun pengguna ini sedang dinonaktifkan. Hubungi Administrator toko.";
+            header("Location: login.php");
+            exit;
+        }
+        if (isset($user['tenant_status']) && $user['tenant_status'] === 'suspended') {
+            $_SESSION['error'] = "Akun toko Anda sedang ditangguhkan. Hubungi Super Admin.";
+            header("Location: login.php");
+            exit;
+        }
+
         clearLoginAttempts($conn, $clientIp, $username);
         session_regenerate_id(true);
         unset($_SESSION['csrf_token']);
         getCsrfToken();
 
+        $tenantId = max(1, (int)($user['tenant_id'] ?? 1));
+        $storeId = max(1, (int)($user['default_store_id'] ?? 1));
+
         $_SESSION['loggedin'] = true;
         $_SESSION['username'] = $user['nama_pengguna'];
         $_SESSION['role'] = $user['peran'];
+        $_SESSION['role_id'] = isset($user['role_id']) ? (int)$user['role_id'] : null;
         $_SESSION['user_id'] = (int)$user['id'];
+        $_SESSION['tenant_id'] = $tenantId;
+        $_SESSION['default_store_id'] = $storeId;
+        $_SESSION['active_store_id'] = $storeId;
 
         logLogin($conn, (int)$user['id'], $user['nama_pengguna']);
 

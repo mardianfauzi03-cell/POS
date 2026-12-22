@@ -7,6 +7,13 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 
+if (function_exists('isOnlineEdition') && isOnlineEdition() && empty($_SESSION['is_super_admin'])) {
+    http_response_code(403);
+    $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Backup/Restore database penuh hanya tersedia pada Offline Edition atau melalui Super Admin.'];
+    header('Location: backup.php');
+    exit;
+}
+
 // Check menu access untuk settings
 $role = strtolower((string)($_SESSION['role'] ?? ''));
 if ($role !== 'admin') {
