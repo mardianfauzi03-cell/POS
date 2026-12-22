@@ -95,7 +95,8 @@ $q = $conn->query("SELECT t.*,
     (SELECT COUNT(*) FROM pengguna u WHERE u.tenant_id = t.id) AS user_count,
     (SELECT l.status FROM licenses l WHERE l.tenant_id = t.id ORDER BY l.id DESC LIMIT 1) AS license_status,
     (SELECT l.license_type FROM licenses l WHERE l.tenant_id = t.id ORDER BY l.id DESC LIMIT 1) AS license_type,
-    (SELECT l.expires_at FROM licenses l WHERE l.tenant_id = t.id ORDER BY l.id DESC LIMIT 1) AS expires_at
+    (SELECT l.expires_at FROM licenses l WHERE l.tenant_id = t.id ORDER BY l.id DESC LIMIT 1) AS expires_at,
+    (SELECT COALESCE(SUM(sp.amount), 0) FROM subscription_payments sp WHERE sp.tenant_id = t.id AND sp.payment_status = 'paid') AS total_paid
     FROM tenants t ORDER BY t.id DESC");
 while ($q && $r = $q->fetch_assoc()) {
     $tenants[] = $r;
@@ -149,6 +150,7 @@ while ($q && $r = $q->fetch_assoc()) {
                                 <th>Mode</th>
                                 <th>Cabang / User</th>
                                 <th>Lisensi</th>
+                                <th>Pembayaran</th>
                                 <th>Status</th>
                                 <th class="text-end">Aksi</th>
                             </tr>
@@ -168,6 +170,7 @@ while ($q && $r = $q->fetch_assoc()) {
                                         <span class="text-muted small">Belum ada</span>
                                     <?php endif; ?>
                                 </td>
+                                <td><strong class="text-primary">Rp <?php echo number_format((float)($t['total_paid'] ?? 0), 0, ',', '.'); ?></strong></td>
                                 <td><span class="badge bg-<?php echo $t['status'] === 'active' ? 'success' : 'danger'; ?>"><?php echo strtoupper($t['status']); ?></span></td>
                                 <td class="text-end">
                                     <a href="tenant_features.php?tenant_id=<?php echo (int)$t['id']; ?>" class="btn btn-outline-primary btn-sm"><i class="fas fa-sliders-h"></i> Fitur</a>

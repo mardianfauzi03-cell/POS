@@ -142,7 +142,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $tenants = $conn->query("SELECT id, business_name FROM tenants ORDER BY id ASC")->fetch_all(MYSQLI_ASSOC);
 $plans = $conn->query("SELECT id, name, plan_code FROM plans WHERE is_active = 1 ORDER BY id ASC")->fetch_all(MYSQLI_ASSOC);
 $whereLic = $filterTenantId > 0 ? "WHERE l.tenant_id = $filterTenantId" : "";
-$licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name FROM licenses l JOIN tenants t ON t.id = l.tenant_id LEFT JOIN plans p ON p.id = l.plan_id $whereLic ORDER BY l.id DESC")->fetch_all(MYSQLI_ASSOC);
+$licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name,
+    (SELECT COALESCE(SUM(sp.amount), 0) FROM subscription_payments sp WHERE sp.license_id = l.id AND sp.payment_status = 'paid') AS paid_amount
+    FROM licenses l JOIN tenants t ON t.id = l.tenant_id LEFT JOIN plans p ON p.id = l.plan_id $whereLic ORDER BY l.id DESC")->fetch_all(MYSQLI_ASSOC);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -211,7 +213,7 @@ $licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name FROM 
                     <div class="card-body p-0">
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light"><tr><th>Key</th><th>Pelanggan</th><th>Tipe / Paket</th><th>Masa Berlaku</th><th>Status</th><th class="text-end">Aksi</th></tr></thead>
+                                <thead class="table-light"><tr><th>Key</th><th>Pelanggan</th><th>Tipe / Paket</th><th>Masa Berlaku</th><th>Pembayaran</th><th>Status</th><th class="text-end">Aksi</th></tr></thead>
                                 <tbody>
                                     <?php foreach ($licenses as $l): ?>
                                     <tr>
@@ -219,6 +221,7 @@ $licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name FROM 
                                         <td><?php echo htmlspecialchars($l['business_name']); ?></td>
                                         <td><?php echo strtoupper($l['deployment_type']) . ' / ' . ($l['license_type'] === 'perpetual' ? 'Sekali Beli (Permanen)' : 'Berlangganan'); ?><br><small class="text-muted"><?php echo htmlspecialchars($l['plan_name'] ?? '-'); ?> (<?php echo (int)$l['max_devices']; ?> perangkat)</small></td>
                                         <td><?php echo htmlspecialchars($l['starts_at']); ?> s/d <?php echo $l['expires_at'] ? htmlspecialchars($l['expires_at']) : '<strong>Permanen</strong>'; ?></td>
+                                        <td><strong>Rp <?php echo number_format((float)($l['paid_amount'] ?? 0), 0, ',', '.'); ?></strong></td>
                                         <td><span class="badge bg-<?php echo $l['status'] === 'active' ? 'success' : 'danger'; ?>"><?php echo strtoupper($l['status']); ?></span></td>
                                         <td class="text-end">
                                             <a href="?download_poslic=<?php echo (int)$l['id']; ?>" class="btn btn-outline-primary btn-sm"><i class="fas fa-download"></i> .poslic</a>

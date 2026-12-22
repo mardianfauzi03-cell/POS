@@ -422,7 +422,13 @@ if (isset($conn) && $conn instanceof mysqli) {
         $bannerText = '#664d03';
         $bannerMsg = '';
 
-        if ($licStatus === 'active' && $daysLeft !== null && (int)$daysLeft <= 14) {
+        if ($licStatus === 'unlicensed') {
+            $showLicBanner = true;
+            $bannerBg = '#cff4fc';
+            $bannerBorder = '#b6effb';
+            $bannerText = '#055160';
+            $bannerMsg = 'Lisensi Belum Diaktivasi: Toko Anda belum memiliki lisensi aktif. Silakan unggah file lisensi (.poslic) atau hubungi Super Admin.';
+        } elseif ($licStatus === 'active' && $daysLeft !== null && (int)$daysLeft <= 14) {
             $showLicBanner = true;
             $expStr = !empty($licBannerInfo['expires_at']) ? date('d/m/Y', strtotime($licBannerInfo['expires_at'])) : '-';
             $bannerMsg = 'Peringatan Lisensi: Masa aktif tersisa <strong>' . (int)$daysLeft . ' hari</strong> (berakhir ' . htmlspecialchars($expStr) . ').';
