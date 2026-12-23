@@ -19,9 +19,9 @@ $default_customer_level = getDefaultCustomerLevel($conn);
 $all_customer_levels = [];
 $salesTenantId = getCurrentTenantId();
 $salesStoreId = getCurrentStoreId();
-$cl_stmt = $conn->prepare("SELECT * FROM level_pelanggan WHERE tenant_id = ? AND is_active = 1 ORDER BY urutan ASC");
+$cl_stmt = $conn->prepare("SELECT * FROM level_pelanggan WHERE tenant_id = ? AND store_id = ? AND is_active = 1 ORDER BY urutan ASC");
 if ($cl_stmt) {
-    $cl_stmt->bind_param('i', $salesTenantId);
+    $cl_stmt->bind_param('ii', $salesTenantId, $salesStoreId);
     $cl_stmt->execute();
     $cl_res = $cl_stmt->get_result();
     while ($cl_res && $cl = $cl_res->fetch_assoc()) {
@@ -113,7 +113,7 @@ if (isset($_GET['get_receipt_wa'])) {
             
             if (!empty($customer_name)) {
                 $c_esc = $conn->real_escape_string($customer_name);
-                $c_res = $conn->query("SELECT telepon, poin FROM pelanggan WHERE nama = '$c_esc' LIMIT 1");
+                $c_res = $conn->query("SELECT telepon, poin FROM pelanggan WHERE tenant_id = {$salesTenantId} AND store_id = {$salesStoreId} AND nama = '$c_esc' LIMIT 1");
                 if ($c_res && $c_row = $c_res->fetch_assoc()) {
                     $sale['customer_phone'] = $c_row['telepon'] ?? '';
                     $sale['customer_total_poin'] = (int)($c_row['poin'] ?? 0);

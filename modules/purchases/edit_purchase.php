@@ -9,6 +9,9 @@ require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'purchases'
 enforceMenuAccess($conn, 'purchases');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -24,11 +27,15 @@ enforceMenuAccess($conn, 'purchases');
         <?php
         if (isset($_GET['id'])) {
             $id = (int)$_GET['id'];
-            $sql = "SELECT * FROM pembelian WHERE id = $id";
-            $result = $conn->query($sql);
-            if ($result->num_rows > 0) {
+            $stmtPur = $conn->prepare("SELECT * FROM pembelian WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $stmtPur->bind_param("iii", $id, $tenantId, $storeId);
+            $stmtPur->execute();
+            $result = $stmtPur->get_result();
+            if ($result && $result->num_rows > 0) {
                 $row = $result->fetch_assoc();
+                $stmtPur->close();
             } else {
+                $stmtPur->close();
                 echo "<script>alert('Pembelian tidak ditemukan'); window.location='purchases.php';</script>";
                 exit;
             }
@@ -44,7 +51,7 @@ enforceMenuAccess($conn, 'purchases');
                 <select class="form-select" id="supplier" name="pemasok_id" required>
                     <option value="">Pilih Supplier</option>
                     <?php
-                    $suppliers = $conn->query("SELECT * FROM pemasok");
+                    $suppliers = $conn->query("SELECT * FROM pemasok WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
                     while($sup = $suppliers->fetch_assoc()) {
                         $selected = ($sup['id'] == $row['pemasok_id']) ? 'selected' : '';
                         echo "<option value='" . $sup["id"] . "' $selected>" . $sup["nama"] . "</option>";
@@ -57,7 +64,7 @@ enforceMenuAccess($conn, 'purchases');
                 <select class="form-select" id="product" name="produk_id" required>
                     <option value="">Pilih Produk</option>
                     <?php
-                    $products = $conn->query("SELECT * FROM produk");
+                    $products = $conn->query("SELECT * FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
                     while($prod = $products->fetch_assoc()) {
                         $selected = ($prod['id'] == $row['produk_id']) ? 'selected' : '';
                         echo "<option value='" . $prod["id"] . "' $selected>" . $prod["nama"] . "</option>";

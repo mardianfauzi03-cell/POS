@@ -7,6 +7,10 @@
 session_start();
 require_once dirname(__DIR__) . '/config/db.php';
 require_once dirname(__DIR__) . '/helpers/pricing_engine.php';
+require_once dirname(__DIR__) . '/helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -60,7 +64,7 @@ try {
             break;
 
         case 'levels':
-            $res = $conn->query("SELECT id, kode, nama, deskripsi, urutan, is_default_umum, is_default_baru, is_active FROM level_pelanggan WHERE is_active = 1 ORDER BY urutan ASC, nama ASC");
+            $res = $conn->query("SELECT id, kode, nama, deskripsi, urutan, is_default_umum, is_default_baru, is_active FROM level_pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY urutan ASC, nama ASC");
             $levels = [];
             if ($res) {
                 while ($row = $res->fetch_assoc()) {

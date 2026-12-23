@@ -58,10 +58,12 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
         return '';
     }
 
+    $pTenantId = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+    $pStoreId = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
     $sql = "SELECT UPPER(COALESCE(NULLIF(TRIM(satuan_digunakan), ''), 'PCS')) as unit_name,
                    SUM(jumlah) as qty_total
             FROM pembelian
-            WHERE nomor_pembelian = ?
+            WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ?
             GROUP BY UPPER(COALESCE(NULLIF(TRIM(satuan_digunakan), ''), 'PCS'))
             ORDER BY unit_name ASC";
     $stmt = $conn->prepare($sql);
@@ -69,7 +71,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
         return '';
     }
 
-    $stmt->bind_param('s', $nomor_pembelian);
+    $stmt->bind_param('sii', $nomor_pembelian, $pTenantId, $pStoreId);
     $stmt->execute();
     $result = $stmt->get_result();
 
@@ -320,6 +322,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 ? "COALESCE(MAX(CASE WHEN TRIM(COALESCE(p.satuan_digunakan, '')) <> '' THEN p.satuan_digunakan END), '')"
                 : "''";
 
+            $purTenantId = (int)getCurrentTenantId();
+            $purStoreId = (int)getCurrentStoreId();
             $sql = "SELECT 
                         p.nomor_pembelian as nomor_pembelian,
                         p.tanggal_pembelian as tanggal_pembelian,
@@ -336,8 +340,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         MAX(p.cancelled_by_name) as cancelled_by_name,
                         MAX(p.cancelled_at) as cancelled_at
                     FROM pembelian p 
-                    LEFT JOIN pemasok s ON p.pemasok_id = s.id 
-                    WHERE p.nomor_pembelian IS NOT NULL
+                    LEFT JOIN pemasok s ON p.pemasok_id = s.id AND s.tenant_id = p.tenant_id AND s.store_id = p.store_id
+                    WHERE p.tenant_id = {$purTenantId} AND p.store_id = {$purStoreId} AND p.nomor_pembelian IS NOT NULL
                     GROUP BY p.nomor_pembelian, p.tanggal_pembelian, s.nama, p.status_pembayaran
                     ORDER BY p.tanggal_pembelian DESC";
 
@@ -526,9 +530,9 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                                 // Use aktif filter only if column exists, otherwise select all suppliers
                                                 $colCheck = $conn->query("SHOW COLUMNS FROM pemasok LIKE 'aktif'");
                                                 if ($colCheck && $colCheck->num_rows > 0) {
-                                                    $sql = "SELECT * FROM pemasok WHERE aktif = 1 ORDER BY nama";
+                                                    $sql = "SELECT * FROM pemasok WHERE tenant_id = {$purTenantId} AND store_id = {$purStoreId} AND aktif = 1 ORDER BY nama";
                                                 } else {
-                                                    $sql = "SELECT * FROM pemasok ORDER BY nama";
+                                                    $sql = "SELECT * FROM pemasok WHERE tenant_id = {$purTenantId} AND store_id = {$purStoreId} ORDER BY nama";
                                                 }
                                                 $result = $conn->query($sql);
                                                 if ($result && $result->num_rows > 0) {
@@ -1107,9 +1111,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
 
     <?php if (isset($_SESSION['last_purchase'])): 
         require_once dirname(__DIR__, 2) . '/config/db.php';
-        $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-        $settings_result = $conn->query($settings_query);
-        $settings = $settings_result->fetch_assoc() ?? [];
+        require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+        $pTid = (int)getCurrentTenantId();
+        $pSid = (int)getCurrentStoreId();
+        $settings = getStoreSettings($conn, $pTid, $pSid);
         
         // Use new printer type system for purchases
         $printer_type = $settings['printer_pembelian_type'] ?? 'small';
@@ -1119,8 +1124,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
         // Get supplier name
         $supplier_name = 'Unknown';
         if ($_SESSION['last_purchase']['supplier_id'] > 0) {
-            $supplier_query = $conn->prepare("SELECT nama FROM pemasok WHERE id = ?");
-            $supplier_query->bind_param('i', $_SESSION['last_purchase']['supplier_id']);
+            $supplier_query = $conn->prepare("SELECT nama FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $supplier_query->bind_param('iii', $_SESSION['last_purchase']['supplier_id'], $pTid, $pSid);
             $supplier_query->execute();
             $supplier_result = $supplier_query->get_result();
             if ($supplier_row = $supplier_result->fetch_assoc()) {
@@ -1374,10 +1379,9 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     ?>
 
     <?php
-    // Printer settings for direct print
-    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-    $settings_result = $conn->query($settings_query);
-    $settings = $settings_result->fetch_assoc() ?? [];
+    // Printer settings for direct print (scoped to active store)
+    require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+    $settings = getStoreSettings($conn);
     // Use new printer type system for purchases
     $printer_type = $settings['printer_pembelian_type'] ?? 'small';
     $nama_printer = ($printer_type === 'small') ? ($settings['nama_printer_kecil'] ?? '') : ($settings['nama_printer_besar'] ?? '');

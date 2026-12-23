@@ -12,10 +12,13 @@ require_once dirname(__DIR__, 2) . '/app/root-php/migrate_smart_pricing.php';
 
 // Enforce access
 enforceMenuAccess($conn, 'smart_pricing');
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Ambil semua kategori aktif
 $categories = [];
-$catRes = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama ASC");
+$catRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY nama ASC");
 if ($catRes) {
     while ($c = $catRes->fetch_assoc()) {
         $categories[] = $c;
@@ -24,7 +27,7 @@ if ($catRes) {
 
 // Ambil semua level pelanggan aktif
 $levels = [];
-$lvlRes = $conn->query("SELECT id, kode, nama, is_default_umum, is_default_baru FROM level_pelanggan WHERE is_active = 1 ORDER BY urutan ASC, nama ASC");
+$lvlRes = $conn->query("SELECT id, kode, nama, is_default_umum, is_default_baru FROM level_pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY urutan ASC, nama ASC");
 if ($lvlRes) {
     while ($l = $lvlRes->fetch_assoc()) {
         $levels[] = $l;
@@ -42,8 +45,8 @@ $prodSql = "
            COUNT(hb.id) as total_rules
     FROM produk p
     LEFT JOIN kategori k ON p.kategori_id = k.id
-    LEFT JOIN harga_bertingkat hb ON hb.produk_id = p.id AND hb.is_active = 1
-    WHERE p.is_active = 1
+    LEFT JOIN harga_bertingkat hb ON hb.produk_id = p.id AND hb.tenant_id = p.tenant_id AND hb.store_id = p.store_id AND hb.is_active = 1
+    WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId} AND p.is_active = 1
 ";
 if ($filterCat > 0) {
     $prodSql .= " AND p.kategori_id = $filterCat";

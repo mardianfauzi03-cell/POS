@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
 require_once __DIR__ . '/../../helpers/image_upload_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 ensureProductPhotoColumn($conn);
@@ -39,6 +40,8 @@ function respondAddProductFail($message, $is_ajax) {
 }
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $tenantId = requireValidTenantContext($is_ajax);
+    $storeId = getCurrentStoreId();
     $kode = trim($_POST['kode']);
     $kode_bar = trim($_POST['barcode']); // Form uses 'barcode' but we save to 'kode_bar'
     $nama = trim($_POST['nama']);
@@ -98,10 +101,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     // Check if kode already exists
-    $check = $conn->query("SELECT id FROM produk WHERE kode = '" . $conn->real_escape_string($kode) . "'");
+    $stmtChkKode = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode = ? LIMIT 1");
+    $stmtChkKode->bind_param("iis", $tenantId, $storeId, $kode);
+    $stmtChkKode->execute();
+    $check = $stmtChkKode->get_result();
     if ($check && $check->num_rows > 0) {
+        $stmtChkKode->close();
         respondAddProductFail('Kode produk sudah ada. Gunakan kode yang berbeda.', $is_ajax);
     }
+    $stmtChkKode->close();
 
     // Ensure produk has kode_bar column
     $colKb = $conn->query("SHOW COLUMNS FROM produk LIKE 'kode_bar'");
@@ -111,10 +119,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     // Check if barcode (kode_bar) already exists (if provided)
     if (!empty($kode_bar)) {
-        $check = $conn->query("SELECT id FROM produk WHERE kode_bar = '" . $conn->real_escape_string($kode_bar) . "'");
+        $stmtChkBar = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode_bar = ? LIMIT 1");
+        $stmtChkBar->bind_param("iis", $tenantId, $storeId, $kode_bar);
+        $stmtChkBar->execute();
+        $check = $stmtChkBar->get_result();
         if ($check && $check->num_rows > 0) {
+            $stmtChkBar->close();
             respondAddProductFail('Barcode/kode_bar sudah ada. Gunakan nilai yang berbeda.', $is_ajax);
         }
+        $stmtChkBar->close();
     }
 
     // Ensure produk has kategori_id column
@@ -145,11 +158,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     if ($kategori_id > 0) {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, foto, harga_beli, harga_jual, stok, kategori_id, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssssddiissdidddsd", $kode, $kode_bar, $nama, $fotoPath, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
+        $stmt = $conn->prepare("INSERT INTO produk (tenant_id, store_id, kode, kode_bar, nama, foto, harga_beli, harga_jual, stok, kategori_id, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("iissssddiissdidddsd", $tenantId, $storeId, $kode, $kode_bar, $nama, $fotoPath, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
     } else {
-        $stmt = $conn->prepare("INSERT INTO produk (kode, kode_bar, nama, foto, harga_beli, harga_jual, stok, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssssddissdidddsd", $kode, $kode_bar, $nama, $fotoPath, $harga_beli, $harga_jual, $stok, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
+        $stmt = $conn->prepare("INSERT INTO produk (tenant_id, store_id, kode, kode_bar, nama, foto, harga_beli, harga_jual, stok, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("iissssddissdidddsd", $tenantId, $storeId, $kode, $kode_bar, $nama, $fotoPath, $harga_beli, $harga_jual, $stok, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
     }
     
     if ($stmt->execute()) {
@@ -161,9 +174,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $satuan_terkecil_barcode = isset($_POST['satuan_terkecil_barcode']) ? trim($_POST['satuan_terkecil_barcode']) : '';
         $satuan_terkecil_id = null;
         
-        // Check if satuan terkecil exists
-        $check_satuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?)");
-        $check_satuan->bind_param("s", $satuan_terkecil_nama);
+        // Check if satuan terkecil exists in active store
+        $check_satuan = $conn->prepare("SELECT id FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?)");
+        $check_satuan->bind_param("iis", $tenantId, $storeId, $satuan_terkecil_nama);
         $check_satuan->execute();
         $result_satuan = $check_satuan->get_result();
         
@@ -174,11 +187,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Create new satuan terkecil
                 $colCheckBerat = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
                 if ($colCheckBerat && $colCheckBerat->num_rows > 0) {
-                    $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
-                    $stmt_new_satuan->bind_param("s", $satuan_terkecil_nama);
+                    $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1, 1, 1)");
+                    $stmt_new_satuan->bind_param("iis", $tenantId, $storeId, $satuan_terkecil_nama);
                 } else {
-                    $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
-                    $stmt_new_satuan->bind_param("s", $satuan_terkecil_nama);
+                    $stmt_new_satuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, 1, 1)");
+                    $stmt_new_satuan->bind_param("iis", $tenantId, $storeId, $satuan_terkecil_nama);
                 }
                 if ($stmt_new_satuan->execute()) {
                     $satuan_terkecil_id = $conn->insert_id;
@@ -190,8 +203,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // Create produk_satuan for base unit (always default)
         if ($satuan_terkecil_id) {
             $base_konv = 1.0;
-            $stmt_base = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, ?)");
-            $stmt_base->bind_param("iidsd", $produk_id, $satuan_terkecil_id, $harga_jual, $satuan_terkecil_barcode, $base_konv);
+            $stmt_base = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, 1, ?, ?)");
+            $stmt_base->bind_param("iiiidsd", $tenantId, $storeId, $produk_id, $satuan_terkecil_id, $harga_jual, $satuan_terkecil_barcode, $base_konv);
             $stmt_base->execute();
             $stmt_base->close();
         }
@@ -208,9 +221,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $barcode_satuan = isset($satuan['barcode']) ? trim($satuan['barcode']) : '';
                     $is_default = intval($satuan['is_default']);
                     
-                    // Check if satuan exists
-                    $check_s = $conn->prepare("SELECT id, konversi FROM satuan WHERE LOWER(nama_satuan) = LOWER(?)");
-                    $check_s->bind_param("s", $nama_satuan);
+                    // Check if satuan exists in active store
+                    $check_s = $conn->prepare("SELECT id, konversi FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?)");
+                    $check_s->bind_param("iis", $tenantId, $storeId, $nama_satuan);
                     $check_s->execute();
                     $result_s = $check_s->get_result();
                     
@@ -226,11 +239,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         // Create new satuan with konversi (include berat_kg only if column exists)
                         $colCheckBerat2 = $conn->query("SHOW COLUMNS FROM satuan LIKE 'berat_kg'");
                         if ($colCheckBerat2 && $colCheckBerat2->num_rows > 0) {
-                            $stmt_s = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1)");
-                            $stmt_s->bind_param("sdd", $nama_satuan, $jumlah_konversi, $jumlah_konversi);
+                            $stmt_s = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, ?, ?, 1)");
+                            $stmt_s->bind_param("iisdd", $tenantId, $storeId, $nama_satuan, $jumlah_konversi, $jumlah_konversi);
                         } else {
-                            $stmt_s = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, ?, 1)");
-                            $stmt_s->bind_param("sd", $nama_satuan, $jumlah_konversi);
+                            $stmt_s = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, ?, 1)");
+                            $stmt_s->bind_param("iisd", $tenantId, $storeId, $nama_satuan, $jumlah_konversi);
                         }
                         if ($stmt_s->execute()) {
                             $satuan_id = $conn->insert_id;
@@ -241,8 +254,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     
                     // Insert into produk_satuan
                     if (isset($satuan_id)) {
-                        $stmt_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, ?)");
-                        $stmt_ps->bind_param("iidisd", $produk_id, $satuan_id, $harga_jual_satuan, $is_default, $barcode_satuan, $konv_override);
+                        $stmt_ps = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                        $stmt_ps->bind_param("iiiidisd", $tenantId, $storeId, $produk_id, $satuan_id, $harga_jual_satuan, $is_default, $barcode_satuan, $konv_override);
                         $stmt_ps->execute();
                         $stmt_ps->close();
                     }

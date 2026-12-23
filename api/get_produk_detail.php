@@ -8,6 +8,10 @@ if (!isset($_SESSION['loggedin'])) {
 
 header('Content-Type: application/json');
 require_once '../config/db.php';
+require_once '../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 try {
     $produk_id = intval($_GET['id'] ?? 0);
@@ -16,10 +20,10 @@ try {
         throw new Exception("ID produk tidak valid");
     }
     
-    // Get detail produk
-    $query = "SELECT id, nama, kode, stok, harga_jual, harga_beli, satuan_default FROM produk WHERE id = ?";
+    // Get detail produk in active store
+    $query = "SELECT id, nama, kode, stok, harga_jual, harga_beli, satuan_default FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt = $conn->prepare($query);
-    $stmt->bind_param("i", $produk_id);
+    $stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     
@@ -40,12 +44,12 @@ try {
     if ($default_name !== '') {
         $satuan_pref = "SELECT s.nama_satuan, COALESCE(ps.konversi_override, s.konversi) as konversi_aktif
                         FROM produk_satuan ps
-                        JOIN satuan s ON ps.satuan_id = s.id
-                        WHERE ps.produk_id = ? AND LOWER(s.nama_satuan) = LOWER(?)
+                        JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+                        WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ? AND LOWER(s.nama_satuan) = LOWER(?)
                         LIMIT 1";
         $pref_stmt = $conn->prepare($satuan_pref);
         if ($pref_stmt) {
-            $pref_stmt->bind_param("is", $produk_id, $default_name);
+            $pref_stmt->bind_param("iiis", $produk_id, $tenantId, $storeId, $default_name);
             $pref_stmt->execute();
             $pref_result = $pref_stmt->get_result();
             $satuan_row = $pref_result->fetch_assoc();
@@ -56,12 +60,12 @@ try {
     if (!$satuan_row) {
         $satuan_query = "SELECT s.nama_satuan, COALESCE(ps.konversi_override, s.konversi) as konversi_aktif
                          FROM produk_satuan ps 
-                         JOIN satuan s ON ps.satuan_id = s.id 
-                         WHERE ps.produk_id = ?
+                         JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+                         WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ?
                          ORDER BY ps.is_default DESC, COALESCE(ps.konversi_override, s.konversi) DESC, s.nama_satuan ASC
                          LIMIT 1";
         $satuan_stmt = $conn->prepare($satuan_query);
-        $satuan_stmt->bind_param("i", $produk_id);
+        $satuan_stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
         $satuan_stmt->execute();
         $satuan_result = $satuan_stmt->get_result();
         $satuan_row = $satuan_result->fetch_assoc();

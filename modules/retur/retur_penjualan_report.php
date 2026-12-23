@@ -7,9 +7,12 @@ if (!isset($_SESSION['loggedin'])) {
 require_once '../../config/db.php';
 require_once '../../helpers/menu_access_helper.php';
 require_once '../../helpers/log_helper.php';
+require_once '../../helpers/store_helper.php';
 
 // Enforce menu access
 enforceMenuAccess($conn, 'retur_penjualan');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Get parameters
 $date_from = $_GET['date_from'] ?? date('Y-m-01');
@@ -17,10 +20,9 @@ $date_to = $_GET['date_to'] ?? date('Y-m-d');
 $status_filter = $_GET['status'] ?? '';
 $alasan_filter = $_GET['alasan'] ?? '';
 
-// Get store settings
-$settings_result = $conn->query("SELECT nama_toko, alamat_toko, no_tlp_toko FROM pengaturan WHERE id = 1 LIMIT 1");
-$settings = $settings_result ? $settings_result->fetch_assoc() : [];
-$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+// Get store settings (scoped to active store)
+$settings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'Toko'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 
 // Build query
@@ -28,10 +30,10 @@ $sql = "SELECT r.*, u1.nama_pengguna as input_by, u2.nama_pengguna as approved_b
         FROM retur_penjualan r 
         LEFT JOIN pengguna u1 ON r.diinput_oleh = u1.id 
         LEFT JOIN pengguna u2 ON r.disetujui_oleh = u2.id 
-        WHERE DATE(r.tanggal_retur) BETWEEN ? AND ?";
+        WHERE r.tenant_id = ? AND r.store_id = ? AND DATE(r.tanggal_retur) BETWEEN ? AND ?";
 
-$params = [$date_from, $date_to];
-$types = 'ss';
+$params = [$tenantId, $storeId, $date_from, $date_to];
+$types = 'iis';
 
 if (!empty($status_filter)) {
     $sql .= " AND r.status = ?";

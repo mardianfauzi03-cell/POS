@@ -2,6 +2,7 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 ini_set('display_errors', 0);
 error_reporting(0);
@@ -26,16 +27,18 @@ if (($role !== 'admin' && $role !== 'manager') || !canUserAccessMenu($allowedMap
 }
 
 if (isset($_GET['id'])) {
+    $tenantId = requireValidTenantContext(true);
+    $storeId = getCurrentStoreId();
     $id = intval($_GET['id']);
     
         $sql = "SELECT la.id, la.deskripsi, la.tabel, la.tabel_id, la.dibuat_pada,
                  p.nama_pengguna, p.peran
              FROM log_aktivitas la 
              LEFT JOIN pengguna p ON la.pengguna_id = p.id 
-             WHERE la.id = ?";
+             WHERE la.id = ? AND la.tenant_id = ? AND la.store_id = ?";
     
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $id);
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     

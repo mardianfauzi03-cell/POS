@@ -6,6 +6,10 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Check menu access untuk purchases
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -55,12 +59,12 @@ $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.jumlah,
                                {$produk_select} AS produk, s.nama AS supplier, {$creator_select}
                         FROM pembelian p
                         LEFT JOIN produk pr ON pr.id = p.produk_id
-                        LEFT JOIN pemasok s ON s.id = p.pemasok_id
+                        LEFT JOIN pemasok s ON s.id = p.pemasok_id AND s.tenant_id = p.tenant_id AND s.store_id = p.store_id
                         {$creator_join}
-                        WHERE p.nomor_pembelian = ?
+                        WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
                         ORDER BY p.id ASC");
 if (!$stmt) { http_response_code(500); exit('DB error'); }
-$stmt->bind_param('s', $no_sj);
+$stmt->bind_param('sii', $no_sj, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 

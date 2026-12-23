@@ -9,6 +9,7 @@ if (!isset($_SESSION['loggedin'])) {
 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 // Check menu access untuk purchases
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -23,11 +24,13 @@ if ($role !== 'admin') {
 }
 
 try {
+    $tenantId = requireValidTenantContext(true);
+    $storeId = getCurrentStoreId();
     $today = date('Ymd');
     $prefix = 'SJ-' . $today . '-';
 
-    $stmt = $conn->prepare("SELECT nomor_pembelian FROM pembelian WHERE nomor_pembelian LIKE CONCAT(?, '%')");
-    $stmt->bind_param('s', $prefix);
+    $stmt = $conn->prepare("SELECT nomor_pembelian FROM pembelian WHERE tenant_id = ? AND store_id = ? AND nomor_pembelian LIKE CONCAT(?, '%')");
+    $stmt->bind_param('iis', $tenantId, $storeId, $prefix);
     $stmt->execute();
     $result = $stmt->get_result();
 

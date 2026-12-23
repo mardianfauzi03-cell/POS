@@ -6,25 +6,16 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
-$nama_toko = 'POS Toko Beras';
-$alamat_toko = '';
-if (isset($conn)) {
-    $nama_toko_query = "SELECT nama_toko, alamat_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-    $result = $conn->query($nama_toko_query);
-    if ($result && $result->num_rows > 0) {
-        $row = $result->fetch_assoc();
-        if (isset($row['nama_toko']) && $row['nama_toko'] !== '') {
-            $nama_toko = $row['nama_toko'];
-        }
-        if (isset($row['alamat_toko']) && $row['alamat_toko'] !== '') {
-            $alamat_toko = $row['alamat_toko'];
-        }
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
+$alamat_toko = (string)($storeSettings['alamat_toko'] ?? '');
 
 // Helper untuk cek kolom/tabel (agar kompatibel jika struktur berbeda)
 function table_exists($table_name) {
@@ -53,11 +44,11 @@ function format_qty_no_trailing($value) {
     return $formatted === '' ? '0' : $formatted;
 }
 
-// Get suppliers untuk dropdown
+// Get suppliers untuk dropdown (scoped to active store)
 $suppliers = [];
-$supplier_query = "SELECT id, nama FROM pemasok";
+$supplier_query = "SELECT id, nama FROM pemasok WHERE tenant_id = {$tenantId} AND store_id = {$storeId}";
 if (column_exists('pemasok', 'is_active')) {
-    $supplier_query .= " WHERE is_active = 1";
+    $supplier_query .= " AND is_active = 1";
 }
 $supplier_query .= " ORDER BY nama ASC";
 $supplier_result = $conn->query($supplier_query);
@@ -80,9 +71,9 @@ $po_detail_qty_expr = column_exists('po_barang_detail', 'jumlah_konversi')
     ? "COALESCE(NULLIF(d.jumlah_konversi, 0), d.jumlah)"
     : "d.jumlah";
 
-$po_where = [];
-$po_params = [];
-$po_types = '';
+$po_where = ["p.tenant_id = ?", "p.store_id = ?"];
+$po_params = [$tenantId, $storeId];
+$po_types = 'ii';
 
 if ($search_query !== '') {
     $po_where[] = "(p.nomor_po LIKE ? OR pm.nama LIKE ? OR p.keterangan LIKE ?)";

@@ -5,11 +5,15 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
 
-$start_date = $_GET['start_date'];
-$end_date = $_GET['end_date'];
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
+
+$start_date = $_GET['start_date'] ?? date('Y-m-d');
+$end_date = $_GET['end_date'] ?? date('Y-m-d');
 
 $sql = "SELECT s.id,
            s.total,
@@ -30,15 +34,18 @@ $sql = "SELECT s.id,
            s.jumlah as quantity,
            COALESCE(u.username, '') as kasir_name
     FROM penjualan s
-    LEFT JOIN produk p ON s.produk_id = p.id
+    LEFT JOIN produk p ON s.produk_id = p.id AND p.tenant_id = s.tenant_id AND p.store_id = s.store_id
     LEFT JOIN pengguna u ON s.kasir_id = u.id
-    WHERE DATE(s.tanggal_penjualan) BETWEEN '$start_date' AND '$end_date'
+    WHERE s.tenant_id = ? AND s.store_id = ? AND DATE(s.tanggal_penjualan) BETWEEN ? AND ?
     ORDER BY s.tanggal_penjualan DESC";
 
-$result = $conn->query($sql);
+$stmt = $conn->prepare($sql);
+$stmt->bind_param('iiss', $tenantId, $storeId, $start_date, $end_date);
+$stmt->execute();
+$result = $stmt->get_result();
 
 $transactions = [];
-if ($result->num_rows > 0) {
+if ($result && $result->num_rows > 0) {
     while($row = $result->fetch_assoc()) {
         // Normalisasi nilai yang diperlukan untuk tampilan
         $row['customer_name'] = $row['customer_name'] ?: 'umum';
@@ -50,6 +57,7 @@ if ($result->num_rows > 0) {
         $transactions[] = $row;
     }
 }
+$stmt->close();
 
 echo json_encode($transactions);
 ?>

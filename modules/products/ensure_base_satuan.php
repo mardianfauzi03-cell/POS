@@ -1,13 +1,20 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+if (!isset($_SESSION['loggedin'])) {
+    http_response_code(401);
+    exit('Unauthorized');
+}
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 echo "<h3>Memastikan Semua Produk Punya Satuan Terkecil di produk_satuan</h3>";
 echo "<table border='1' cellpadding='5' style='border-collapse: collapse; font-family: Arial; font-size: 12px;'>";
 echo "<tr><th>ID</th><th>Kode</th><th>Nama Produk</th><th>Satuan Default</th><th>Status</th></tr>";
 
-// Get all products
-$result = $conn->query("SELECT id, kode, nama, harga_jual, satuan_default, kode_bar FROM produk ORDER BY id");
+// Get all products for active store
+$result = $conn->query("SELECT id, kode, nama, harga_jual, satuan_default, kode_bar FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY id");
 
 $created = 0;
 $skipped = 0;
@@ -33,8 +40,8 @@ while ($product = $result->fetch_assoc()) {
         // First, get or create satuan_id for satuan_default
         $satuan_id = null;
         
-        $find_satuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) AND is_active = 1");
-        $find_satuan->bind_param("s", $satuan_default);
+        $find_satuan = $conn->prepare("SELECT id FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?) AND is_active = 1");
+        $find_satuan->bind_param("iis", $tenantId, $storeId, $satuan_default);
         $find_satuan->execute();
         $satuan_result = $find_satuan->get_result();
         
@@ -42,8 +49,8 @@ while ($product = $result->fetch_assoc()) {
             $satuan_id = $satuan_result->fetch_assoc()['id'];
         } else {
             // Create new satuan
-            $create_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
-            $create_satuan->bind_param("s", $satuan_default);
+            $create_satuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, 1, 1)");
+            $create_satuan->bind_param("iis", $tenantId, $storeId, $satuan_default);
             if ($create_satuan->execute()) {
                 $satuan_id = $create_satuan->insert_id;
             }
@@ -54,8 +61,8 @@ while ($product = $result->fetch_assoc()) {
         if ($satuan_id) {
             // Insert into produk_satuan as default
             $base_konv = 1.0;
-            $insert_ps = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, ?)");
-            $insert_ps->bind_param("iidsd", $produk_id, $satuan_id, $harga_jual, $kode_bar, $base_konv);
+            $insert_ps = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, 1, ?, ?)");
+            $insert_ps->bind_param("iiiidsd", $tenantId, $storeId, $produk_id, $satuan_id, $harga_jual, $kode_bar, $base_konv);
             
             if ($insert_ps->execute()) {
                 echo "<tr>";

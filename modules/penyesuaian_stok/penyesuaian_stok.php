@@ -18,6 +18,9 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 
 // Enforce menu access
 enforceMenuAccess($conn, 'stock_adjustment');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Check if user has admin or manager role
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
@@ -48,9 +51,9 @@ $filter_tanggal_mulai = isset($_GET['filter_tanggal_mulai']) ? trim($_GET['filte
 $filter_tanggal_akhir = isset($_GET['filter_tanggal_akhir']) ? trim($_GET['filter_tanggal_akhir']) : '';
 
 // Build query
-$where = "WHERE 1=1";
-$params = [];
-$types = "";
+$where = "WHERE so.tenant_id = ? AND so.store_id = ?";
+$params = [$tenantId, $storeId];
+$types = "ii";
 
 if (!empty($filter_status)) {
     $where .= " AND so.status = ?";
@@ -238,7 +241,7 @@ while ($row = $result->fetch_assoc()) {
                             <div class="stat-content">
                                 <h6>Draft</h6>
                                 <?php
-                                $draft_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE status = 'draft'";
+                                $draft_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND status = 'draft'";
                                 $draft_result = $conn->query($draft_sql);
                                 $draft_total = $draft_result->fetch_assoc()['total'] ?? 0;
                                 ?>
@@ -254,7 +257,7 @@ while ($row = $result->fetch_assoc()) {
                             <div class="stat-content">
                                 <h6>Dalam Proses</h6>
                                 <?php
-                                $proses_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE status = 'proses'";
+                                $proses_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND status = 'proses'";
                                 $proses_result = $conn->query($proses_sql);
                                 $proses_total = $proses_result->fetch_assoc()['total'] ?? 0;
                                 ?>
@@ -270,7 +273,7 @@ while ($row = $result->fetch_assoc()) {
                             <div class="stat-content">
                                 <h6>Selesai</h6>
                                 <?php
-                                $selesai_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE status = 'selesai'";
+                                $selesai_sql = "SELECT COUNT(*) as total FROM stok_opname WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND status = 'selesai'";
                                 $selesai_result = $conn->query($selesai_sql);
                                 $selesai_total = $selesai_result->fetch_assoc()['total'] ?? 0;
                                 ?>

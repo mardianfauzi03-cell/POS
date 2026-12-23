@@ -7,6 +7,10 @@ if (!isset($_SESSION['loggedin'])) {
 }
 
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 function column_exists($conn, $table_name, $column_name) {
     $table = $conn->real_escape_string($table_name);
@@ -35,13 +39,10 @@ if (empty($nomor_struk)) {
     exit;
 }
 
-$nomor_struk = $conn->real_escape_string($nomor_struk);
 $has_diskon_column = ensure_transaksi_detail_diskon_column($conn);
 $diskon_select = $has_diskon_column ? 'COALESCE(td.diskon, 0)' : '0';
 
 // Query untuk mengambil semua detail transaksi dengan nomor struk yang sama
-// Tidak perlu JOIN dengan penjualan karena dapat menyebabkan duplikasi
-// Metode pembayaran diambil dari salah satu row penjualan terpisah
 $query = "SELECT 
             td.nomor_struk,
             td.tanggal_transaksi,
@@ -55,19 +56,26 @@ $query = "SELECT
             {$diskon_select} as diskon,
             td.nama_pelanggan
             FROM transaksi_detail td
-            WHERE td.nomor_struk = '$nomor_struk'
+            WHERE td.nomor_struk = ? AND td.tenant_id = ? AND td.store_id = ?
             ORDER BY td.tanggal_transaksi ASC";
 
-$result = $conn->query($query);
+$stmtTd = $conn->prepare($query);
+$stmtTd->bind_param('sii', $nomor_struk, $tenantId, $storeId);
+$stmtTd->execute();
+$result = $stmtTd->get_result();
 
 if (!$result || $result->num_rows === 0) {
+    $stmtTd->close();
     echo json_encode(['error' => 'Struk tidak ditemukan']);
     exit;
 }
 
 // Get payment method, biaya ongkir, and diskon_transaksi separately to avoid join duplication
-$payment_query = "SELECT metode_pembayaran, biaya_ongkir, COALESCE(diskon_transaksi, 0) as diskon_transaksi FROM penjualan WHERE nomor_struk = '$nomor_struk' LIMIT 1";
-$payment_result = $conn->query($payment_query);
+$payment_query = "SELECT metode_pembayaran, biaya_ongkir, COALESCE(diskon_transaksi, 0) as diskon_transaksi FROM penjualan WHERE nomor_struk = ? AND tenant_id = ? AND store_id = ? LIMIT 1";
+$stmtPay = $conn->prepare($payment_query);
+$stmtPay->bind_param('sii', $nomor_struk, $tenantId, $storeId);
+$stmtPay->execute();
+$payment_result = $stmtPay->get_result();
 $payment_method = 'cash';
 $biaya_ongkir = 0;
 $diskon_transaksi = 0;
@@ -77,6 +85,7 @@ if ($payment_result && $payment_result->num_rows > 0) {
     $biaya_ongkir = floatval($payment_row['biaya_ongkir'] ?? 0);
     $diskon_transaksi = floatval($payment_row['diskon_transaksi'] ?? 0);
 }
+$stmtPay->close();
 
 // Fetch all items for this receipt
 $items = [];

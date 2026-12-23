@@ -6,8 +6,11 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once '../../../config/db.php';
 require_once '../../../helpers/menu_access_helper.php';
+require_once '../../../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 // Check menu access untuk retur penjualan
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -40,9 +43,9 @@ $stmt = $conn->prepare("SELECT
                             p.total
                         FROM penjualan p 
                         LEFT JOIN produk pd ON p.produk_id = pd.id 
-                        WHERE p.id = ? 
+                        WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? 
                         LIMIT 1");
-$stmt->bind_param('i', $id);
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 

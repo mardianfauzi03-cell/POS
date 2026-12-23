@@ -8,12 +8,16 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 if (isset($_GET['id'])) {
-    $id = $_GET['id'];
+    $id = intval($_GET['id']);
 
-    $stmt = $conn->prepare("SELECT harga_jual FROM produk WHERE id = ?");
-    $stmt->bind_param("i", $id);
+    $stmt = $conn->prepare("SELECT harga_jual FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
 

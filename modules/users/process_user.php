@@ -80,6 +80,18 @@ if (($_POST['action'] ?? '') === 'delete') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tenantId = requireValidTenantContext(false);
     $storeId = max(1, getCurrentStoreId());
+    $reqStoreId = isset($_POST['default_store_id']) ? (int)$_POST['default_store_id'] : 0;
+    if ($reqStoreId > 0) {
+        $chkSt = $conn->prepare("SELECT id FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1");
+        if ($chkSt) {
+            $chkSt->bind_param("ii", $reqStoreId, $tenantId);
+            $chkSt->execute();
+            if ($chkSt->get_result()->num_rows > 0) {
+                $storeId = $reqStoreId;
+            }
+            $chkSt->close();
+        }
+    }
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
     $username = trim((string)($_POST['username'] ?? ''));
     $rawRole = strtolower(trim((string)($_POST['role'] ?? 'user')));
@@ -105,13 +117,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Update existing user (hanya milik tenant ini)
         if (!empty($_POST['password'])) {
             $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ? WHERE id = ? AND tenant_id = ?";
+            $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sssiii", $username, $password, $role, $roleId, $id, $tenantId);
+            $stmt->bind_param("sssiiiii", $username, $password, $role, $roleId, $storeId, $storeId, $id, $tenantId);
         } else {
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ? WHERE id = ? AND tenant_id = ?";
+            $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("ssiii", $username, $role, $roleId, $id, $tenantId);
+            $stmt->bind_param("ssiiiii", $username, $role, $roleId, $storeId, $storeId, $id, $tenantId);
         }
     } else {
         // Insert new user

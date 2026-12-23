@@ -1,6 +1,16 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+if (!isset($_SESSION['loggedin'])) {
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 // Ensure barcode column exists in produk_satuan table
 try {
@@ -32,8 +42,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // If using old style with satuan_id
     if ($satuan_id > 0) {
         // Check if already exists
-        $check = $conn->prepare("SELECT id FROM produk_satuan WHERE produk_id=? AND satuan_id=?");
-        $check->bind_param("ii", $produk_id, $satuan_id);
+        $check = $conn->prepare("SELECT id FROM produk_satuan WHERE produk_id=? AND satuan_id=? AND tenant_id=? AND store_id=?");
+        $check->bind_param("iiii", $produk_id, $satuan_id, $tenantId, $storeId);
         $check->execute();
         $result = $check->get_result();
         
@@ -47,8 +57,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $is_default = 0;
 
         // Get main product barcode
-        $get_main = $conn->prepare("SELECT kode_bar FROM produk WHERE id=?");
-        $get_main->bind_param("i", $produk_id);
+        $get_main = $conn->prepare("SELECT kode_bar FROM produk WHERE id=? AND tenant_id=? AND store_id=?");
+        $get_main->bind_param("iii", $produk_id, $tenantId, $storeId);
         $get_main->execute();
         $result_main = $get_main->get_result();
         $main_barcode = '';
@@ -60,9 +70,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         // Generate barcode for conversion unit
         $unit_barcode = !empty($barcode) ? $barcode : ($main_barcode . '-' . $satuan_id);
+        $konv_override = null;
 
-        $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, barcode, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("iidsdi", $produk_id, $satuan_id, $harga_jual, $unit_barcode, $konv_override, $is_default);
+        $stmt = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, barcode, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("iiiidsdi", $tenantId, $storeId, $produk_id, $satuan_id, $harga_jual, $unit_barcode, $konv_override, $is_default);
         
         if ($stmt->execute()) {
             echo json_encode(['success' => true, 'message' => 'Satuan berhasil ditambahkan']);
@@ -74,8 +85,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // New style with nama_satuan and konversi
     else if (!empty($nama_satuan) && $konversi > 0) {
         // PENTING: Pastikan produk punya satuan terkecil (base unit) sebelum add konversi
-        $check_base = $conn->prepare("SELECT COUNT(*) as count FROM produk_satuan WHERE produk_id = ?");
-        $check_base->bind_param("i", $produk_id);
+        $check_base = $conn->prepare("SELECT COUNT(*) as count FROM produk_satuan WHERE produk_id = ? AND tenant_id = ? AND store_id = ?");
+        $check_base->bind_param("iii", $produk_id, $tenantId, $storeId);
         $check_base->execute();
         $base_result = $check_base->get_result();
         $base_count = $base_result->fetch_assoc()['count'];
@@ -83,8 +94,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         
         if ($base_count == 0) {
             // Produk belum punya satuan sama sekali, create base unit first
-            $get_product = $conn->prepare("SELECT satuan_default, harga_jual, kode_bar FROM produk WHERE id = ?");
-            $get_product->bind_param("i", $produk_id);
+            $get_product = $conn->prepare("SELECT satuan_default, harga_jual, kode_bar FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $get_product->bind_param("iii", $produk_id, $tenantId, $storeId);
             $get_product->execute();
             $product_result = $get_product->get_result();
             
@@ -95,8 +106,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $base_barcode = $product_data['kode_bar'] ?? '';
                 
                 // Get or create satuan_id for base unit
-                $find_base_satuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) AND is_active = 1");
-                $find_base_satuan->bind_param("s", $satuan_default);
+                $find_base_satuan = $conn->prepare("SELECT id FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?) AND is_active = 1");
+                $find_base_satuan->bind_param("iis", $tenantId, $storeId, $satuan_default);
                 $find_base_satuan->execute();
                 $base_satuan_result = $find_base_satuan->get_result();
                 
@@ -104,8 +115,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $base_satuan_id = $base_satuan_result->fetch_assoc()['id'];
                 } else {
                     // Create new base satuan
-                    $create_base = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
-                    $create_base->bind_param("s", $satuan_default);
+                    $create_base = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, 1, 1)");
+                    $create_base->bind_param("iis", $tenantId, $storeId, $satuan_default);
                     $create_base->execute();
                     $base_satuan_id = $create_base->insert_id;
                     $create_base->close();
@@ -114,8 +125,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 
                 // Insert base unit as default
                 $base_konv = 1.0;
-                $insert_base = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, ?)");
-                $insert_base->bind_param("iidsd", $produk_id, $base_satuan_id, $base_harga, $base_barcode, $base_konv);
+                $insert_base = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, 1, ?, ?)");
+                $insert_base->bind_param("iiiidsd", $tenantId, $storeId, $produk_id, $base_satuan_id, $base_harga, $base_barcode, $base_konv);
                 $insert_base->execute();
                 $insert_base->close();
             }
@@ -124,8 +135,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         
         // Now proceed with adding conversion unit
         // Check if satuan exists or create new one with konversi
-        $check = $conn->prepare("SELECT id, konversi FROM satuan WHERE LOWER(TRIM(nama_satuan))=LOWER(?) AND is_active=1");
-        $check->bind_param("s", $nama_satuan);
+        $check = $conn->prepare("SELECT id, konversi FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(TRIM(nama_satuan))=LOWER(?) AND is_active=1");
+        $check->bind_param("iis", $tenantId, $storeId, $nama_satuan);
         $check->execute();
         $result = $check->get_result();
         
@@ -139,8 +150,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
         } else {
             // Create new satuan with konversi
-            $insert_satuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, ?, 1)");
-            $insert_satuan->bind_param("sd", $nama_satuan, $konversi);
+            $insert_satuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, ?, 1)");
+            $insert_satuan->bind_param("iisd", $tenantId, $storeId, $nama_satuan, $konversi);
             if (!$insert_satuan->execute()) {
                 echo json_encode(['success' => false, 'message' => 'Gagal membuat satuan: ' . $insert_satuan->error]);
                 exit;
@@ -151,8 +162,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $check->close();
 
         // Check if satuan already linked to this product
-        $check_link = $conn->prepare("SELECT id FROM produk_satuan WHERE produk_id=? AND satuan_id=?");
-        $check_link->bind_param("ii", $produk_id, $satuan_id);
+        $check_link = $conn->prepare("SELECT id FROM produk_satuan WHERE produk_id=? AND satuan_id=? AND tenant_id=? AND store_id=?");
+        $check_link->bind_param("iiii", $produk_id, $satuan_id, $tenantId, $storeId);
         $check_link->execute();
         $result_link = $check_link->get_result();
         
@@ -166,8 +177,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $is_default = 0;
 
         // Get main product barcode
-        $get_main = $conn->prepare("SELECT kode_bar FROM produk WHERE id=?");
-        $get_main->bind_param("i", $produk_id);
+        $get_main = $conn->prepare("SELECT kode_bar FROM produk WHERE id=? AND tenant_id=? AND store_id=?");
+        $get_main->bind_param("iii", $produk_id, $tenantId, $storeId);
         $get_main->execute();
         $result_main = $get_main->get_result();
         $main_barcode = '';
@@ -185,8 +196,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 exit;
             }
             // Validasi barcode tidak sama dengan barcode satuan lain
-            $check_barcode = $conn->prepare("SELECT id FROM produk_satuan WHERE produk_id=? AND barcode=?");
-            $check_barcode->bind_param("is", $produk_id, $barcode);
+            $check_barcode = $conn->prepare("SELECT id FROM produk_satuan WHERE produk_id=? AND barcode=? AND tenant_id=? AND store_id=?");
+            $check_barcode->bind_param("isii", $produk_id, $barcode, $tenantId, $storeId);
             $check_barcode->execute();
             $result_barcode = $check_barcode->get_result();
             if ($result_barcode->num_rows > 0) {
@@ -201,8 +212,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $unit_barcode = $main_barcode . '-' . strtoupper(substr($nama_satuan, 0, 3)) . '-' . $satuan_id;
         }
 
-        $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, barcode, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("iidsdi", $produk_id, $satuan_id, $harga_jual, $unit_barcode, $konv_override, $is_default);
+        $stmt = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, barcode, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("iiiidsdi", $tenantId, $storeId, $produk_id, $satuan_id, $harga_jual, $unit_barcode, $konv_override, $is_default);
         
         if ($stmt->execute()) {
             echo json_encode(['success' => true, 'message' => 'Satuan berhasil ditambahkan']);

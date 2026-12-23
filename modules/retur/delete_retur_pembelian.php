@@ -6,8 +6,11 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once '../../config/db.php';
 require_once '../../helpers/log_helper.php';
+require_once '../../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $data = json_decode(file_get_contents('php://input'), true);
 $id = $data['id'] ?? null;
@@ -19,8 +22,8 @@ if (empty($id)) {
 }
 
 // Get retur details for logging
-$stmt = $conn->prepare("SELECT nomor_retur, total_retur FROM retur_pembelian WHERE id = ?");
-$stmt->bind_param('i', $id);
+$stmt = $conn->prepare("SELECT nomor_retur, total_retur FROM retur_pembelian WHERE id = ? AND tenant_id = ? AND store_id = ?");
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -33,8 +36,8 @@ $retur = $result->fetch_assoc();
 $stmt->close();
 
 // Delete retur
-$stmt = $conn->prepare("DELETE FROM retur_pembelian WHERE id = ?");
-$stmt->bind_param('i', $id);
+$stmt = $conn->prepare("DELETE FROM retur_pembelian WHERE id = ? AND tenant_id = ? AND store_id = ?");
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
 
 if ($stmt->execute()) {
     // Log activity

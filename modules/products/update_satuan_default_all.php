@@ -1,6 +1,13 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+if (!isset($_SESSION['loggedin'])) {
+    http_response_code(401);
+    exit('Unauthorized');
+}
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Ensure satuan_default column exists
 $col_check = $conn->query("SHOW COLUMNS FROM produk LIKE 'satuan_default'");
@@ -9,8 +16,8 @@ if (!$col_check || $col_check->num_rows === 0) {
     echo "✓ Kolom satuan_default berhasil ditambahkan<br>";
 }
 
-// Get all products
-$result = $conn->query("SELECT id, kode, nama, satuan_default FROM produk ORDER BY id");
+// Get all products for active store
+$result = $conn->query("SELECT id, kode, nama, satuan_default FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY id");
 
 $updated = 0;
 $skipped = 0;

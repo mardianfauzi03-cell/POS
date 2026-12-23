@@ -8,6 +8,9 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Pastikan tabel dan kolom yang diperlukan tersedia (sekali per sesi agar tidak membebani request AJAX)
 if (empty($_SESSION['_ps_schema_checked'])) {
@@ -47,8 +50,8 @@ if (empty($_SESSION['_ps_schema_checked'])) {
 if (isset($_GET['produk_id'])) {
     $produk_id = intval($_GET['produk_id']);
 
-    $prodStmt = $conn->prepare("SELECT satuan_default, harga_jual, kode_bar FROM produk WHERE id = ?");
-    $prodStmt->bind_param("i", $produk_id);
+    $prodStmt = $conn->prepare("SELECT satuan_default, harga_jual, kode_bar FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $prodStmt->bind_param("iii", $produk_id, $tenantId, $storeId);
     $prodStmt->execute();
     $prodRow = $prodStmt->get_result()->fetch_assoc() ?: [];
     $prodStmt->close();
@@ -60,12 +63,12 @@ if (isset($_GET['produk_id'])) {
                    COALESCE(ps.konversi_override, s.konversi, 1) AS konversi_aktif,
                    ps.harga_jual, ps.barcode, ps.is_default
             FROM produk_satuan ps
-            JOIN satuan s ON ps.satuan_id = s.id
-            WHERE ps.produk_id = ?
+            JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+            WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ?
             ORDER BY ps.is_default DESC, COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan ASC";
 
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $produk_id);
+    $stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
 

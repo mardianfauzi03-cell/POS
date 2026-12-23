@@ -50,13 +50,28 @@ set_exception_handler(function ($e) {
     pj_send(['success' => false, 'status' => 'failed', 'error' => 'Server print error: ' . $e->getMessage()], 500);
 });
 
-// Strict Authentication: Session login OR valid print_api_token
-$settings = $conn->query("SELECT * FROM pengaturan WHERE id = 1 LIMIT 1")->fetch_assoc() ?: [];
-$serverToken = (string)($settings['print_api_token'] ?? '');
-$headerToken = (string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? ''));
-
+// Strict Authentication: Session login OR valid print_api_token (per store)
+require_once __DIR__ . '/../helpers/store_helper.php';
 $isSessionAuthed = (!empty($_SESSION['loggedin']));
-$isTokenAuthed = ($serverToken !== '' && $headerToken !== '' && hash_equals($serverToken, $headerToken));
+$headerToken = (string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? ''));
+$isTokenAuthed = false;
+$settings = [];
+
+if ($isSessionAuthed) {
+    $settings = getStoreSettings($conn);
+} elseif ($headerToken !== '') {
+    $tokStmt = @$conn->prepare("SELECT * FROM pengaturan WHERE print_api_token = ? LIMIT 1");
+    if ($tokStmt) {
+        $tokStmt->bind_param('s', $headerToken);
+        $tokStmt->execute();
+        $tokRow = $tokStmt->get_result()->fetch_assoc();
+        $tokStmt->close();
+        if ($tokRow && hash_equals((string)$tokRow['print_api_token'], $headerToken)) {
+            $settings = $tokRow;
+            $isTokenAuthed = true;
+        }
+    }
+}
 
 if (!$isSessionAuthed && !$isTokenAuthed) {
     pj_send(['success' => false, 'error' => 'Unauthorized: Login atau token print tidak valid'], 401);

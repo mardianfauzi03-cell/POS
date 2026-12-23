@@ -8,10 +8,13 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 $po_id = intval($_GET['id'] ?? 0);
 if (!$po_id) {
@@ -19,13 +22,13 @@ if (!$po_id) {
     exit;
 }
 
-// Get PO data with creator identity
+// Get PO data with creator identity (scoped to active store)
 $query = "SELECT pb.*, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
           FROM po_barang pb
           LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
-          WHERE pb.id = ?";
+          WHERE pb.id = ? AND pb.tenant_id = ? AND pb.store_id = ?";
 $stmt = $conn->prepare($query);
-$stmt->bind_param("i", $po_id);
+$stmt->bind_param("iii", $po_id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 $po = $result->fetch_assoc();
@@ -54,9 +57,9 @@ while ($row = $detail_result->fetch_assoc()) {
 }
 
 // Get supplier name
-$supplier_query = "SELECT nama FROM pemasok WHERE id = ?";
+$supplier_query = "SELECT nama FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ?";
 $supplier_stmt = $conn->prepare($supplier_query);
-$supplier_stmt->bind_param("i", $po['supplier_id']);
+$supplier_stmt->bind_param("iii", $po['supplier_id'], $tenantId, $storeId);
 $supplier_stmt->execute();
 $supplier_result = $supplier_stmt->get_result();
 $supplier = $supplier_result->fetch_assoc();
@@ -81,15 +84,8 @@ foreach ($detail_items as $item) {
     $total_jumlah += $item['jumlah'] ?? 0;
 }
 
-$nama_toko = 'POS Toko Beras';
-$nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-$result_toko = $conn->query($nama_toko_query);
-if ($result_toko && $result_toko->num_rows > 0) {
-    $row = $result_toko->fetch_assoc();
-    if ($row['nama_toko']) {
-        $nama_toko = $row['nama_toko'];
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
 ?>
 <!DOCTYPE html>
 <html lang="en">

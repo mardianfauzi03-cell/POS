@@ -8,9 +8,12 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/bundle_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 enforceMenuAccess($conn, 'bundles');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 $q = trim((string)($_GET['q'] ?? ''));
 $statusFilter = $_GET['status'] ?? '';
@@ -22,7 +25,8 @@ $uAllRes = $conn->query("
            COALESCE(ps.konversi_override, s.konversi, 1) AS konversi,
            ps.harga_jual
     FROM produk_satuan ps
-    JOIN satuan s ON s.id = ps.satuan_id
+    JOIN satuan s ON s.id = ps.satuan_id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+    WHERE ps.tenant_id = {$tenantId} AND ps.store_id = {$storeId}
     ORDER BY ps.produk_id ASC, ps.is_default DESC, konversi ASC
 ");
 if ($uAllRes) {
@@ -45,7 +49,7 @@ $regularProducts = [];
 $regSql = "
     SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_beli, p.harga_jual, p.stok, p.satuan_default
     FROM produk p
-    WHERE (p.is_bundle = 0 OR p.is_bundle IS NULL) AND p.is_active = 1
+    WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId} AND (p.is_bundle = 0 OR p.is_bundle IS NULL) AND p.is_active = 1
     ORDER BY p.nama ASC
 ";
 $regRes = $conn->query($regSql);
@@ -68,7 +72,7 @@ if ($regRes) {
 }
 
 $categories = [];
-$catRes = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama ASC");
+$catRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY nama ASC");
 if ($catRes) {
     while ($c = $catRes->fetch_assoc()) {
         $categories[] = $c;
@@ -76,7 +80,7 @@ if ($catRes) {
 }
 
 // Fetch bundles
-$where = "WHERE p.is_bundle = 1";
+$where = "WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId} AND p.is_bundle = 1";
 $params = [];
 $types = '';
 if ($q !== '') {

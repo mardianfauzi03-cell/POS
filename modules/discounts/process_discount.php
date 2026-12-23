@@ -3,6 +3,7 @@ session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 // Pastikan migrasi tabel discounts & logo sudah jalan
 if (isset($conn)) {
@@ -16,6 +17,9 @@ if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
     echo json_encode(['status' => 'error', 'message' => 'Sesi login telah berakhir. Silakan login kembali.']);
     exit;
 }
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $managementActions = ['get_single', 'create', 'update', 'toggle_status', 'delete'];
@@ -46,12 +50,12 @@ try {
                        COALESCE(ps.konversi_override, s.konversi) as konversi, 
                        ps.harga_jual as satuan_harga, ps.is_default
                 FROM produk_satuan ps
-                JOIN satuan s ON ps.satuan_id = s.id
-                WHERE ps.produk_id = ?
+                JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+                WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ?
                 ORDER BY COALESCE(ps.konversi_override, s.konversi) ASC
             ");
             if ($unit_stmt) {
-                $unit_stmt->bind_param("i", $product_id);
+                $unit_stmt->bind_param("iii", $product_id, $tenantId, $storeId);
                 $unit_stmt->execute();
                 $unit_res = $unit_stmt->get_result();
                 while ($u = $unit_res->fetch_assoc()) {
@@ -79,11 +83,12 @@ try {
                 LEFT JOIN kategori k ON d.kategori_id = k.id
                 LEFT JOIN produk p ON d.produk_id = p.id
                 LEFT JOIN satuan s ON d.satuan_id = s.id
-                WHERE d.is_active = 1 
+                WHERE d.tenant_id = ? AND d.store_id = ?
+                  AND d.is_active = 1 
                   AND ? BETWEEN d.start_date AND d.end_date
                 ORDER BY d.cakupan ASC, d.nama_promo ASC
             ");
-            $stmt->bind_param("s", $today);
+            $stmt->bind_param("iis", $tenantId, $storeId, $today);
             $stmt->execute();
             $result = $stmt->get_result();
             $discounts = [];
@@ -114,9 +119,9 @@ try {
                 LEFT JOIN kategori k ON d.kategori_id = k.id
                 LEFT JOIN produk p ON d.produk_id = p.id
                 LEFT JOIN satuan s ON d.satuan_id = s.id
-                WHERE d.id = ?
+                WHERE d.id = ? AND d.tenant_id = ? AND d.store_id = ?
             ");
-            $stmt->bind_param("i", $id);
+            $stmt->bind_param("iii", $id, $tenantId, $storeId);
             $stmt->execute();
             $result = $stmt->get_result();
             $discount = $result->fetch_assoc();
@@ -182,17 +187,21 @@ try {
 
             $stmt = $conn->prepare("
                 INSERT INTO discounts (
+                    tenant_id, store_id,
                     nama_promo, jenis_metode, nilai_diskon, cakupan, 
                     kategori_id, produk_id, satuan_id, start_date, end_date, 
                     is_active, keterangan, created_at, updated_at
                 ) VALUES (
+                    ?, ?,
                     ?, ?, ?, ?, 
                     ?, ?, ?, ?, ?, 
                     ?, ?, NOW(), NOW()
                 )
             ");
             $stmt->bind_param(
-                "ssdssiissis",
+                "iisdssiissis",
+                $tenantId,
+                $storeId,
                 $nama_promo,
                 $jenis_metode,
                 $nilai_diskon,
@@ -280,10 +289,10 @@ try {
                     is_active = ?, 
                     keterangan = ?, 
                     updated_at = NOW()
-                WHERE id = ?
+                WHERE id = ? AND tenant_id = ? AND store_id = ?
             ");
             $stmt->bind_param(
-                "ssdssiissisi",
+                "ssdssiissisiii",
                 $nama_promo,
                 $jenis_metode,
                 $nilai_diskon,
@@ -295,7 +304,9 @@ try {
                 $end_date,
                 $is_active,
                 $keterangan,
-                $id
+                $id,
+                $tenantId,
+                $storeId
             );
             $stmt->execute();
             $stmt->close();
@@ -312,8 +323,8 @@ try {
                 throw new Exception('ID promo tidak valid.');
             }
 
-            $stmt = $conn->prepare("SELECT is_active FROM discounts WHERE id = ?");
-            $stmt->bind_param("i", $id);
+            $stmt = $conn->prepare("SELECT is_active FROM discounts WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $stmt->bind_param("iii", $id, $tenantId, $storeId);
             $stmt->execute();
             $result = $stmt->get_result();
             $row = $result->fetch_assoc();
@@ -324,8 +335,8 @@ try {
             }
 
             $new_status = ($row['is_active'] == 1) ? 0 : 1;
-            $update = $conn->prepare("UPDATE discounts SET is_active = ?, updated_at = NOW() WHERE id = ?");
-            $update->bind_param("ii", $new_status, $id);
+            $update = $conn->prepare("UPDATE discounts SET is_active = ?, updated_at = NOW() WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $update->bind_param("iiii", $new_status, $id, $tenantId, $storeId);
             $update->execute();
             $update->close();
 
@@ -342,8 +353,8 @@ try {
                 throw new Exception('ID promo tidak valid.');
             }
 
-            $stmt = $conn->prepare("DELETE FROM discounts WHERE id = ?");
-            $stmt->bind_param("i", $id);
+            $stmt = $conn->prepare("DELETE FROM discounts WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $stmt->bind_param("iii", $id, $tenantId, $storeId);
             $stmt->execute();
             $stmt->close();
 

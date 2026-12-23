@@ -2,6 +2,10 @@
 session_start();
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(isset($_POST['ps_id']) || isset($_POST['produk_id']) && !isset($_POST['action']));
+$storeId = getCurrentStoreId();
 
 // PASTIKAN TIDAK ADA OUTPUT SEBELUM HEADER
 // Set header ASAP untuk avoid output buffer issues
@@ -58,36 +62,36 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // Update harga_jual, barcode, dan konversi
         if ($konversi !== null) {
             if (!empty($barcode)) {
-                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, barcode = ?, konversi_override = ? WHERE id = ?");
+                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, barcode = ?, konversi_override = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmt) {
                     echo json_encode(['success' => false, 'message' => 'Prepare error: ' . $conn->error]);
                     exit;
                 }
-                $stmt->bind_param("isdi", $harga_jual, $barcode, $konversi, $ps_id);
+                $stmt->bind_param("isdiii", $harga_jual, $barcode, $konversi, $ps_id, $tenantId, $storeId);
             } else {
-                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = ? WHERE id = ?");
+                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmt) {
                     echo json_encode(['success' => false, 'message' => 'Prepare error: ' . $conn->error]);
                     exit;
                 }
-                $stmt->bind_param("idi", $harga_jual, $konversi, $ps_id);
+                $stmt->bind_param("idiii", $harga_jual, $konversi, $ps_id, $tenantId, $storeId);
             }
         } else {
             // Fallback: only update harga and barcode
             if (!empty($barcode)) {
-                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, barcode = ? WHERE id = ?");
+                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, barcode = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmt) {
                     echo json_encode(['success' => false, 'message' => 'Prepare error: ' . $conn->error]);
                     exit;
                 }
-                $stmt->bind_param("isi", $harga_jual, $barcode, $ps_id);
+                $stmt->bind_param("isiii", $harga_jual, $barcode, $ps_id, $tenantId, $storeId);
             } else {
-                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE id = ?");
+                $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmt) {
                     echo json_encode(['success' => false, 'message' => 'Prepare error: ' . $conn->error]);
                     exit;
                 }
-                $stmt->bind_param("ii", $harga_jual, $ps_id);
+                $stmt->bind_param("iiii", $harga_jual, $ps_id, $tenantId, $storeId);
             }
         }
         
@@ -112,12 +116,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
         
         // Update harga_jual for this satuan
-        $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE produk_id = ? AND satuan_id = ?");
+        $stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE produk_id = ? AND satuan_id = ? AND tenant_id = ? AND store_id = ?");
         if (!$stmt) {
             echo json_encode(['success' => false, 'message' => 'Prepare error: ' . $conn->error]);
             exit;
         }
-        $stmt->bind_param("iii", $harga_jual, $produk_id, $satuan_id);
+        $stmt->bind_param("iiiii", $harga_jual, $produk_id, $satuan_id, $tenantId, $storeId);
         
         if ($stmt->execute()) {
             echo json_encode(['success' => true, 'message' => 'Harga satuan berhasil diupdate']);
@@ -151,9 +155,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Cek konversi master satuan agar override hanya disimpan bila berbeda
             $konv_override = null;
             if ($konversi_input !== null) {
-                $stMaster = $conn->prepare("SELECT konversi FROM satuan WHERE id = ? LIMIT 1");
+                $stMaster = $conn->prepare("SELECT konversi FROM satuan WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
                 if ($stMaster) {
-                    $stMaster->bind_param("i", $satuan_id);
+                    $stMaster->bind_param("iii", $satuan_id, $tenantId, $storeId);
                     $stMaster->execute();
                     $mr = $stMaster->get_result()->fetch_assoc();
                     $stMaster->close();
@@ -166,8 +170,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 }
             }
 
-            $stmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, konversi_override) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE harga_jual=VALUES(harga_jual), konversi_override=VALUES(konversi_override), updated_at=CURRENT_TIMESTAMP");
-            $stmt->bind_param("iidd", $produk_id, $satuan_id, $harga_jual, $konv_override);
+            $stmt = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, konversi_override) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE harga_jual=VALUES(harga_jual), konversi_override=VALUES(konversi_override), updated_at=CURRENT_TIMESTAMP");
+            $stmt->bind_param("iiiidd", $tenantId, $storeId, $produk_id, $satuan_id, $harga_jual, $konv_override);
             
             if ($stmt->execute()) {
                 $_SESSION['alert'] = ['type' => 'success', 'message' => 'Harga & konversi satuan berhasil ditambahkan/diupdate'];
@@ -180,10 +184,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
     }
 } elseif (isset($_GET['action']) && $_GET['action'] == 'delete') {
-    $id = $_GET['id'];
+    $id = intval($_GET['id']);
 
-    $stmt = $conn->prepare("DELETE FROM produk_satuan WHERE id=?");
-    $stmt->bind_param("i", $id);
+    $stmt = $conn->prepare("DELETE FROM produk_satuan WHERE id=? AND tenant_id=? AND store_id=?");
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
     
     if ($stmt->execute()) {
         $_SESSION['alert'] = ['type' => 'success', 'message' => 'Harga satuan berhasil dihapus'];
@@ -194,28 +198,30 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     header("Location: multisatuan.php");
     exit;
 } elseif (isset($_GET['action']) && $_GET['action'] == 'set_default') {
-    $id = $_GET['id'];
+    $id = intval($_GET['id']);
 
     // First, get the produk_id for this unit
-    $stmt = $conn->prepare("SELECT produk_id FROM produk_satuan WHERE id=?");
-    $stmt->bind_param("i", $id);
+    $stmt = $conn->prepare("SELECT produk_id FROM produk_satuan WHERE id=? AND tenant_id=? AND store_id=?");
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     $row = $result->fetch_assoc();
-    $produk_id = $row['produk_id'];
+    $produk_id = (int)($row['produk_id'] ?? 0);
     $stmt->close();
 
-    // Reset all defaults for this product
-    $stmt = $conn->prepare("UPDATE produk_satuan SET is_default=0 WHERE produk_id=?");
-    $stmt->bind_param("i", $produk_id);
-    $stmt->execute();
-    $stmt->close();
+    if ($produk_id > 0) {
+        // Reset all defaults for this product
+        $stmt = $conn->prepare("UPDATE produk_satuan SET is_default=0 WHERE produk_id=? AND tenant_id=? AND store_id=?");
+        $stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
+        $stmt->execute();
+        $stmt->close();
 
-    // Set this one as default
-    $stmt = $conn->prepare("UPDATE produk_satuan SET is_default=1 WHERE id=?");
-    $stmt->bind_param("i", $id);
-    $stmt->execute();
-    $stmt->close();
+        // Set this one as default
+        $stmt = $conn->prepare("UPDATE produk_satuan SET is_default=1 WHERE id=? AND tenant_id=? AND store_id=?");
+        $stmt->bind_param("iii", $id, $tenantId, $storeId);
+        $stmt->execute();
+        $stmt->close();
+    }
 
     $_SESSION['alert'] = ['type' => 'success', 'message' => 'Satuan default berhasil diubah'];
     header("Location: multisatuan.php");

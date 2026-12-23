@@ -90,7 +90,9 @@ enforceMenuAccess($conn, 'products');
         <!-- Categories List / Table -->
         <?php
         $kategoriRows = [];
-        $sql = "SELECT * FROM kategori ORDER BY id DESC";
+        $tenantId = requireValidTenantContext(false);
+        $storeId = getCurrentStoreId();
+        $sql = "SELECT * FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY id DESC";
         $result = $conn->query($sql);
         if ($result) {
             while ($r = $result->fetch_assoc()) {

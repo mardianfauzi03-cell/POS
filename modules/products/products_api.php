@@ -11,14 +11,15 @@ if (!function_exists('queryPaginatedProducts')) {
         $sort = trim((string)($params['sort'] ?? 'terbaru'));
 
         $tenantId = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
-        $whereParts = ["p.tenant_id = ?"];
-        $types = 'i';
-        $bindVals = [$tenantId];
+        $storeId = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $whereParts = ["p.tenant_id = ?", "p.store_id = ?"];
+        $types = 'ii';
+        $bindVals = [$tenantId, $storeId];
         $needsKategoriJoinForCount = false;
 
         if ($q !== '') {
             $like = '%' . $q . '%';
-            $whereParts[] = "(p.kode LIKE ? OR p.kode_bar LIKE ? OR p.nama LIKE ? OR k.nama LIKE ? OR p.satuan_default LIKE ? OR EXISTS (SELECT 1 FROM produk_satuan ps_s JOIN satuan s_s ON ps_s.satuan_id = s_s.id WHERE ps_s.produk_id = p.id AND (ps_s.barcode LIKE ? OR s_s.nama_satuan LIKE ?)))";
+            $whereParts[] = "(p.kode LIKE ? OR p.kode_bar LIKE ? OR p.nama LIKE ? OR k.nama LIKE ? OR p.satuan_default LIKE ? OR EXISTS (SELECT 1 FROM produk_satuan ps_s JOIN satuan s_s ON ps_s.satuan_id = s_s.id WHERE ps_s.produk_id = p.id AND ps_s.tenant_id = p.tenant_id AND ps_s.store_id = p.store_id AND (ps_s.barcode LIKE ? OR s_s.nama_satuan LIKE ?)))";
             $types .= 'sssssss';
             array_push($bindVals, $like, $like, $like, $like, $like, $like, $like);
             $needsKategoriJoinForCount = true;
@@ -118,7 +119,7 @@ if (!function_exists('queryPaginatedProducts')) {
 
         $totalAll = $total;
         if ($whereSql !== '') {
-            $resAll = $conn->query("SELECT COUNT(*) AS cnt FROM produk WHERE tenant_id = " . (int)$tenantId);
+            $resAll = $conn->query("SELECT COUNT(*) AS cnt FROM produk WHERE tenant_id = " . (int)$tenantId . " AND store_id = " . (int)$storeId);
             if ($resAll && ($ra = $resAll->fetch_assoc())) {
                 $totalAll = (int)$ra['cnt'];
             }

@@ -12,6 +12,10 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 
 // Include database connection
 require_once dirname(__DIR__, 2) . '/config/db.php';
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 // Check if request is POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -36,8 +40,8 @@ if ($konversi <= 0) {
     $konversi = 1.0; // Default value if not provided or invalid
 }
 
-// Check if satuan already exists
-$check_query = "SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?)";
+// Check if satuan already exists in active store
+$check_query = "SELECT id FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?)";
 $stmt = $conn->prepare($check_query);
 
 if (!$stmt) {
@@ -46,7 +50,7 @@ if (!$stmt) {
     exit;
 }
 
-$stmt->bind_param('s', $nama_satuan);
+$stmt->bind_param('iis', $tenantId, $storeId, $nama_satuan);
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -60,7 +64,7 @@ if ($result->num_rows > 0) {
 $stmt->close();
 
 // Insert new satuan
-$insert_query = "INSERT INTO satuan (nama_satuan, konversi, deskripsi, is_active) VALUES (?, ?, ?, 1)";
+$insert_query = "INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, deskripsi, is_active) VALUES (?, ?, ?, ?, ?, 1)";
 $insert_stmt = $conn->prepare($insert_query);
 
 if (!$insert_stmt) {
@@ -69,7 +73,7 @@ if (!$insert_stmt) {
     exit;
 }
 
-$insert_stmt->bind_param('sds', $nama_satuan, $konversi, $deskripsi);
+$insert_stmt->bind_param('iisds', $tenantId, $storeId, $nama_satuan, $konversi, $deskripsi);
 
 if ($insert_stmt->execute()) {
     echo json_encode([

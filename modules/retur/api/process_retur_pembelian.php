@@ -72,12 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             continue;
         }
 
-        // Get purchase details
+        $tenantId = requireValidTenantContext(true);
+        $storeId = getCurrentStoreId();
+
+        // Get purchase details (scoped to active store)
         $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.produk_id, p.jumlah, p.biaya, p.total_biaya, p.pemasok_id, pd.nama as nama_produk, p.satuan_digunakan 
                                FROM pembelian p 
                                LEFT JOIN produk pd ON p.produk_id = pd.id 
-                               WHERE p.id = ? LIMIT 1");
-        $stmt->bind_param('i', $pembelian_id);
+                               WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? LIMIT 1");
+        $stmt->bind_param('iii', $pembelian_id, $tenantId, $storeId);
         $stmt->execute();
         $result = $stmt->get_result();
         
@@ -131,14 +134,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Generate nomor retur - format: RTB + YYYYMMDD + 4 digit sequential
         $today = date('Ymd');
-        $count_today = $conn->query("SELECT COUNT(*) as cnt FROM retur_pembelian WHERE DATE(tanggal_retur) = CURDATE()")->fetch_assoc()['cnt'] ?? 0;
+        $count_today = $conn->query("SELECT COUNT(*) as cnt FROM retur_pembelian WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND DATE(tanggal_retur) = CURDATE()")->fetch_assoc()['cnt'] ?? 0;
         $nomor_retur = 'RTB' . $today . str_pad($count_today + 1, 4, '0', STR_PAD_LEFT);
         
         // Insert new return
         $sql = "INSERT INTO retur_pembelian 
-                (nomor_retur, nomor_pembelian, tanggal_retur, pembelian_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan, 
+                (tenant_id, store_id, nomor_retur, nomor_pembelian, tanggal_retur, pembelian_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan, 
                  harga_satuan, total_retur, alasan_retur, keterangan, status, diinput_oleh) 
-                VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)";
+                VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)";
 
         $insert_stmt = $conn->prepare($sql);
         if (!$insert_stmt) {
@@ -149,7 +152,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $produk_id = (int)$purchase['produk_id'];
         $diinput_oleh = $user_id ? (int)$user_id : null;
         $insert_stmt->bind_param(
-            'ssiisiddssi',
+            'iissiisiddssi',
+            $tenantId,
+            $storeId,
             $nomor_retur,
             $purchase['nomor_pembelian'],
             $pembelian_id,

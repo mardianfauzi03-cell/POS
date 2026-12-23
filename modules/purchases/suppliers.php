@@ -9,6 +9,9 @@ require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'suppliers'
 enforceMenuAccess($conn, 'suppliers');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -73,7 +76,7 @@ enforceMenuAccess($conn, 'suppliers');
 
             <?php
             $supplierRows = [];
-            $sql = "SELECT * FROM pemasok ORDER BY dibuat_pada DESC";
+            $sql = "SELECT * FROM pemasok WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY dibuat_pada DESC";
             $result = $conn->query($sql);
             if ($result && $result->num_rows > 0) {
                 while ($r = $result->fetch_assoc()) {

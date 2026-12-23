@@ -110,7 +110,9 @@ try {
 
         <?php
         $satuanRows = [];
-        $sql = "SELECT * FROM satuan ORDER BY nama_satuan";
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        $sql = "SELECT * FROM satuan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama_satuan";
         $result = $conn->query($sql);
         if ($result) {
             while ($r = $result->fetch_assoc()) {
@@ -241,7 +243,7 @@ try {
                                 if ($colSatuan && $colSatuan->num_rows > 0) {
                                     $hasActiveSatuan = true;
                                 }
-                                $whereSatuan = $hasActiveSatuan ? "WHERE is_active = 1" : "";
+                                $whereSatuan = $hasActiveSatuan ? "WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1" : "WHERE tenant_id = {$tenantId} AND store_id = {$storeId}";
                                 $sql = "SELECT * FROM satuan $whereSatuan ORDER BY nama_satuan";
                                 if ($result = $conn->query($sql)) {
                                     while ($row = $result->fetch_assoc()) {
@@ -302,7 +304,7 @@ try {
                         <select class="form-select form-select-sm" id="msListSatuanFilter">
                             <option value="0">Semua Satuan</option>
                             <?php
-                            $satFilterRes = $conn->query("SELECT id, nama_satuan FROM satuan ORDER BY nama_satuan ASC");
+                            $satFilterRes = $conn->query("SELECT id, nama_satuan FROM satuan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama_satuan ASC");
                             if ($satFilterRes) {
                                 while ($sf = $satFilterRes->fetch_assoc()) {
                                     $sel = ($msInitialSatuan === (int)$sf['id']) ? 'selected' : '';

@@ -7,6 +7,10 @@ if (!isset($_SESSION['loggedin'])) {
 
 header('Content-Type: application/json');
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $po_id = intval($_GET['id'] ?? 0);
 if ($po_id <= 0) {
@@ -22,9 +26,9 @@ try {
                FROM po_barang pb
                LEFT JOIN pemasok pm ON pb.supplier_id = pm.id
                LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
-               WHERE pb.id = ? LIMIT 1";
+               WHERE pb.id = ? AND pb.tenant_id = ? AND pb.store_id = ? LIMIT 1";
     $stmt = $conn->prepare($get_po);
-    $stmt->bind_param("i", $po_id);
+    $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     $po_data = $result->fetch_assoc();

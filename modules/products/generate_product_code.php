@@ -12,15 +12,20 @@ if (!isset($_SESSION['loggedin'])) {
 }
 
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 try {
     $excludeId = isset($_GET['exclude_id']) ? (int)$_GET['exclude_id'] : 0;
 
     if ($excludeId > 0) {
-        $stmt = $conn->prepare("SELECT kode FROM produk WHERE id <> ? AND kode REGEXP '^BR[0-9]+$' ORDER BY CAST(SUBSTRING(kode, 3) AS UNSIGNED) DESC LIMIT 1");
-        $stmt->bind_param('i', $excludeId);
+        $stmt = $conn->prepare("SELECT kode FROM produk WHERE tenant_id = ? AND store_id = ? AND id <> ? AND kode REGEXP '^BR[0-9]+$' ORDER BY CAST(SUBSTRING(kode, 3) AS UNSIGNED) DESC LIMIT 1");
+        $stmt->bind_param('iii', $tenantId, $storeId, $excludeId);
     } else {
-        $stmt = $conn->prepare("SELECT kode FROM produk WHERE kode REGEXP '^BR[0-9]+$' ORDER BY CAST(SUBSTRING(kode, 3) AS UNSIGNED) DESC LIMIT 1");
+        $stmt = $conn->prepare("SELECT kode FROM produk WHERE tenant_id = ? AND store_id = ? AND kode REGEXP '^BR[0-9]+$' ORDER BY CAST(SUBSTRING(kode, 3) AS UNSIGNED) DESC LIMIT 1");
+        $stmt->bind_param('ii', $tenantId, $storeId);
     }
 
     if (!$stmt) {
@@ -47,11 +52,11 @@ try {
         $candidate = 'BR' . str_pad((string)$nextNumber, 3, '0', STR_PAD_LEFT);
 
         if ($excludeId > 0) {
-            $check = $conn->prepare("SELECT id FROM produk WHERE kode = ? AND id <> ? LIMIT 1");
-            $check->bind_param('si', $candidate, $excludeId);
+            $check = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode = ? AND id <> ? LIMIT 1");
+            $check->bind_param('iisi', $tenantId, $storeId, $candidate, $excludeId);
         } else {
-            $check = $conn->prepare("SELECT id FROM produk WHERE kode = ? LIMIT 1");
-            $check->bind_param('s', $candidate);
+            $check = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode = ? LIMIT 1");
+            $check->bind_param('iis', $tenantId, $storeId, $candidate);
         }
 
         $check->execute();

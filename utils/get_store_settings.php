@@ -1,32 +1,25 @@
 <?php
 session_start();
+header('Content-Type: application/json; charset=utf-8');
+
 if (!isset($_SESSION['loggedin'])) {
     http_response_code(401);
-    echo json_encode(['error' => 'Unauthorized']);
+    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit;
 }
 
-require_once dirname(__DIR__) . '/config/db.php';
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/store_helper.php';
 
-// Query untuk mengambil pengaturan toko
-$query = "SELECT nama_toko, alamat_toko, no_tlp_toko, footer_struk, mode_pembulatan 
-          FROM pengaturan 
-          WHERE id = 1";
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
+$settings = getStoreSettings($conn, $tenantId, $storeId);
 
-$result = $conn->query($query);
-
-if (!$result || $result->num_rows === 0) {
-    // Return default values
-    echo json_encode([
-        'nama_toko' => 'POS Toko Beras',
-        'alamat_toko' => '',
-        'no_tlp_toko' => '',
-        'footer_struk' => 'Terima Kasih Atas Kunjungannya',
-        'mode_pembulatan' => 'none'
-    ]);
-    exit;
-}
-
-$settings = $result->fetch_assoc();
-echo json_encode($settings);
-?>
+echo json_encode([
+    'success' => true,
+    'nama_toko' => $settings['nama_toko'] ?? 'Toko Baru',
+    'alamat_toko' => $settings['alamat_toko'] ?? '',
+    'no_tlp_toko' => $settings['no_tlp_toko'] ?? '',
+    'footer_struk' => $settings['footer_struk'] ?? '',
+    'mode_pembulatan' => $settings['mode_pembulatan'] ?? 'none'
+]);

@@ -3,20 +3,21 @@ session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
 require_once __DIR__ . '/../../helpers/image_upload_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 ensureProductPhotoColumn($conn);
 
-function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefault, float $hargaJual, string $barcode): bool
+function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefault, float $hargaJual, string $barcode, int $tenantId, int $storeId): bool
 {
     $satuanName = trim($satuanDefault) !== '' ? trim($satuanDefault) : 'pcs';
 
     $satuanId = null;
-    $findSatuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1");
+    $findSatuan = $conn->prepare("SELECT id FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?) LIMIT 1");
     if (!$findSatuan) {
         return false;
     }
-    $findSatuan->bind_param('s', $satuanName);
+    $findSatuan->bind_param('iis', $tenantId, $storeId, $satuanName);
     $findSatuan->execute();
     $findResult = $findSatuan->get_result();
     if ($findResult && $findResult->num_rows > 0) {
@@ -32,16 +33,16 @@ function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefa
         }
 
         if ($hasBeratKg) {
-            $insertSatuan = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
+            $insertSatuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1, 1, 1)");
         } else {
-            $insertSatuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
+            $insertSatuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, 1, 1)");
         }
 
         if (!$insertSatuan) {
             return false;
         }
 
-        $insertSatuan->bind_param('s', $satuanName);
+        $insertSatuan->bind_param('iis', $tenantId, $storeId, $satuanName);
         if (!$insertSatuan->execute()) {
             $insertSatuan->close();
             return false;
@@ -83,15 +84,15 @@ function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefa
     }
 
     if ($hasKonversiOverride) {
-        $upsertDefaultStmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, 1) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), konversi_override = 1, updated_at = CURRENT_TIMESTAMP");
+        $upsertDefaultStmt = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, 1, ?, 1) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), konversi_override = 1, updated_at = CURRENT_TIMESTAMP");
     } else {
-        $upsertDefaultStmt = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), updated_at = CURRENT_TIMESTAMP");
+        $upsertDefaultStmt = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), updated_at = CURRENT_TIMESTAMP");
     }
 
     if (!$upsertDefaultStmt) {
         return false;
     }
-    $upsertDefaultStmt->bind_param('iids', $produkId, $satuanId, $hargaJual, $barcode);
+    $upsertDefaultStmt->bind_param('iiiids', $tenantId, $storeId, $produkId, $satuanId, $hargaJual, $barcode);
     $upsertOk = $upsertDefaultStmt->execute();
     $upsertDefaultStmt->close();
     if (!$upsertOk) {
@@ -111,14 +112,22 @@ function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefa
 }
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $tenantId = requireValidTenantContext(false);
+    $storeId = getCurrentStoreId();
     $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
 
     // Ambil data lama untuk fallback (misal form lama tidak kirim kode/barcode) & foto lama
-    $stmtCurrent = $conn->prepare("SELECT kode, kode_bar, foto FROM produk WHERE id = ?");
-    $stmtCurrent->bind_param('i', $id);
+    $stmtCurrent = $conn->prepare("SELECT kode, kode_bar, foto FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmtCurrent->bind_param('iii', $id, $tenantId, $storeId);
     $stmtCurrent->execute();
     $current = $stmtCurrent->get_result()->fetch_assoc();
     $stmtCurrent->close();
+
+    if (!$current) {
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Produk tidak ditemukan atau bukan milik toko aktif.'];
+        header('Location: products.php');
+        exit;
+    }
 
     $kode = isset($_POST['kode']) ? trim($_POST['kode']) : ($current['kode'] ?? '');
     $name = isset($_POST['nama']) ? trim($_POST['nama']) : '';
@@ -196,14 +205,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     // Use prepared statement for security
-    $stmt = $conn->prepare("UPDATE produk SET kode = ?, nama = ?, foto = ?, kode_bar = ?, kategori_id = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ?, pajak_pembelian_mode = ?, pajak_pembelian_persen = ?, harga_beli_inklusif_pajak = ?, harga_modal_sebelum_pajak = ?, nominal_pajak_modal = ?, harga_modal_setelah_pajak = ?, pajak_penjualan_mode = ?, pajak_penjualan_persen = ? WHERE id = ?");
-    $stmt->bind_param("ssssiddissdidddsdi", $kode, $name, $newFoto, $barcode, $kategori_id, $cost_price, $price, $stock, $satuan_default, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen, $id);
+    $stmt = $conn->prepare("UPDATE produk SET kode = ?, nama = ?, foto = ?, kode_bar = ?, kategori_id = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ?, pajak_pembelian_mode = ?, pajak_pembelian_persen = ?, harga_beli_inklusif_pajak = ?, harga_modal_sebelum_pajak = ?, nominal_pajak_modal = ?, harga_modal_setelah_pajak = ?, pajak_penjualan_mode = ?, pajak_penjualan_persen = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param("ssssiddissdidddsdiii", $kode, $name, $newFoto, $barcode, $kategori_id, $cost_price, $price, $stock, $satuan_default, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen, $id, $tenantId, $storeId);
     
     if ($stmt->execute()) {
         if ($photoReplacedOrRemoved && $oldFoto !== '') {
             safeDeleteProductPhotoIfUnused($conn, $oldFoto, $id);
         }
-        $syncOk = syncDefaultSatuanProduk($conn, $id, $satuan_default, $price, $barcode);
+        $syncOk = syncDefaultSatuanProduk($conn, $id, $satuan_default, $price, $barcode, $tenantId, $storeId);
         if (!$syncOk) {
             $_SESSION['alert'] = [
                 'type' => 'danger',

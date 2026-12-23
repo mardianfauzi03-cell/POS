@@ -14,6 +14,9 @@ require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
 // Enforce menu access - izinkan jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
 enforceWritableLicense($conn, true);
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext($action === 'cancel');
+$storeId = getCurrentStoreId();
 
 function ensure_po_detail_columns($conn) {
     $table_check = $conn->query("SHOW TABLES LIKE 'po_barang_detail'");
@@ -81,9 +84,9 @@ try {
         $po_id = intval($_GET['id'] ?? 0);
         
         // Get PO data for logging
-        $get_po_query = "SELECT nomor_po, status FROM po_barang WHERE id = ?";
+        $get_po_query = "SELECT nomor_po, status FROM po_barang WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt = $conn->prepare($get_po_query);
-        $stmt->bind_param("i", $po_id);
+        $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
         $stmt->execute();
         $result = $stmt->get_result();
         $po_data = $result->fetch_assoc();
@@ -145,8 +148,8 @@ try {
         }
         $conn->begin_transaction();
         try {
-            $chk = $conn->prepare("SELECT id, nomor_po, status, total_harga FROM po_barang WHERE id = ? FOR UPDATE");
-            $chk->bind_param('i', $po_id);
+            $chk = $conn->prepare("SELECT id, nomor_po, status, total_harga FROM po_barang WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
+            $chk->bind_param('iii', $po_id, $tenantId, $storeId);
             $chk->execute();
             $po = $chk->get_result()->fetch_assoc();
             $chk->close();
@@ -154,8 +157,8 @@ try {
             if ($po['status'] === 'Cancelled') throw new Exception('PO #' . $po['nomor_po'] . ' sudah dibatalkan sebelumnya.');
             if ($po['status'] === 'Received') throw new Exception('PO #' . $po['nomor_po'] . ' sudah berstatus Received dan tidak dapat dibatalkan dari menu PO.');
 
-            $up = $conn->prepare("UPDATE po_barang SET status = 'Cancelled', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ?, diupdate_pada = NOW() WHERE id = ?");
-            $up->bind_param('issi', $auth['user_id'], $auth['display_name'], $reason, $po_id);
+            $up = $conn->prepare("UPDATE po_barang SET status = 'Cancelled', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ?, diupdate_pada = NOW() WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $up->bind_param('issiii', $auth['user_id'], $auth['display_name'], $reason, $po_id, $tenantId, $storeId);
             $up->execute();
             $up->close();
 
@@ -187,9 +190,9 @@ try {
             $dp = isset($_POST['dp']) ? (float)$_POST['dp'] : 0;
             
             // Get existing PO first for logging
-            $check_query = "SELECT nomor_po FROM po_barang WHERE id = ? AND status = 'Draft'";
+            $check_query = "SELECT nomor_po FROM po_barang WHERE id = ? AND tenant_id = ? AND store_id = ? AND status = 'Draft'";
             $stmt = $conn->prepare($check_query);
-            $stmt->bind_param("i", $po_id);
+            $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
             $stmt->execute();
             $result = $stmt->get_result();
             if ($result->num_rows === 0) {
@@ -222,9 +225,9 @@ try {
             }
             
             // Update PO header
-            $update_po = "UPDATE po_barang SET supplier_id = ?, tanggal_po = ?, total_harga = ?, keterangan = ?, biaya_sopir = ?, biaya_kuli = ?, dp = ? WHERE id = ?";
+            $update_po = "UPDATE po_barang SET supplier_id = ?, tanggal_po = ?, total_harga = ?, keterangan = ?, biaya_sopir = ?, biaya_kuli = ?, dp = ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
             $stmt = $conn->prepare($update_po);
-            $stmt->bind_param("isdsdddi", $supplier_id, $tanggal_po, $total_harga, $keterangan, $biaya_sopir, $biaya_kuli, $dp, $po_id);
+            $stmt->bind_param("isdsdddiii", $supplier_id, $tanggal_po, $total_harga, $keterangan, $biaya_sopir, $biaya_kuli, $dp, $po_id, $tenantId, $storeId);
             if (!$stmt->execute()) {
                 throw new Exception("Error mengupdate PO: " . $stmt->error);
             }
@@ -364,8 +367,8 @@ try {
         $tanggal_format = date('Ymd', strtotime($tanggal_po));
         $po_prefix = 'PO' . $tanggal_format;
         $like_po = $po_prefix . '%';
-        $max_stmt = $conn->prepare("SELECT MAX(nomor_po) AS max_no FROM po_barang WHERE nomor_po LIKE ? FOR UPDATE");
-        $max_stmt->bind_param("s", $like_po);
+        $max_stmt = $conn->prepare("SELECT MAX(nomor_po) AS max_no FROM po_barang WHERE tenant_id = ? AND store_id = ? AND nomor_po LIKE ? FOR UPDATE");
+        $max_stmt->bind_param("iis", $tenantId, $storeId, $like_po);
         $max_stmt->execute();
         $max_row = $max_stmt->get_result()->fetch_assoc();
         $max_stmt->close();
@@ -376,10 +379,10 @@ try {
         $nomor_po = $po_prefix . str_pad($next_seq, 4, '0', STR_PAD_LEFT);
         
         // Insert PO
-        $insert_po = "INSERT INTO po_barang (nomor_po, supplier_id, tanggal_po, total_harga, keterangan, dibuat_oleh, status, biaya_sopir, biaya_kuli, dp) 
-                      VALUES (?, ?, ?, ?, ?, ?, 'Draft', ?, ?, ?)";
+        $insert_po = "INSERT INTO po_barang (tenant_id, store_id, nomor_po, supplier_id, tanggal_po, total_harga, keterangan, dibuat_oleh, status, biaya_sopir, biaya_kuli, dp) 
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?, ?, ?)";
         $stmt = $conn->prepare($insert_po);
-        $stmt->bind_param("sisdsiddd", $nomor_po, $supplier_id, $tanggal_po, $total_harga, $keterangan, $user_id, $biaya_sopir, $biaya_kuli, $dp);
+        $stmt->bind_param("iisisdsiddd", $tenantId, $storeId, $nomor_po, $supplier_id, $tanggal_po, $total_harga, $keterangan, $user_id, $biaya_sopir, $biaya_kuli, $dp);
         if (!$stmt->execute()) {
             throw new Exception("Error menyimpan PO: " . $stmt->error);
         }

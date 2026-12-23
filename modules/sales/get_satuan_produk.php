@@ -1,5 +1,15 @@
 <?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    http_response_code(401);
+    echo json_encode(['error' => 'Unauthorized']);
+    exit;
+}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 // Ambil satuan yang tersedia untuk produk tertentu
 if (isset($_GET['produk_id'])) {
@@ -9,8 +19,8 @@ if (isset($_GET['produk_id'])) {
                    COALESCE(ps.konversi_override, s.konversi, 1) AS konversi,
                    ps.harga_jual, ps.is_default
             FROM produk_satuan ps
-            JOIN satuan s ON ps.satuan_id = s.id
-            WHERE ps.produk_id = ? AND ps.harga_jual > 0
+            JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+            WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ? AND ps.harga_jual > 0
             ORDER BY COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan ASC";
 
     $stmt = $conn->prepare($sql);
@@ -19,7 +29,7 @@ if (isset($_GET['produk_id'])) {
         exit;
     }
 
-    $stmt->bind_param("i", $produk_id);
+    $stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
 
@@ -52,10 +62,10 @@ if (isset($_GET['produk_id'])) {
 
     // Jika tidak ada satuan terkonfigurasi, gunakan harga dasar produk
     if (empty($satuan)) {
-        $produkSql = "SELECT id, harga_jual FROM produk WHERE id = ?";
+        $produkSql = "SELECT id, harga_jual FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $produkStmt = $conn->prepare($produkSql);
         if ($produkStmt) {
-            $produkStmt->bind_param("i", $produk_id);
+            $produkStmt->bind_param("iii", $produk_id, $tenantId, $storeId);
             $produkStmt->execute();
             $produkResult = $produkStmt->get_result();
 

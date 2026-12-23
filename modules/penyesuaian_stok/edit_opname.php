@@ -18,6 +18,9 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 
 // Enforce menu access
 enforceMenuAccess($conn, 'stock_adjustment');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Check if user has admin or manager role
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
@@ -33,9 +36,9 @@ if ($opname_id <= 0) {
 }
 
 // Get opname header
-$opname_sql = "SELECT * FROM stok_opname WHERE id = ?";
+$opname_sql = "SELECT * FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
 $opname_stmt = $conn->prepare($opname_sql);
-$opname_stmt->bind_param("i", $opname_id);
+$opname_stmt->bind_param("iii", $opname_id, $tenantId, $storeId);
 $opname_stmt->execute();
 $opname_result = $opname_stmt->get_result();
 $opname = $opname_result->fetch_assoc();
@@ -68,8 +71,8 @@ while ($row = $detail_result->fetch_assoc()) {
     $opname_details[] = $row;
 }
 
-// Get all products for selection
-$products_sql = "SELECT id, kode, kode_bar, nama, stok FROM produk ORDER BY nama ASC";
+// Get all products for selection in active store
+$products_sql = "SELECT id, kode, kode_bar, nama, stok FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama ASC";
 $products_result = $conn->query($products_sql);
 $all_products = [];
 while ($row = $products_result->fetch_assoc()) {

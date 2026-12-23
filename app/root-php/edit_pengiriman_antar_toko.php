@@ -6,9 +6,12 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'pengiriman_antar_toko'
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 $pengiriman_id = intval($_GET['id'] ?? 0);
 if (!$pengiriman_id) {
@@ -16,10 +19,10 @@ if (!$pengiriman_id) {
     exit;
 }
 
-// Get pengiriman data
-$query = "SELECT * FROM pengiriman_antar_toko WHERE id = ?";
+// Get pengiriman data (scoped to active tenant & store)
+$query = "SELECT * FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND (store_id = ? OR source_store_id = ?)";
 $stmt = $conn->prepare($query);
-$stmt->bind_param("i", $pengiriman_id);
+$stmt->bind_param("iiii", $pengiriman_id, $tenantId, $storeId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 $pengiriman = $result->fetch_assoc();
@@ -30,15 +33,8 @@ if (!$pengiriman || $pengiriman['status'] !== 'Draft') {
     exit;
 }
 
-$nama_toko = 'POS Toko Beras';
-$nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-$result_toko = $conn->query($nama_toko_query);
-if ($result_toko && $result_toko->num_rows > 0) {
-    $row = $result_toko->fetch_assoc();
-    if ($row['nama_toko']) {
-        $nama_toko = $row['nama_toko'];
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
 ?>
 <!DOCTYPE html>
 <html lang="en">

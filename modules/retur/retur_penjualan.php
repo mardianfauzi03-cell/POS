@@ -7,9 +7,12 @@ if (!isset($_SESSION['loggedin'])) {
 require_once '../../config/db.php';
 require_once '../../helpers/menu_access_helper.php';
 require_once '../../helpers/log_helper.php';
+require_once '../../helpers/store_helper.php';
 
 // Enforce menu access untuk retur penjualan
 enforceMenuAccess($conn, 'retur_penjualan');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Pastikan tabel retur_penjualan ada
 $checkTable = $conn->query("SHOW TABLES LIKE 'retur_penjualan'");
@@ -37,13 +40,12 @@ if ($checkTable->num_rows == 0) {
 $action = $_GET['action'] ?? '';
 $id = $_GET['id'] ?? null;
 
-// Get store settings
-$settings_result = $conn->query("SELECT nama_toko, alamat_toko, no_tlp_toko, footer_struk FROM pengaturan WHERE id = 1 LIMIT 1");
-$settings = $settings_result ? $settings_result->fetch_assoc() : [];
+// Get store settings (scoped to active store)
+$settings = getStoreSettings($conn, $tenantId, $storeId);
 
-// Get list of sales
+// Get list of sales for active store
 $sales_list = [];
-$sqlSales = "SELECT id, nomor_struk, tanggal_penjualan, nama_pelanggan, total FROM penjualan ORDER BY tanggal_penjualan DESC LIMIT 100";
+$sqlSales = "SELECT id, nomor_struk, tanggal_penjualan, nama_pelanggan, total FROM penjualan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY tanggal_penjualan DESC LIMIT 100";
 $resultSales = $conn->query($sqlSales);
 if ($resultSales) {
     while ($row = $resultSales->fetch_assoc()) {
@@ -54,8 +56,8 @@ if ($resultSales) {
 // Load existing return if editing
 $retur = null;
 if ($action === 'edit' && $id) {
-    $stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ?");
-    $stmt->bind_param('i', $id);
+    $stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param('iii', $id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     if ($result->num_rows > 0) {
@@ -76,16 +78,18 @@ $sqlReturns = "SELECT r.*, u1.nama_pengguna as input_by, u2.nama_pengguna as app
                FROM retur_penjualan r 
                LEFT JOIN pengguna u1 ON r.diinput_oleh = u1.id 
                LEFT JOIN pengguna u2 ON r.disetujui_oleh = u2.id 
-               WHERE 1=1";
+               WHERE r.tenant_id = ? AND r.store_id = ?";
 
-$params = [];
-$types = '';
+$params = [$tenantId, $storeId];
+$types = 'ii';
 
 if (!empty($search)) {
     $sqlReturns .= " AND (r.nomor_retur LIKE ? OR r.nomor_struk LIKE ? OR r.nama_produk LIKE ?)";
     $search_param = "%$search%";
-    $params = [$search_param, $search_param, $search_param];
-    $types = 'sss';
+    $params[] = $search_param;
+    $params[] = $search_param;
+    $params[] = $search_param;
+    $types .= 'sss';
 }
 
 if (!empty($status_filter)) {

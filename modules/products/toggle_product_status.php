@@ -26,12 +26,15 @@ try {
         $conn->query("ALTER TABLE produk ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER stok");
     }
 
-    $getStmt = $conn->prepare('SELECT id, kode, nama, is_active FROM produk WHERE id = ? LIMIT 1');
+    $tenantId = requireValidTenantContext(false);
+    $storeId = getCurrentStoreId();
+
+    $getStmt = $conn->prepare('SELECT id, kode, nama, is_active FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1');
     if (!$getStmt) {
         throw new Exception('Gagal menyiapkan query produk: ' . $conn->error);
     }
 
-    $getStmt->bind_param('i', $id);
+    $getStmt->bind_param('iii', $id, $tenantId, $storeId);
     $getStmt->execute();
     $result = $getStmt->get_result();
 
@@ -51,12 +54,12 @@ try {
         exit;
     }
 
-    $updateStmt = $conn->prepare('UPDATE produk SET is_active = ? WHERE id = ?');
+    $updateStmt = $conn->prepare('UPDATE produk SET is_active = ? WHERE id = ? AND tenant_id = ? AND store_id = ?');
     if (!$updateStmt) {
         throw new Exception('Gagal menyiapkan update status: ' . $conn->error);
     }
 
-    $updateStmt->bind_param('ii', $status, $id);
+    $updateStmt->bind_param('iiii', $status, $id, $tenantId, $storeId);
     if (!$updateStmt->execute()) {
         $updateStmt->close();
         throw new Exception('Gagal menyimpan status produk: ' . $updateStmt->error);

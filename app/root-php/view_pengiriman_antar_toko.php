@@ -8,10 +8,13 @@ require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 ensureCancelTransactionSchema($conn);
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'pengiriman_antar_toko'
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 $pengiriman_id = intval($_GET['id'] ?? 0);
 if (!$pengiriman_id) {
@@ -19,13 +22,13 @@ if (!$pengiriman_id) {
     exit;
 }
 
-// Get pengiriman data with creator identity
+// Get pengiriman data with creator identity (scoped to active tenant & store)
 $query = "SELECT pg.*, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
           FROM pengiriman_antar_toko pg
           LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id
-          WHERE pg.id = ?";
+          WHERE pg.id = ? AND pg.tenant_id = ? AND (pg.store_id = ? OR pg.source_store_id = ? OR pg.target_store_id = ?)";
 $stmt = $conn->prepare($query);
-$stmt->bind_param("i", $pengiriman_id);
+$stmt->bind_param("iiiii", $pengiriman_id, $tenantId, $storeId, $storeId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 $pengiriman = $result->fetch_assoc();
@@ -77,15 +80,8 @@ function extractKgFromName($productName) {
     return null;
 }
 
-$nama_toko = 'POS Toko Beras';
-$nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-$result_toko = $conn->query($nama_toko_query);
-if ($result_toko && $result_toko->num_rows > 0) {
-    $row = $result_toko->fetch_assoc();
-    if ($row['nama_toko']) {
-        $nama_toko = $row['nama_toko'];
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
 ?>
 <!DOCTYPE html>
 <html lang="en">

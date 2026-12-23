@@ -6,21 +6,15 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'laporan_pengiriman'
 enforceMenuAccess($conn, 'laporan_pengiriman');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
-$nama_toko = 'POS Toko Beras';
-if (isset($conn)) {
-    $nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-    $result = $conn->query($nama_toko_query);
-    if ($result && $result->num_rows > 0) {
-        $row = $result->fetch_assoc();
-        if (isset($row['nama_toko']) && $row['nama_toko'] !== '') {
-            $nama_toko = $row['nama_toko'];
-        }
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
 
 // Filter parameters
 $filter_type = $_GET['type'] ?? 'all'; // all, po, pengiriman
@@ -44,7 +38,7 @@ if ($filter_type === 'all' || $filter_type === 'po') {
                  FROM po_barang p
                  LEFT JOIN pemasok pm ON p.supplier_id = pm.id
                  LEFT JOIN po_barang_detail pd ON p.id = pd.po_id
-                 WHERE DATE(p.tanggal_po) BETWEEN ? AND ?";
+                 WHERE p.tenant_id = ? AND p.store_id = ? AND DATE(p.tanggal_po) BETWEEN ? AND ?";
     
     if ($filter_status) {
         $po_query .= " AND p.status = ?";
@@ -54,10 +48,10 @@ if ($filter_type === 'all' || $filter_type === 'po') {
     
     if ($filter_status) {
         $stmt = $conn->prepare($po_query);
-        $stmt->bind_param("sss", $filter_tanggal_dari, $filter_tanggal_sampai, $filter_status);
+        $stmt->bind_param("iisss", $tenantId, $storeId, $filter_tanggal_dari, $filter_tanggal_sampai, $filter_status);
     } else {
         $stmt = $conn->prepare($po_query);
-        $stmt->bind_param("ss", $filter_tanggal_dari, $filter_tanggal_sampai);
+        $stmt->bind_param("iiss", $tenantId, $storeId, $filter_tanggal_dari, $filter_tanggal_sampai);
     }
     
     $stmt->execute();
@@ -85,7 +79,7 @@ if ($filter_type === 'all' || $filter_type === 'pengiriman') {
                                 {$lps_cols}
                          FROM pengiriman_antar_toko p
                          LEFT JOIN pengiriman_antar_toko_detail pd ON p.id = pd.pengiriman_id
-                         WHERE DATE(p.tanggal_pengiriman) BETWEEN ? AND ?";
+                         WHERE p.tenant_id = ? AND (p.store_id = ? OR p.source_store_id = ? OR p.target_store_id = ?) AND DATE(p.tanggal_pengiriman) BETWEEN ? AND ?";
     
     if ($filter_status) {
         $pengiriman_query .= " AND p.status = ?";
@@ -95,10 +89,10 @@ if ($filter_type === 'all' || $filter_type === 'pengiriman') {
     
     if ($filter_status) {
         $stmt = $conn->prepare($pengiriman_query);
-        $stmt->bind_param("sss", $filter_tanggal_dari, $filter_tanggal_sampai, $filter_status);
+        $stmt->bind_param("iiiisss", $tenantId, $storeId, $storeId, $storeId, $filter_tanggal_dari, $filter_tanggal_sampai, $filter_status);
     } else {
         $stmt = $conn->prepare($pengiriman_query);
-        $stmt->bind_param("ss", $filter_tanggal_dari, $filter_tanggal_sampai);
+        $stmt->bind_param("iiiiss", $tenantId, $storeId, $storeId, $storeId, $filter_tanggal_dari, $filter_tanggal_sampai);
     }
     
     $stmt->execute();

@@ -6,8 +6,11 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once '../../../config/db.php';
 require_once '../../../helpers/menu_access_helper.php';
+require_once '../../../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 // Check menu access untuk retur penjualan
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -28,8 +31,8 @@ if (empty($id)) {
     exit;
 }
 
-$stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ? LIMIT 1");
-$stmt->bind_param('i', $id);
+$stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 

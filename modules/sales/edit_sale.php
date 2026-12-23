@@ -2,23 +2,32 @@
 session_start();
 if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; }
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 if (isset($_GET['id'])) {
-    $id = $_GET['id'];
-    $sql = "SELECT penjualan.*, produk.nama as product_name FROM penjualan JOIN produk ON penjualan.produk_id = produk.id WHERE penjualan.id = $id";
-    $result = $conn->query($sql);
-    if ($result->num_rows > 0) {
+    $id = intval($_GET['id']);
+    $sql = "SELECT penjualan.*, produk.nama as product_name FROM penjualan JOIN produk ON penjualan.produk_id = produk.id WHERE penjualan.id = ? AND penjualan.tenant_id = ? AND penjualan.store_id = ?";
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    if ($result && $result->num_rows > 0) {
         $row = $result->fetch_assoc();
     } else {
+        $stmt->close();
         echo "<script>alert('Penjualan tidak ditemukan'); window.location='../../sales.php';</script>";
         exit;
     }
+    $stmt->close();
 } else {
     header("Location: ../../sales.php");
     exit;
 }
 
-$products = $conn->query("SELECT * FROM produk");
+$products = $conn->query("SELECT * FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
 ?>
 
 <!DOCTYPE html>

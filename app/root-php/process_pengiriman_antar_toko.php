@@ -121,10 +121,13 @@ try {
         // Hapus pengiriman (batalkan pengiriman yang belum diterima)
         $pengiriman_id = intval($_GET['id'] ?? 0);
         
+        $tenantId = requireValidTenantContext(false);
+        $storeId = getCurrentStoreId();
+
         // Cek status pengiriman dan get data for logging
-        $check_query = "SELECT nomor_pengiriman, toko_asal, toko_tujuan, status FROM pengiriman_antar_toko WHERE id = ?";
+        $check_query = "SELECT nomor_pengiriman, toko_asal, toko_tujuan, status FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND (store_id = ? OR source_store_id = ?)";
         $stmt = prepare_or_throw($conn, $check_query, 'Cek status pengiriman');
-        $stmt->bind_param("i", $pengiriman_id);
+        $stmt->bind_param("iiii", $pengiriman_id, $tenantId, $storeId, $storeId);
         $stmt->execute();
         $result = $stmt->get_result();
         $pengiriman = $result->fetch_assoc();
@@ -186,8 +189,10 @@ try {
         }
         $conn->begin_transaction();
         try {
-            $chk = $conn->prepare("SELECT * FROM pengiriman_antar_toko WHERE id = ? FOR UPDATE");
-            $chk->bind_param('i', $pengiriman_id);
+            $tenantId = requireValidTenantContext(true);
+            $storeId = getCurrentStoreId();
+            $chk = $conn->prepare("SELECT * FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND (store_id = ? OR source_store_id = ?) FOR UPDATE");
+            $chk->bind_param('iiii', $pengiriman_id, $tenantId, $storeId, $storeId);
             $chk->execute();
             $deliv = $chk->get_result()->fetch_assoc();
             $chk->close();
@@ -343,11 +348,14 @@ try {
 
         $conn->begin_transaction();
 
-        // Validasi stok secara atomik dengan row locking (FOR UPDATE)
+            $tenantId = requireValidTenantContext(true);
+            $storeId = getCurrentStoreId();
+
+            // Validasi stok secara atomik dengan row locking (FOR UPDATE)
         $lockedProducts = [];
         foreach ($neededByProduct as $pid => $totalNeed) {
-            $stok_stmt = prepare_or_throw($conn, "SELECT id, nama, stok, harga_beli, harga_jual, COALESCE(satuan_default, 'pcs') AS satuan_default FROM produk WHERE id = ? FOR UPDATE", 'Lock stok produk');
-            $stok_stmt->bind_param("i", $pid);
+            $stok_stmt = prepare_or_throw($conn, "SELECT id, nama, stok, harga_beli, harga_jual, COALESCE(satuan_default, 'pcs') AS satuan_default FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE", 'Lock stok produk');
+            $stok_stmt->bind_param("iii", $pid, $tenantId, $storeId);
             $stok_stmt->execute();
             $produk_row = $stok_stmt->get_result()->fetch_assoc();
             $stok_stmt->close();
@@ -364,8 +372,8 @@ try {
         $tanggal_format = date('Ymd', strtotime($tanggal_pengiriman));
         $pgr_prefix = 'PGR' . $tanggal_format;
         $like_pgr = $pgr_prefix . '%';
-        $max_stmt = prepare_or_throw($conn, "SELECT MAX(nomor_pengiriman) AS max_no FROM pengiriman_antar_toko WHERE nomor_pengiriman LIKE ? FOR UPDATE", 'Hitung nomor pengiriman');
-        $max_stmt->bind_param("s", $like_pgr);
+        $max_stmt = prepare_or_throw($conn, "SELECT MAX(nomor_pengiriman) AS max_no FROM pengiriman_antar_toko WHERE tenant_id = ? AND nomor_pengiriman LIKE ? FOR UPDATE", 'Hitung nomor pengiriman');
+        $max_stmt->bind_param("is", $tenantId, $like_pgr);
         $max_stmt->execute();
         $max_row = $max_stmt->get_result()->fetch_assoc();
         $max_stmt->close();
@@ -378,16 +386,16 @@ try {
         // Insert pengiriman
         if ($has_price_shipping_cols) {
             $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
-                                 (nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, status) 
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
+                                 (tenant_id, store_id, source_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, status) 
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
             $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
-            $stmt->bind_param("ssssdsdsi", $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id);
+            $stmt->bind_param("iiissssdsdsi", $tenantId, $storeId, $storeId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id);
         } else {
             $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
-                                 (nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan, dibuat_oleh, status) 
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
+                                 (tenant_id, store_id, source_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan, dibuat_oleh, status) 
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
             $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
-            $stmt->bind_param("ssssdsi", $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $keterangan, $user_id);
+            $stmt->bind_param("iiissssdsi", $tenantId, $storeId, $storeId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $keterangan, $user_id);
         }
         if (!$stmt->execute()) {
             throw new Exception("Error menyimpan pengiriman: " . $stmt->error);

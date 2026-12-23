@@ -145,9 +145,10 @@ if (!function_exists('queryStockReportData')) {
         }
 
         $tenantId = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
-        $baseConds = ['p.tenant_id = ?'];
-        $baseTypes = 'i';
-        $baseArgs = [$tenantId];
+        $storeId = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1;
+        $baseConds = ['p.tenant_id = ?', 'p.store_id = ?'];
+        $baseTypes = 'ii';
+        $baseArgs = [$tenantId, $storeId];
 
         if ($hasActiveCol) {
             $baseConds[] = 'p.is_active = 1';

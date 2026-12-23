@@ -5,8 +5,11 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 require_once '../../../config/db.php';
+require_once '../../../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $type = $_GET['type'] ?? ''; // 'penjualan' or 'pembelian'
 $id = $_GET['id'] ?? '';
@@ -25,14 +28,14 @@ $items = [];
 
 if ($type === 'penjualan') {
     // For penjualan, get nomor_struk from ID, then fetch all items for that struk
-    $stmt_struk = $conn->prepare("SELECT nomor_struk FROM penjualan WHERE id = ? LIMIT 1");
+    $stmt_struk = $conn->prepare("SELECT nomor_struk FROM penjualan WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
     if (!$stmt_struk) {
         error_log("Prepare error in get_items_by_sj for nomor_struk query: " . $conn->error);
         echo json_encode(['items' => [], 'error' => 'Database prepare failed']);
         exit;
     }
     
-    $stmt_struk->bind_param('i', $id);
+    $stmt_struk->bind_param('iii', $id, $tenantId, $storeId);
     $stmt_struk->execute();
     $result_struk = $stmt_struk->get_result();
     $row_struk = $result_struk->fetch_assoc();
@@ -58,7 +61,7 @@ if ($type === 'penjualan') {
                 p.total as subtotal
             FROM penjualan p 
             LEFT JOIN produk pd ON p.produk_id = pd.id 
-            WHERE p.nomor_struk = ? 
+            WHERE p.nomor_struk = ? AND p.tenant_id = ? AND p.store_id = ? 
             ORDER BY p.id";
     
     $stmt = $conn->prepare($sql);
@@ -67,18 +70,18 @@ if ($type === 'penjualan') {
         echo json_encode(['items' => [], 'error' => 'Database prepare failed']);
         exit;
     }
-    $stmt->bind_param('s', $nomor_struk);
+    $stmt->bind_param('sii', $nomor_struk, $tenantId, $storeId);
 } else {
     // For pembelian, get all items for this purchase order (nomor_pembelian)
     // First, find the nomor_pembelian from the ID
-    $stmt_nomor = $conn->prepare("SELECT nomor_pembelian FROM pembelian WHERE id = ? LIMIT 1");
+    $stmt_nomor = $conn->prepare("SELECT nomor_pembelian FROM pembelian WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
     if (!$stmt_nomor) {
         error_log("Prepare error in get_items_by_sj for nomor_pembelian query: " . $conn->error);
         echo json_encode(['items' => [], 'error' => 'Database prepare failed']);
         exit;
     }
     
-    $stmt_nomor->bind_param('i', $id);
+    $stmt_nomor->bind_param('iii', $id, $tenantId, $storeId);
     $stmt_nomor->execute();
     $result_nomor = $stmt_nomor->get_result();
     $row_nomor = $result_nomor->fetch_assoc();
@@ -108,7 +111,7 @@ if ($type === 'penjualan') {
                 END as subtotal
             FROM pembelian p 
             LEFT JOIN produk pd ON p.produk_id = pd.id 
-            WHERE p.nomor_pembelian = ? 
+            WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ? 
             ORDER BY p.id";
     
     $stmt = $conn->prepare($sql);
@@ -117,7 +120,7 @@ if ($type === 'penjualan') {
         echo json_encode(['items' => [], 'error' => 'Database prepare failed']);
         exit;
     }
-    $stmt->bind_param('s', $nomor_pembelian);
+    $stmt->bind_param('sii', $nomor_pembelian, $tenantId, $storeId);
 }
 
 if (!$stmt->execute()) {

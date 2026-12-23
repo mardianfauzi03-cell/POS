@@ -6,20 +6,19 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/store_helper.php';
 enforceMenuAccess($conn, 'products');
 
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
+
 // Load store settings (read-only)
-$storeName = 'POS Toko Beras';
-$resSet = $conn->query("SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1");
-if ($resSet && $rowSet = $resSet->fetch_assoc()) {
-    if (!empty($rowSet['nama_toko'])) {
-        $storeName = $rowSet['nama_toko'];
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$storeName = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
 
 // Categories for filter
 $categories = [];
-$resCat = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama ASC");
+$resCat = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY nama ASC");
 if ($resCat) {
     while ($c = $resCat->fetch_assoc()) {
         $categories[] = $c;
@@ -31,7 +30,7 @@ $productsList = [];
 $resProd = $conn->query("
     SELECT p.id, p.kode, p.kode_bar, p.nama, p.harga_jual, p.satuan_default, p.kategori_id, p.stok
     FROM produk p
-    WHERE COALESCE(p.is_active, 1) = 1
+    WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId} AND COALESCE(p.is_active, 1) = 1
     ORDER BY p.nama ASC
 ");
 if ($resProd) {
@@ -45,7 +44,8 @@ if ($resProd) {
 $resUnits = $conn->query("
     SELECT ps.produk_id, s.nama_satuan, COALESCE(ps.konversi_override, s.konversi) AS konversi, ps.harga_jual, ps.is_default
     FROM produk_satuan ps
-    JOIN satuan s ON ps.satuan_id = s.id
+    JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+    WHERE ps.tenant_id = {$tenantId} AND ps.store_id = {$storeId}
     ORDER BY ps.is_default DESC, COALESCE(ps.konversi_override, s.konversi) ASC, s.nama_satuan ASC
 ");
 if ($resUnits) {

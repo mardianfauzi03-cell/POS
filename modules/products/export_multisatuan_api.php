@@ -14,13 +14,14 @@ enforceMenuAccess($conn, 'products');
 
 try {
     $expTid = (int)getCurrentTenantId();
-    // Master Satuan (scoped to tenant)
+    $expSid = (int)getCurrentStoreId();
+    // Master Satuan (scoped to tenant + store)
     $satuanList = [];
     $resSat = $conn->query("
         SELECT s.*,
-               (SELECT COUNT(*) FROM produk_satuan ps WHERE ps.satuan_id = s.id AND ps.tenant_id = s.tenant_id) AS used_in_products
+               (SELECT COUNT(*) FROM produk_satuan ps WHERE ps.satuan_id = s.id AND ps.tenant_id = s.tenant_id AND ps.store_id = s.store_id) AS used_in_products
         FROM satuan s
-        WHERE s.tenant_id = $expTid
+        WHERE s.tenant_id = $expTid AND s.store_id = $expSid
         ORDER BY s.nama_satuan ASC
     ");
     if ($resSat) {
@@ -31,10 +32,10 @@ try {
             $nama = (string)$row['nama_satuan'];
             $txCount = 0;
             $checks = [
-                "SELECT COUNT(*) AS c FROM transaksi_detail WHERE LOWER(satuan_digunakan) = LOWER(?)",
-                "SELECT COUNT(*) AS c FROM pembelian WHERE LOWER(satuan_digunakan) = LOWER(?)",
-                "SELECT COUNT(*) AS c FROM po_barang_detail WHERE LOWER(satuan) = LOWER(?)",
-                "SELECT COUNT(*) AS c FROM pengiriman_antar_toko_detail WHERE LOWER(satuan) = LOWER(?)"
+                "SELECT COUNT(*) AS c FROM transaksi_detail WHERE tenant_id = $expTid AND store_id = $expSid AND LOWER(satuan_digunakan) = LOWER(?)",
+                "SELECT COUNT(*) AS c FROM pembelian WHERE tenant_id = $expTid AND store_id = $expSid AND LOWER(satuan_digunakan) = LOWER(?)",
+                "SELECT COUNT(*) AS c FROM po_barang_detail d JOIN po_barang pb ON pb.id = d.po_id WHERE pb.tenant_id = $expTid AND pb.store_id = $expSid AND LOWER(d.satuan) = LOWER(?)",
+                "SELECT COUNT(*) AS c FROM pengiriman_antar_toko_detail d JOIN pengiriman_antar_toko p ON p.id = d.pengiriman_id WHERE p.tenant_id = $expTid AND p.store_id = $expSid AND LOWER(d.satuan) = LOWER(?)"
             ];
             foreach ($checks as $q) {
                 $st = @$conn->prepare($q);
@@ -77,9 +78,9 @@ try {
                ps.harga_jual,
                ps.is_default
         FROM produk_satuan ps
-        JOIN produk p ON ps.produk_id = p.id AND p.tenant_id = $expTid
-        JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = $expTid
-        WHERE ps.tenant_id = $expTid
+        JOIN produk p ON ps.produk_id = p.id AND p.tenant_id = $expTid AND p.store_id = $expSid
+        JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = $expTid AND s.store_id = $expSid
+        WHERE ps.tenant_id = $expTid AND ps.store_id = $expSid
         ORDER BY p.nama ASC, COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan ASC
     ");
     if ($resPu) {

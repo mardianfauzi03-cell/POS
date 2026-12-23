@@ -19,11 +19,13 @@ if (isset($_GET['id']) || isset($_POST['id'])) {
         exit;
     }
     
+    $tenantId = requireValidTenantContext(false);
+    $storeId = getCurrentStoreId();
     $id = intval($_POST['id'] ?? $_GET['id']);
     
     // Check apakah produk masih digunakan di produk_satuan
-    $checkStmt = $conn->prepare("SELECT COUNT(*) as total FROM produk_satuan WHERE produk_id = ?");
-    $checkStmt->bind_param("i", $id);
+    $checkStmt = $conn->prepare("SELECT COUNT(*) as total FROM produk_satuan WHERE produk_id = ? AND tenant_id = ? AND store_id = ?");
+    $checkStmt->bind_param("iii", $id, $tenantId, $storeId);
     $checkStmt->execute();
     $checkResult = $checkStmt->get_result();
     $checkRow = $checkResult->fetch_assoc();
@@ -35,8 +37,8 @@ if (isset($_GET['id']) || isset($_POST['id'])) {
     }
     
     // Check apakah produk masih digunakan di penjualan
-    $checkSalesStmt = $conn->prepare("SELECT COUNT(*) as total FROM penjualan WHERE produk_id = ?");
-    $checkSalesStmt->bind_param("i", $id);
+    $checkSalesStmt = $conn->prepare("SELECT COUNT(*) as total FROM penjualan WHERE produk_id = ? AND tenant_id = ? AND store_id = ?");
+    $checkSalesStmt->bind_param("iii", $id, $tenantId, $storeId);
     $checkSalesStmt->execute();
     $checkSalesResult = $checkSalesStmt->get_result();
     $checkSalesRow = $checkSalesResult->fetch_assoc();
@@ -48,8 +50,8 @@ if (isset($_GET['id']) || isset($_POST['id'])) {
     }
     
     // Check apakah produk masih digunakan di pembelian
-    $checkPurchasesStmt = $conn->prepare("SELECT COUNT(*) as total FROM pembelian WHERE produk_id = ?");
-    $checkPurchasesStmt->bind_param("i", $id);
+    $checkPurchasesStmt = $conn->prepare("SELECT COUNT(*) as total FROM pembelian WHERE produk_id = ? AND tenant_id = ? AND store_id = ?");
+    $checkPurchasesStmt->bind_param("iii", $id, $tenantId, $storeId);
     $checkPurchasesStmt->execute();
     $checkPurchasesResult = $checkPurchasesStmt->get_result();
     $checkPurchasesRow = $checkPurchasesResult->fetch_assoc();
@@ -62,15 +64,15 @@ if (isset($_GET['id']) || isset($_POST['id'])) {
     
     // Hapus produk (aman sekarang)
     // Get product details BEFORE deleting for logging
-    $getStmt = $conn->prepare("SELECT kode, nama FROM produk WHERE id = ?");
-    $getStmt->bind_param("i", $id);
+    $getStmt = $conn->prepare("SELECT kode, nama FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $getStmt->bind_param("iii", $id, $tenantId, $storeId);
     $getStmt->execute();
     $getResult = $getStmt->get_result();
     $prod = $getResult->fetch_assoc();
     $getStmt->close();
     
-    $stmt = $conn->prepare("DELETE FROM produk WHERE id = ?");
-    $stmt->bind_param("i", $id);
+    $stmt = $conn->prepare("DELETE FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
     
     if ($stmt->execute()) {
         // Check if any rows were actually deleted

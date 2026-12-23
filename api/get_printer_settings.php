@@ -8,18 +8,13 @@ if (!isset($_SESSION['loggedin'])) {
 header('Content-Type: application/json');
 
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/store_helper.php';
 
 try {
-    // Get printer settings from pengaturan table
-    $query = "SELECT nama_printer_laporan, printer_laporan, auto_cut_thermal FROM pengaturan WHERE id = 1 LIMIT 1";
-    $result = $conn->query($query);
-    
-    if (!$result || $result->num_rows === 0) {
-        throw new Exception("Pengaturan printer tidak ditemukan");
-    }
-    
-    $settings = $result->fetch_assoc();
-    
+    $tenantId = requireValidTenantContext(true);
+    $storeId = getCurrentStoreId();
+    $settings = getStoreSettings($conn, $tenantId, $storeId);
+
     echo json_encode([
         'success' => true,
         'printer_name' => $settings['nama_printer_laporan'] ?? '',
@@ -33,4 +28,3 @@ try {
         'error' => $e->getMessage()
     ]);
 }
-?>

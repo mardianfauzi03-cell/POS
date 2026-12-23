@@ -7,6 +7,10 @@ if (!isset($_SESSION['loggedin'])) {
 
 header('Content-Type: application/json');
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $pengiriman_id = intval($_GET['id'] ?? 0);
 if ($pengiriman_id <= 0) {
@@ -28,9 +32,9 @@ try {
                              COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
                       FROM pengiriman_antar_toko pg
                       LEFT JOIN pengguna u ON pg.dibuat_oleh = u.id
-                      WHERE pg.id = ? LIMIT 1";
+                      WHERE pg.id = ? AND pg.tenant_id = ? AND (pg.store_id = ? OR pg.source_store_id = ? OR pg.target_store_id = ?) LIMIT 1";
     $stmt = $conn->prepare($get_pengiriman);
-    $stmt->bind_param("i", $pengiriman_id);
+    $stmt->bind_param("iiiii", $pengiriman_id, $tenantId, $storeId, $storeId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     $pengiriman_data = $result->fetch_assoc();

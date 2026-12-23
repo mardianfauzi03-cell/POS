@@ -65,8 +65,9 @@ try {
     $selectSql = implode(', ', $selectParts);
 
     $tenantId = (int)getCurrentTenantId();
+    $storeId = (int)getCurrentStoreId();
     if (!$isPaged) {
-        $whereLegacy = 'WHERE p.tenant_id = ' . $tenantId . ($hasActiveCol ? ' AND COALESCE(p.is_active, 1) = 1' : '');
+        $whereLegacy = 'WHERE p.tenant_id = ' . $tenantId . ' AND p.store_id = ' . $storeId . ($hasActiveCol ? ' AND COALESCE(p.is_active, 1) = 1' : '');
         $query = "SELECT {$selectSql} FROM produk p {$whereLegacy} ORDER BY p.nama ASC, p.id ASC";
         $result = $conn->query($query);
         if (!$result) {
@@ -99,9 +100,9 @@ try {
     if ($limit > 100) $limit = 100;
     $offset = max(0, intval($_GET['offset'] ?? 0));
 
-    $conds = ['p.tenant_id = ?'];
-    $types = 'i';
-    $args = [$tenantId];
+    $conds = ['p.tenant_id = ?', 'p.store_id = ?'];
+    $types = 'ii';
+    $args = [$tenantId, $storeId];
 
     if ($hasActiveCol) {
         $conds[] = 'COALESCE(p.is_active, 1) = 1';

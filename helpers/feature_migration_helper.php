@@ -44,17 +44,18 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
         $addColumnIfMissing('pengaturan', 'lan_printer_port', 'INT NOT NULL DEFAULT 9100');
         $addColumnIfMissing('pengaturan', 'print_api_token', 'VARCHAR(64) NULL DEFAULT NULL');
 
-        // Ensure print_api_token exists on row id=1
-        $tokRes = @$conn->query("SELECT id, print_api_token FROM pengaturan WHERE id = 1 LIMIT 1");
-        if ($tokRes && ($tokRow = $tokRes->fetch_assoc())) {
-            if (empty($tokRow['print_api_token'])) {
-                $token = bin2hex(random_bytes(16));
-                $stmt = $conn->prepare("UPDATE pengaturan SET print_api_token = ? WHERE id = 1");
-                if ($stmt) {
-                    $stmt->bind_param('s', $token);
+        // Ensure print_api_token exists on every store settings row
+        $tokRes = @$conn->query("SELECT id FROM pengaturan WHERE print_api_token IS NULL OR print_api_token = ''");
+        if ($tokRes) {
+            $stmt = $conn->prepare("UPDATE pengaturan SET print_api_token = ? WHERE id = ?");
+            if ($stmt) {
+                while ($tokRow = $tokRes->fetch_assoc()) {
+                    $rowId = (int)$tokRow['id'];
+                    $token = bin2hex(random_bytes(16));
+                    $stmt->bind_param('si', $token, $rowId);
                     $stmt->execute();
-                    $stmt->close();
                 }
+                $stmt->close();
             }
         }
 

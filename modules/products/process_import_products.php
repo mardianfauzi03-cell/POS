@@ -14,9 +14,12 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 // Enforce menu access
 enforceMenuAccess($conn, 'products');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -88,9 +91,9 @@ try {
         $hasKonversiOverride = true;
     }
 
-    // Cache kategori & satuan untuk efisiensi batch
+    // Cache kategori & satuan untuk efisiensi batch (scoped ke toko aktif)
     $categoryCache = [];
-    $resKat = $conn->query("SELECT id, LOWER(nama) AS nama_lower, nama FROM kategori");
+    $resKat = $conn->query("SELECT id, LOWER(nama) AS nama_lower, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
     if ($resKat) {
         while ($rowK = $resKat->fetch_assoc()) {
             $categoryCache[$rowK['nama_lower']] = (int)$rowK['id'];
@@ -98,7 +101,7 @@ try {
     }
 
     $unitCache = [];
-    $resSat = $conn->query("SELECT id, LOWER(nama_satuan) AS nama_lower, nama_satuan FROM satuan");
+    $resSat = $conn->query("SELECT id, LOWER(nama_satuan) AS nama_lower, nama_satuan FROM satuan WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
     if ($resSat) {
         while ($rowS = $resSat->fetch_assoc()) {
             $unitCache[$rowS['nama_lower']] = (int)$rowS['id'];
@@ -107,7 +110,7 @@ try {
 
     // Helper untuk alokasi nomor kode produk otomatis
     $lastNumber = 0;
-    $stmtLastCode = $conn->query("SELECT kode FROM produk WHERE kode REGEXP '^BR[0-9]+$' ORDER BY CAST(SUBSTRING(kode, 3) AS UNSIGNED) DESC LIMIT 1");
+    $stmtLastCode = $conn->query("SELECT kode FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND kode REGEXP '^BR[0-9]+$' ORDER BY CAST(SUBSTRING(kode, 3) AS UNSIGNED) DESC LIMIT 1");
     if ($stmtLastCode && $stmtLastCode->num_rows > 0) {
         $rowLast = $stmtLastCode->fetch_assoc();
         if (preg_match('/^BR(\d+)$/', $rowLast['kode'] ?? '', $m)) {
@@ -116,7 +119,7 @@ try {
     }
 
     $allocatedCodes = [];
-    $getNextAutoCode = function() use (&$lastNumber, &$allocatedCodes, $conn) {
+    $getNextAutoCode = function() use (&$lastNumber, &$allocatedCodes, $conn, $tenantId, $storeId) {
         $maxLoop = 50000;
         while ($maxLoop-- > 0) {
             $lastNumber++;
@@ -124,8 +127,8 @@ try {
             if (isset($allocatedCodes[$candidate])) {
                 continue;
             }
-            $check = $conn->prepare("SELECT id FROM produk WHERE kode = ? LIMIT 1");
-            $check->bind_param('s', $candidate);
+            $check = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode = ? LIMIT 1");
+            $check->bind_param('iis', $tenantId, $storeId, $candidate);
             $check->execute();
             $res = $check->get_result();
             $exists = ($res && $res->num_rows > 0);
@@ -140,11 +143,11 @@ try {
     };
 
     // Helper sinkronisasi satuan default produk
-    $syncDefaultSatuan = function($produkId, $satuanId, $hargaJual, $barcode) use ($conn, $hasKonversiOverride) {
+    $syncDefaultSatuan = function($produkId, $satuanId, $hargaJual, $barcode) use ($conn, $hasKonversiOverride, $tenantId, $storeId) {
         // Reset default lama
-        $stmtReset = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ?");
+        $stmtReset = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ? AND tenant_id = ? AND store_id = ?");
         if ($stmtReset) {
-            $stmtReset->bind_param('i', $produkId);
+            $stmtReset->bind_param('iii', $produkId, $tenantId, $storeId);
             $stmtReset->execute();
             $stmtReset->close();
         }
@@ -152,8 +155,8 @@ try {
         // Upsert produk_satuan
         if ($hasKonversiOverride) {
             $stmtUpsert = $conn->prepare("
-                INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override)
-                VALUES (?, ?, ?, 1, ?, 1)
+                INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override)
+                VALUES (?, ?, ?, ?, ?, 1, ?, 1)
                 ON DUPLICATE KEY UPDATE 
                     harga_jual = VALUES(harga_jual), 
                     is_default = 1, 
@@ -163,8 +166,8 @@ try {
             ");
         } else {
             $stmtUpsert = $conn->prepare("
-                INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode)
-                VALUES (?, ?, ?, 1, ?)
+                INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode)
+                VALUES (?, ?, ?, ?, ?, 1, ?)
                 ON DUPLICATE KEY UPDATE 
                     harga_jual = VALUES(harga_jual), 
                     is_default = 1, 
@@ -174,7 +177,7 @@ try {
         }
 
         if ($stmtUpsert) {
-            $stmtUpsert->bind_param('iids', $produkId, $satuanId, $hargaJual, $barcode);
+            $stmtUpsert->bind_param('iiiids', $tenantId, $storeId, $produkId, $satuanId, $hargaJual, $barcode);
             $stmtUpsert->execute();
             $stmtUpsert->close();
         }
@@ -228,9 +231,9 @@ try {
             if (isset($categoryCache[$katLower])) {
                 $kategori_id = $categoryCache[$katLower];
             } else {
-                $stmtKat = $conn->prepare("INSERT INTO kategori (nama, deskripsi, is_active) VALUES (?, 'Dibuat dari import Excel', 1)");
+                $stmtKat = $conn->prepare("INSERT INTO kategori (tenant_id, store_id, nama, deskripsi, is_active) VALUES (?, ?, ?, 'Dibuat dari import Excel', 1)");
                 if ($stmtKat) {
-                    $stmtKat->bind_param('s', $kategoriNama);
+                    $stmtKat->bind_param('iis', $tenantId, $storeId, $kategoriNama);
                     if ($stmtKat->execute()) {
                         $kategori_id = (int)$conn->insert_id;
                         $categoryCache[$katLower] = $kategori_id;
@@ -247,12 +250,12 @@ try {
             $satuan_id = $unitCache[$satLower];
         } else {
             if ($hasBeratKg) {
-                $stmtSat = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
+                $stmtSat = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1, 1, 1)");
             } else {
-                $stmtSat = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
+                $stmtSat = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, 1, 1)");
             }
             if ($stmtSat) {
-                $stmtSat->bind_param('s', $satuanNama);
+                $stmtSat->bind_param('iis', $tenantId, $storeId, $satuanNama);
                 if ($stmtSat->execute()) {
                     $satuan_id = (int)$conn->insert_id;
                     $unitCache[$satLower] = $satuan_id;
@@ -261,11 +264,11 @@ try {
             }
         }
 
-        // Cek apakah produk sudah ada (berdasarkan kode atau barcode)
+        // Cek apakah produk sudah ada di toko aktif (berdasarkan kode atau barcode)
         $existingProduct = null;
         if ($kode !== '') {
-            $checkStmt = $conn->prepare("SELECT id, kode, kode_bar, nama, stok FROM produk WHERE kode = ? LIMIT 1");
-            $checkStmt->bind_param('s', $kode);
+            $checkStmt = $conn->prepare("SELECT id, kode, kode_bar, nama, stok FROM produk WHERE tenant_id = ? AND store_id = ? AND kode = ? LIMIT 1");
+            $checkStmt->bind_param('iis', $tenantId, $storeId, $kode);
             $checkStmt->execute();
             $res = $checkStmt->get_result();
             if ($res && $res->num_rows > 0) {
@@ -275,8 +278,8 @@ try {
         }
 
         if (!$existingProduct && $kode_bar !== '') {
-            $checkStmt2 = $conn->prepare("SELECT id, kode, kode_bar, nama, stok FROM produk WHERE kode_bar = ? LIMIT 1");
-            $checkStmt2->bind_param('s', $kode_bar);
+            $checkStmt2 = $conn->prepare("SELECT id, kode, kode_bar, nama, stok FROM produk WHERE tenant_id = ? AND store_id = ? AND kode_bar = ? LIMIT 1");
+            $checkStmt2->bind_param('iis', $tenantId, $storeId, $kode_bar);
             $checkStmt2->execute();
             $res2 = $checkStmt2->get_result();
             if ($res2 && $res2->num_rows > 0) {
@@ -306,16 +309,16 @@ try {
                 $stmtUpd = $conn->prepare("
                     UPDATE produk 
                     SET kode = ?, kode_bar = ?, nama = ?, harga_beli = ?, harga_jual = ?, stok = ?, kategori_id = ?, satuan_default = ? 
-                    WHERE id = ?
+                    WHERE id = ? AND tenant_id = ? AND store_id = ?
                 ");
-                $stmtUpd->bind_param('sssddiisi', $targetKode, $targetBarcode, $nama, $harga_beli, $harga_jual, $finalStok, $kategori_id, $satuanNama, $prodId);
+                $stmtUpd->bind_param('sssddiisiii', $targetKode, $targetBarcode, $nama, $harga_beli, $harga_jual, $finalStok, $kategori_id, $satuanNama, $prodId, $tenantId, $storeId);
             } else {
                 $stmtUpd = $conn->prepare("
                     UPDATE produk 
                     SET kode = ?, kode_bar = ?, nama = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ? 
-                    WHERE id = ?
+                    WHERE id = ? AND tenant_id = ? AND store_id = ?
                 ");
-                $stmtUpd->bind_param('sssddisi', $targetKode, $targetBarcode, $nama, $harga_beli, $harga_jual, $finalStok, $satuanNama, $prodId);
+                $stmtUpd->bind_param('sssddisiii', $targetKode, $targetBarcode, $nama, $harga_beli, $harga_jual, $finalStok, $satuanNama, $prodId, $tenantId, $storeId);
             }
 
             if ($stmtUpd && $stmtUpd->execute()) {
@@ -345,16 +348,16 @@ try {
 
             if ($kategori_id !== null) {
                 $stmtIns = $conn->prepare("
-                    INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, kategori_id, satuan_default, is_active)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    INSERT INTO produk (tenant_id, store_id, kode, kode_bar, nama, harga_beli, harga_jual, stok, kategori_id, satuan_default, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                 ");
-                $stmtIns->bind_param('sssddiis', $kode, $insertBarcode, $nama, $harga_beli, $harga_jual, $stok, $kategori_id, $satuanNama);
+                $stmtIns->bind_param('iisssddiis', $tenantId, $storeId, $kode, $insertBarcode, $nama, $harga_beli, $harga_jual, $stok, $kategori_id, $satuanNama);
             } else {
                 $stmtIns = $conn->prepare("
-                    INSERT INTO produk (kode, kode_bar, nama, harga_beli, harga_jual, stok, satuan_default, is_active)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                    INSERT INTO produk (tenant_id, store_id, kode, kode_bar, nama, harga_beli, harga_jual, stok, satuan_default, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                 ");
-                $stmtIns->bind_param('sssddis', $kode, $insertBarcode, $nama, $harga_beli, $harga_jual, $stok, $satuanNama);
+                $stmtIns->bind_param('iisssddis', $tenantId, $storeId, $kode, $insertBarcode, $nama, $harga_beli, $harga_jual, $stok, $satuanNama);
             }
 
             if ($stmtIns && $stmtIns->execute()) {

@@ -16,6 +16,9 @@ if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
     exit;
 }
 enforceMenuAccess($conn, 'customer_levels');
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext($isAjax ?? false);
+$storeId = getCurrentStoreId();
 
 $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
           (isset($_POST['is_ajax']) && $_POST['is_ajax'] === '1');
@@ -50,8 +53,8 @@ if ($action === 'add') {
     }
 
     // Check kode duplicate
-    $checkStmt = $conn->prepare("SELECT id FROM level_pelanggan WHERE LOWER(kode) = LOWER(?) LIMIT 1");
-    $checkStmt->bind_param("s", $kode);
+    $checkStmt = $conn->prepare("SELECT id FROM level_pelanggan WHERE tenant_id = ? AND store_id = ? AND LOWER(kode) = LOWER(?) LIMIT 1");
+    $checkStmt->bind_param("iis", $tenantId, $storeId, $kode);
     $checkStmt->execute();
     if ($checkStmt->get_result()->num_rows > 0) {
         $checkStmt->close();
@@ -61,17 +64,17 @@ if ($action === 'add') {
 
     // Reset default flags if this is marked as default
     if ($is_default_umum === 1) {
-        $conn->query("UPDATE level_pelanggan SET is_default_umum = 0");
+        $conn->query("UPDATE level_pelanggan SET is_default_umum = 0 WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
     }
     if ($is_default_baru === 1) {
-        $conn->query("UPDATE level_pelanggan SET is_default_baru = 0");
+        $conn->query("UPDATE level_pelanggan SET is_default_baru = 0 WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
     }
 
     $stmt = $conn->prepare("
-        INSERT INTO level_pelanggan (kode, nama, deskripsi, urutan, is_default_umum, is_default_baru, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO level_pelanggan (tenant_id, store_id, kode, nama, deskripsi, urutan, is_default_umum, is_default_baru, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
-    $stmt->bind_param("sssiiii", $kode, $nama, $deskripsi, $urutan, $is_default_umum, $is_default_baru, $is_active);
+    $stmt->bind_param("iisssiiii", $tenantId, $storeId, $kode, $nama, $deskripsi, $urutan, $is_default_umum, $is_default_baru, $is_active);
 
     if ($stmt->execute()) {
         $newId = $conn->insert_id;
@@ -102,8 +105,8 @@ if ($action === 'edit') {
     }
 
     // Check kode duplicate
-    $checkStmt = $conn->prepare("SELECT id FROM level_pelanggan WHERE LOWER(kode) = LOWER(?) AND id != ? LIMIT 1");
-    $checkStmt->bind_param("si", $kode, $id);
+    $checkStmt = $conn->prepare("SELECT id FROM level_pelanggan WHERE tenant_id = ? AND store_id = ? AND LOWER(kode) = LOWER(?) AND id != ? LIMIT 1");
+    $checkStmt->bind_param("iisi", $tenantId, $storeId, $kode, $id);
     $checkStmt->execute();
     if ($checkStmt->get_result()->num_rows > 0) {
         $checkStmt->close();
@@ -113,18 +116,18 @@ if ($action === 'edit') {
 
     // If making default, reset others
     if ($is_default_umum === 1) {
-        $conn->query("UPDATE level_pelanggan SET is_default_umum = 0 WHERE id != $id");
+        $conn->query("UPDATE level_pelanggan SET is_default_umum = 0 WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND id != $id");
     }
     if ($is_default_baru === 1) {
-        $conn->query("UPDATE level_pelanggan SET is_default_baru = 0 WHERE id != $id");
+        $conn->query("UPDATE level_pelanggan SET is_default_baru = 0 WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND id != $id");
     }
 
     $stmt = $conn->prepare("
         UPDATE level_pelanggan 
         SET kode = ?, nama = ?, deskripsi = ?, urutan = ?, is_default_umum = ?, is_default_baru = ?, is_active = ?
-        WHERE id = ?
+        WHERE id = ? AND tenant_id = ? AND store_id = ?
     ");
-    $stmt->bind_param("sssiiiii", $kode, $nama, $deskripsi, $urutan, $is_default_umum, $is_default_baru, $is_active, $id);
+    $stmt->bind_param("sssiiiiiii", $kode, $nama, $deskripsi, $urutan, $is_default_umum, $is_default_baru, $is_active, $id, $tenantId, $storeId);
 
     if ($stmt->execute()) {
         $userId = $_SESSION['user_id'] ?? null;
@@ -145,7 +148,7 @@ if ($action === 'toggle_status') {
         respondResult(false, 'ID level tidak valid.', $isAjax);
     }
 
-    $curRes = $conn->query("SELECT is_active, is_default_umum, is_default_baru, nama FROM level_pelanggan WHERE id = $id");
+    $curRes = $conn->query("SELECT is_active, is_default_umum, is_default_baru, nama FROM level_pelanggan WHERE id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
     if (!$curRes || $curRes->num_rows === 0) {
         respondResult(false, 'Level tidak ditemukan.', $isAjax);
     }
@@ -156,7 +159,7 @@ if ($action === 'toggle_status') {
     }
 
     $newStatus = $cur['is_active'] == 1 ? 0 : 1;
-    $conn->query("UPDATE level_pelanggan SET is_active = $newStatus WHERE id = $id");
+    $conn->query("UPDATE level_pelanggan SET is_active = $newStatus WHERE id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
 
     $statusLabel = $newStatus == 1 ? 'diaktifkan' : 'dinonaktifkan';
     $userId = $_SESSION['user_id'] ?? null;
@@ -176,12 +179,12 @@ if ($action === 'set_default') {
     }
 
     if ($type === 'baru') {
-        $conn->query("UPDATE level_pelanggan SET is_default_baru = 0");
-        $conn->query("UPDATE level_pelanggan SET is_default_baru = 1, is_active = 1 WHERE id = $id");
+        $conn->query("UPDATE level_pelanggan SET is_default_baru = 0 WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
+        $conn->query("UPDATE level_pelanggan SET is_default_baru = 1, is_active = 1 WHERE id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
         $msg = "Level default pelanggan baru berhasil diatur.";
     } else {
-        $conn->query("UPDATE level_pelanggan SET is_default_umum = 0");
-        $conn->query("UPDATE level_pelanggan SET is_default_umum = 1, is_active = 1 WHERE id = $id");
+        $conn->query("UPDATE level_pelanggan SET is_default_umum = 0 WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
+        $conn->query("UPDATE level_pelanggan SET is_default_umum = 1, is_active = 1 WHERE id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
         $msg = "Level default pelanggan umum berhasil diatur.";
     }
 
@@ -194,7 +197,7 @@ if ($action === 'delete') {
         respondResult(false, 'ID level tidak valid.', $isAjax);
     }
 
-    $curRes = $conn->query("SELECT * FROM level_pelanggan WHERE id = $id");
+    $curRes = $conn->query("SELECT * FROM level_pelanggan WHERE id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
     if (!$curRes || $curRes->num_rows === 0) {
         respondResult(false, 'Level tidak ditemukan.', $isAjax);
     }
@@ -205,19 +208,19 @@ if ($action === 'delete') {
     }
 
     // Hitung pelanggan yang terikat ke level ini
-    $custCountRes = $conn->query("SELECT COUNT(*) as count FROM pelanggan WHERE level_id = $id");
+    $custCountRes = $conn->query("SELECT COUNT(*) as count FROM pelanggan WHERE level_id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
     $custCount = $custCountRes ? (int)$custCountRes->fetch_assoc()['count'] : 0;
     if ($custCount > 0) {
         // Reassign pelanggan ke default level
-        $defLevel = $conn->query("SELECT id FROM level_pelanggan WHERE is_default_umum = 1 LIMIT 1")->fetch_assoc();
+        $defLevel = $conn->query("SELECT id FROM level_pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_default_umum = 1 LIMIT 1")->fetch_assoc();
         $reassignId = (int)($defLevel['id'] ?? 1);
-        $conn->query("UPDATE pelanggan SET level_id = $reassignId WHERE level_id = $id");
+        $conn->query("UPDATE pelanggan SET level_id = $reassignId WHERE level_id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
     }
 
     // Hapus aturan harga bertingkat yang terkait dengan level ini
-    $conn->query("DELETE FROM harga_bertingkat WHERE level_id = $id");
+    $conn->query("DELETE FROM harga_bertingkat WHERE level_id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
 
-    $conn->query("DELETE FROM level_pelanggan WHERE id = $id");
+    $conn->query("DELETE FROM level_pelanggan WHERE id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
 
     $userId = $_SESSION['user_id'] ?? null;
     if ($userId) {

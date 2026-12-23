@@ -11,16 +11,16 @@ require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
 require_once __DIR__ . '/../../helpers/log_helper.php';
 
-function syncDefaultSatuanProdukInline(mysqli $conn, int $produkId, string $satuanDefault, float $hargaJual, string $barcode): bool
+function syncDefaultSatuanProdukInline(mysqli $conn, int $produkId, string $satuanDefault, float $hargaJual, string $barcode, int $tenantId, int $storeId): bool
 {
     $satuanName = trim($satuanDefault) !== '' ? trim($satuanDefault) : 'pcs';
 
     $satuanId = null;
-    $checkSatuan = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1");
+    $checkSatuan = $conn->prepare("SELECT id FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?) LIMIT 1");
     if (!$checkSatuan) {
         return false;
     }
-    $checkSatuan->bind_param("s", $satuanName);
+    $checkSatuan->bind_param("iis", $tenantId, $storeId, $satuanName);
     $checkSatuan->execute();
     $resultSatuan = $checkSatuan->get_result();
     if ($resultSatuan && $resultSatuan->num_rows > 0) {
@@ -36,16 +36,16 @@ function syncDefaultSatuanProdukInline(mysqli $conn, int $produkId, string $satu
         }
 
         if ($hasBeratKg) {
-            $stmtNewSatuan = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
+            $stmtNewSatuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1, 1, 1)");
         } else {
-            $stmtNewSatuan = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
+            $stmtNewSatuan = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, 1, 1)");
         }
 
         if (!$stmtNewSatuan) {
             return false;
         }
 
-        $stmtNewSatuan->bind_param("s", $satuanName);
+        $stmtNewSatuan->bind_param("iis", $tenantId, $storeId, $satuanName);
         if (!$stmtNewSatuan->execute()) {
             $stmtNewSatuan->close();
             return false;
@@ -87,15 +87,15 @@ function syncDefaultSatuanProdukInline(mysqli $conn, int $produkId, string $satu
     }
 
     if ($hasKonversiOverride) {
-        $stmtPs = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, 1) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), konversi_override = 1, updated_at = CURRENT_TIMESTAMP");
+        $stmtPs = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, 1, ?, 1) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), konversi_override = 1, updated_at = CURRENT_TIMESTAMP");
     } else {
-        $stmtPs = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), updated_at = CURRENT_TIMESTAMP");
+        $stmtPs = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE harga_jual = VALUES(harga_jual), is_default = 1, barcode = VALUES(barcode), updated_at = CURRENT_TIMESTAMP");
     }
 
     if (!$stmtPs) {
         return false;
     }
-    $stmtPs->bind_param("iids", $produkId, $satuanId, $hargaJual, $barcode);
+    $stmtPs->bind_param("iiiids", $tenantId, $storeId, $produkId, $satuanId, $hargaJual, $barcode);
     $upsertOk = $stmtPs->execute();
     $stmtPs->close();
     if (!$upsertOk) {
@@ -115,6 +115,9 @@ function syncDefaultSatuanProdukInline(mysqli $conn, int $produkId, string $satu
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $tenantId = requireValidTenantContext(false);
+    $storeId = getCurrentStoreId();
+
     // Ensure kode_bar column exists
     $chk = $conn->query("SHOW COLUMNS FROM produk LIKE 'kode_bar'");
     if (!$chk || $chk->num_rows === 0) {
@@ -150,8 +153,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Check kode uniqueness (ignore current record)
-    $pk = $conn->prepare("SELECT id FROM produk WHERE kode = ? AND id <> ? LIMIT 1");
-    $pk->bind_param("si", $kode, $id);
+    $pk = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode = ? AND id <> ? LIMIT 1");
+    $pk->bind_param("iisi", $tenantId, $storeId, $kode, $id);
     $pk->execute();
     $pk->store_result();
     if ($pk->num_rows > 0) {
@@ -165,8 +168,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Check kode_bar uniqueness if provided
     if (!empty($kode_bar)) {
-        $pb = $conn->prepare("SELECT id FROM produk WHERE kode_bar = ? AND id <> ? LIMIT 1");
-        $pb->bind_param("si", $kode_bar, $id);
+        $pb = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode_bar = ? AND id <> ? LIMIT 1");
+        $pb->bind_param("iisi", $tenantId, $storeId, $kode_bar, $id);
         $pb->execute();
         $pb->store_result();
         if ($pb->num_rows > 0) {
@@ -179,11 +182,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    $stmt = $conn->prepare("UPDATE produk SET kode = ?, kode_bar = ?, nama = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ? WHERE id = ?");
-    $stmt->bind_param("sssddisi", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $satuan_default, $id);
+    $stmt = $conn->prepare("UPDATE produk SET kode = ?, kode_bar = ?, nama = ?, harga_beli = ?, harga_jual = ?, stok = ?, satuan_default = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param("sssddisiii", $kode, $kode_bar, $nama, $harga_beli, $harga_jual, $stok, $satuan_default, $id, $tenantId, $storeId);
 
     if ($stmt->execute()) {
-        $syncOk = syncDefaultSatuanProdukInline($conn, $id, $satuan_default, $harga_jual, $kode_bar);
+        $syncOk = syncDefaultSatuanProdukInline($conn, $id, $satuan_default, $harga_jual, $kode_bar, $tenantId, $storeId);
         if (!$syncOk) {
             $_SESSION['alert'] = [
                 'type' => 'danger',

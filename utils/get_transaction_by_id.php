@@ -5,8 +5,12 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 if ($id <= 0) {
@@ -20,14 +24,18 @@ $sql = "SELECT s.id, s.total, s.tanggal_penjualan as sale_date, s.nama_pelanggan
                p.nama as product_name, s.jumlah as quantity,
                COALESCE(u.username, '') as kasir_name
         FROM penjualan s
-        LEFT JOIN produk p ON s.produk_id = p.id
+        LEFT JOIN produk p ON s.produk_id = p.id AND p.tenant_id = s.tenant_id AND p.store_id = s.store_id
         LEFT JOIN pengguna u ON s.kasir_id = u.id
-        WHERE s.id = $id
+        WHERE s.id = ? AND s.tenant_id = ? AND s.store_id = ?
         LIMIT 1";
 
-$result = $conn->query($sql);
+$stmt = $conn->prepare($sql);
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
+$stmt->execute();
+$result = $stmt->get_result();
 if ($result && $result->num_rows > 0) {
     echo json_encode($result->fetch_assoc());
 } else {
     echo json_encode(["error" => "Not found"]);
 }
+$stmt->close();

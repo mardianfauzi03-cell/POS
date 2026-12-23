@@ -10,6 +10,9 @@ require_once __DIR__ . '/../../helpers/log_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'suppliers'
 enforceMenuAccess($conn, 'suppliers');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
@@ -19,14 +22,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($id > 0) {
         // Update existing supplier
-        $sql = "UPDATE pemasok SET nama = ?, telepon = ?, alamat = ? WHERE id = ?";
+        $sql = "UPDATE pemasok SET nama = ?, telepon = ?, alamat = ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param("sssi", $name, $contact, $address, $id);
+        $stmt->bind_param("sssiii", $name, $contact, $address, $id, $tenantId, $storeId);
     } else {
         // Insert new supplier
-        $sql = "INSERT INTO pemasok (nama, telepon, alamat) VALUES (?, ?, ?)";
+        $sql = "INSERT INTO pemasok (tenant_id, store_id, nama, telepon, alamat) VALUES (?, ?, ?, ?, ?)";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param("sss", $name, $contact, $address);
+        $stmt->bind_param("iisss", $tenantId, $storeId, $name, $contact, $address);
     }
 
     if ($stmt->execute()) {
@@ -48,9 +51,9 @@ if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])
     $id = (int)$_GET['id'];
     
     // First check if supplier is used in purchases
-    $check_sql = "SELECT id FROM pembelian WHERE pemasok_id = ? LIMIT 1";
+    $check_sql = "SELECT id FROM pembelian WHERE pemasok_id = ? AND tenant_id = ? AND store_id = ? LIMIT 1";
     $check_stmt = $conn->prepare($check_sql);
-    $check_stmt->bind_param("i", $id);
+    $check_stmt->bind_param("iii", $id, $tenantId, $storeId);
     $check_stmt->execute();
     if ($check_stmt->get_result()->num_rows > 0) {
         header("Location: suppliers.php?error=used");
@@ -58,16 +61,16 @@ if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])
     }
 
     // Get supplier name for logging BEFORE deleting
-    $getStmt = $conn->prepare("SELECT nama FROM pemasok WHERE id = ?");
-    $getStmt->bind_param("i", $id);
+    $getStmt = $conn->prepare("SELECT nama FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $getStmt->bind_param("iii", $id, $tenantId, $storeId);
     $getStmt->execute();
     $getResult = $getStmt->get_result();
     $supplier = $getResult->fetch_assoc();
     $getStmt->close();
 
-    $sql = "DELETE FROM pemasok WHERE id = ?";
+    $sql = "DELETE FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $id);
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
 
     if ($stmt->execute()) {
         if ($stmt->affected_rows > 0) {

@@ -5,8 +5,11 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 require_once '../../config/db.php';
+require_once '../../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $id = $_GET['id'] ?? null;
 
@@ -24,9 +27,9 @@ $stmt = $conn->prepare("SELECT
                             p.jumlah
                         FROM pembelian p 
                         LEFT JOIN produk pd ON p.produk_id = pd.id 
-                        WHERE p.id = ? 
+                        WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ?
                         LIMIT 1");
-$stmt->bind_param('i', $id);
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 

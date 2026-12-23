@@ -11,6 +11,9 @@ require_once __DIR__ . '/../../helpers/shift_helper.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
 
 enforceMenuAccess($conn, 'shift');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
 $username = $_SESSION['username'] ?? 'Kasir';
@@ -26,7 +29,7 @@ $filter_date_end = $_GET['end_date'] ?? date('Y-m-d');
 $filter_kasir = $_GET['kasir'] ?? '';
 $filter_status = $_GET['status'] ?? '';
 
-$where_clauses = ["DATE(waktu_buka) BETWEEN '$filter_date_start' AND '$filter_date_end'"];
+$where_clauses = ["tenant_id = {$tenantId}", "store_id = {$storeId}", "DATE(waktu_buka) BETWEEN '$filter_date_start' AND '$filter_date_end'"];
 if ($role !== 'admin') {
     // Kasir biasa hanya melihat shift miliknya
     $where_clauses[] = "user_id = " . intval($user_id);

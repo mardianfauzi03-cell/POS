@@ -36,9 +36,11 @@ if (!function_exists('queryPaginatedMultisatuan')) {
             : "COALESCE(s.konversi, 1)";
         $ovSelect = $hasKonvOverride ? "ps.konversi_override" : "NULL AS konversi_override";
 
-        $conds = [];
-        $types = '';
-        $args = [];
+        $tenantId = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+        $storeId = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $conds = ["ps.tenant_id = ?", "ps.store_id = ?", "p.tenant_id = ?", "p.store_id = ?", "s.tenant_id = ?", "s.store_id = ?"];
+        $types = 'iiiiii';
+        $args = [$tenantId, $storeId, $tenantId, $storeId, $tenantId, $storeId];
 
         if ($hasActiveCol) {
             $conds[] = "COALESCE(p.is_active, 1) = 1";
@@ -84,8 +86,9 @@ if (!function_exists('queryPaginatedMultisatuan')) {
         if ($q !== '' || $satuanFilter > 0) {
             $allSql = "SELECT COUNT(*) AS cnt
                        FROM produk_satuan ps
-                       JOIN produk p ON ps.produk_id = p.id"
-                    . ($hasActiveCol ? " WHERE COALESCE(p.is_active, 1) = 1" : "");
+                       JOIN produk p ON ps.produk_id = p.id
+                       WHERE ps.tenant_id = " . (int)$tenantId . " AND ps.store_id = " . (int)$storeId
+                    . ($hasActiveCol ? " AND COALESCE(p.is_active, 1) = 1" : "");
             $allRes = $conn->query($allSql);
             if ($allRes) {
                 $totalAll = (int)($allRes->fetch_assoc()['cnt'] ?? $total);

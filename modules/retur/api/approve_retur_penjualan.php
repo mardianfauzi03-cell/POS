@@ -37,8 +37,11 @@ try {
     require_once '../../../helpers/log_helper.php';
     require_once '../../../helpers/stock_mutation_helper.php';
     require_once '../../../helpers/feature_migration_helper.php';
+    require_once '../../../helpers/tenant_helper.php';
 
     ensureTaxBundlePrintSchema($conn);
+    $tenantId = requireValidTenantContext(true);
+    $storeId = getCurrentStoreId();
     
     // Check menu access
     if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
@@ -69,13 +72,13 @@ try {
     }
     
     // Get retur details
-    $stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ?");
+    $stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ? AND tenant_id = ? AND store_id = ?");
     if (!$stmt) {
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
         exit;
     }
     
-    $stmt->bind_param('i', $id);
+    $stmt->bind_param('iii', $id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     

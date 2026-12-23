@@ -10,6 +10,9 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 enforceMenuAccess($conn, 'products');
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $action = $_POST['action'];
@@ -53,25 +56,25 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         if ($hasBerat && $hasKonv) {
             $sql = $hasActive 
-                ? "INSERT INTO satuan (nama_satuan, konversi, berat_kg, deskripsi, is_active) VALUES (?, ?, ?, ?, 1)"
-                : "INSERT INTO satuan (nama_satuan, konversi, berat_kg, deskripsi) VALUES (?, ?, ?, ?)";
+                ? "INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, berat_kg, deskripsi, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)"
+                : "INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, berat_kg, deskripsi) VALUES (?, ?, ?, ?, ?, ?)";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sdds", $nama_satuan, $konversi, $konversi, $deskripsi);
+            $stmt->bind_param("iisdds", $tenantId, $storeId, $nama_satuan, $konversi, $konversi, $deskripsi);
         } elseif ($hasKonv) {
             $sql = $hasActive 
-                ? "INSERT INTO satuan (nama_satuan, konversi, deskripsi, is_active) VALUES (?, ?, ?, 1)"
-                : "INSERT INTO satuan (nama_satuan, konversi, deskripsi) VALUES (?, ?, ?)";
+                ? "INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, deskripsi, is_active) VALUES (?, ?, ?, ?, ?, 1)"
+                : "INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, deskripsi) VALUES (?, ?, ?, ?, ?)";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sds", $nama_satuan, $konversi, $deskripsi);
+            $stmt->bind_param("iisds", $tenantId, $storeId, $nama_satuan, $konversi, $deskripsi);
         } elseif ($hasBerat) {
             $sql = $hasActive 
-                ? "INSERT INTO satuan (nama_satuan, berat_kg, deskripsi, is_active) VALUES (?, ?, ?, 1)"
-                : "INSERT INTO satuan (nama_satuan, berat_kg, deskripsi) VALUES (?, ?, ?)";
+                ? "INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, deskripsi, is_active) VALUES (?, ?, ?, ?, ?, 1)"
+                : "INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, deskripsi) VALUES (?, ?, ?, ?, ?)";
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sds", $nama_satuan, $konversi, $deskripsi);
+            $stmt->bind_param("iisds", $tenantId, $storeId, $nama_satuan, $konversi, $deskripsi);
         } else {
-            $stmt = $conn->prepare("INSERT INTO satuan (nama_satuan, deskripsi) VALUES (?, ?)");
-            $stmt->bind_param("ss", $nama_satuan, $deskripsi);
+            $stmt = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, deskripsi) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param("iiss", $tenantId, $storeId, $nama_satuan, $deskripsi);
         }
         
         if ($stmt && $stmt->execute()) {
@@ -106,8 +109,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
 
         $old_name = '';
-        $stmt_old = $conn->prepare("SELECT nama_satuan FROM satuan WHERE id = ?");
-        $stmt_old->bind_param("i", $id);
+        $stmt_old = $conn->prepare("SELECT nama_satuan FROM satuan WHERE id = ? AND tenant_id = ? AND store_id = ?");
+        $stmt_old->bind_param("iii", $id, $tenantId, $storeId);
         $stmt_old->execute();
         $old_row = $stmt_old->get_result()->fetch_assoc();
         $stmt_old->close();
@@ -119,17 +122,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $hasKonv = column_exists($conn, 'satuan', 'konversi');
 
         if ($hasBerat && $hasKonv) {
-            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, konversi=?, berat_kg=?, deskripsi=? WHERE id=?");
-            $stmt->bind_param("sddsi", $nama_satuan, $konversi, $konversi, $deskripsi, $id);
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, konversi=?, berat_kg=?, deskripsi=? WHERE id=? AND tenant_id=? AND store_id=?");
+            $stmt->bind_param("sddsiii", $nama_satuan, $konversi, $konversi, $deskripsi, $id, $tenantId, $storeId);
         } elseif ($hasKonv) {
-            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, konversi=?, deskripsi=? WHERE id=?");
-            $stmt->bind_param("sdsi", $nama_satuan, $konversi, $deskripsi, $id);
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, konversi=?, deskripsi=? WHERE id=? AND tenant_id=? AND store_id=?");
+            $stmt->bind_param("sdsiii", $nama_satuan, $konversi, $deskripsi, $id, $tenantId, $storeId);
         } elseif ($hasBerat) {
-            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, berat_kg=?, deskripsi=? WHERE id=?");
-            $stmt->bind_param("sdsi", $nama_satuan, $konversi, $deskripsi, $id);
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, berat_kg=?, deskripsi=? WHERE id=? AND tenant_id=? AND store_id=?");
+            $stmt->bind_param("sdsiii", $nama_satuan, $konversi, $deskripsi, $id, $tenantId, $storeId);
         } else {
-            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, deskripsi=? WHERE id=?");
-            $stmt->bind_param("ssi", $nama_satuan, $deskripsi, $id);
+            $stmt = $conn->prepare("UPDATE satuan SET nama_satuan=?, deskripsi=? WHERE id=? AND tenant_id=? AND store_id=?");
+            $stmt->bind_param("ssiii", $nama_satuan, $deskripsi, $id, $tenantId, $storeId);
         }
         
         if ($stmt && $stmt->execute()) {
@@ -149,10 +152,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     if (!table_exists($conn, $table) || !column_exists($conn, $table, $column)) {
                         continue;
                     }
-                    $sql = "UPDATE {$table} SET {$column} = ? WHERE {$column} = ?";
+                    $sql = "UPDATE {$table} SET {$column} = ? WHERE {$column} = ? AND tenant_id = ? AND store_id = ?";
                     $upd = $conn->prepare($sql);
                     if ($upd) {
-                        $upd->bind_param("ss", $nama_satuan, $old_name);
+                        $upd->bind_param("ssii", $nama_satuan, $old_name, $tenantId, $storeId);
                         $upd->execute();
                         $upd->close();
                     }
@@ -170,9 +173,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $id = $_GET['id'];
 
     // Check foreign key constraint
-    $check_sql = "SELECT COUNT(*) as total FROM produk_satuan WHERE satuan_id = ?";
+    $check_sql = "SELECT COUNT(*) as total FROM produk_satuan WHERE satuan_id = ? AND tenant_id = ? AND store_id = ?";
     $check_stmt = $conn->prepare($check_sql);
-    $check_stmt->bind_param("i", $id);
+    $check_stmt->bind_param("iii", $id, $tenantId, $storeId);
     $check_stmt->execute();
     $check_result = $check_stmt->get_result()->fetch_assoc();
     $check_stmt->close();
@@ -184,14 +187,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     // Get satuan name for logging BEFORE deleting
-    $nameStmt = $conn->prepare("SELECT nama_satuan FROM satuan WHERE id=?");
-    $nameStmt->bind_param("i", $id);
+    $nameStmt = $conn->prepare("SELECT nama_satuan FROM satuan WHERE id=? AND tenant_id=? AND store_id=?");
+    $nameStmt->bind_param("iii", $id, $tenantId, $storeId);
     $nameStmt->execute();
     $nameResult = $nameStmt->get_result()->fetch_assoc();
     $nameStmt->close();
 
-    $stmt = $conn->prepare("DELETE FROM satuan WHERE id=?");
-    $stmt->bind_param("i", $id);
+    $stmt = $conn->prepare("DELETE FROM satuan WHERE id=? AND tenant_id=? AND store_id=?");
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
     
     if ($stmt->execute()) {
         if ($stmt->affected_rows > 0) {

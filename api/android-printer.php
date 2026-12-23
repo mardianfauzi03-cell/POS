@@ -67,10 +67,11 @@ if (!is_array($rawInput)) {
 }
 $action = trim((string)($_REQUEST['action'] ?? ($rawInput['action'] ?? 'status')));
 
-$settings = $conn->query("SELECT * FROM pengaturan WHERE id = 1 LIMIT 1")->fetch_assoc() ?: [];
+require_once __DIR__ . '/../helpers/store_helper.php';
 $isSessionAuthed = !empty($_SESSION['loggedin']);
 $sessionUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
 $sessionUsername = (string)($_SESSION['username'] ?? '');
+$settings = $isSessionAuthed ? getStoreSettings($conn) : [];
 
 // =========================================================================
 // A. PUBLIC (RATE-LIMITED, ONE-TIME) PAIRING EXCHANGE FROM ANDROID APP

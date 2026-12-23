@@ -14,6 +14,7 @@ $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'stock');
 $ukuran_kertas = $report_printer['paper_size'];
 $repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
@@ -62,7 +63,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
         $categories_list = [];
         $checkKatTbl = $conn->query("SHOW TABLES LIKE 'kategori'");
         if ($checkKatTbl && $checkKatTbl->num_rows > 0) {
-            $katRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid ORDER BY nama ASC");
+            $katRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid AND store_id = $repSid ORDER BY nama ASC");
             if ($katRes) {
                 while ($kRow = $katRes->fetch_assoc()) {
                     $categories_list[] = $kRow;

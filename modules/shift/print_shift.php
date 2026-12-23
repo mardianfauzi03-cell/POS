@@ -14,13 +14,16 @@ $nama_toko = !empty($settings['nama_toko']) ? $settings['nama_toko'] : 'POS Toko
 $alamat_toko = !empty($settings['alamat_toko']) ? $settings['alamat_toko'] : '';
 $no_tlp = !empty($settings['no_tlp_toko']) ? $settings['no_tlp_toko'] : '';
 
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
+
 $shift_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 if ($shift_id <= 0) {
     die("ID Shift tidak valid.");
 }
 
-$stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ?");
-$stmt->bind_param("i", $shift_id);
+$stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ? AND tenant_id = ? AND store_id = ?");
+$stmt->bind_param("iii", $shift_id, $tenantId, $storeId);
 $stmt->execute();
 $shift = $stmt->get_result()->fetch_assoc();
 $stmt->close();

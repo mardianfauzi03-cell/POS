@@ -85,9 +85,13 @@ if ($action === 'correct_shift') {
         exit;
     }
 
-    // Ambil data shift lama
-    $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ?");
-    $stmt->bind_param("i", $shift_id);
+    require_once __DIR__ . '/../../helpers/tenant_helper.php';
+    $tenantId = requireValidTenantContext(true);
+    $storeId = getCurrentStoreId();
+
+    // Ambil data shift lama (scoped to active store)
+    $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param("iii", $shift_id, $tenantId, $storeId);
     $stmt->execute();
     $shift = $stmt->get_result()->fetch_assoc();
     $stmt->close();
@@ -101,8 +105,8 @@ if ($action === 'correct_shift') {
     $selisih_baru = $kas_aktual_baru - $kas_seharusnya;
     $catatan_update = $shift['catatan'] . " | [Koreksi Admin " . date('Y-m-d H:i') . " oleh $username]: " . $alasan_koreksi . " (Uang fisik: " . number_format($shift['kas_aktual'],0,',','.') . " -> " . number_format($kas_aktual_baru,0,',','.') . ")";
 
-    $upd = $conn->prepare("UPDATE shift_kasir SET kas_aktual = ?, selisih = ?, catatan = ? WHERE id = ?");
-    $upd->bind_param("ddsi", $kas_aktual_baru, $selisih_baru, $catatan_update, $shift_id);
+    $upd = $conn->prepare("UPDATE shift_kasir SET kas_aktual = ?, selisih = ?, catatan = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $upd->bind_param("ddsiii", $kas_aktual_baru, $selisih_baru, $catatan_update, $shift_id, $tenantId, $storeId);
     if ($upd->execute()) {
         $upd->close();
         logActivity($conn, $user_id, 'Koreksi Shift', "Admin $username mengoreksi Shift #" . $shift['shift_number'] . ": $alasan_koreksi");

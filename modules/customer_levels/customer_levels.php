@@ -11,12 +11,16 @@ require_once dirname(__DIR__, 2) . '/app/root-php/migrate_smart_pricing.php';
 
 // Enforce menu access
 enforceMenuAccess($conn, 'customer_levels');
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
-// Query semua level beserta jumlah pelanggan terdaftar
+// Query semua level beserta jumlah pelanggan terdaftar di toko aktif
 $sql = "
     SELECT lp.*, COUNT(p.id) as total_pelanggan
     FROM level_pelanggan lp
-    LEFT JOIN pelanggan p ON p.level_id = lp.id
+    LEFT JOIN pelanggan p ON p.level_id = lp.id AND p.tenant_id = lp.tenant_id AND p.store_id = lp.store_id
+    WHERE lp.tenant_id = {$tenantId} AND lp.store_id = {$storeId}
     GROUP BY lp.id
     ORDER BY lp.urutan ASC, lp.nama ASC
 ";

@@ -6,9 +6,12 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 $po_id = intval($_GET['id'] ?? 0);
 if (!$po_id) {
@@ -16,10 +19,10 @@ if (!$po_id) {
     exit;
 }
 
-// Get PO data
-$query = "SELECT * FROM po_barang WHERE id = ?";
+// Get PO data (scoped to active store)
+$query = "SELECT * FROM po_barang WHERE id = ? AND tenant_id = ? AND store_id = ?";
 $stmt = $conn->prepare($query);
-$stmt->bind_param("i", $po_id);
+$stmt->bind_param("iii", $po_id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 $po = $result->fetch_assoc();
@@ -48,23 +51,16 @@ while ($row = $detail_result->fetch_assoc()) {
     $detail_items[] = $row;
 }
 
-// Get suppliers
-$supplier_query = "SELECT id, nama FROM pemasok ORDER BY nama";
+// Get suppliers for active store
+$supplier_query = "SELECT id, nama FROM pemasok WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama";
 $suppliers = [];
 $supplier_result = $conn->query($supplier_query);
 while ($row = $supplier_result->fetch_assoc()) {
     $suppliers[] = $row;
 }
 
-$nama_toko = 'POS Toko Beras';
-$nama_toko_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-$result_toko = $conn->query($nama_toko_query);
-if ($result_toko && $result_toko->num_rows > 0) {
-    $row = $result_toko->fetch_assoc();
-    if ($row['nama_toko']) {
-        $nama_toko = $row['nama_toko'];
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -6,25 +6,16 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'pengiriman_antar_toko'
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
-$nama_toko = 'POS Toko Beras';
-$alamat_toko = '';
-if (isset($conn)) {
-    $nama_toko_query = "SELECT nama_toko, alamat_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-    $result = $conn->query($nama_toko_query);
-    if ($result && $result->num_rows > 0) {
-        $row = $result->fetch_assoc();
-        if (isset($row['nama_toko']) && $row['nama_toko'] !== '') {
-            $nama_toko = $row['nama_toko'];
-        }
-        if (isset($row['alamat_toko']) && $row['alamat_toko'] !== '') {
-            $alamat_toko = $row['alamat_toko'];
-        }
-    }
-}
+$storeSettings = getStoreSettings($conn, $tenantId, $storeId);
+$nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] : 'Toko';
+$alamat_toko = (string)($storeSettings['alamat_toko'] ?? '');
 
 // Helper untuk cek kolom/tabel (agar kompatibel jika struktur berbeda)
 function table_exists($table_name) {
@@ -73,15 +64,15 @@ if ($cfg_toko !== '') {
     }
 }
 
-$res_store = @$conn->query("SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1");
-if ($res_store && ($sr = $res_store->fetch_assoc())) {
-    $add_toko($sr['nama_toko'] ?? '');
+$add_toko($nama_toko);
+foreach (getTenantStores($conn, $tenantId) as $_ts) {
+    $add_toko($_ts['store_name'] ?? '');
 }
 
 $res_hist = @$conn->query("
-    SELECT DISTINCT TRIM(toko_asal) AS nama_toko FROM pengiriman_antar_toko WHERE toko_asal IS NOT NULL AND TRIM(toko_asal) != ''
+    SELECT DISTINCT TRIM(toko_asal) AS nama_toko FROM pengiriman_antar_toko WHERE tenant_id = {$tenantId} AND toko_asal IS NOT NULL AND TRIM(toko_asal) != ''
     UNION
-    SELECT DISTINCT TRIM(toko_tujuan) AS nama_toko FROM pengiriman_antar_toko WHERE toko_tujuan IS NOT NULL AND TRIM(toko_tujuan) != ''
+    SELECT DISTINCT TRIM(toko_tujuan) AS nama_toko FROM pengiriman_antar_toko WHERE tenant_id = {$tenantId} AND toko_tujuan IS NOT NULL AND TRIM(toko_tujuan) != ''
 ");
 if ($res_hist) {
     while ($hr = $res_hist->fetch_assoc()) {
@@ -103,9 +94,9 @@ $filter_date_end = isset($_GET['date_end']) ? trim($_GET['date_end']) : '';
 
 // Get data pengiriman untuk ditampilkan
 $pengiriman_list = [];
-$pgr_where = [];
-$pgr_params = [];
-$pgr_types = '';
+$pgr_where = ["p.tenant_id = ?", "(p.store_id = ? OR p.source_store_id = ? OR p.target_store_id = ?)"];
+$pgr_params = [$tenantId, $storeId, $storeId, $storeId];
+$pgr_types = 'iiii';
 
 if ($search_query !== '') {
     $pgr_where[] = "(p.nomor_pengiriman LIKE ? OR p.toko_asal LIKE ? OR p.toko_tujuan LIKE ? OR p.keterangan LIKE ?)";
@@ -933,9 +924,7 @@ function get_app_setting($key, $default = '') {
     <script src="assets/js/modules/delivery/pengiriman-antar-toko.js?v=<?php echo time(); ?>"></script>
 
     <?php
-    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-    $settings_result = $conn->query($settings_query);
-    $settings = $settings_result->fetch_assoc() ?? [];
+    $settings = $storeSettings;
     $printer_type = $settings['printer_pengiriman_type'] ?? 'large';
     $nama_printer = ($printer_type === 'small') ? ($settings['nama_printer_kecil'] ?? '') : ($settings['nama_printer_besar'] ?? '');
     ?>

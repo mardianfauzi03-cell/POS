@@ -57,9 +57,22 @@ function ensure_stok_opname_tables($conn) {
     }
 }
 
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
+
 $pengguna_id = $_SESSION['user_id'] ?? ($_SESSION['id'] ?? null);
 $user_name = $_SESSION['username'] ?? 'Petugas';
 $action = $_POST['action'] ?? ($_GET['action'] ?? 'save');
+
+// Enforce store ownership on any incoming opname_id / id
+$incomingOpnameId = intval($_POST['opname_id'] ?? ($_GET['opname_id'] ?? ($_POST['id'] ?? ($_GET['id'] ?? 0))));
+if ($incomingOpnameId > 0 && in_array($action, ['approve', 'delete', 'remove_product', 'scan', 'add_product', 'get_scan_logs', 'update_detail', 'update'], true)) {
+    if (!verifyRecordOwnership($conn, 'stok_opname', $incomingOpnameId, true)) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'Akses ditolak: Data opname bukan milik toko aktif.']);
+        exit;
+    }
+}
 
 ensure_stok_opname_tables($conn);
 
@@ -80,22 +93,22 @@ if ($action === 'create') {
     $nomor = 'OPN' . date('YmdHis');
     
     // Insert main record
-    $sql = "INSERT INTO stok_opname (nomor_opname, tanggal_opname, status, keterangan, dibuat_oleh)
-            VALUES (?, ?, 'draft', ?, ?)";
+    $sql = "INSERT INTO stok_opname (tenant_id, store_id, nomor_opname, tanggal_opname, status, keterangan, dibuat_oleh)
+            VALUES (?, ?, ?, ?, 'draft', ?, ?)";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("sssi", $nomor, $tanggal_opname, $keterangan, $pengguna_id);
+    $stmt->bind_param("iisssi", $tenantId, $storeId, $nomor, $tanggal_opname, $keterangan, $pengguna_id);
     
     if ($stmt->execute()) {
         $opname_id = $conn->insert_id;
         
         // Insert detail records
-        $sql_detail = "INSERT INTO stok_opname_detail (opname_id, produk_id, nama_produk, stok_sistem)
-                       SELECT ?, id, nama, stok FROM produk WHERE id = ?";
+        $sql_detail = "INSERT INTO stok_opname_detail (tenant_id, store_id, opname_id, produk_id, nama_produk, stok_sistem)
+                       SELECT ?, ?, ?, id, nama, stok FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt_detail = $conn->prepare($sql_detail);
         
         foreach ($produk_ids as $produk_id) {
             $produk_id = intval($produk_id);
-            $stmt_detail->bind_param("ii", $opname_id, $produk_id);
+            $stmt_detail->bind_param("iiiiii", $tenantId, $storeId, $opname_id, $produk_id, $tenantId, $storeId);
             $stmt_detail->execute();
         }
         
@@ -503,15 +516,15 @@ if ($action === 'get_scan_detail') {
         exit;
     }
 
-    // Jika tidak ada di opname saat ini, cek apakah ada di master produk
+    // Jika tidak ada di opname saat ini, cek apakah ada di master produk toko aktif
     if (!empty($barcode)) {
         $p_sql = "SELECT id, nama, kode, kode_bar, stok, satuan_default, harga_beli 
                   FROM produk 
-                  WHERE kode_bar = ? OR kode = ? OR nama = ? OR id = ?
+                  WHERE tenant_id = ? AND store_id = ? AND (kode_bar = ? OR kode = ? OR nama = ? OR id = ?)
                   LIMIT 1";
         $p_stmt = $conn->prepare($p_sql);
         $p_id = intval($barcode);
-        $p_stmt->bind_param("sssi", $barcode, $barcode, $barcode, $p_id);
+        $p_stmt->bind_param("iisssi", $tenantId, $storeId, $barcode, $barcode, $barcode, $p_id);
         $p_stmt->execute();
         $p_res = $p_stmt->get_result();
         if ($p_res->num_rows > 0) {
@@ -584,10 +597,10 @@ if ($action === 'accumulate_stok') {
 
     // Jika opname_detail_id belum ada tapi produk_id ada, auto-tambahkan ke opname
     if ($opname_detail_id <= 0 && $produk_id > 0) {
-        $insert_new = "INSERT INTO stok_opname_detail (opname_id, produk_id, nama_produk, stok_sistem)
-                       SELECT ?, id, nama, stok FROM produk WHERE id = ?";
+        $insert_new = "INSERT INTO stok_opname_detail (tenant_id, store_id, opname_id, produk_id, nama_produk, stok_sistem)
+                       SELECT ?, ?, ?, id, nama, stok FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt_new = $conn->prepare($insert_new);
-        $stmt_new->bind_param("ii", $opname_id, $produk_id);
+        $stmt_new->bind_param("iiiiii", $tenantId, $storeId, $opname_id, $produk_id, $tenantId, $storeId);
         if ($stmt_new->execute()) {
             $opname_detail_id = $conn->insert_id;
         } else {
@@ -772,10 +785,10 @@ if ($action === 'quick_add_product') {
         exit;
     }
 
-    $insert_sql = "INSERT INTO stok_opname_detail (opname_id, produk_id, nama_produk, stok_sistem)
-                   SELECT ?, id, nama, stok FROM produk WHERE id = ?";
+    $insert_sql = "INSERT INTO stok_opname_detail (tenant_id, store_id, opname_id, produk_id, nama_produk, stok_sistem)
+                   SELECT ?, ?, ?, id, nama, stok FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_ins = $conn->prepare($insert_sql);
-    $stmt_ins->bind_param("ii", $opname_id, $produk_id);
+    $stmt_ins->bind_param("iiiiii", $tenantId, $storeId, $opname_id, $produk_id, $tenantId, $storeId);
 
     if ($stmt_ins->execute()) {
         $new_detail_id = $conn->insert_id;

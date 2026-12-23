@@ -11,7 +11,10 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
 enforceMenuAccess($conn, 'products');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -120,9 +123,9 @@ function ms_parse_bool_active($val, $default = 1) {
     return null;
 }
 
-// Load current DB maps
+// Load current DB maps (scoped ke toko aktif)
 $existingUnits = [];
-$resU = $conn->query("SELECT * FROM satuan ORDER BY id ASC");
+$resU = $conn->query("SELECT * FROM satuan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY id ASC");
 if ($resU) {
     while ($u = $resU->fetch_assoc()) {
         $key = strtolower(trim((string)$u['nama_satuan']));
@@ -140,7 +143,7 @@ $existingProductsByCode = [];
 $existingProductsByBarcode = [];
 $existingProductsByBarcodeNoZero = [];
 $existingProductsByName = [];
-$resP = $conn->query("SELECT id, kode, kode_bar, nama, harga_jual FROM produk");
+$resP = $conn->query("SELECT id, kode, kode_bar, nama, harga_jual FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
 if ($resP) {
     while ($p = $resP->fetch_assoc()) {
         $k = strtolower(trim((string)$p['kode']));
@@ -160,7 +163,7 @@ if ($resP) {
 
 $existingProductUnits = [];
 $productsWithDefault = [];
-$resPu = $conn->query("SELECT * FROM produk_satuan");
+$resPu = $conn->query("SELECT * FROM produk_satuan WHERE tenant_id = {$tenantId} AND store_id = {$storeId}");
 if ($resPu) {
     while ($pu = $resPu->fetch_assoc()) {
         $key = ((int)$pu['produk_id']) . ':' . ((int)$pu['satuan_id']);
@@ -571,10 +574,10 @@ try {
 
         $key = strtolower($r['nama_satuan']);
         if ($r['action'] === 'create') {
-            $cols = ['nama_satuan'];
-            $placeholders = ['?'];
-            $types = 's';
-            $vals = [$r['nama_satuan']];
+            $cols = ['tenant_id', 'store_id', 'nama_satuan'];
+            $placeholders = ['?', '?', '?'];
+            $types = 'iis';
+            $vals = [$tenantId, $storeId, $r['nama_satuan']];
             if ($hasKonv) { $cols[] = 'konversi'; $placeholders[] = '?'; $types .= 'd'; $vals[] = $r['konversi']; }
             if ($hasBerat) { $cols[] = 'berat_kg'; $placeholders[] = '?'; $types .= 'd'; $vals[] = $r['konversi']; }
             if ($hasDesc) { $cols[] = 'deskripsi'; $placeholders[] = '?'; $types .= 's'; $vals[] = $r['deskripsi']; }
@@ -672,9 +675,9 @@ try {
         }
 
         if ($r['is_default'] === 1) {
-            $rst = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ?");
+            $rst = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ? AND tenant_id = ? AND store_id = ?");
             if ($rst) {
-                $rst->bind_param('i', $r['produk_id']);
+                $rst->bind_param('iii', $r['produk_id'], $tenantId, $storeId);
                 $rst->execute();
                 $rst->close();
             }
@@ -683,17 +686,17 @@ try {
         $puKey = $r['produk_id'] . ':' . $satuanId;
         if (isset($existingProductUnits[$puKey])) {
             if ($r['konversi_override'] !== null) {
-                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = ?, is_default = ? WHERE produk_id = ? AND satuan_id = ?");
-                $up->bind_param('ddiii', $r['harga_jual'], $r['konversi_override'], $r['is_default'], $r['produk_id'], $satuanId);
+                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = ?, is_default = ? WHERE produk_id = ? AND satuan_id = ? AND tenant_id = ? AND store_id = ?");
+                $up->bind_param('ddiiiii', $r['harga_jual'], $r['konversi_override'], $r['is_default'], $r['produk_id'], $satuanId, $tenantId, $storeId);
             } else {
-                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = ? WHERE produk_id = ? AND satuan_id = ?");
-                $up->bind_param('diii', $r['harga_jual'], $r['is_default'], $r['produk_id'], $satuanId);
+                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = ? WHERE produk_id = ? AND satuan_id = ? AND tenant_id = ? AND store_id = ?");
+                $up->bind_param('diiiii', $r['harga_jual'], $r['is_default'], $r['produk_id'], $satuanId, $tenantId, $storeId);
             }
             if (!$up->execute()) throw new Exception($up->error);
             $up->close();
         } else {
-            $ins = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, konversi_override, is_default) VALUES (?, ?, ?, ?, ?)");
-            $ins->bind_param('iiddi', $r['produk_id'], $satuanId, $r['harga_jual'], $r['konversi_override'], $r['is_default']);
+            $ins = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ins->bind_param('iiiiddi', $tenantId, $storeId, $r['produk_id'], $satuanId, $r['harga_jual'], $r['konversi_override'], $r['is_default']);
             if (!$ins->execute()) throw new Exception($ins->error);
             $ins->close();
         }
@@ -734,10 +737,10 @@ try {
         $satuanId = $unitIdByKey[$unitKey] ?? 0;
         if ($satuanId <= 0 && isset($autoCreateUnits[$unitKey])) {
             $au = $autoCreateUnits[$unitKey];
-            $cols = ['nama_satuan'];
-            $placeholders = ['?'];
-            $types = 's';
-            $vals = [$au['nama_satuan']];
+            $cols = ['tenant_id', 'store_id', 'nama_satuan'];
+            $placeholders = ['?', '?', '?'];
+            $types = 'iis';
+            $vals = [$tenantId, $storeId, $au['nama_satuan']];
             if ($hasKonv) { $cols[] = 'konversi'; $placeholders[] = '?'; $types .= 'd'; $vals[] = $au['konversi']; }
             if ($hasBerat) { $cols[] = 'berat_kg'; $placeholders[] = '?'; $types .= 'd'; $vals[] = $au['konversi']; }
             if ($hasDesc) { $cols[] = 'deskripsi'; $placeholders[] = '?'; $types .= 's'; $vals[] = $au['deskripsi']; }
@@ -769,11 +772,11 @@ try {
             $oldPu = $existingProductUnits[$puKey];
             $keepDefault = (int)($oldPu['is_default'] ?? 0);
             if ($r['konversi_override'] !== null) {
-                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = ?, is_default = ? WHERE produk_id = ? AND satuan_id = ?");
-                $up->bind_param('ddiii', $r['harga_jual'], $r['konversi_override'], $keepDefault, $r['produk_id'], $satuanId);
+                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = ?, is_default = ? WHERE produk_id = ? AND satuan_id = ? AND tenant_id = ? AND store_id = ?");
+                $up->bind_param('ddiiiii', $r['harga_jual'], $r['konversi_override'], $keepDefault, $r['produk_id'], $satuanId, $tenantId, $storeId);
             } else {
-                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = NULL, is_default = ? WHERE produk_id = ? AND satuan_id = ?");
-                $up->bind_param('diii', $r['harga_jual'], $keepDefault, $r['produk_id'], $satuanId);
+                $up = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, konversi_override = NULL, is_default = ? WHERE produk_id = ? AND satuan_id = ? AND tenant_id = ? AND store_id = ?");
+                $up->bind_param('diiiii', $r['harga_jual'], $keepDefault, $r['produk_id'], $satuanId, $tenantId, $storeId);
             }
             if (!$up->execute()) throw new Exception($up->error);
             $up->close();
@@ -782,8 +785,8 @@ try {
             if ($isDef === 1) {
                 $productsWithDefault[$r['produk_id']] = true;
             }
-            $ins = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, konversi_override, is_default) VALUES (?, ?, ?, ?, ?)");
-            $ins->bind_param('iiddi', $r['produk_id'], $satuanId, $r['harga_jual'], $r['konversi_override'], $isDef);
+            $ins = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, konversi_override, is_default) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ins->bind_param('iiiiddi', $tenantId, $storeId, $r['produk_id'], $satuanId, $r['harga_jual'], $r['konversi_override'], $isDef);
             if (!$ins->execute()) throw new Exception($ins->error);
             $ins->close();
             $existingProductUnits[$puKey] = [

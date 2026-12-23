@@ -5,8 +5,11 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 require_once '../../config/db.php';
+require_once '../../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $id = $_GET['id'] ?? null;
 
@@ -14,11 +17,6 @@ if (empty($id)) {
     echo json_encode(['error' => 'ID tidak valid']);
     exit;
 }
-
-$stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ? LIMIT 1");
-$stmt->bind_param('i', $id);
-$stmt->execute();
-$result = $stmt->get_result();
 
 // Get retur details with sale information
 $stmt = $conn->prepare("
@@ -28,9 +26,9 @@ $stmt = $conn->prepare("
     FROM retur_penjualan r 
     LEFT JOIN penjualan p ON r.penjualan_id = p.id
     LEFT JOIN produk pd ON r.produk_id = pd.id
-    WHERE r.id = ? LIMIT 1
+    WHERE r.id = ? AND r.tenant_id = ? AND r.store_id = ? LIMIT 1
 ");
-$stmt->bind_param('i', $id);
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 

@@ -325,31 +325,31 @@ if (!function_exists('ensureSaasV1Schema')) {
             }
         }
 
-        // 5. Convert global UNIQUE keys to per-tenant composite UNIQUE keys
+        // 5. Convert global / tenant-only UNIQUE keys to per-tenant + per-store composite UNIQUE keys
         $uniqueConversions = [
-            ['pengguna', 'nama_pengguna', 'uq_pengguna_tenant_user', '`tenant_id`, `nama_pengguna`'],
-            ['produk', 'kode', 'uq_produk_tenant_kode', '`tenant_id`, `kode`'],
-            ['produk', 'kode_bar', 'uq_produk_tenant_barcode', '`tenant_id`, `kode_bar`'],
-            ['pelanggan', 'kode', 'uq_pelanggan_tenant_kode', '`tenant_id`, `kode`'],
-            ['kategori', 'nama', 'uq_kategori_tenant_nama', '`tenant_id`, `nama`'],
-            ['kategori_pengeluaran', 'nama', 'uq_kat_pengeluaran_tenant_nama', '`tenant_id`, `nama`'],
-            ['level_pelanggan', 'kode', 'uq_level_pelanggan_tenant_kode', '`tenant_id`, `kode`'],
-            ['satuan', 'nama_satuan', 'uq_satuan_tenant_nama', '`tenant_id`, `nama_satuan`'],
-            ['pengiriman_antar_toko', 'nomor_pengiriman', 'uq_pengiriman_tenant_nomor', '`tenant_id`, `nomor_pengiriman`'],
-            ['penjualan_offline_sync', 'uniq_client_tx_id', 'uq_offline_sync_tenant_tx', '`tenant_id`, `client_tx_id`'],
-            ['pengeluaran', 'expense_number', 'uq_pengeluaran_tenant_store_no', '`tenant_id`, `store_id`, `nomor_pengeluaran`'],
-            ['piutang', 'nomor_faktur', 'uq_piutang_tenant_store_no', '`tenant_id`, `store_id`, `nomor_faktur`'],
-            ['po_barang', 'nomor_po', 'uq_po_tenant_store_no', '`tenant_id`, `store_id`, `nomor_po`'],
-            ['retur_pembelian', 'nomor_retur', 'uq_ret_beli_tenant_store_no', '`tenant_id`, `store_id`, `nomor_retur`'],
-            ['retur_penjualan', 'nomor_retur', 'uq_ret_jual_tenant_store_no', '`tenant_id`, `store_id`, `nomor_retur`'],
-            ['setoran_kas', 'nomor_setoran', 'uq_setoran_tenant_store_no', '`tenant_id`, `store_id`, `nomor_setoran`'],
-            ['shift_kasir', 'shift_number', 'uq_shift_tenant_store_no', '`tenant_id`, `store_id`, `shift_number`'],
-            ['slip_keuangan', 'nomor_slip', 'uq_slip_tenant_store_no', '`tenant_id`, `store_id`, `nomor_slip`'],
-            ['stok_opname', 'nomor_opname', 'uq_opname_tenant_store_no', '`tenant_id`, `store_id`, `nomor_opname`']
+            ['pengguna', ['nama_pengguna'], 'uq_pengguna_tenant_user', '`tenant_id`, `nama_pengguna`'],
+            ['produk', ['kode', 'uq_produk_tenant_kode'], 'uq_produk_tenant_store_kode', '`tenant_id`, `store_id`, `kode`'],
+            ['produk', ['kode_bar', 'uq_produk_tenant_barcode'], 'uq_produk_tenant_store_barcode', '`tenant_id`, `store_id`, `kode_bar`'],
+            ['pelanggan', ['kode', 'uq_pelanggan_tenant_kode'], 'uq_pelanggan_tenant_store_kode', '`tenant_id`, `store_id`, `kode`'],
+            ['kategori', ['nama', 'uq_kategori_tenant_nama'], 'uq_kategori_tenant_store_nama', '`tenant_id`, `store_id`, `nama`'],
+            ['kategori_pengeluaran', ['nama', 'uq_kat_pengeluaran_tenant_nama'], 'uq_kat_pengeluaran_tenant_store_nama', '`tenant_id`, `store_id`, `nama`'],
+            ['level_pelanggan', ['kode', 'uq_level_pelanggan_tenant_kode'], 'uq_level_pelanggan_tenant_store_kode', '`tenant_id`, `store_id`, `kode`'],
+            ['satuan', ['nama_satuan', 'uq_satuan_tenant_nama'], 'uq_satuan_tenant_store_nama', '`tenant_id`, `store_id`, `nama_satuan`'],
+            ['pengiriman_antar_toko', ['nomor_pengiriman'], 'uq_pengiriman_tenant_nomor', '`tenant_id`, `nomor_pengiriman`'],
+            ['penjualan_offline_sync', ['uniq_client_tx_id'], 'uq_offline_sync_tenant_tx', '`tenant_id`, `client_tx_id`'],
+            ['pengeluaran', ['expense_number'], 'uq_pengeluaran_tenant_store_no', '`tenant_id`, `store_id`, `nomor_pengeluaran`'],
+            ['piutang', ['nomor_faktur'], 'uq_piutang_tenant_store_no', '`tenant_id`, `store_id`, `nomor_faktur`'],
+            ['po_barang', ['nomor_po'], 'uq_po_tenant_store_no', '`tenant_id`, `store_id`, `nomor_po`'],
+            ['retur_pembelian', ['nomor_retur'], 'uq_ret_beli_tenant_store_no', '`tenant_id`, `store_id`, `nomor_retur`'],
+            ['retur_penjualan', ['nomor_retur'], 'uq_ret_jual_tenant_store_no', '`tenant_id`, `store_id`, `nomor_retur`'],
+            ['setoran_kas', ['nomor_setoran'], 'uq_setoran_tenant_store_no', '`tenant_id`, `store_id`, `nomor_setoran`'],
+            ['shift_kasir', ['shift_number'], 'uq_shift_tenant_store_no', '`tenant_id`, `store_id`, `shift_number`'],
+            ['slip_keuangan', ['nomor_slip'], 'uq_slip_tenant_store_no', '`tenant_id`, `store_id`, `nomor_slip`'],
+            ['stok_opname', ['nomor_opname'], 'uq_opname_tenant_store_no', '`tenant_id`, `store_id`, `nomor_opname`']
         ];
 
         $convertedIdx = 0;
-        foreach ($uniqueConversions as [$tbl, $oldIdx, $newIdx, $cols]) {
+        foreach ($uniqueConversions as [$tbl, $oldIdxList, $newIdx, $cols]) {
             if (!saasTableExists($conn, $tbl)) continue;
             if (!saasIndexExists($conn, $tbl, $newIdx)) {
                 if (!$conn->query("ALTER TABLE `$tbl` ADD UNIQUE KEY `$newIdx` ($cols)")) {
@@ -357,18 +357,22 @@ if (!function_exists('ensureSaasV1Schema')) {
                 }
                 $convertedIdx++;
             }
-            if (saasIndexExists($conn, $tbl, $oldIdx)) {
-                if (!$conn->query("ALTER TABLE `$tbl` DROP INDEX `$oldIdx`")) {
-                    throw new RuntimeException("Gagal hapus old unique index $oldIdx di $tbl: " . $conn->error);
+            foreach ((array)$oldIdxList as $oldIdx) {
+                if ($oldIdx !== $newIdx && saasIndexExists($conn, $tbl, $oldIdx)) {
+                    if (!$conn->query("ALTER TABLE `$tbl` DROP INDEX `$oldIdx`")) {
+                        throw new RuntimeException("Gagal hapus old unique index $oldIdx di $tbl: " . $conn->error);
+                    }
                 }
             }
         }
-        $log[] = "Converted global unique indexes to tenant-scoped: $convertedIdx";
+        $log[] = "Converted global/tenant unique indexes to store-scoped: $convertedIdx";
 
-        // 6. Add composite (tenant_id, store_id) lookup indexes on high-traffic tables
+        // 6. Add composite (tenant_id, store_id) lookup indexes on high-traffic & master tables
         $lookupTables = [
             'penjualan', 'transaksi_detail', 'pembelian', 'po_barang',
-            'pengiriman_antar_toko', 'produk', 'pelanggan', 'piutang',
+            'pengiriman_antar_toko', 'produk', 'kategori', 'satuan', 'produk_satuan',
+            'pemasok', 'pelanggan', 'level_pelanggan', 'harga_bertingkat', 'discounts',
+            'retur_penjualan', 'retur_pembelian', 'penyesuaian_stok', 'piutang',
             'pengeluaran', 'shift_kasir', 'log_aktivitas', 'print_jobs'
         ];
         $addedLookup = 0;

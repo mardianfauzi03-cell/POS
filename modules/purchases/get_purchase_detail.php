@@ -28,6 +28,10 @@ if (!isset($_SESSION['loggedin'])) {
 }
 
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Check menu access untuk purchases
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -61,9 +65,9 @@ $sql = "SELECT
             p.notes as catatan,
             {$creator_select}
         FROM pembelian p
-        LEFT JOIN pemasok s ON p.pemasok_id = s.id
+        LEFT JOIN pemasok s ON p.pemasok_id = s.id AND s.tenant_id = p.tenant_id AND s.store_id = p.store_id
         {$creator_join}
-        WHERE p.nomor_pembelian = ?
+        WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
         LIMIT 1";
 
 $stmt = $conn->prepare($sql);
@@ -72,7 +76,7 @@ if (!$stmt) {
     exit;
 }
 
-$stmt->bind_param('s', $no_sj);
+$stmt->bind_param('sii', $no_sj, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 $purchase = $result->fetch_assoc();
@@ -107,10 +111,10 @@ $sql_items = "SELECT
                 p.id
               FROM pembelian p
               LEFT JOIN produk pr ON p.produk_id = pr.id
-              WHERE (p.nomor_pembelian = ? 
+              WHERE p.tenant_id = ? AND p.store_id = ? AND (p.nomor_pembelian = ? 
                      OR (p.nomor_pembelian IS NULL 
-                         AND p.pemasok_id = (SELECT pemasok_id FROM pembelian WHERE nomor_pembelian = ? LIMIT 1)
-                         AND ABS(TIMESTAMPDIFF(SECOND, p.tanggal_pembelian, (SELECT tanggal_pembelian FROM pembelian WHERE nomor_pembelian = ? LIMIT 1))) < 5))
+                         AND p.pemasok_id = (SELECT pemasok_id FROM pembelian WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ? LIMIT 1)
+                         AND ABS(TIMESTAMPDIFF(SECOND, p.tanggal_pembelian, (SELECT tanggal_pembelian FROM pembelian WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ? LIMIT 1))) < 5))
               ORDER BY p.id";
 
 $stmt_items = $conn->prepare($sql_items);
@@ -119,7 +123,7 @@ if (!$stmt_items) {
     exit;
 }
 
-$stmt_items->bind_param('sss', $no_sj, $no_sj, $no_sj);
+$stmt_items->bind_param('iisssiisii', $tenantId, $storeId, $no_sj, $no_sj, $tenantId, $storeId, $no_sj, $tenantId, $storeId);
 $stmt_items->execute();
 $items_result = $stmt_items->get_result();
 $stmt_items->close();

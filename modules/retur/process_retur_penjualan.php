@@ -7,9 +7,12 @@ if (!isset($_SESSION['loggedin'])) {
 require_once '../../config/db.php';
 require_once '../../helpers/menu_access_helper.php';
 require_once '../../helpers/log_helper.php';
+require_once '../../helpers/tenant_helper.php';
 
 // Check menu access untuk retur penjualan
 enforceMenuAccess($conn, 'retur_penjualan');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 function respond_json($success, $message, $extra = []) {
     header('Content-Type: application/json');
@@ -36,8 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmt = $conn->prepare("SELECT p.nomor_struk, p.produk_id, p.nama_pelanggan, pd.nama as nama_produk, pd.harga_jual, p.satuan_digunakan, p.biaya_ongkir 
                            FROM penjualan p 
                            LEFT JOIN produk pd ON p.produk_id = pd.id 
-                           WHERE p.id = ? LIMIT 1");
-    $stmt->bind_param('i', $penjualan_id);
+                           WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? LIMIT 1");
+    $stmt->bind_param('iii', $penjualan_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     
@@ -65,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     alasan_retur = '$alasan_retur_esc', 
                     keterangan = '$keterangan_esc',
                     updated_at = NOW()
-                WHERE id = $id";
+                WHERE id = " . intval($id) . " AND tenant_id = {$tenantId} AND store_id = {$storeId}";
         
         if ($conn->query($sql) === TRUE) {
             header("Location: retur_penjualan.php?success=Retur berhasil diperbarui");
@@ -77,10 +80,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         // Insert new return
         $sql = "INSERT INTO retur_penjualan 
-                (nomor_struk, tanggal_retur, penjualan_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan, 
+                (tenant_id, store_id, nomor_struk, tanggal_retur, penjualan_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan, 
                  harga_satuan, total_retur, alasan_retur, keterangan, status, diinput_oleh) 
                 VALUES 
-                ('$sale[nomor_struk]', NOW(), $penjualan_id, '$sale[produk_id]', '$nama_produk_esc', $jumlah_retur, 
+                ($tenantId, $storeId, '$sale[nomor_struk]', NOW(), $penjualan_id, '$sale[produk_id]', '$nama_produk_esc', $jumlah_retur, 
                  '$satuan_digunakan_esc', $harga_satuan, $total_retur, '$alasan_retur_esc', '$keterangan_esc', 'pending', " . ($user_id ? $user_id : 'NULL') . ")";
         
         if ($conn->query($sql) === TRUE) {

@@ -58,16 +58,18 @@ foreach ($selected_items as $item) {
     }
 
     try {
+        $tenantId = requireValidTenantContext(true);
+        $storeId = getCurrentStoreId();
         $conn->begin_transaction();
 
-        // Lock penjualan row
+        // Lock penjualan row (scoped to active store)
         $stmt = $conn->prepare("SELECT p.id, p.nomor_struk, p.produk_id, p.jumlah, p.total, p.nama_pelanggan,
                                        p.satuan_digunakan, COALESCE(pd.nama, 'Produk') AS nama_produk,
                                        COALESCE(pd.is_bundle, 0) AS is_bundle, COALESCE(pd.satuan_default, 'pcs') AS satuan_default
                                 FROM penjualan p
                                 LEFT JOIN produk pd ON p.produk_id = pd.id
-                                WHERE p.id = ? LIMIT 1 FOR UPDATE");
-        $stmt->bind_param('i', $penjualan_id);
+                                WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? LIMIT 1 FOR UPDATE");
+        $stmt->bind_param('iii', $penjualan_id, $tenantId, $storeId);
         $stmt->execute();
         $sale = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -98,7 +100,7 @@ foreach ($selected_items as $item) {
         $total_retur = round($jumlah_retur * $harga_satuan, 2);
 
         $today = date('Ymd');
-        $cntRow = $conn->query("SELECT COUNT(*) AS cnt FROM retur_penjualan WHERE DATE(tanggal_retur) = CURDATE()")->fetch_assoc();
+        $cntRow = $conn->query("SELECT COUNT(*) AS cnt FROM retur_penjualan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND DATE(tanggal_retur) = CURDATE()")->fetch_assoc();
         $nomor_retur = 'RTP' . $today . str_pad(((int)($cntRow['cnt'] ?? 0)) + 1, 4, '0', STR_PAD_LEFT);
 
         // Determine unit conversion for regular items
@@ -132,14 +134,16 @@ foreach ($selected_items as $item) {
         }
 
         $insStmt = $conn->prepare("INSERT INTO retur_penjualan
-            (nomor_retur, nomor_struk, tanggal_retur, penjualan_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan,
+            (tenant_id, store_id, nomor_retur, nomor_struk, tanggal_retur, penjualan_id, produk_id, nama_produk, jumlah_retur, satuan_digunakan,
              harga_satuan, total_retur, alasan_retur, keterangan, status, diinput_oleh, is_bundle, retur_mode, konversi_satuan, komponen_produk_id)
-            VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)");
+            VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)");
         $satUsed = $sale['satuan_digunakan'] ?: $sale['satuan_default'];
         $kompDb = $komponen_id > 0 ? $komponen_id : null;
         $isBundleInt = $is_bundle ? 1 : 0;
         $insStmt->bind_param(
-            'ssiisisddssiisdi',
+            'iissiisisddssiisdi',
+            $tenantId,
+            $storeId,
             $nomor_retur,
             $sale['nomor_struk'],
             $penjualan_id,

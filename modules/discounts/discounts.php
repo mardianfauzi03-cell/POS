@@ -16,6 +16,9 @@ if (isset($conn)) {
 
 // Enforce menu access
 enforceMenuAccess($conn, 'discounts');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 $page_title = 'Pengaturan Diskon & Promo';
 $current_page = 'discounts';
@@ -31,6 +34,7 @@ $query = "
     LEFT JOIN kategori k ON d.kategori_id = k.id
     LEFT JOIN produk p ON d.produk_id = p.id
     LEFT JOIN satuan s ON d.satuan_id = s.id
+    WHERE d.tenant_id = {$tenantId} AND d.store_id = {$storeId}
     ORDER BY d.id DESC
 ";
 $result_discounts = $conn->query($query);
@@ -43,7 +47,7 @@ if ($result_discounts) {
 
 // Query data kategori & produk untuk dropdown modal
 $categories = [];
-$res_cat = $conn->query("SELECT id, nama as nama_kategori FROM kategori ORDER BY nama ASC");
+$res_cat = $conn->query("SELECT id, nama as nama_kategori FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama ASC");
 if ($res_cat) {
     while ($row = $res_cat->fetch_assoc()) {
         $categories[] = $row;
@@ -51,7 +55,7 @@ if ($res_cat) {
 }
 
 $products = [];
-$res_prod = $conn->query("SELECT id as id_produk, kode as kode_barang, nama as nama_barang, harga_jual FROM produk ORDER BY nama ASC");
+$res_prod = $conn->query("SELECT id as id_produk, kode as kode_barang, nama as nama_barang, harga_jual FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama ASC");
 if ($res_prod) {
     while ($row = $res_prod->fetch_assoc()) {
         $products[] = $row;

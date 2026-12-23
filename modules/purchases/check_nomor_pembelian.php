@@ -2,12 +2,16 @@
 session_start();
 header('Content-Type: application/json');
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 // Check if logged in
 if (!isset($_SESSION['loggedin'])) {
     echo json_encode(['success' => false, 'exists' => false]);
     exit;
 }
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $no_sj = trim($_GET['no_sj'] ?? '');
 
@@ -17,12 +21,12 @@ if (empty($no_sj)) {
 }
 
 try {
-    $stmt = $conn->prepare("SELECT id FROM pembelian WHERE nomor_pembelian = ? LIMIT 1");
+    $stmt = $conn->prepare("SELECT id FROM pembelian WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
     if (!$stmt) {
         throw new Exception('Database error');
     }
     
-    $stmt->bind_param('s', $no_sj);
+    $stmt->bind_param('sii', $no_sj, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     

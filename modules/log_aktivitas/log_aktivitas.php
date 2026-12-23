@@ -17,6 +17,9 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'activity_log'
 enforceMenuAccess($conn, 'activity_log');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 // Check if user has admin or manager role
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
@@ -31,9 +34,9 @@ $filter_tanggal_mulai = isset($_GET['filter_tanggal_mulai']) ? trim($_GET['filte
 $filter_tanggal_akhir = isset($_GET['filter_tanggal_akhir']) ? trim($_GET['filter_tanggal_akhir']) : '';
 
 // Build query
-$where = "WHERE 1=1";
-$params = [];
-$types = "";
+$where = "WHERE la.tenant_id = ? AND la.store_id = ?";
+$params = [$tenantId, $storeId];
+$types = "ii";
 
 if (!empty($filter_pengguna)) {
     $where .= " AND p.nama_pengguna LIKE ?";
@@ -191,7 +194,7 @@ $result = $stmt->get_result();
                             <div class="stat-content">
                                 <h6>Hari Ini</h6>
                                 <?php
-                                $today_sql = "SELECT COUNT(*) as count FROM log_aktivitas WHERE DATE(dibuat_pada) = CURDATE()";
+                                $today_sql = "SELECT COUNT(*) as count FROM log_aktivitas WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND DATE(dibuat_pada) = CURDATE()";
                                 $today_result = $conn->query($today_sql);
                                 $today_count = $today_result->fetch_assoc()['count'];
                                 ?>
@@ -207,7 +210,7 @@ $result = $stmt->get_result();
                             <div class="stat-content">
                                 <h6>Pengguna Aktif</h6>
                                 <?php
-                                $active_sql = "SELECT COUNT(DISTINCT pengguna_id) as count FROM log_aktivitas WHERE DATE(dibuat_pada) = CURDATE()";
+                                $active_sql = "SELECT COUNT(DISTINCT pengguna_id) as count FROM log_aktivitas WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND DATE(dibuat_pada) = CURDATE()";
                                 $active_result = $conn->query($active_sql);
                                 $active_count = $active_result->fetch_assoc()['count'];
                                 ?>

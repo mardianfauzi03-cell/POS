@@ -15,11 +15,18 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../config/db.php';
 $__ptAuthed = !empty($_SESSION['loggedin']);
 if (!$__ptAuthed) {
-    $__tokRes = @$conn->query("SELECT print_api_token FROM pengaturan WHERE id = 1 LIMIT 1");
-    $__srvTok = ($__tokRes && ($__r = $__tokRes->fetch_assoc())) ? (string)($__r['print_api_token'] ?? '') : '';
     $__hdrTok = (string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? ''));
-    if ($__srvTok !== '' && $__hdrTok !== '' && hash_equals($__srvTok, $__hdrTok)) {
-        $__ptAuthed = true;
+    if ($__hdrTok !== '') {
+        $__tokStmt = @$conn->prepare("SELECT print_api_token FROM pengaturan WHERE print_api_token = ? LIMIT 1");
+        if ($__tokStmt) {
+            $__tokStmt->bind_param('s', $__hdrTok);
+            $__tokStmt->execute();
+            $__r = $__tokStmt->get_result()->fetch_assoc();
+            $__tokStmt->close();
+            if ($__r && hash_equals((string)$__r['print_api_token'], $__hdrTok)) {
+                $__ptAuthed = true;
+            }
+        }
     }
 }
 if (!$__ptAuthed) {

@@ -19,6 +19,9 @@ if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
     exit;
 }
 enforceMenuAccess($conn, 'smart_pricing');
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -43,8 +46,8 @@ try {
                 exit;
             }
 
-            // Ambil semua level pelanggan aktif
-            $levelsRes = $conn->query("SELECT id, kode, nama FROM level_pelanggan WHERE is_active = 1 ORDER BY urutan ASC, nama ASC");
+            // Ambil semua level pelanggan aktif di toko aktif
+            $levelsRes = $conn->query("SELECT id, kode, nama FROM level_pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY urutan ASC, nama ASC");
             $levels = [];
             while ($lvl = $levelsRes->fetch_assoc()) {
                 $levels[] = $lvl;
@@ -56,7 +59,7 @@ try {
                 FROM harga_bertingkat hb
                 JOIN level_pelanggan lp ON hb.level_id = lp.id
                 LEFT JOIN satuan s ON hb.satuan_id = s.id
-                WHERE hb.produk_id = $productId
+                WHERE hb.produk_id = $productId AND hb.tenant_id = {$tenantId} AND hb.store_id = {$storeId}
             ";
             if ($levelId) {
                 $sql .= " AND hb.level_id = $levelId";
@@ -128,22 +131,22 @@ try {
             $conn->begin_transaction();
             try {
                 // Ambil data lama untuk audit
-                $oldRes = $conn->query("SELECT * FROM harga_bertingkat WHERE produk_id = $productId AND level_id = $levelId AND " . ($satuanId ? "satuan_id = $satuanId" : "satuan_id IS NULL"));
+                $oldRes = $conn->query("SELECT * FROM harga_bertingkat WHERE produk_id = $productId AND level_id = $levelId AND tenant_id = {$tenantId} AND store_id = {$storeId} AND " . ($satuanId ? "satuan_id = $satuanId" : "satuan_id IS NULL"));
                 $oldTiers = [];
                 while ($oldRow = $oldRes->fetch_assoc()) {
                     $oldTiers[] = $oldRow;
                 }
 
                 // Hapus tier lama untuk kombinasi ini
-                $delSql = "DELETE FROM harga_bertingkat WHERE produk_id = $productId AND level_id = $levelId AND " . ($satuanId ? "satuan_id = $satuanId" : "satuan_id IS NULL");
+                $delSql = "DELETE FROM harga_bertingkat WHERE produk_id = $productId AND level_id = $levelId AND tenant_id = {$tenantId} AND store_id = {$storeId} AND " . ($satuanId ? "satuan_id = $satuanId" : "satuan_id IS NULL");
                 $conn->query($delSql);
 
                 // Insert tier baru
                 $userId = $_SESSION['user_id'] ?? null;
                 $username = $_SESSION['username'] ?? null;
                 $insertStmt = $conn->prepare("
-                    INSERT INTO harga_bertingkat (produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by)
-                    VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                    INSERT INTO harga_bertingkat (tenant_id, store_id, produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                 ");
 
                 foreach ($tiers as $t) {
@@ -152,7 +155,7 @@ try {
                     $hargaSatuan = (float)$t['harga_satuan'];
                     $catatan = trim($t['catatan'] ?? '');
 
-                    $insertStmt->bind_param("iiiiddsi", $productId, $satuanId, $levelId, $minQty, $maxQty, $hargaSatuan, $catatan, $userId);
+                    $insertStmt->bind_param("iiiiiiidsi", $tenantId, $storeId, $productId, $satuanId, $levelId, $minQty, $maxQty, $hargaSatuan, $catatan, $userId);
                     $insertStmt->execute();
                     $newTierId = $conn->insert_id;
 
@@ -223,7 +226,7 @@ try {
 
             // Ambil semua tier yang ada untuk cek overlap
             $satFilter = $satuanId ? "satuan_id = $satuanId" : "satuan_id IS NULL";
-            $existRes = $conn->query("SELECT * FROM harga_bertingkat WHERE produk_id = $productId AND level_id = $levelId AND $satFilter");
+            $existRes = $conn->query("SELECT * FROM harga_bertingkat WHERE produk_id = $productId AND level_id = $levelId AND tenant_id = {$tenantId} AND store_id = {$storeId} AND $satFilter");
             $currTiers = [];
             while ($r = $existRes->fetch_assoc()) {
                 $currTiers[] = $r;
@@ -251,10 +254,10 @@ try {
             $username = $_SESSION['username'] ?? null;
 
             $stmt = $conn->prepare("
-                INSERT INTO harga_bertingkat (produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                INSERT INTO harga_bertingkat (tenant_id, store_id, produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             ");
-            $stmt->bind_param("iiiiddsi", $productId, $satuanId, $levelId, $minQty, $maxQty, $hargaSatuan, $catatan, $userId);
+            $stmt->bind_param("iiiiiiidsi", $tenantId, $storeId, $productId, $satuanId, $levelId, $minQty, $maxQty, $hargaSatuan, $catatan, $userId);
 
             if ($stmt->execute()) {
                 $newId = $conn->insert_id;
@@ -290,8 +293,8 @@ try {
                 exit;
             }
 
-            $curStmt = $conn->prepare("SELECT * FROM harga_bertingkat WHERE id = ?");
-            $curStmt->bind_param("i", $id);
+            $curStmt = $conn->prepare("SELECT * FROM harga_bertingkat WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $curStmt->bind_param("iii", $id, $tenantId, $storeId);
             $curStmt->execute();
             $curRes = $curStmt->get_result();
             if (!$curRes || $curRes->num_rows === 0) {
@@ -319,9 +322,9 @@ try {
                 'username' => $username
             ]);
 
-            $delStmt = $conn->prepare("DELETE FROM harga_bertingkat WHERE id = ?");
+            $delStmt = $conn->prepare("DELETE FROM harga_bertingkat WHERE id = ? AND tenant_id = ? AND store_id = ?");
             if ($delStmt) {
-                $delStmt->bind_param("i", $id);
+                $delStmt->bind_param("iii", $id, $tenantId, $storeId);
                 $delStmt->execute();
                 $delStmt->close();
             }
@@ -354,7 +357,7 @@ try {
             // Ambil daftar produk yang akan diproses
             $targetProducts = [];
             if ($targetType === 'category' && $categoryId > 0) {
-                $pRes = $conn->query("SELECT id, harga_jual, harga_beli FROM produk WHERE kategori_id = $categoryId AND is_active = 1");
+                $pRes = $conn->query("SELECT id, harga_jual, harga_beli FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND kategori_id = $categoryId AND is_active = 1");
                 while ($r = $pRes->fetch_assoc()) {
                     $targetProducts[] = $r;
                 }
@@ -362,7 +365,7 @@ try {
                 $cleanIds = array_filter(array_map('intval', $productIds));
                 if (!empty($cleanIds)) {
                     $inClause = implode(',', $cleanIds);
-                    $pRes = $conn->query("SELECT id, harga_jual, harga_beli FROM produk WHERE id IN ($inClause) AND is_active = 1");
+                    $pRes = $conn->query("SELECT id, harga_jual, harga_beli FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND id IN ($inClause) AND is_active = 1");
                     while ($r = $pRes->fetch_assoc()) {
                         $targetProducts[] = $r;
                     }
@@ -419,12 +422,12 @@ try {
                     }
 
                     // Hapus tier lama level ini
-                    $conn->query("DELETE FROM harga_bertingkat WHERE produk_id = $pid AND level_id = $levelId AND satuan_id IS NULL");
+                    $conn->query("DELETE FROM harga_bertingkat WHERE produk_id = $pid AND level_id = $levelId AND tenant_id = {$tenantId} AND store_id = {$storeId} AND satuan_id IS NULL");
 
                     // Insert tier baru
-                    $stmt = $conn->prepare("INSERT INTO harga_bertingkat (produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by) VALUES (?, NULL, ?, ?, ?, ?, 1, 'Pengaturan harga massal', ?)");
+                    $stmt = $conn->prepare("INSERT INTO harga_bertingkat (tenant_id, store_id, produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 1, 'Pengaturan harga massal', ?)");
                     foreach ($prodTiers as $pt) {
-                        $stmt->bind_param("iiiidi", $pid, $levelId, $pt['min_qty'], $pt['max_qty'], $pt['harga_satuan'], $userId);
+                        $stmt->bind_param("iiiiiidi", $tenantId, $storeId, $pid, $levelId, $pt['min_qty'], $pt['max_qty'], $pt['harga_satuan'], $userId);
                         $stmt->execute();
                     }
                     $stmt->close();
@@ -462,7 +465,7 @@ try {
                 exit;
             }
 
-            $sourceTiersRes = $conn->query("SELECT * FROM harga_bertingkat WHERE produk_id = $sourceProductId AND is_active = 1");
+            $sourceTiersRes = $conn->query("SELECT * FROM harga_bertingkat WHERE produk_id = $sourceProductId AND tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1");
             $sourceTiers = [];
             while ($row = $sourceTiersRes->fetch_assoc()) {
                 $sourceTiers[] = $row;
@@ -479,11 +482,11 @@ try {
             $conn->begin_transaction();
             try {
                 // Hapus tier lama pada produk tujuan
-                $conn->query("DELETE FROM harga_bertingkat WHERE produk_id = $targetProductId");
+                $conn->query("DELETE FROM harga_bertingkat WHERE produk_id = $targetProductId AND tenant_id = {$tenantId} AND store_id = {$storeId}");
 
-                $stmt = $conn->prepare("INSERT INTO harga_bertingkat (produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)");
+                $stmt = $conn->prepare("INSERT INTO harga_bertingkat (tenant_id, store_id, produk_id, satuan_id, level_id, min_qty, max_qty, harga_satuan, is_active, catatan, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)");
                 foreach ($sourceTiers as $st) {
-                    $stmt->bind_param("iiiiddsi", $targetProductId, $st['satuan_id'], $st['level_id'], $st['min_qty'], $st['max_qty'], $st['harga_satuan'], $st['catatan'], $userId);
+                    $stmt->bind_param("iiiiiiidsi", $tenantId, $storeId, $targetProductId, $st['satuan_id'], $st['level_id'], $st['min_qty'], $st['max_qty'], $st['harga_satuan'], $st['catatan'], $userId);
                     $stmt->execute();
                 }
                 $stmt->close();

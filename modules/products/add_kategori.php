@@ -8,6 +8,10 @@ if (!isset($_SESSION['loggedin'])) {
 }
 
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $nama = trim($_POST['nama'] ?? '');
@@ -18,9 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         exit;
     }
     
-    // Cek apakah kategori sudah ada
-    $check = $conn->prepare("SELECT id FROM kategori WHERE nama = ?");
-    $check->bind_param("s", $nama);
+    // Cek apakah kategori sudah ada di toko aktif
+    $check = $conn->prepare("SELECT id FROM kategori WHERE tenant_id = ? AND store_id = ? AND nama = ?");
+    $check->bind_param("iis", $tenantId, $storeId, $nama);
     $check->execute();
     $result = $check->get_result();
     
@@ -32,8 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $check->close();
     
     // Tambahkan kategori baru
-    $stmt = $conn->prepare("INSERT INTO kategori (nama, deskripsi, is_active) VALUES (?, ?, 1)");
-    $stmt->bind_param("ss", $nama, $deskripsi);
+    $stmt = $conn->prepare("INSERT INTO kategori (tenant_id, store_id, nama, deskripsi, is_active) VALUES (?, ?, ?, ?, 1)");
+    $stmt->bind_param("iiss", $tenantId, $storeId, $nama, $deskripsi);
     
     if ($stmt->execute()) {
         $kategori_id = $conn->insert_id;

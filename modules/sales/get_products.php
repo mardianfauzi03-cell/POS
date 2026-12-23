@@ -223,9 +223,10 @@ if ($mode === 'search') {
     $offset = max(0, intval($_GET['offset'] ?? 0));
 
     $tenantId = getCurrentTenantId();
-    $conds = ['p.tenant_id = ?'];
-    $types = 'i';
-    $args = [$tenantId];
+    $storeId = getCurrentStoreId();
+    $conds = ['p.tenant_id = ?', 'p.store_id = ?'];
+    $types = 'ii';
+    $args = [$tenantId, $storeId];
 
     if ($has_active_column) {
         $conds[] = 'p.is_active = 1';
@@ -357,9 +358,9 @@ if ($mode === 'search') {
     $categoriesList = null;
     if ($includeCategories && $has_kategori_column) {
         $categoriesList = [];
-        $katStmt = $conn->prepare("SELECT id, nama FROM kategori WHERE tenant_id = ? ORDER BY nama ASC");
+        $katStmt = $conn->prepare("SELECT id, nama FROM kategori WHERE tenant_id = ? AND store_id = ? ORDER BY nama ASC");
         if ($katStmt) {
-            $katStmt->bind_param('i', $tenantId);
+            $katStmt->bind_param('ii', $tenantId, $storeId);
             $katStmt->execute();
             $katRes = $katStmt->get_result();
             while ($katRes && $kr = $katRes->fetch_assoc()) {
@@ -413,10 +414,11 @@ if ($mode === 'detail') {
 
     // If barcode is provided and doesn't match produk.kode_bar/kode directly, check produk_satuan.barcode
     $tenantId = getCurrentTenantId();
+    $storeId = getCurrentStoreId();
     if ($id <= 0 && $barcode !== '' && $has_ps_table) {
-        $stmtPsBar = $conn->prepare("SELECT ps.produk_id, ps.id AS ps_id, ps.satuan_id FROM produk_satuan ps JOIN produk p ON p.id = ps.produk_id WHERE p.tenant_id = ? AND ps.barcode = ?" . ($has_active_column ? " AND p.is_active = 1" : "") . " LIMIT 1");
+        $stmtPsBar = $conn->prepare("SELECT ps.produk_id, ps.id AS ps_id, ps.satuan_id FROM produk_satuan ps JOIN produk p ON p.id = ps.produk_id WHERE p.tenant_id = ? AND p.store_id = ? AND ps.barcode = ?" . ($has_active_column ? " AND p.is_active = 1" : "") . " LIMIT 1");
         if ($stmtPsBar) {
-            $stmtPsBar->bind_param('is', $tenantId, $barcode);
+            $stmtPsBar->bind_param('iis', $tenantId, $storeId, $barcode);
             $stmtPsBar->execute();
             $psBarRow = $stmtPsBar->get_result()->fetch_assoc();
             $stmtPsBar->close();
@@ -433,9 +435,9 @@ if ($mode === 'detail') {
         : "0 AS kategori_id, 'inherit' AS cat_pajak_mode, NULL AS cat_pajak_persen, 'Semua' AS kategori_nama";
     $joinKat = $has_kategori_column ? " LEFT JOIN kategori k ON p.kategori_id = k.id" : "";
 
-    $whereParts = ['p.tenant_id = ?'];
-    $types = 'i';
-    $args = [$tenantId];
+    $whereParts = ['p.tenant_id = ?', 'p.store_id = ?'];
+    $types = 'ii';
+    $args = [$tenantId, $storeId];
     if ($has_active_column) $whereParts[] = 'p.is_active = 1';
 
     if ($id > 0) {
@@ -504,6 +506,7 @@ if ($mode === 'detail') {
 // =========================================================================
 $globalTax = getGlobalTaxSettings($conn);
 $tenantId = (int)getCurrentTenantId();
+$storeId = (int)getCurrentStoreId();
 if ($has_kategori_column) {
     $query = "SELECT p.id, p.kode, p.kode_bar, p.nama, {$foto_select_expr}, p.harga_jual, p.harga_beli, p.stok, p.satuan_default, p.kategori_id,
                      p.pajak_penjualan_mode, p.pajak_penjualan_persen,
@@ -513,7 +516,7 @@ if ($has_kategori_column) {
                      COALESCE(k.nama, 'Lainnya') as kategori_nama
               FROM produk p
               LEFT JOIN kategori k ON p.kategori_id = k.id
-              WHERE p.tenant_id = {$tenantId}"
+              WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId}"
            . ($has_active_column ? " AND p.is_active = 1" : "")
            . " ORDER BY p.is_bundle DESC, p.nama ASC";
 } else {
@@ -524,7 +527,7 @@ if ($has_kategori_column) {
                      bundle_tgl_mulai, bundle_tgl_berakhir, bundle_foto,
                      'inherit' AS cat_pajak_mode, NULL AS cat_pajak_persen,
                      'Semua' as kategori_nama FROM produk
-              WHERE tenant_id = {$tenantId}"
+              WHERE tenant_id = {$tenantId} AND store_id = {$storeId}"
            . ($has_active_column ? " AND is_active = 1" : "")
            . " ORDER BY is_bundle DESC, nama ASC";
 }

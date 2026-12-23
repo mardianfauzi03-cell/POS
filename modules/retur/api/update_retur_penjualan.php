@@ -35,9 +35,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    // Get existing retur record
-    $stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ? LIMIT 1");
-    $stmt->bind_param('i', $retur_id);
+    $tenantId = requireValidTenantContext(true);
+    $storeId = getCurrentStoreId();
+
+    // Get existing retur record (scoped to active store)
+    $stmt = $conn->prepare("SELECT * FROM retur_penjualan WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+    $stmt->bind_param('iii', $retur_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     
@@ -72,12 +75,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             continue;
         }
 
-        // Get sale details
+        // Get sale details (scoped to active store)
         $stmt = $conn->prepare("SELECT p.nomor_struk, p.produk_id, p.jumlah, p.total, p.nama_pelanggan, pd.nama as nama_produk, p.satuan_digunakan 
                                FROM penjualan p 
                                LEFT JOIN produk pd ON p.produk_id = pd.id 
-                               WHERE p.id = ? LIMIT 1");
-        $stmt->bind_param('i', $penjualan_id);
+                               WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? LIMIT 1");
+        $stmt->bind_param('iii', $penjualan_id, $tenantId, $storeId);
         $stmt->execute();
         $result = $stmt->get_result();
         

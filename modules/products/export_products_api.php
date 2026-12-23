@@ -40,7 +40,9 @@ try {
     }
 
     $expTid = (int)getCurrentTenantId();
+    $expSid = (int)getCurrentStoreId();
     $whereConditions[] = "p.tenant_id = $expTid";
+    $whereConditions[] = "p.store_id = $expSid";
     $where = "WHERE " . implode(" AND ", $whereConditions);
 
     // Tentukan sorting

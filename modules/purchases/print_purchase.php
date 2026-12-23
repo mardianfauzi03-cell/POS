@@ -40,7 +40,9 @@ if (empty($no_sj)) {
 
 // Fetch store settings INCLUDING printer format (scoped to active tenant & store)
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
-$settings = getStoreSettings($conn);
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
+$settings = getStoreSettings($conn, $tenantId, $storeId);
 
 // Determine format from settings or query (default small printer)
 $format_query = isset($_GET['format']) ? strtolower($_GET['format']) : '';
@@ -66,13 +68,13 @@ $sql = "SELECT
             p.status_pembayaran as status_pembayaran,
             p.notes as catatan{$creator_select}
         FROM pembelian p
-        LEFT JOIN pemasok s ON p.pemasok_id = s.id
+        LEFT JOIN pemasok s ON p.pemasok_id = s.id AND s.tenant_id = p.tenant_id AND s.store_id = p.store_id
         {$creator_join}
-        WHERE p.nomor_pembelian = ?
+        WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
         LIMIT 1";
 
 $stmt = $conn->prepare($sql);
-$stmt->bind_param('s', $no_sj);
+$stmt->bind_param('sii', $no_sj, $tenantId, $storeId);
 $stmt->execute();
 $purchase = $stmt->get_result()->fetch_assoc();
 $stmt->close();
@@ -98,11 +100,11 @@ $sql_items = "SELECT
                 p.total_biaya
               FROM pembelian p
               LEFT JOIN produk pr ON p.produk_id = pr.id
-              WHERE p.nomor_pembelian = ?
+              WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
               ORDER BY p.id";
 
 $stmt_items = $conn->prepare($sql_items);
-$stmt_items->bind_param('s', $no_sj);
+$stmt_items->bind_param('sii', $no_sj, $tenantId, $storeId);
 $stmt_items->execute();
 $items_result = $stmt_items->get_result();
 $items = [];

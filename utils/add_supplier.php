@@ -9,6 +9,10 @@ if (!isset($_SESSION['loggedin'])) {
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 // Enforce menu access untuk suppliers
 ensureUserMenuAccessTable($conn);
@@ -34,18 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // Prepare SQL
     if ($hasAktifColumn) {
-        $sql = "INSERT INTO pemasok (nama, kontak, alamat, aktif) VALUES (?, ?, ?, 1)";
+        $sql = "INSERT INTO pemasok (tenant_id, store_id, nama, kontak, alamat, aktif) VALUES (?, ?, ?, ?, ?, 1)";
     } else {
-        $sql = "INSERT INTO pemasok (nama, kontak, alamat) VALUES (?, ?, ?)";
+        $sql = "INSERT INTO pemasok (tenant_id, store_id, nama, kontak, alamat) VALUES (?, ?, ?, ?, ?)";
     }
     
     $stmt = $conn->prepare($sql);
-    
-    if ($hasAktifColumn) {
-        $stmt->bind_param('sss', $nama, $kontak, $alamat);
-    } else {
-        $stmt->bind_param('sss', $nama, $kontak, $alamat);
-    }
+    $stmt->bind_param('iisss', $tenantId, $storeId, $nama, $kontak, $alamat);
     
     if ($stmt->execute()) {
         $supplier_id = $conn->insert_id;

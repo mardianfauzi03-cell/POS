@@ -12,6 +12,10 @@ if (!isset($_SESSION['loggedin'])) {
 }
 
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 function has_column(mysqli $conn, string $table, string $column): bool
 {
@@ -49,11 +53,11 @@ try {
 
         $used = false;
 
-        $checkProduk = $conn->prepare("SELECT id FROM produk WHERE kode_bar = ? LIMIT 1");
+        $checkProduk = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ? AND kode_bar = ? LIMIT 1");
         if (!$checkProduk) {
             throw new RuntimeException('Gagal memeriksa barcode di tabel produk.');
         }
-        $checkProduk->bind_param('s', $candidate);
+        $checkProduk->bind_param('iis', $tenantId, $storeId, $candidate);
         $checkProduk->execute();
         $resProduk = $checkProduk->get_result();
         if ($resProduk && $resProduk->num_rows > 0) {

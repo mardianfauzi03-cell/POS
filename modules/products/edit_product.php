@@ -15,6 +15,9 @@ require_once __DIR__ . '/../../helpers/expiry_helper.php';
 
 $globalTax = getGlobalTaxSettings($conn);
 
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
+
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 if ($id <= 0) {
     $_SESSION['alert'] = [
@@ -41,9 +44,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['expiry_action
     } elseif ($expAct === 'delete_batch') {
         $bid = (int)($_POST['batch_id'] ?? 0);
         if ($bid > 0) {
-            $delB = $conn->prepare("UPDATE produk_batch_expiry SET status = 'cancelled', qty_sisa_base = 0 WHERE id = ? AND produk_id = ?");
+            $delB = $conn->prepare("UPDATE produk_batch_expiry SET status = 'cancelled', qty_sisa_base = 0 WHERE id = ? AND produk_id = ? AND tenant_id = ? AND store_id = ?");
             if ($delB) {
-                $delB->bind_param('ii', $bid, $id);
+                $delB->bind_param('iiii', $bid, $id, $tenantId, $storeId);
                 $delB->execute();
                 $delB->close();
                 $_SESSION['alert'] = ['type' => 'success', 'message' => 'Batch kedaluwarsa dinonaktifkan.'];
@@ -54,8 +57,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['expiry_action
     exit;
 }
 
-$stmt = $conn->prepare('SELECT * FROM produk WHERE id = ?');
-$stmt->bind_param('i', $id);
+$stmt = $conn->prepare('SELECT * FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?');
+$stmt->bind_param('iii', $id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 $product = $result->fetch_assoc();
@@ -71,7 +74,7 @@ if (!$product) {
 }
 
 $kategori = [];
-$katRes = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama");
+$katRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY nama");
 if ($katRes) {
     while ($row = $katRes->fetch_assoc()) {
         $kategori[] = $row;
@@ -96,7 +99,7 @@ try {
 // Satuan untuk daftar konversi
 $satuan_list = [];
 $konvExpr = $hasKonversiOverride ? 'COALESCE(ps.konversi_override, s.konversi)' : 's.konversi';
-$sql_ps = "SELECT ps.*, s.nama_satuan, s.konversi, {$konvExpr} as konversi_aktif FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.produk_id = $id ORDER BY ps.is_default DESC, s.nama_satuan";
+$sql_ps = "SELECT ps.*, s.nama_satuan, s.konversi, {$konvExpr} as konversi_aktif FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.produk_id = $id AND ps.tenant_id = {$tenantId} AND ps.store_id = {$storeId} ORDER BY ps.is_default DESC, s.nama_satuan";
 try {
     $result_ps = $conn->query($sql_ps);
     if ($result_ps) {

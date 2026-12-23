@@ -8,25 +8,32 @@
 require_once __DIR__ . '/feature_migration_helper.php';
 require_once __DIR__ . '/bundle_helper.php';
 require_once __DIR__ . '/tax_helper.php';
+require_once __DIR__ . '/store_helper.php';
 
 if (!function_exists('getStructuredReceiptData')) {
-    function getStructuredReceiptData($conn, $nomorStruk) {
+    function getStructuredReceiptData($conn, $nomorStruk, $tenantId = null, $storeId = null) {
         ensureTaxBundlePrintSchema($conn);
         $nomorStruk = trim((string)$nomorStruk);
         if ($nomorStruk === '' || !$conn) {
             return null;
         }
 
-        $settings = $conn->query("SELECT * FROM pengaturan WHERE id = 1 LIMIT 1")->fetch_assoc() ?: [];
+        $tid = $tenantId !== null ? (int)$tenantId : getCurrentTenantId();
+        $sid = $storeId !== null ? (int)$storeId : getCurrentStoreId();
+        if ($tid <= 0 || $sid <= 0) {
+            return null;
+        }
+
+        $settings = getStoreSettings($conn, $tid, $sid);
 
         $pStmt = $conn->prepare("
             SELECT p.*, u.nama_pengguna AS nama_kasir
             FROM penjualan p
             LEFT JOIN pengguna u ON u.id = p.kasir_id
-            WHERE p.nomor_struk = ?
+            WHERE p.nomor_struk = ? AND p.tenant_id = ? AND p.store_id = ?
             ORDER BY p.id ASC
         ");
-        $pStmt->bind_param('s', $nomorStruk);
+        $pStmt->bind_param('sii', $nomorStruk, $tid, $sid);
         $pStmt->execute();
         $pRows = $pStmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $pStmt->close();
@@ -40,11 +47,11 @@ if (!function_exists('getStructuredReceiptData')) {
         $tdStmt = $conn->prepare("
             SELECT td.*, COALESCE(pr.is_bundle, td.is_bundle, 0) AS item_is_bundle
             FROM transaksi_detail td
-            LEFT JOIN produk pr ON pr.id = td.produk_id
-            WHERE td.nomor_struk = ?
+            LEFT JOIN produk pr ON pr.id = td.produk_id AND pr.tenant_id = td.tenant_id AND pr.store_id = td.store_id
+            WHERE td.nomor_struk = ? AND td.tenant_id = ? AND td.store_id = ?
             ORDER BY td.id ASC
         ");
-        $tdStmt->bind_param('s', $nomorStruk);
+        $tdStmt->bind_param('sii', $nomorStruk, $tid, $sid);
         $tdStmt->execute();
         $tdRows = $tdStmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $tdStmt->close();
@@ -54,12 +61,12 @@ if (!function_exists('getStructuredReceiptData')) {
         $bcStmt = $conn->prepare("
             SELECT bsd.*, cp.nama AS component_nama
             FROM bundle_sales_detail bsd
-            JOIN produk cp ON cp.id = bsd.component_product_id
-            WHERE bsd.nomor_struk = ?
+            JOIN produk cp ON cp.id = bsd.component_product_id AND cp.tenant_id = bsd.tenant_id AND cp.store_id = bsd.store_id
+            WHERE bsd.nomor_struk = ? AND bsd.tenant_id = ? AND bsd.store_id = ?
             ORDER BY bsd.id ASC
         ");
         if ($bcStmt) {
-            $bcStmt->bind_param('s', $nomorStruk);
+            $bcStmt->bind_param('sii', $nomorStruk, $tid, $sid);
             $bcStmt->execute();
             $bcRes = $bcStmt->get_result();
             while ($bRow = $bcRes->fetch_assoc()) {

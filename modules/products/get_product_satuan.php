@@ -1,6 +1,14 @@
 <?php
 session_start();
+if (!isset($_SESSION['loggedin'])) {
+    http_response_code(401);
+    exit;
+}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 if (isset($_GET['produk_id'])) {
     // Pastikan kolom konversi_override ada
@@ -12,9 +20,9 @@ if (isset($_GET['produk_id'])) {
     $produk_id = intval($_GET['produk_id']);
     
     // Get product data including harga_jual dan kode_bar
-    $product_sql = "SELECT satuan_default, harga_jual, kode_bar FROM produk WHERE id = ?";
+    $product_sql = "SELECT satuan_default, harga_jual, kode_bar FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $product_stmt = $conn->prepare($product_sql);
-    $product_stmt->bind_param("i", $produk_id);
+    $product_stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
     $product_stmt->execute();
     $product_result = $product_stmt->get_result();
     $product = $product_result->fetch_assoc();
@@ -25,12 +33,12 @@ if (isset($_GET['produk_id'])) {
     
     $sql = "SELECT ps.*, s.id as satuan_id, s.nama_satuan, s.konversi, COALESCE(ps.konversi_override, s.konversi) as konversi_aktif
             FROM produk_satuan ps 
-            JOIN satuan s ON ps.satuan_id = s.id 
-            WHERE ps.produk_id = ? 
+            JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+            WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ?
             ORDER BY ps.is_default DESC, s.nama_satuan";
     
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $produk_id);
+    $stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
 

@@ -10,6 +10,9 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 }
 
 enforceMenuAccess($conn, 'stock_adjustment');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 if ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager') {
     header("Location: " . getAppBasePath() . "/index.php");
@@ -33,8 +36,8 @@ if ($checkTable->num_rows == 0) {
     }
 }
 
-// Get all products
-$sql_produk = "SELECT id, nama, kode, kode_bar, stok, satuan_default FROM produk ORDER BY nama";
+// Get all products for active store
+$sql_produk = "SELECT id, nama, kode, kode_bar, stok, satuan_default FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama";
 $result_produk = $conn->query($sql_produk);
 $produk_list = [];
 while ($row = $result_produk->fetch_assoc()) {

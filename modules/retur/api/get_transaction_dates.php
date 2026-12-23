@@ -5,8 +5,11 @@ if (!isset($_SESSION['loggedin'])) {
     exit;
 }
 require_once '../../../config/db.php';
+require_once '../../../helpers/tenant_helper.php';
 
 header('Content-Type: application/json');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
 
 $type = $_GET['type'] ?? ''; // 'penjualan' or 'pembelian'
 
@@ -20,12 +23,12 @@ $dates = [];
 if ($type === 'penjualan') {
     $sql = "SELECT DISTINCT DATE(tanggal_penjualan) as tanggal 
             FROM penjualan 
-            WHERE tanggal_penjualan IS NOT NULL 
+            WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND tanggal_penjualan IS NOT NULL 
             ORDER BY DATE(tanggal_penjualan) DESC";
 } else {
     $sql = "SELECT DISTINCT DATE(tanggal_pembelian) as tanggal 
             FROM pembelian 
-            WHERE tanggal_pembelian IS NOT NULL 
+            WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND tanggal_pembelian IS NOT NULL 
             ORDER BY DATE(tanggal_pembelian) DESC";
 }
 

@@ -47,7 +47,9 @@ if (empty($no_sj)) {
 }
 
 // Store settings (scoped to active tenant & store)
-$settings = getStoreSettings($conn);
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
+$settings = getStoreSettings($conn, $tenantId, $storeId);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $ukuran_kertas = $settings['printer_laporan'] ?? '80';
@@ -64,12 +66,12 @@ $creator_select = $has_creator_col
 $creator_join = $has_creator_col ? "LEFT JOIN pengguna u ON p.dibuat_oleh = u.id" : "";
 $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.notes, p.status_pembayaran, s.nama AS supplier{$cancel_select}{$creator_select}
                         FROM pembelian p
-                        LEFT JOIN pemasok s ON p.pemasok_id = s.id
+                        LEFT JOIN pemasok s ON p.pemasok_id = s.id AND s.tenant_id = p.tenant_id AND s.store_id = p.store_id
                         {$creator_join}
-                        WHERE p.nomor_pembelian = ?
+                        WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
                         ORDER BY p.id ASC
                         LIMIT 1");
-$stmt->bind_param('s', $no_sj);
+$stmt->bind_param('sii', $no_sj, $tenantId, $storeId);
 $stmt->execute();
 $purchase = $stmt->get_result()->fetch_assoc();
 $stmt->close();
@@ -90,9 +92,9 @@ $produk_select = $has_nama_produk ? 'COALESCE(p.nama_produk, pr.nama)' : 'pr.nam
 $stmt_items = $conn->prepare("SELECT {$produk_select} AS nama_produk, p.jumlah, {$jumlah_konversi_select} AS jumlah_konversi, {$satuan_select} AS satuan_digunakan, p.biaya, p.total_biaya
                               FROM pembelian p
                               LEFT JOIN produk pr ON p.produk_id = pr.id
-                              WHERE p.nomor_pembelian = ?
+                              WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
                               ORDER BY p.id ASC");
-$stmt_items->bind_param('s', $no_sj);
+$stmt_items->bind_param('sii', $no_sj, $tenantId, $storeId);
 $stmt_items->execute();
 $result_items = $stmt_items->get_result();
 $items = [];

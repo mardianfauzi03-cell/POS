@@ -68,9 +68,11 @@ if (!function_exists('getProductInitials')) {
     <!-- Main Content -->
     <div class="main-content" id="main-content">
         <?php
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
         // Ambil kategori untuk filter desktop & pills mobile
         $categories_list = [];
-        $res_kat_filter = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama");
+        $res_kat_filter = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY nama");
         if ($res_kat_filter) {
             while ($k_filter = $res_kat_filter->fetch_assoc()) {
                 $categories_list[] = $k_filter;
@@ -503,7 +505,7 @@ if (!function_exists('getProductInitials')) {
                         <select class="form-control form-control-sm" name="kategori_id" id="kategoriSelectTambah">
                             <option value="">-- Pilih Kategori --</option>
                             <?php
-                            $res = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama");
+                            $res = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY nama");
                             if ($res) {
                                 while ($k = $res->fetch_assoc()) {
                                     echo "<option value='" . $k['id'] . "'>" . htmlspecialchars($k['nama']) . "</option>";
@@ -644,7 +646,7 @@ if (!function_exists('getProductInitials')) {
                             <select class="form-control form-control-sm" id="satuanTerkecilSelect" name="satuan_terkecil_nama" onchange="updateSatuanTerkecilDisplay()">
                                 <option value="">-- Pilih atau Ketik Satuan Baru --</option>
                                 <?php
-                                $res_satuan = $conn->query("SELECT id, nama_satuan FROM satuan ORDER BY nama_satuan");
+                                $res_satuan = $conn->query("SELECT id, nama_satuan FROM satuan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY nama_satuan");
                                 if ($res_satuan) {
                                     while ($sat = $res_satuan->fetch_assoc()) {
                                         echo "<option value='" . htmlspecialchars($sat['nama_satuan']) . "'>" . htmlspecialchars($sat['nama_satuan']) . "</option>";

@@ -16,6 +16,9 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 }
 
 enforceMenuAccess($conn, 'stock_adjustment');
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
 if ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager') {
     header("Location: " . BASE_URL . "index.php");
@@ -29,9 +32,9 @@ if ($opname_id <= 0) {
 }
 
 // Get opname header
-$sql = "SELECT * FROM stok_opname WHERE id = ?";
+$sql = "SELECT * FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
 $stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $opname_id);
+$stmt->bind_param("iii", $opname_id, $tenantId, $storeId);
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -64,7 +67,7 @@ if (!$log_table_check || $log_table_check->num_rows === 0) {
 }
 
 // Bersihkan keterangan dummy "Input langsung tabel" dari database agar kolom keterangan selalu bersih
-$conn->query("UPDATE stok_opname_detail SET keterangan = '' WHERE keterangan = 'Input langsung tabel'");
+$conn->query("UPDATE stok_opname_detail SET keterangan = '' WHERE opname_id = {$opname_id} AND keterangan = 'Input langsung tabel'");
 
 // Get detail data
 $sql_detail = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli,
