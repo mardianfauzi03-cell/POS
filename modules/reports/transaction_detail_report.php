@@ -14,6 +14,7 @@ require_once dirname(__DIR__, 2) . '/config/printers/sales.php';
 require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/app/root-php/migrate_add_printer_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/layout_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 ensureCancelTransactionSchema($conn);
@@ -64,7 +65,8 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Laporan Detail Transaksi - <?php echo htmlspecialchars($settings['nama_toko'] ?? 'POS Toko Beras'); ?></title>
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+    <title>Laporan Detail Transaksi - <?php echo htmlspecialchars($settings['nama_toko'] ?? 'Toko'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
