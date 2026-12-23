@@ -1,0 +1,88 @@
+<?php
+session_start();
+if (!isset($_SESSION['loggedin'])) {
+    header('Location: ../../auth/login.php');
+    exit;
+}
+require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/csrf_helper.php';
+require_once __DIR__ . '/../../helpers/license_helper.php';
+require_once __DIR__ . '/../../helpers/log_helper.php';
+
+enforceMenuAccess($conn, 'settings');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: stores.php');
+    exit;
+}
+verifyCsrfOrDie(false);
+
+$tenantId = requireValidTenantContext(false);
+$action = trim((string)($_POST['action'] ?? ''));
+
+if ($action === 'switch_store') {
+    $targetStoreId = (int)($_POST['store_id'] ?? 0);
+    if (switchActiveStore($conn, $targetStoreId)) {
+        $_SESSION['alert'] = ['type' => 'success', 'message' => 'Cabang aktif berhasil dipindahkan ke toko #' . $targetStoreId . '.'];
+    } else {
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Cabang tidak valid atau bukan milik tenant Anda.'];
+    }
+    header('Location: stores.php');
+    exit;
+}
+
+if ($action === 'create_store') {
+    enforceWritableLicense($conn, false);
+
+    $storeName = trim((string)($_POST['store_name'] ?? ''));
+    $storeCode = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', trim((string)($_POST['store_code'] ?? ''))));
+    $phone = trim((string)($_POST['phone'] ?? ''));
+    $address = trim((string)($_POST['address'] ?? ''));
+
+    if ($storeName === '' || $storeCode === '') {
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Nama toko dan kode cabang wajib diisi.'];
+        header('Location: stores.php');
+        exit;
+    }
+
+    $licInfo = getCurrentLicenseStatus($conn, $tenantId);
+    $maxStores = max(1, (int)($licInfo['max_stores'] ?? 1));
+    $existingStores = getTenantStores($conn, $tenantId);
+    if (count($existingStores) >= $maxStores) {
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => "Batas maksimal toko ($maxStores) pada lisensi Anda telah tercapai."];
+        header('Location: stores.php');
+        exit;
+    }
+
+    $conn->begin_transaction();
+    try {
+        // 1. Buat record toko baru
+        $insS = $conn->prepare("INSERT INTO stores (tenant_id, store_code, store_name, address, phone, is_pusat, is_active) VALUES (?, ?, ?, ?, ?, 0, 1)");
+        $insS->bind_param("issss", $tenantId, $storeCode, $storeName, $address, $phone);
+        if (!$insS->execute()) {
+            throw new RuntimeException('Kode cabang sudah digunakan atau gagal menyimpan toko.');
+        }
+        $newStoreId = (int)$conn->insert_id;
+        $insS->close();
+
+        // 2. Buat baris pengaturan default bersih khusus toko baru (TIDAK menyalin data toko lain)
+        $insP = $conn->prepare("INSERT INTO pengaturan (tenant_id, store_id, nama_toko, alamat_toko, no_tlp_toko, footer_struk) VALUES (?, ?, ?, ?, ?, 'Terima Kasih Atas Kunjungannya')");
+        $insP->bind_param("iisss", $tenantId, $newStoreId, $storeName, $address, $phone);
+        $insP->execute();
+        $insP->close();
+
+        $conn->commit();
+        if (!empty($_SESSION['user_id'])) {
+            logActivity($conn, (int)$_SESSION['user_id'], "Buat toko baru - $storeName ($storeCode)", 'stores', $newStoreId);
+        }
+        $_SESSION['alert'] = ['type' => 'success', 'message' => "Toko baru '$storeName' berhasil dibuat dengan data operasional kosong."];
+    } catch (Throwable $e) {
+        $conn->rollback();
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Gagal membuat toko: ' . $e->getMessage()];
+    }
+    header('Location: stores.php');
+    exit;
+}
+
+header('Location: stores.php');
+exit;
