@@ -5,13 +5,36 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once dirname(__DIR__) . '/config/db.php';
 require_once dirname(__DIR__) . '/helpers/csrf_helper.php';
 
+// Super Admin hanya boleh diakses pada server pusat Online Edition
+if (function_exists('isOfflineEdition') && isOfflineEdition()) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Akses ditolak: Portal Super Admin tidak tersedia pada Offline Edition.');
+}
+
 if (!function_exists('requireSuperAdmin')) {
     function requireSuperAdmin(): int {
         if (empty($_SESSION['super_admin_loggedin']) || empty($_SESSION['super_admin_id'])) {
             header('Location: login.php');
             exit;
         }
-        return (int)$_SESSION['super_admin_id'];
+        global $conn;
+        $saId = (int)$_SESSION['super_admin_id'];
+        $chk = @$conn->prepare("SELECT is_active FROM super_admins WHERE id = ? LIMIT 1");
+        if (!$chk) {
+            header('Location: login.php');
+            exit;
+        }
+        $chk->bind_param("i", $saId);
+        $chk->execute();
+        $row = $chk->get_result()->fetch_assoc();
+        $chk->close();
+        if (!$row || (int)$row['is_active'] !== 1) {
+            unset($_SESSION['super_admin_loggedin'], $_SESSION['super_admin_id'], $_SESSION['super_admin_username'], $_SESSION['super_admin_name'], $_SESSION['is_super_admin']);
+            header('Location: login.php');
+            exit;
+        }
+        return $saId;
     }
 }
 
