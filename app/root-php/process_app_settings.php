@@ -20,6 +20,32 @@ require_once dirname(__DIR__, 2) . '/helpers/feature_migration_helper.php';
 ensureTaxBundlePrintSchema($conn);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $tenantId = requireValidTenantContext(false);
+    $storeId = max(1, getCurrentStoreId());
+
+    // Pastikan baris pengaturan untuk (tenant_id, store_id) aktif ada
+    $activeSettingsId = 0;
+    $chkSet = $conn->prepare("SELECT id FROM pengaturan WHERE tenant_id = ? AND store_id = ? ORDER BY id ASC LIMIT 1");
+    if ($chkSet) {
+        $chkSet->bind_param("ii", $tenantId, $storeId);
+        $chkSet->execute();
+        $resSet = $chkSet->get_result();
+        if ($resSet && $rowSet = $resSet->fetch_assoc()) {
+            $activeSettingsId = (int)$rowSet['id'];
+        }
+        $chkSet->close();
+    }
+    if ($activeSettingsId <= 0) {
+        $insSet = $conn->prepare("INSERT INTO pengaturan (tenant_id, store_id, nama_toko, footer_struk) VALUES (?, ?, 'POS Toko Beras', 'Terima Kasih Atas Kunjungannya')");
+        if ($insSet) {
+            $insSet->bind_param("ii", $tenantId, $storeId);
+            if ($insSet->execute()) {
+                $activeSettingsId = (int)$conn->insert_id;
+            }
+            $insSet->close();
+        }
+    }
+
     // BAGIAN: Handle Pengaturan Pajak (Pembelian/Modal & Penjualan) & Kebijakan Stok
     if (isset($_POST['save_tax_settings'])) {
         $pajak_pembelian_aktif = isset($_POST['pajak_pembelian_aktif']) ? 1 : 0;
@@ -39,18 +65,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             pajak_penjualan_persen = ?,
             pajak_penjualan_inklusif = ?,
             allow_negative_stock = ?
-            WHERE id = 1");
+            WHERE id = ? AND tenant_id = ? AND store_id = ?");
 
         if ($stmt) {
             $stmt->bind_param(
-                'idiidii',
+                'idiidiiiii',
                 $pajak_pembelian_aktif,
                 $pajak_pembelian_persen,
                 $pajak_pembelian_inklusif,
                 $pajak_penjualan_aktif,
                 $pajak_penjualan_persen,
                 $pajak_penjualan_inklusif,
-                $allow_negative_stock
+                $allow_negative_stock,
+                $activeSettingsId,
+                $tenantId,
+                $storeId
             );
             if ($stmt->execute()) {
                 $_SESSION['alert'] = [
@@ -92,10 +121,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             poin_didapat = ?, 
             poin_min_transaksi = ?, 
             poin_nilai_rupiah = ? 
-            WHERE id = 1");
+            WHERE id = ? AND tenant_id = ? AND store_id = ?");
 
         if ($stmt) {
-            $stmt->bind_param('iiiii', $poin_aktif, $poin_kelipatan, $poin_didapat, $poin_min_transaksi, $poin_nilai_rupiah);
+            $stmt->bind_param('iiiiiiii', $poin_aktif, $poin_kelipatan, $poin_didapat, $poin_min_transaksi, $poin_nilai_rupiah, $activeSettingsId, $tenantId, $storeId);
             if ($stmt->execute()) {
                 $_SESSION['alert'] = [
                     'type' => 'success',
@@ -181,7 +210,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qty_font_size = ?,
             qty_font_weight = ?,
             qty_font_family = ?
-            WHERE id = 1");
+            WHERE id = ? AND tenant_id = ? AND store_id = ?");
         
         if (!$stmt) {
             $_SESSION['alert'] = [
@@ -208,13 +237,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "iss" .    // footer_font_size, footer_font_weight, footer_font_family
             "iss" .    // info_font_size, info_font_weight, info_font_family
             "iss" .    // product_font_size, product_font_weight, product_font_family
-            "iss",     // qty_font_size, qty_font_weight, qty_font_family
+            "issiii",     // qty_font_size, qty_font_weight, qty_font_family + id, tenant_id, store_id
             $kertas_width, $margin_top, $margin_bottom, $margin_left, $margin_right,
             $head_font_size, $head_font_weight, $head_font_family,
             $footer_font_size, $footer_font_weight, $footer_font_family,
             $info_font_size, $info_font_weight, $info_font_family,
             $product_font_size, $product_font_weight, $product_font_family,
-            $qty_font_size, $qty_font_weight, $qty_font_family
+            $qty_font_size, $qty_font_weight, $qty_font_family,
+            $activeSettingsId, $tenantId, $storeId
         );
         
         if ($stmt->execute()) {
@@ -313,9 +343,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         
-        // Update hanya pengaturan printer
-        $check_settings = $conn->query("SELECT id FROM pengaturan WHERE id = 1");
-        if ($check_settings->num_rows > 0) {
+        // Update hanya pengaturan printer (scoped to activeSettingsId / tenant_id / store_id)
+        if ($activeSettingsId > 0) {
             $stmt = $conn->prepare("UPDATE pengaturan SET 
                 printer_struk_type = ?, 
                 printer_pembelian_type = ?,
@@ -334,13 +363,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 printer_penjualan = '58',
                 nama_printer_penjualan = ?,
                 nama_printer_laporan = ?
-                WHERE id = 1");
-            $stmt->bind_param("ssssssssssssisss", $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_kecil, $nama_printer_kecil);
+                WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $stmt->bind_param("ssssssssssssisssiii", $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_kecil, $nama_printer_kecil, $activeSettingsId, $tenantId, $storeId);
         } else {
             $stmt = $conn->prepare("INSERT INTO pengaturan (
-                nama_toko, printer_struk_type, printer_pembelian_type, printer_laporan_type, printer_retur_type, printer_hutang_type, printer_pulang_type, printer_stok_type, printer_pembelian_report_type, printer_slip_keuangan_type, printer_piutang_type, printer_pengiriman_type, nama_printer_kecil, nama_printer_besar, auto_cut_thermal, printer_penjualan, nama_printer_penjualan, nama_printer_laporan
-            ) VALUES ('POS Toko Beras', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '58', ?, ?)");
-            $stmt->bind_param("sssssssssssssiss", $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_kecil, $nama_printer_kecil);
+                tenant_id, store_id, nama_toko, printer_struk_type, printer_pembelian_type, printer_laporan_type, printer_retur_type, printer_hutang_type, printer_pulang_type, printer_stok_type, printer_pembelian_report_type, printer_slip_keuangan_type, printer_piutang_type, printer_pengiriman_type, nama_printer_kecil, nama_printer_besar, auto_cut_thermal, printer_penjualan, nama_printer_penjualan, nama_printer_laporan
+            ) VALUES (?, ?, 'POS Toko Beras', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '58', ?, ?)");
+            $stmt->bind_param("iisssssssssssssiss", $tenantId, $storeId, $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_kecil, $nama_printer_kecil);
         }
         
         if ($stmt->execute()) {
@@ -368,18 +397,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 printer_penjualan = ?,
                 ukuran_kertas_struk = ?,
                 kertas_print_width = ?
-                WHERE id = 1");
+                WHERE id = ? AND tenant_id = ? AND store_id = ?");
             if ($upMob) {
-                $upMob->bind_param('siisssissi', $print_mode, $print_copies, $print_after_sale, $android_strategy, $android_bridge_url, $lan_printer_ip, $lan_printer_port, $pwStr, $pwStr, $paper_width);
+                $upMob->bind_param('siisssissiiii', $print_mode, $print_copies, $print_after_sale, $android_strategy, $android_bridge_url, $lan_printer_ip, $lan_printer_port, $pwStr, $pwStr, $paper_width, $activeSettingsId, $tenantId, $storeId);
                 $upMob->execute();
                 $upMob->close();
             }
 
             if (!empty($_POST['regenerate_print_token'])) {
                 $newTok = bin2hex(random_bytes(16));
-                $upTok = $conn->prepare("UPDATE pengaturan SET print_api_token = ? WHERE id = 1");
+                $upTok = $conn->prepare("UPDATE pengaturan SET print_api_token = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if ($upTok) {
-                    $upTok->bind_param('s', $newTok);
+                    $upTok->bind_param('siii', $newTok, $activeSettingsId, $tenantId, $storeId);
                     $upTok->execute();
                     $upTok->close();
                 }
@@ -438,7 +467,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // Nama printer tunggal (fallback ke data lama agar tidak terhapus saat simpan pengaturan toko)
     $current_printer_settings = [];
-    $current_printer_result = $conn->query("SELECT nama_printer_kecil, nama_printer_besar, nama_printer_penjualan, nama_printer_laporan, auto_cut_thermal FROM pengaturan WHERE id = 1 LIMIT 1");
+    $current_printer_result = $conn->query("SELECT nama_printer_kecil, nama_printer_besar, nama_printer_penjualan, nama_printer_laporan, auto_cut_thermal FROM pengaturan WHERE id = $activeSettingsId AND tenant_id = $tenantId AND store_id = $storeId LIMIT 1");
     if ($current_printer_result && $current_printer_result->num_rows > 0) {
         $current_printer_settings = $current_printer_result->fetch_assoc();
     }
@@ -463,7 +492,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nama_printer_laporan = $nama_printer;
 
     // Fetch current logo from database
-    $current_logo_query = $conn->query("SELECT logo_toko FROM pengaturan WHERE id = 1 LIMIT 1");
+    $current_logo_query = $conn->query("SELECT logo_toko FROM pengaturan WHERE id = $activeSettingsId AND tenant_id = $tenantId AND store_id = $storeId LIMIT 1");
     $current_logo = ($current_logo_query && $current_logo_row = $current_logo_query->fetch_assoc()) ? ($current_logo_row['logo_toko'] ?? null) : null;
     $logo_toko = $current_logo;
 
@@ -504,9 +533,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        $upload_dir = dirname(__DIR__, 2) . '/assets/uploads/logo';
+        $relLogoDir = getTenantUploadRelDir('logo', $tenantId);
+        $upload_dir = dirname(__DIR__, 2) . '/' . $relLogoDir;
         if (!is_dir($upload_dir)) {
-            @mkdir($upload_dir, 0777, true);
+            @mkdir($upload_dir, 0755, true);
         }
 
         $new_filename = 'logo_' . time() . '_' . rand(100, 999) . '.' . $ext;
@@ -519,7 +549,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     @unlink($old_file);
                 }
             }
-            $logo_toko = 'assets/uploads/logo/' . $new_filename;
+            $logo_toko = $relLogoDir . '/' . $new_filename;
         } else {
             $_SESSION['alert'] = [
                 'type' => 'danger',
@@ -654,70 +684,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $conn->query("ALTER TABLE pengaturan ADD COLUMN logo_toko VARCHAR(255) NULL DEFAULT NULL AFTER nama_toko");
     }
 
-    $query = "INSERT INTO pengaturan (
-        id,
-        nama_toko,
-        logo_toko,
-        alamat_toko,
-        no_tlp_toko,
-        footer_struk,
-        ukuran_kertas_struk,
-        mode_pembulatan,
-        print_penjualan_size,
-        print_pembeli_size,
-        print_retur_size,
-        print_hutang_size,
-        print_pulang_size,
-        print_laporan_size,
-        printer_struk_type,
-        printer_pembelian_type,
-        printer_laporan_type,
-        printer_retur_type,
-        printer_hutang_type,
-        printer_pulang_type,
-        printer_stok_type,
-        printer_pembelian_report_type,
-        printer_slip_keuangan_type,
-        printer_piutang_type,
-        printer_pengiriman_type,
-        nama_printer_kecil,
-        nama_printer_besar,
-        auto_cut_thermal,
-        printer_penjualan,
-        nama_printer_penjualan,
-        nama_printer_laporan
-    ) VALUES (
-        1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '58', ?, ?
-    ) ON DUPLICATE KEY UPDATE
-        nama_toko = VALUES(nama_toko),
-        logo_toko = VALUES(logo_toko),
-        alamat_toko = VALUES(alamat_toko),
-        no_tlp_toko = VALUES(no_tlp_toko),
-        footer_struk = VALUES(footer_struk),
-        ukuran_kertas_struk = VALUES(ukuran_kertas_struk),
-        mode_pembulatan = VALUES(mode_pembulatan),
-        print_penjualan_size = VALUES(print_penjualan_size),
-        print_pembeli_size = VALUES(print_pembeli_size),
-        print_retur_size = VALUES(print_retur_size),
-        print_hutang_size = VALUES(print_hutang_size),
-        print_pulang_size = VALUES(print_pulang_size),
-        print_laporan_size = VALUES(print_laporan_size),
-        printer_struk_type = VALUES(printer_struk_type),
-        printer_pembelian_type = VALUES(printer_pembelian_type),
-        printer_laporan_type = VALUES(printer_laporan_type),
-        printer_retur_type = VALUES(printer_retur_type),
-        printer_hutang_type = VALUES(printer_hutang_type),
-        printer_pulang_type = VALUES(printer_pulang_type),
-        printer_stok_type = VALUES(printer_stok_type),
-        printer_pembelian_report_type = VALUES(printer_pembelian_report_type),
-        printer_slip_keuangan_type = VALUES(printer_slip_keuangan_type),
-        printer_piutang_type = VALUES(printer_piutang_type),
-        printer_pengiriman_type = VALUES(printer_pengiriman_type),
-        nama_printer_kecil = VALUES(nama_printer_kecil),
-        nama_printer_besar = VALUES(nama_printer_besar),
-        auto_cut_thermal = VALUES(auto_cut_thermal),
-        nama_printer_penjualan = VALUES(nama_printer_penjualan),
-        nama_printer_laporan = VALUES(nama_printer_laporan)";
+    $query = "UPDATE pengaturan SET
+        nama_toko = ?,
+        logo_toko = ?,
+        alamat_toko = ?,
+        no_tlp_toko = ?,
+        footer_struk = ?,
+        ukuran_kertas_struk = ?,
+        mode_pembulatan = ?,
+        print_penjualan_size = ?,
+        print_pembeli_size = ?,
+        print_retur_size = ?,
+        print_hutang_size = ?,
+        print_pulang_size = ?,
+        print_laporan_size = ?,
+        printer_struk_type = ?,
+        printer_pembelian_type = ?,
+        printer_laporan_type = ?,
+        printer_retur_type = ?,
+        printer_hutang_type = ?,
+        printer_pulang_type = ?,
+        printer_stok_type = ?,
+        printer_pembelian_report_type = ?,
+        printer_slip_keuangan_type = ?,
+        printer_piutang_type = ?,
+        printer_pengiriman_type = ?,
+        nama_printer_kecil = ?,
+        nama_printer_besar = ?,
+        auto_cut_thermal = ?,
+        nama_printer_penjualan = ?,
+        nama_printer_laporan = ?
+        WHERE id = ? AND tenant_id = ? AND store_id = ?";
     
     if (!$stmt = $conn->prepare($query)) {
         $_SESSION['alert'] = [
@@ -728,7 +725,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    if (!$stmt->bind_param('ssssssssssssssssssssssssssiss', $nama_toko, $logo_toko, $alamat_toko, $no_tlp_toko, $footer_struk, $ukuran_kertas_struk, $mode_pembulatan, $print_penjualan_size, $print_pembeli_size, $print_retur_size, $print_hutang_size, $print_pulang_size, $print_laporan_size, $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_penjualan, $nama_printer_laporan)) {
+    if (!$stmt->bind_param('ssssssssssssssssssssssssssissiii', $nama_toko, $logo_toko, $alamat_toko, $no_tlp_toko, $footer_struk, $ukuran_kertas_struk, $mode_pembulatan, $print_penjualan_size, $print_pembeli_size, $print_retur_size, $print_hutang_size, $print_pulang_size, $print_laporan_size, $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_penjualan, $nama_printer_laporan, $activeSettingsId, $tenantId, $storeId)) {
         $_SESSION['alert'] = [
             'type' => 'danger',
             'message' => 'Error bind_param: ' . $stmt->error

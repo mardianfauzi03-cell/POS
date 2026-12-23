@@ -44,13 +44,15 @@ if (mb_strlen($reason, 'UTF-8') < 3) {
 
 $adminId = $auth['user_id'];
 $adminName = $auth['display_name'];
+$tenantId = requireValidTenantContext(true);
+$storeId = max(1, getCurrentStoreId());
 $reversalNotes = [];
 
 $conn->begin_transaction();
 try {
-    // 1. Lock sale rows
-    $sStmt = $conn->prepare("SELECT * FROM penjualan WHERE nomor_struk = ? FOR UPDATE");
-    $sStmt->bind_param('s', $nomorStruk);
+    // 1. Lock sale rows (scoped to tenant & store)
+    $sStmt = $conn->prepare("SELECT * FROM penjualan WHERE nomor_struk = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
+    $sStmt->bind_param('sii', $nomorStruk, $tenantId, $storeId);
     $sStmt->execute();
     $saleRows = $sStmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $sStmt->close();
@@ -65,9 +67,9 @@ try {
     }
 
     // Block only if an active or approved retur exists (stock already altered by retur)
-    $rChk = $conn->prepare("SELECT COUNT(*) AS c FROM retur_penjualan WHERE nomor_struk = ? AND status IN ('pending','approved')");
+    $rChk = $conn->prepare("SELECT COUNT(*) AS c FROM retur_penjualan WHERE nomor_struk = ? AND tenant_id = ? AND store_id = ? AND status IN ('pending','approved')");
     if ($rChk) {
-        $rChk->bind_param('s', $nomorStruk);
+        $rChk->bind_param('sii', $nomorStruk, $tenantId, $storeId);
         $rChk->execute();
         $rc = (int)($rChk->get_result()->fetch_assoc()['c'] ?? 0);
         $rChk->close();
@@ -89,8 +91,8 @@ try {
     $grandTotal = round($sumLines + $ongkir, 2);
 
     // 2. Lock transaksi_detail & reverse product / bundle stocks
-    $tdStmt = $conn->prepare("SELECT * FROM transaksi_detail WHERE nomor_struk = ? FOR UPDATE");
-    $tdStmt->bind_param('s', $nomorStruk);
+    $tdStmt = $conn->prepare("SELECT * FROM transaksi_detail WHERE nomor_struk = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
+    $tdStmt->bind_param('sii', $nomorStruk, $tenantId, $storeId);
     $tdStmt->execute();
     $tdRows = $tdStmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $tdStmt->close();
@@ -169,9 +171,9 @@ try {
     $reversalNotes[] = "Stok dipulihkan ({$restoredStockCount} entri)";
 
     // 3. Reverse piutang & pembayaran_piutang (allowed by Admin even if paid > 0)
-    $piuStmt = $conn->prepare("SELECT * FROM piutang WHERE nomor_struk = ? FOR UPDATE");
+    $piuStmt = $conn->prepare("SELECT * FROM piutang WHERE nomor_struk = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
     if ($piuStmt) {
-        $piuStmt->bind_param('s', $nomorStruk);
+        $piuStmt->bind_param('sii', $nomorStruk, $tenantId, $storeId);
         $piuStmt->execute();
         $piuRow = $piuStmt->get_result()->fetch_assoc();
         $piuStmt->close();
@@ -266,8 +268,8 @@ try {
     }
 
     // 6. Mark penjualan rows as cancelled (never delete)
-    $upPj = $conn->prepare("UPDATE penjualan SET status = 'cancelled', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ? WHERE nomor_struk = ?");
-    $upPj->bind_param('isss', $adminId, $adminName, $reason, $nomorStruk);
+    $upPj = $conn->prepare("UPDATE penjualan SET status = 'cancelled', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ? WHERE nomor_struk = ? AND tenant_id = ? AND store_id = ?");
+    $upPj->bind_param('isssii', $adminId, $adminName, $reason, $nomorStruk, $tenantId, $storeId);
     if (!$upPj->execute()) {
         throw new Exception('Gagal memperbarui status pembatalan penjualan: ' . $upPj->error);
     }

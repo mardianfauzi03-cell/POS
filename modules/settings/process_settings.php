@@ -36,10 +36,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
     }
 
-    // Get current hashed password from database
-    $sql = "SELECT kata_sandi FROM pengguna WHERE nama_pengguna = ?";
+    // Get current hashed password from database (scoped to tenant)
+    $tenantId = requireValidTenantContext(false);
+    $sql = "SELECT kata_sandi FROM pengguna WHERE nama_pengguna = ? AND tenant_id = ?";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("s", $username);
+    $stmt->bind_param("si", $username, $tenantId);
     $stmt->execute();
     $result = $stmt->get_result();
 
@@ -53,9 +54,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $new_hash = password_hash($new_password, PASSWORD_DEFAULT);
 
             // Update password
-            $update_sql = "UPDATE pengguna SET kata_sandi = ? WHERE nama_pengguna = ?";
+            $update_sql = "UPDATE pengguna SET kata_sandi = ? WHERE nama_pengguna = ? AND tenant_id = ?";
             $update_stmt = $conn->prepare($update_sql);
-            $update_stmt->bind_param("ss", $new_hash, $username);
+            $update_stmt->bind_param("ssi", $new_hash, $username, $tenantId);
             $update_stmt->execute();
 
             echo "<script>alert('Password berhasil diubah'); window.location='settings.php?tab=keamanan';</script>";

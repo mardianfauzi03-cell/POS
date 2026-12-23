@@ -17,20 +17,24 @@ $global_tax_settings = getGlobalTaxSettings($conn);
 // Ambil konfigurasi level pelanggan dan default umum
 $default_customer_level = getDefaultCustomerLevel($conn);
 $all_customer_levels = [];
-$cl_res = $conn->query("SELECT * FROM level_pelanggan WHERE is_active = 1 ORDER BY urutan ASC");
-if ($cl_res) {
-    while ($cl = $cl_res->fetch_assoc()) {
+$salesTenantId = getCurrentTenantId();
+$salesStoreId = getCurrentStoreId();
+$cl_stmt = $conn->prepare("SELECT * FROM level_pelanggan WHERE tenant_id = ? AND is_active = 1 ORDER BY urutan ASC");
+if ($cl_stmt) {
+    $cl_stmt->bind_param('i', $salesTenantId);
+    $cl_stmt->execute();
+    $cl_res = $cl_stmt->get_result();
+    while ($cl_res && $cl = $cl_res->fetch_assoc()) {
         $cl['nama_level'] = $cl['nama'] ?? 'Eceran';
         $cl['kode_level'] = $cl['kode'] ?? 'ECERAN';
         $all_customer_levels[] = $cl;
     }
+    $cl_stmt->close();
 }
 
 if (isset($_GET['get_printer_config'])) {
     header('Content-Type: application/json; charset=utf-8');
-    $live_settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-    $live_settings_result = $conn->query($live_settings_query);
-    $live_settings = $live_settings_result->fetch_assoc() ?? [];
+    $live_settings = getStoreSettings($conn);
     $live_printer = resolveEffectiveSalesPrinter($live_settings);
     $live_layout = getTransactionPrinterLayout($live_settings);
 
@@ -124,15 +128,8 @@ if (isset($_GET['get_receipt_wa'])) {
         exit;
     }
     
-    // Fetch settings
-    $settings_query = "SELECT nama_toko, alamat_toko, no_tlp_toko, footer_struk FROM pengaturan WHERE id = 1";
-    $settings_result = $conn->query($settings_query);
-    $settings = $settings_result->fetch_assoc() ?? [
-        'nama_toko' => 'POS Toko Beras',
-        'alamat_toko' => '',
-        'no_tlp_toko' => '',
-        'footer_struk' => 'Terima Kasih Atas Kunjungannya'
-    ];
+    // Fetch settings (scoped to active tenant & store)
+    $settings = getStoreSettings($conn);
     
     $storeName = strtoupper($settings['nama_toko'] ?? 'POS TOKO');
     $strukNo = $sale['receipt_number'] ?? '-';
@@ -367,16 +364,8 @@ if (isset($_GET['get_receipt'])) {
         exit;
     }
     
-    // Fetch settings
-    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-    $settings_result = $conn->query($settings_query);
-    $settings = $settings_result->fetch_assoc() ?? [
-        'nama_toko' => 'POS Toko Beras',
-        'alamat_toko' => 'Jl. Veteran III Tapos Citapen . jembatan citapen',
-        'no_tlp_toko' => '',
-        'footer_struk' => 'Terima Kasih Atas Kunjungannya',
-        'printer_penjualan' => '58'
-    ];
+    // Fetch settings (scoped to active tenant & store)
+    $settings = getStoreSettings($conn);
     
     $printer_layout = getTransactionPrinterLayout($settings);
     $headFF = resolveFontFamily($printer_layout['head_font_family'] ?? 'system-ui, sans-serif');
@@ -660,15 +649,8 @@ if (isset($_GET['get_receipt'])) {
     exit;
 }
 
-// Fetch settings from database
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [
-    'nama_toko' => 'POS Toko Beras',
-    'alamat_toko' => 'Jl. Veteran III Tapos Citapen . jembatan citapen',
-    'no_tlp_toko' => '',
-    'footer_struk' => 'Terima Kasih Atas Kunjungannya'
-];
+// Fetch settings from database (scoped to active tenant & store)
+$settings = getStoreSettings($conn);
 
 // Set default printer settings (from pengaturan table & Windows Control Panel)
 $printer_settings = resolveEffectiveSalesPrinter($settings);

@@ -46,10 +46,8 @@ if (empty($no_sj)) {
     exit('No SJ tidak valid');
 }
 
-// Store settings
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+// Store settings (scoped to active tenant & store)
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $ukuran_kertas = $settings['printer_laporan'] ?? '80';

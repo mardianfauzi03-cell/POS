@@ -107,13 +107,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         // LANGSUNG GUNAKAN INPUT USER TANPA GENERATE
         $no_sj = $no_sj_input;
         
-        // Cek apakah nomor sudah digunakan
-        $check = $conn->prepare("SELECT id FROM pembelian WHERE nomor_pembelian = ? LIMIT 1");
+        $tenantId = requireValidTenantContext(true);
+        $storeId = max(1, getCurrentStoreId());
+
+        // Cek apakah nomor sudah digunakan pada toko ini
+        $check = $conn->prepare("SELECT id FROM pembelian WHERE tenant_id = ? AND store_id = ? AND nomor_pembelian = ? LIMIT 1");
         if (!$check) {
             throw new Exception('Database error: ' . $conn->error);
         }
         
-        $check->bind_param('s', $no_sj);
+        $check->bind_param('iis', $tenantId, $storeId, $no_sj);
         $check->execute();
         $result = $check->get_result();
         
@@ -136,18 +139,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         if ($hasCreatorCol) {
             $stmt = $conn->prepare("
                 INSERT INTO pembelian 
-                (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
+                (tenant_id, store_id, nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
                  harga_sebelum_pajak, pajak_persen, pajak_nominal, pajak_inklusif, harga_setelah_pajak,
                  status_pembayaran, dibuat_oleh, notes, expired_date, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
         } else {
             $stmt = $conn->prepare("
                 INSERT INTO pembelian 
-                (nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
+                (tenant_id, store_id, nomor_pembelian, pemasok_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan_digunakan, satuan_id, konversi_satuan, biaya, tax, total_biaya,
                  harga_sebelum_pajak, pajak_persen, pajak_nominal, pajak_inklusif, harga_setelah_pajak,
                  status_pembayaran, notes, expired_date, tanggal_pembelian, biaya_sopir, biaya_kuli, dp) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
         }
         
@@ -164,8 +167,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
             
             // Get product tax policy & name for snapshot with row lock
-            $prod_query = $conn->prepare("SELECT id, nama, harga_jual, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ? FOR UPDATE");
-            $prod_query->bind_param("i", $product_id);
+            $prod_query = $conn->prepare("SELECT id, nama, harga_jual, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ? AND tenant_id = ? FOR UPDATE");
+            $prod_query->bind_param("ii", $product_id, $tenantId);
             $prod_query->execute();
             $prod_result = $prod_query->get_result();
             $prod_data = $prod_result->fetch_assoc() ?: null;
@@ -218,7 +221,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Set nomor pembelian untuk setiap baris
             if ($hasCreatorCol) {
                 $stmt->bind_param(
-                    'siisddsidddddddidsisssddd',
+                    'iisiisddsidddddddidsisssddd',
+                    $tenantId,
+                    $storeId,
                     $no_sj,
                     $supplier_id,
                     $product_id,
@@ -247,7 +252,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 );
             } else {
                 $stmt->bind_param(
-                    'siisddsidddddddidssssddd',
+                    'iisiisddsidddddddidssssddd',
+                    $tenantId,
+                    $storeId,
                     $no_sj,
                     $supplier_id,
                     $product_id,
@@ -298,14 +305,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     nominal_pajak_modal = ?,
                     harga_modal_setelah_pajak = ?,
                     harga_jual = IF(? > 0, ?, harga_jual)
-                WHERE id = ?
+                WHERE id = ? AND tenant_id = ?
             ");
             
             if (!$update_stmt) {
                 throw new Exception('Failed to prepare update: ' . $conn->error);
             }
             
-            $update_stmt->bind_param('dddddddi', $jumlah_konversi, $base_cost_after_tax, $base_pre_tax, $base_tax_amt, $base_cost_after_tax, $base_sell, $base_sell, $product_id);
+            $update_stmt->bind_param('ddddddiii', $jumlah_konversi, $base_cost_after_tax, $base_pre_tax, $base_tax_amt, $base_cost_after_tax, $base_sell, $base_sell, $product_id, $tenantId);
             
             if (!$update_stmt->execute()) {
                 throw new Exception('Failed to update stock: ' . $update_stmt->error);
@@ -326,9 +333,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             // Update harga jual multisatuan default jika diberikan
             if ($ms_price > 0 && $ps_id > 0) {
-                $ms_stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE id = ?");
+                $ms_stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE id = ? AND tenant_id = ?");
                 if ($ms_stmt) {
-                    $ms_stmt->bind_param('di', $ms_price, $ps_id);
+                    $ms_stmt->bind_param('dii', $ms_price, $ps_id, $tenantId);
                     $ms_stmt->execute();
                     $ms_stmt->close();
                 } else {

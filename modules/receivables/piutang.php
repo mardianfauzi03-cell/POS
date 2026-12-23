@@ -101,9 +101,11 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
         <!-- Summary Cards -->
         <div class="row g-2 mb-3 summary-cards">
             <?php
-            $total_piutang = $conn->query("SELECT SUM(sisa_jumlah) as total FROM piutang WHERE status != 'paid'")->fetch_assoc()['total'] ?? 0;
-            $jatuh_tempo = $conn->query("SELECT COUNT(*) as total FROM piutang WHERE tanggal_jatuh_tempo < CURDATE() AND status != 'paid'")->fetch_assoc()['total'] ?? 0;
-            $total_pelanggan = $conn->query("SELECT COUNT(*) as total FROM pelanggan WHERE aktif = 1")->fetch_assoc()['total'] ?? 0;
+            $piuTenantId = (int)getCurrentTenantId();
+            $piuStoreId = (int)getCurrentStoreId();
+            $total_piutang = $conn->query("SELECT SUM(sisa_jumlah) as total FROM piutang WHERE tenant_id = $piuTenantId AND store_id = $piuStoreId AND status != 'paid'")->fetch_assoc()['total'] ?? 0;
+            $jatuh_tempo = $conn->query("SELECT COUNT(*) as total FROM piutang WHERE tenant_id = $piuTenantId AND store_id = $piuStoreId AND tanggal_jatuh_tempo < CURDATE() AND status != 'paid'")->fetch_assoc()['total'] ?? 0;
+            $total_pelanggan = $conn->query("SELECT COUNT(*) as total FROM pelanggan WHERE tenant_id = $piuTenantId AND aktif = 1")->fetch_assoc()['total'] ?? 0;
             ?>
             <div class="col-md-4 col-12">
                 <div class="card text-white bg-warning mobile-receivables-summary-banner">
@@ -200,7 +202,8 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                 <?php
                 $sql = "SELECT p.*, pel.nama as nama_pelanggan 
                         FROM piutang p 
-                        LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                        LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id
+                        WHERE p.tenant_id = $piuTenantId AND p.store_id = $piuStoreId
                         ORDER BY p.dibuat_pada DESC";
                 $result = $conn->query($sql);
                 $piutangRows = [];
@@ -370,7 +373,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                             <select class="form-select" name="pelanggan_id" required>
                                 <option value="">-- Pilih Pelanggan --</option>
                                 <?php
-                                $pel_result = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE aktif = 1 ORDER BY nama");
+                                $pel_result = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE tenant_id = $piuTenantId AND aktif = 1 ORDER BY nama");
                                 while ($pel = $pel_result->fetch_assoc()):
                                 ?>
                                 <option value="<?php echo $pel['id']; ?>"><?php echo htmlspecialchars($pel['nama']); ?> - <?php echo htmlspecialchars($pel['telepon'] ?? ''); ?></option>

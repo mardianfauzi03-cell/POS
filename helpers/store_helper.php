@@ -8,13 +8,6 @@ if (!function_exists('getStoreSettings')) {
 
         $tid = $tenantId !== null ? (int)$tenantId : (function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1);
         $sid = $storeId !== null ? (int)$storeId : (function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1);
-        if ($tid <= 0) $tid = 1;
-        if ($sid <= 0) $sid = 1;
-        $cacheKey = $tid . '_' . $sid;
-
-        if (isset($cachedByScope[$cacheKey])) {
-            return $cachedByScope[$cacheKey];
-        }
 
         $default = [
             'nama_toko' => 'POS Toko Beras',
@@ -23,6 +16,15 @@ if (!function_exists('getStoreSettings')) {
             'footer_struk' => 'Terima Kasih Atas Kunjungannya',
             'logo_toko' => null
         ];
+
+        if ($tid <= 0 || $sid <= 0) {
+            return $default;
+        }
+
+        $cacheKey = $tid . '_' . $sid;
+        if (isset($cachedByScope[$cacheKey])) {
+            return $cachedByScope[$cacheKey];
+        }
 
         if (!$conn || $conn->connect_error) {
             return $default;
@@ -47,21 +49,8 @@ if (!function_exists('getStoreSettings')) {
                     }
                     $stmt->close();
                 }
-                if (!$row) {
-                    $stmt2 = $conn->prepare("SELECT * FROM pengaturan WHERE tenant_id = ? ORDER BY id ASC LIMIT 1");
-                    if ($stmt2) {
-                        $stmt2->bind_param("i", $tid);
-                        $stmt2->execute();
-                        $res2 = $stmt2->get_result();
-                        if ($res2 && $res2->num_rows > 0) {
-                            $row = $res2->fetch_assoc();
-                        }
-                        $stmt2->close();
-                    }
-                }
-            }
-
-            if (!$row) {
+            } else {
+                // Hanya untuk database lama yang belum dimigrasi sama sekali
                 $resFallback = @$conn->query("SELECT * FROM pengaturan ORDER BY id ASC LIMIT 1");
                 if ($resFallback && $resFallback->num_rows > 0) {
                     $row = $resFallback->fetch_assoc();
@@ -70,13 +59,6 @@ if (!function_exists('getStoreSettings')) {
 
             $cachedByScope[$cacheKey] = $row ? array_merge($default, $row) : $default;
         } catch (Throwable $e) {
-            try {
-                $resFallback = @$conn->query("SELECT * FROM pengaturan ORDER BY id ASC LIMIT 1");
-                if ($resFallback && $resFallback->num_rows > 0) {
-                    $cachedByScope[$cacheKey] = array_merge($default, $resFallback->fetch_assoc());
-                    return $cachedByScope[$cacheKey];
-                }
-            } catch (Throwable $ignored) {}
             $cachedByScope[$cacheKey] = $default;
         }
 

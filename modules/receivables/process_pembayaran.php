@@ -25,11 +25,14 @@ if ($piutang_id <= 0 || $jumlah_pembayaran <= 0) {
     exit;
 }
 
-// Get current piutang data with prepared statement
+$tenantId = requireValidTenantContext(false);
+$storeId = max(1, getCurrentStoreId());
+
+// Get current piutang data with prepared statement (scoped to tenant & store)
 $piutang = null;
-$stmtGet = $conn->prepare("SELECT * FROM piutang WHERE id = ?");
+$stmtGet = $conn->prepare("SELECT * FROM piutang WHERE id = ? AND tenant_id = ? AND store_id = ?");
 if ($stmtGet) {
-    $stmtGet->bind_param("i", $piutang_id);
+    $stmtGet->bind_param("iii", $piutang_id, $tenantId, $storeId);
     $stmtGet->execute();
     $resGet = $stmtGet->get_result();
     $piutang = $resGet ? $resGet->fetch_assoc() : null;
@@ -53,8 +56,8 @@ $conn->begin_transaction();
 
 try {
     // Insert pembayaran
-    $stmt = $conn->prepare("INSERT INTO pembayaran_piutang (piutang_id, jumlah_pembayaran, metode_pembayaran, catatan, dibuat_oleh) VALUES (?, ?, ?, ?, ?)");
-    $stmt->bind_param("idssi", $piutang_id, $jumlah_pembayaran, $metode_pembayaran, $catatan, $dibuat_oleh);
+    $stmt = $conn->prepare("INSERT INTO pembayaran_piutang (tenant_id, store_id, piutang_id, jumlah_pembayaran, metode_pembayaran, catatan, dibuat_oleh) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    $stmt->bind_param("iiidssi", $tenantId, $storeId, $piutang_id, $jumlah_pembayaran, $metode_pembayaran, $catatan, $dibuat_oleh);
     $stmt->execute();
     $stmt->close();
     
@@ -71,8 +74,8 @@ try {
         $status = 'unpaid';
     }
     
-    $stmt = $conn->prepare("UPDATE piutang SET jumlah_dibayar = ?, sisa_jumlah = ?, status = ? WHERE id = ?");
-    $stmt->bind_param("ddsi", $jumlah_dibayar_baru, $sisa_jumlah_baru, $status, $piutang_id);
+    $stmt = $conn->prepare("UPDATE piutang SET jumlah_dibayar = ?, sisa_jumlah = ?, status = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param("ddsiii", $jumlah_dibayar_baru, $sisa_jumlah_baru, $status, $piutang_id, $tenantId, $storeId);
     $stmt->execute();
     $stmt->close();
     

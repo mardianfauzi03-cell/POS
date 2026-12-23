@@ -17,9 +17,11 @@ if (!function_exists('getActiveShift')) {
         }
         if (!$user_id) return null;
 
-        $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE user_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1");
+        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE user_id = ? AND tenant_id = ? AND store_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1");
         if (!$stmt) return null;
-        $stmt->bind_param("i", $user_id);
+        $stmt->bind_param("iii", $user_id, $tid, $sid);
         $stmt->execute();
         $result = $stmt->get_result();
         $row = ($result && $result->num_rows > 0) ? $result->fetch_assoc() : null;
@@ -31,10 +33,18 @@ if (!function_exists('getActiveShift')) {
 if (!function_exists('generateShiftNumber')) {
     function generateShiftNumber($conn) {
         ensureMasterPosSchema($conn);
+        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
         $date_prefix = 'SHF' . date('Ymd');
-        $query = "SELECT COUNT(*) as count FROM shift_kasir WHERE DATE(waktu_buka) = CURDATE()";
-        $res = $conn->query($query);
-        $count = ($res && $row = $res->fetch_assoc()) ? (int)$row['count'] : 0;
+        $stmt = $conn->prepare("SELECT COUNT(*) as count FROM shift_kasir WHERE tenant_id = ? AND store_id = ? AND DATE(waktu_buka) = CURDATE()");
+        $count = 0;
+        if ($stmt) {
+            $stmt->bind_param("ii", $tid, $sid);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $count = ($res && $row = $res->fetch_assoc()) ? (int)$row['count'] : 0;
+            $stmt->close();
+        }
         return $date_prefix . '-' . str_pad($count + 1, 3, '0', STR_PAD_LEFT);
     }
 }
@@ -56,14 +66,16 @@ if (!function_exists('openShift')) {
         $modal_awal = max(0, (float)$modal_awal);
         $catatan = trim((string)$catatan);
 
+        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
         $stmt = $conn->prepare("INSERT INTO shift_kasir 
-            (shift_number, user_id, nama_kasir, waktu_buka, modal_awal, kas_seharusnya, status, catatan) 
-            VALUES (?, ?, ?, NOW(), ?, ?, 'open', ?)");
+            (tenant_id, store_id, shift_number, user_id, nama_kasir, waktu_buka, modal_awal, kas_seharusnya, status, catatan) 
+            VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, 'open', ?)");
         if (!$stmt) {
             return ['success' => false, 'message' => 'Gagal menyiapkan query buka shift: ' . $conn->error];
         }
 
-        $stmt->bind_param("sisdds", $shift_number, $user_id, $nama_kasir, $modal_awal, $modal_awal, $catatan);
+        $stmt->bind_param("iisisdds", $tid, $sid, $shift_number, $user_id, $nama_kasir, $modal_awal, $modal_awal, $catatan);
         if ($stmt->execute()) {
             $shift_id = $conn->insert_id;
             $stmt->close();
@@ -89,8 +101,10 @@ if (!function_exists('calculateShiftSummary')) {
     function calculateShiftSummary($conn, $shift_id) {
         ensureMasterPosSchema($conn);
         $shift_id = (int)$shift_id;
-        $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ?");
-        $stmt->bind_param("i", $shift_id);
+        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ? AND tenant_id = ? AND store_id = ?");
+        $stmt->bind_param("iii", $shift_id, $tid, $sid);
         $stmt->execute();
         $shift = $stmt->get_result()->fetch_assoc();
         $stmt->close();

@@ -44,11 +44,13 @@ if (mb_strlen($reason, 'UTF-8') < 3) {
 
 $adminId = $auth['user_id'];
 $adminName = $auth['display_name'];
+$tenantId = requireValidTenantContext(true);
+$storeId = max(1, getCurrentStoreId());
 
 $conn->begin_transaction();
 try {
-    $pStmt = $conn->prepare("SELECT * FROM pembelian WHERE nomor_pembelian = ? FOR UPDATE");
-    $pStmt->bind_param('s', $nomorPembelian);
+    $pStmt = $conn->prepare("SELECT * FROM pembelian WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
+    $pStmt->bind_param('sii', $nomorPembelian, $tenantId, $storeId);
     $pStmt->execute();
     $rows = $pStmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $pStmt->close();
@@ -63,9 +65,9 @@ try {
     }
 
     // Check active/approved purchase returns before allowing cancel
-    $retChk = $conn->prepare("SELECT COUNT(*) AS c FROM retur_pembelian WHERE nomor_pembelian = ? AND status IN ('pending','approved')");
+    $retChk = $conn->prepare("SELECT COUNT(*) AS c FROM retur_pembelian WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ? AND status IN ('pending','approved')");
     if ($retChk) {
-        $retChk->bind_param('s', $nomorPembelian);
+        $retChk->bind_param('sii', $nomorPembelian, $tenantId, $storeId);
         $retChk->execute();
         $rc = (int)($retChk->get_result()->fetch_assoc()['c'] ?? 0);
         $retChk->close();
@@ -118,8 +120,8 @@ try {
         }
     }
 
-    $upPb = $conn->prepare("UPDATE pembelian SET status = 'cancelled', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ? WHERE nomor_pembelian = ?");
-    $upPb->bind_param('isss', $adminId, $adminName, $reason, $nomorPembelian);
+    $upPb = $conn->prepare("UPDATE pembelian SET status = 'cancelled', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ? WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ?");
+    $upPb->bind_param('isssii', $adminId, $adminName, $reason, $nomorPembelian, $tenantId, $storeId);
     if (!$upPb->execute()) {
         throw new Exception('Gagal memperbarui status pembatalan pembelian: ' . $upPb->error);
     }

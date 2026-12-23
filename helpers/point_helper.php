@@ -54,9 +54,9 @@ if (!function_exists('getPointSettings')) {
 
         ensurePointSchema($conn);
 
-        $res = $conn->query("SELECT poin_aktif, poin_kelipatan, poin_didapat, poin_min_transaksi, poin_nilai_rupiah FROM pengaturan WHERE id = 1 LIMIT 1");
-        if ($res && $res->num_rows > 0) {
-            $row = $res->fetch_assoc();
+        require_once __DIR__ . '/store_helper.php';
+        $row = getStoreSettings($conn);
+        if (!empty($row) && isset($row['poin_aktif'])) {
             return [
                 'poin_aktif' => (int)($row['poin_aktif'] ?? 1),
                 'poin_kelipatan' => max(1, (int)($row['poin_kelipatan'] ?? 10000)),

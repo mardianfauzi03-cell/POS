@@ -179,6 +179,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $customer_id = !empty($_POST['customer_id']) ? intval($_POST['customer_id']) : null;
         $kasir_id = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
         $kasir_name = (string)($_SESSION['username'] ?? 'Kasir');
+        $tenantId = requireValidTenantContext(true);
+        $storeId = max(1, getCurrentStoreId());
 
         $globalTax = getGlobalTaxSettings($conn, true);
         $allowNegativeStock = ((int)($globalTax['allow_negative_stock'] ?? 0) === 1);
@@ -229,14 +231,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             // Customer for piutang
             if ($payment_method === 'piutang' && $customer_name !== '') {
-                $chkCust = $conn->prepare("SELECT id FROM pelanggan WHERE LOWER(nama) = LOWER(?) AND aktif = 1 LIMIT 1");
-                $chkCust->bind_param('s', $customer_name);
+                $chkCust = $conn->prepare("SELECT id FROM pelanggan WHERE tenant_id = ? AND LOWER(nama) = LOWER(?) AND aktif = 1 LIMIT 1");
+                $chkCust->bind_param('is', $tenantId, $customer_name);
                 $chkCust->execute();
                 $cRes = $chkCust->get_result();
                 if ($cRes->num_rows === 0) {
                     $chkCust->close();
-                    $insC = $conn->prepare("INSERT INTO pelanggan (nama, aktif) VALUES (?, 1)");
-                    $insC->bind_param('s', $customer_name);
+                    $insC = $conn->prepare("INSERT INTO pelanggan (tenant_id, store_id, nama, aktif) VALUES (?, ?, ?, 1)");
+                    $insC->bind_param('iis', $tenantId, $storeId, $customer_name);
                     $insC->execute();
                     $insC->close();
                 } else {
@@ -244,15 +246,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 }
             }
 
-            $lockRes = @$conn->query("SELECT GET_LOCK('pos_receipt_seq_lock', 5) AS locked");
+            $lockName = 'pos_receipt_seq_lock_' . $tenantId . '_' . $storeId;
+            $lockRes = @$conn->query("SELECT GET_LOCK('" . $conn->real_escape_string($lockName) . "', 5) AS locked");
             if ($lockRes && ($lr = $lockRes->fetch_assoc()) && (int)($lr['locked'] ?? 0) === 1) {
                 $receiptLockAcquired = true;
             }
             $todayPrefix = 'STR' . date('Ymd');
-            $seqSql = $conn->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING(nomor_struk, 12, 4) AS UNSIGNED)), 0) AS max_seq FROM penjualan WHERE nomor_struk LIKE CONCAT(?, '%')");
+            $seqSql = $conn->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING(nomor_struk, 12, 4) AS UNSIGNED)), 0) AS max_seq FROM penjualan WHERE tenant_id = ? AND store_id = ? AND nomor_struk LIKE CONCAT(?, '%')");
             $nextSeq = 1;
             if ($seqSql) {
-                $seqSql->bind_param('s', $todayPrefix);
+                $seqSql->bind_param('iis', $tenantId, $storeId, $todayPrefix);
                 $seqSql->execute();
                 $seqRow = $seqSql->get_result()->fetch_assoc();
                 $nextSeq = ((int)($seqRow['max_seq'] ?? 0)) + 1;
@@ -276,10 +279,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $prodStmt = $conn->prepare("
                     SELECT p.*, k.pajak_penjualan_mode AS cat_pajak_mode, k.pajak_penjualan_persen AS cat_pajak_persen
                     FROM produk p
-                    LEFT JOIN kategori k ON p.kategori_id = k.id
-                    WHERE p.id = ? LIMIT 1
+                    LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id
+                    WHERE p.id = ? AND p.tenant_id = ? LIMIT 1
                 ");
-                $prodStmt->bind_param('i', $p_id);
+                $prodStmt->bind_param('ii', $p_id, $tenantId);
                 $prodStmt->execute();
                 $prodRow = $prodStmt->get_result()->fetch_assoc();
                 $prodStmt->close();
@@ -410,8 +413,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $lockedStockMap = [];
 
             foreach ($lockIds as $lid) {
-                $lStmt = $conn->prepare("SELECT id, nama, stok, COALESCE(satuan_default, 'pcs') AS satuan_default, is_active FROM produk WHERE id = ? LIMIT 1 FOR UPDATE");
-                $lStmt->bind_param('i', $lid);
+                $lStmt = $conn->prepare("SELECT id, nama, stok, COALESCE(satuan_default, 'pcs') AS satuan_default, is_active FROM produk WHERE id = ? AND tenant_id = ? LIMIT 1 FOR UPDATE");
+                $lStmt->bind_param('ii', $lid, $tenantId);
                 $lStmt->execute();
                 $lRow = $lStmt->get_result()->fetch_assoc();
                 $lStmt->close();
@@ -517,28 +520,28 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $clientTxDbVal = ($client_tx_id !== '') ? $client_tx_id : null;
                 if ($payment_method === 'split') {
                     $insPj = $conn->prepare("INSERT INTO penjualan
-                        (produk_id, jumlah, total, tax, dpp_total, pajak_persen_summary, pajak_status_inklusif,
+                        (tenant_id, store_id, produk_id, jumlah, total, tax, dpp_total, pajak_persen_summary, pajak_status_inklusif,
                          nomor_struk, client_tx_id, offline_created_at, is_offline_sync, needs_stock_opname,
                          nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id,
                          metode_pembayaran, satuan_digunakan, biaya_ongkir, uang_tunai, uang_non_tunai, metode_non_tunai, diskon_transaksi)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     $insPj->bind_param(
-                        'iidddsssssiisisiissdddsd',
-                        $product_id, $quantity, $totalLineInclTax, $pajakNominal, $dpp, $pajakRateLabel, $pajakMode,
+                        'iiiidddsssssiisisiissdddsd',
+                        $tenantId, $storeId, $product_id, $quantity, $totalLineInclTax, $pajakNominal, $dpp, $pajakRateLabel, $pajakMode,
                         $receipt_number, $clientTxDbVal, $offlineCreatedAt, $isOfflineSync, $needsStockOpname,
                         $customer_name, $customer_level_id, $customer_level_name, $kasir_id, $shift_id_val,
                         $payment_method, $satuan_digunakan, $biaya_ongkir, $split_cash, $split_non_tunai, $split_method, $diskon_transaksi
                     );
                 } else {
                     $insPj = $conn->prepare("INSERT INTO penjualan
-                        (produk_id, jumlah, total, tax, dpp_total, pajak_persen_summary, pajak_status_inklusif,
+                        (tenant_id, store_id, produk_id, jumlah, total, tax, dpp_total, pajak_persen_summary, pajak_status_inklusif,
                          nomor_struk, client_tx_id, offline_created_at, is_offline_sync, needs_stock_opname,
                          nama_pelanggan, level_pelanggan_id, nama_level_pelanggan, kasir_id, shift_id,
                          metode_pembayaran, satuan_digunakan, biaya_ongkir, diskon_transaksi)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     $insPj->bind_param(
-                        'iidddsssssiisisiissdd',
-                        $product_id, $quantity, $totalLineInclTax, $pajakNominal, $dpp, $pajakRateLabel, $pajakMode,
+                        'iiiidddsssssiisisiissdd',
+                        $tenantId, $storeId, $product_id, $quantity, $totalLineInclTax, $pajakNominal, $dpp, $pajakRateLabel, $pajakMode,
                         $receipt_number, $clientTxDbVal, $offlineCreatedAt, $isOfflineSync, $needsStockOpname,
                         $customer_name, $customer_level_id, $customer_level_name, $kasir_id, $shift_id_val,
                         $payment_method, $satuan_digunakan, $biaya_ongkir, $diskon_transaksi
@@ -557,14 +560,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $isBundleInt = $isBundle ? 1 : 0;
 
                 $insTd = $conn->prepare("INSERT INTO transaksi_detail
-                    (nomor_struk, tanggal_transaksi, produk_id, nama_produk, kode_produk, harga_beli, harga_jual, jumlah,
+                    (tenant_id, store_id, nomor_struk, tanggal_transaksi, produk_id, nama_produk, kode_produk, harga_beli, harga_jual, jumlah,
                      subtotal, diskon, keuntungan, kasir_id, shift_id, nama_kasir, nama_pelanggan, satuan_digunakan, berat_kg_satuan,
                      level_pelanggan_id, nama_level_pelanggan, harga_bertingkat_id, tier_min_qty, tier_max_qty, harga_standar,
                      pajak_mode, pajak_persen, pajak_inklusif, dpp, pajak_nominal, total_incl_pajak, is_bundle)
-                    VALUES (?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $insTd->bind_param(
-                    'sissddidddiisssdisiiidsdidddi',
-                    $receipt_number, $product_id, $prodRow['nama'], $prodRow['kode'], $costPerUnitDb, $price, $quantity,
+                    'iisissddidddiisssdisiiidsdidddi',
+                    $tenantId, $storeId, $receipt_number, $product_id, $prodRow['nama'], $prodRow['kode'], $costPerUnitDb, $price, $quantity,
                     $dpp, $diskon_amount, $keuntungan, $kasir_id, $shift_id_val, $kasir_name, $customer_name, $satuan_digunakan, $konversi_satuan,
                     $customer_level_id, $customer_level_name, $hb_id, $tier_min, $tier_max, $harga_standar,
                     $pajakMode, $pajakPersen, $pajakInklusif, $dpp, $pajakNominal, $totalLineInclTax, $isBundleInt
@@ -579,9 +582,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $receiptBundleComps = [];
                 if ($isBundle) {
                     $insBsd = $conn->prepare("INSERT INTO bundle_sales_detail
-                        (nomor_struk, transaksi_detail_id, bundle_product_id, component_product_id, bundle_qty,
+                        (tenant_id, store_id, nomor_struk, transaksi_detail_id, bundle_product_id, component_product_id, bundle_qty,
                          quantity_per_bundle, satuan_digunakan, konversi, quantity_sold, harga_modal_snapshot, harga_jual_snapshot)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     foreach ($item['_bundle_components'] as $comp) {
                         $compId = (int)$comp['component_product_id'];
                         $qtyPerBnd = (float)$comp['quantity'];
@@ -591,7 +594,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $jualSnap = (float)$comp['component_harga_jual'];
                         $cSat = (string)$comp['satuan_nama'];
 
-                        $insBsd->bind_param('siiiidsdddd', $receipt_number, $transaksi_detail_id, $product_id, $compId, $quantity, $qtyPerBnd, $cSat, $cKonv, $qtySoldBase, $modalSnap, $jualSnap);
+                        $insBsd->bind_param('iisiiiidsdddd', $tenantId, $storeId, $receipt_number, $transaksi_detail_id, $product_id, $compId, $quantity, $qtyPerBnd, $cSat, $cKonv, $qtySoldBase, $modalSnap, $jualSnap);
                         if (!$insBsd->execute()) {
                             throw new Exception('Gagal mencatat detail komponen paket: ' . $insBsd->error);
                         }
@@ -603,8 +606,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                             $needsStockOpname = 1;
                         }
 
-                        $upStk = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ?");
-                        $upStk->bind_param('ii', $newStockInt, $compId);
+                        $upStk = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ?");
+                        $upStk->bind_param('iii', $newStockInt, $compId, $tenantId);
                         $upStk->execute();
                         $upStk->close();
 
@@ -641,8 +644,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $needsStockOpname = 1;
                     }
 
-                    $updStockStmt = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ?");
-                    $updStockStmt->bind_param("ii", $newStockInt, $product_id);
+                    $updStockStmt = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ?");
+                    $updStockStmt->bind_param("iii", $newStockInt, $product_id, $tenantId);
                     $updStockStmt->execute();
                     $updStockStmt->close();
 
@@ -688,8 +691,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             // Compute final grand total including tax + shipping + rounding
             $total_raw = round($total_incl_all + $biaya_ongkir, 2);
-            $settings_result = $conn->query("SELECT mode_pembulatan FROM pengaturan WHERE id = 1");
-            $mode_pembulatan = ($settings_result && $settings_result->num_rows > 0) ? ($settings_result->fetch_assoc()['mode_pembulatan'] ?? 'none') : 'none';
+            require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+            $storeCfgSale = getStoreSettings($conn, $tenantId, $storeId);
+            $mode_pembulatan = $storeCfgSale['mode_pembulatan'] ?? 'none';
             $pembagi = is_numeric($mode_pembulatan) ? (int)$mode_pembulatan : 0;
             $total_rounded = $pembagi > 0 ? ceil($total_raw / $pembagi) * $pembagi : $total_raw;
             $rounding_amount = round($total_rounded - $total_raw, 2);
@@ -720,29 +724,37 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             // Piutang
             if ($payment_method === 'piutang' && $customer_name !== '') {
-                $pelStmt = $conn->prepare("SELECT id FROM pelanggan WHERE nama = ? LIMIT 1");
-                $pelStmt->bind_param("s", $customer_name);
+                $pelStmt = $conn->prepare("SELECT id FROM pelanggan WHERE tenant_id = ? AND nama = ? LIMIT 1");
+                $pelStmt->bind_param("is", $tenantId, $customer_name);
                 $pelStmt->execute();
                 $pelRes = $pelStmt->get_result();
                 if ($pelRes && $pelRes->num_rows > 0) {
                     $pelanggan_id = (int)$pelRes->fetch_assoc()['id'];
                 } else {
-                    $newCust = $conn->prepare("INSERT INTO pelanggan (nama) VALUES (?)");
-                    $newCust->bind_param("s", $customer_name);
+                    $newCust = $conn->prepare("INSERT INTO pelanggan (tenant_id, store_id, nama) VALUES (?, ?, ?)");
+                    $newCust->bind_param("iis", $tenantId, $storeId, $customer_name);
                     $newCust->execute();
                     $pelanggan_id = (int)$conn->insert_id;
                     $newCust->close();
                 }
                 $pelStmt->close();
 
-                $nomor_faktur = 'INV' . date('Ymd') . str_pad($conn->query("SELECT COUNT(*) as count FROM piutang WHERE DATE(dibuat_pada) = CURDATE()")->fetch_assoc()['count'] + 1, 4, '0', STR_PAD_LEFT);
+                $cntPiutangStmt = $conn->prepare("SELECT COUNT(*) as count FROM piutang WHERE tenant_id = ? AND store_id = ? AND DATE(dibuat_pada) = CURDATE()");
+                $cntPiutang = 0;
+                if ($cntPiutangStmt) {
+                    $cntPiutangStmt->bind_param("ii", $tenantId, $storeId);
+                    $cntPiutangStmt->execute();
+                    $cntPiutang = (int)($cntPiutangStmt->get_result()->fetch_assoc()['count'] ?? 0);
+                    $cntPiutangStmt->close();
+                }
+                $nomor_faktur = 'INV' . date('Ymd') . str_pad($cntPiutang + 1, 4, '0', STR_PAD_LEFT);
                 $term_of_payment = intval($_POST['term_of_payment'] ?? 7);
                 $jatuh_tempo = date('Y-m-d', strtotime("+" . $term_of_payment . " days"));
                 $piutang_notes = trim((string)($_POST['piutang_notes'] ?? ''));
 
-                $piutang_stmt = $conn->prepare("INSERT INTO piutang (nomor_faktur, pelanggan_id, nomor_struk, total_jumlah, sisa_jumlah, tanggal_jatuh_tempo, status, catatan, dibuat_oleh) VALUES (?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)");
+                $piutang_stmt = $conn->prepare("INSERT INTO piutang (tenant_id, store_id, nomor_faktur, pelanggan_id, nomor_struk, total_jumlah, sisa_jumlah, tanggal_jatuh_tempo, status, catatan, dibuat_oleh) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)");
                 if ($piutang_stmt) {
-                    $piutang_stmt->bind_param('sisddssi', $nomor_faktur, $pelanggan_id, $receipt_number, $total_transaction, $total_transaction, $jatuh_tempo, $piutang_notes, $kasir_id);
+                    $piutang_stmt->bind_param('iisisddssi', $tenantId, $storeId, $nomor_faktur, $pelanggan_id, $receipt_number, $total_transaction, $total_transaction, $jatuh_tempo, $piutang_notes, $kasir_id);
                     $piutang_stmt->execute();
                     $piutang_stmt->close();
                 }
@@ -751,9 +763,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Record atomic idempotency row for offline sync inside the SAME transaction
             $negNoteStr = !empty($negativeStockItems) ? implode('; ', $negativeStockItems) : '';
             if ($client_tx_id !== '') {
-                $idemStmt = $conn->prepare("INSERT INTO penjualan_offline_sync (client_tx_id, nomor_struk, total, needs_stock_opname, negative_stock_note, kasir_id, offline_created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $idemStmt = $conn->prepare("INSERT INTO penjualan_offline_sync (tenant_id, store_id, client_tx_id, nomor_struk, total, needs_stock_opname, negative_stock_note, kasir_id, offline_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 if ($idemStmt) {
-                    $idemStmt->bind_param('ssdisis', $client_tx_id, $receipt_number, $total_rounded, $needsStockOpname, $negNoteStr, $kasir_id, $offlineCreatedAt);
+                    $idemStmt->bind_param('iissdisis', $tenantId, $storeId, $client_tx_id, $receipt_number, $total_rounded, $needsStockOpname, $negNoteStr, $kasir_id, $offlineCreatedAt);
                     if (!$idemStmt->execute()) {
                         $errNo = $idemStmt->errno ?: $conn->errno;
                         $errMsg = $idemStmt->error ?: $conn->error;

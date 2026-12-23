@@ -9,9 +9,12 @@ require_once __DIR__ . '/feature_migration_helper.php';
 
 if (!function_exists('getGlobalTaxSettings')) {
     function getGlobalTaxSettings($conn, $forceRefresh = false) {
-        static $cached = null;
-        if ($cached !== null && !$forceRefresh) {
-            return $cached;
+        static $cachedByScope = [];
+        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $cacheKey = $tid . '_' . $sid;
+        if (isset($cachedByScope[$cacheKey]) && !$forceRefresh) {
+            return $cachedByScope[$cacheKey];
         }
 
         ensureTaxBundlePrintSchema($conn);
@@ -27,8 +30,9 @@ if (!function_exists('getGlobalTaxSettings')) {
         ];
 
         if ($conn) {
-            $res = @$conn->query("SELECT pajak_pembelian_aktif, pajak_pembelian_persen, pajak_pembelian_inklusif, pajak_penjualan_aktif, pajak_penjualan_persen, pajak_penjualan_inklusif, allow_negative_stock FROM pengaturan WHERE id = 1 LIMIT 1");
-            if ($res && ($row = $res->fetch_assoc())) {
+            require_once __DIR__ . '/store_helper.php';
+            $row = getStoreSettings($conn);
+            if (!empty($row) && array_key_exists('pajak_penjualan_aktif', $row)) {
                 $defaults = [
                     'pajak_pembelian_aktif' => (int)($row['pajak_pembelian_aktif'] ?? 0),
                     'pajak_pembelian_persen' => (float)($row['pajak_pembelian_persen'] ?? 0),
@@ -41,8 +45,8 @@ if (!function_exists('getGlobalTaxSettings')) {
             }
         }
 
-        $cached = $defaults;
-        return $cached;
+        $cachedByScope[$cacheKey] = $defaults;
+        return $cachedByScope[$cacheKey];
     }
 }
 
@@ -54,10 +58,11 @@ if (!function_exists('resolveProductPurchaseTaxPolicy')) {
 
         if (is_numeric($product)) {
             $pid = (int)$product;
-            $stmt = $conn->prepare("SELECT id, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ? LIMIT 1");
+            $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
+            $stmt = $conn->prepare("SELECT id, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ? AND tenant_id = ? LIMIT 1");
             $product = [];
             if ($stmt) {
-                $stmt->bind_param('i', $pid);
+                $stmt->bind_param('ii', $pid, $tid);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 $product = $res ? ($res->fetch_assoc() ?: []) : [];

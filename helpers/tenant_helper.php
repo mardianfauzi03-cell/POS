@@ -91,3 +91,42 @@ if (!function_exists('switchActiveStore')) {
         return $valid;
     }
 }
+
+if (!function_exists('getTenantAndStoreIds')) {
+    function getTenantAndStoreIds(): array {
+        return [getCurrentTenantId(), getCurrentStoreId()];
+    }
+}
+
+if (!function_exists('verifyRecordOwnership')) {
+    function verifyRecordOwnership(mysqli $conn, string $table, int $id, bool $checkStore = false): bool {
+        $allowedTables = [
+            'produk', 'kategori', 'satuan', 'pelanggan', 'pemasok', 'level_pelanggan',
+            'penjualan', 'pembelian', 'piutang', 'pengeluaran', 'shift_kasir', 'setoran_kas',
+            'po_barang', 'pengiriman_antar_toko', 'retur_penjualan', 'retur_pembelian',
+            'stok_opname', 'penyesuaian_stok', 'harga_bertingkat', 'discounts', 'pengguna',
+            'log_aktivitas', 'print_jobs', 'android_printer_devices'
+        ];
+        if ($id <= 0 || !in_array($table, $allowedTables, true)) {
+            return false;
+        }
+        $tid = getCurrentTenantId();
+        if ($tid <= 0) return false;
+        if ($checkStore) {
+            $sid = getCurrentStoreId();
+            if ($sid <= 0) return false;
+            $stmt = @$conn->prepare("SELECT 1 FROM `$table` WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            if (!$stmt) return false;
+            $stmt->bind_param("iii", $id, $tid, $sid);
+        } else {
+            $stmt = @$conn->prepare("SELECT 1 FROM `$table` WHERE id = ? AND tenant_id = ? LIMIT 1");
+            if (!$stmt) return false;
+            $stmt->bind_param("ii", $id, $tid);
+        }
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $ok = $res && $res->num_rows > 0;
+        $stmt->close();
+        return $ok;
+    }
+}

@@ -357,14 +357,18 @@ if ($mode === 'search') {
     $categoriesList = null;
     if ($includeCategories && $has_kategori_column) {
         $categoriesList = [];
-        $katRes = @$conn->query("SELECT id, nama FROM kategori ORDER BY nama ASC");
-        if ($katRes) {
-            while ($kr = $katRes->fetch_assoc()) {
+        $katStmt = $conn->prepare("SELECT id, nama FROM kategori WHERE tenant_id = ? ORDER BY nama ASC");
+        if ($katStmt) {
+            $katStmt->bind_param('i', $tenantId);
+            $katStmt->execute();
+            $katRes = $katStmt->get_result();
+            while ($katRes && $kr = $katRes->fetch_assoc()) {
                 $categoriesList[] = [
                     'id' => (int)$kr['id'],
                     'nama' => (string)$kr['nama']
                 ];
             }
+            $katStmt->close();
         }
     }
 

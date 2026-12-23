@@ -6,15 +6,8 @@ require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 
-// Fetch settings
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [
-    'nama_toko' => 'POS PJB PUSAT JAJANAN BOGOR',
-    'alamat_toko' => 'Jl. Veteran III Tapos Citapen . jembatan citapen',
-    'no_tlp_toko' => '',
-    'footer_struk' => 'Terima Kasih Atas Kunjungannya'
-];
+// Fetch settings (will be refined once sale's tenant_id & store_id are known)
+$settings = getStoreSettings($conn);
 
 $nomor_struk = isset($_GET['nomor_struk']) ? trim($_GET['nomor_struk']) : '';
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
@@ -22,16 +15,22 @@ $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 $sale = null;
 
 if (!empty($nomor_struk) || $id > 0) {
+    $vrTenantId = getCurrentTenantId();
+    $vrStoreId = getCurrentStoreId();
+    $vrScopeTd = $vrTenantId > 0 ? (" AND td.tenant_id = " . (int)$vrTenantId . ($vrStoreId > 0 ? " AND td.store_id = " . (int)$vrStoreId : "")) : "";
+    $vrScopePj = $vrTenantId > 0 ? (" AND tenant_id = " . (int)$vrTenantId . ($vrStoreId > 0 ? " AND store_id = " . (int)$vrStoreId : "")) : "";
+
     if (!empty($nomor_struk)) {
         $nomor_struk_esc = $conn->real_escape_string($nomor_struk);
-        $where_td = "td.nomor_struk = '$nomor_struk_esc'";
-        $where_pj = "nomor_struk = '$nomor_struk_esc'";
+        $where_td = "td.nomor_struk = '$nomor_struk_esc'" . $vrScopeTd;
+        $where_pj = "nomor_struk = '$nomor_struk_esc'" . $vrScopePj;
     } else {
-        $where_pj = "id = $id";
-        $pj_check = $conn->query("SELECT nomor_struk FROM penjualan WHERE id = $id LIMIT 1");
-        $ns = ($pj_check && $pj_row = $pj_check->fetch_assoc()) ? $pj_row['nomor_struk'] : '';
+        $where_pj = "id = $id" . $vrScopePj;
+        $pj_check = $conn->query("SELECT nomor_struk, tenant_id, store_id FROM penjualan WHERE id = $id" . $vrScopePj . " LIMIT 1");
+        $pjChkRow = $pj_check ? $pj_check->fetch_assoc() : null;
+        $ns = $pjChkRow ? $pjChkRow['nomor_struk'] : '';
         $ns_esc = $conn->real_escape_string($ns);
-        $where_td = "td.nomor_struk = '$ns_esc'";
+        $where_td = "td.nomor_struk = '$ns_esc'" . $vrScopeTd;
     }
 
     $td_res = $conn->query("SELECT * FROM transaksi_detail td WHERE $where_td ORDER BY id ASC");

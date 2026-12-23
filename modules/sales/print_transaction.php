@@ -10,17 +10,8 @@ require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/app/root-php/migrate_add_printer_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
-// Fetch store settings INCLUDING printer format
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [
-    'nama_toko' => 'POS Toko Beras',
-    'alamat_toko' => 'Jl. Veteran III Tapos Citapen',
-    'no_tlp_toko' => '',
-    'footer_struk' => 'Terima Kasih Atas Kunjungannya',
-    'printer_penjualan' => '58',
-    'nama_printer_penjualan' => ''
-];
+// Fetch store settings INCLUDING printer format (scoped to active tenant & store)
+$settings = getStoreSettings($conn);
 $settings['logo_html'] = !empty($settings['logo_toko']) ? renderStoreLogoReceiptHtml($settings['logo_toko']) : '';
 
 // Setting printer halaman CETAK TRANSAKSI PENJUALAN.

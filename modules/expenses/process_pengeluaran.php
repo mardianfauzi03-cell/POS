@@ -127,8 +127,10 @@ function addExpense($conn, $user_id) {
     $date_prefix = str_replace('-', '', $tanggal);
     $nomor_pengeluaran = 'PGR' . $date_prefix;
 
-    // Check existing number
-    $check_query = "SELECT COUNT(*) as count FROM pengeluaran WHERE nomor_pengeluaran LIKE ?";
+    // Check existing number (scoped to tenant & store)
+    $tenantId = requireValidTenantContext(true);
+    $storeId = max(1, getCurrentStoreId());
+    $check_query = "SELECT COUNT(*) as count FROM pengeluaran WHERE tenant_id = ? AND store_id = ? AND nomor_pengeluaran LIKE ?";
     $stmt = $conn->prepare($check_query);
     if (!$stmt) {
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
@@ -136,7 +138,7 @@ function addExpense($conn, $user_id) {
     }
 
     $pattern = $nomor_pengeluaran . '%';
-    $stmt->bind_param('s', $pattern);
+    $stmt->bind_param('iis', $tenantId, $storeId, $pattern);
     $stmt->execute();
     $rows = fetchAllAssoc($stmt);
     $count = isset($rows[0]['count']) ? (int)$rows[0]['count'] + 1 : 1;
@@ -162,20 +164,21 @@ function addExpense($conn, $user_id) {
             exit;
         }
 
-        $upload_dir = __DIR__ . '/../../assets/uploads/receipts/';
+        $relReceiptDir = getTenantUploadRelDir('receipts', $tenantId);
+        $upload_dir = __DIR__ . '/../../' . $relReceiptDir . '/';
         if (!is_dir($upload_dir)) {
             mkdir($upload_dir, 0755, true);
         }
 
-        $filename = 'receipt_' . time() . '.' . $file_ext;
+        $filename = 'receipt_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $file_ext;
         if (move_uploaded_file($_FILES['receiptFile']['tmp_name'], $upload_dir . $filename)) {
-            $receipt_file = $filename;
+            $receipt_file = $relReceiptDir . '/' . $filename;
         }
     }
 
     // Insert to database
-    $insert_query = "INSERT INTO pengeluaran (nomor_pengeluaran, kategori, description, jumlah, metode_pembayaran, tanggal_pengeluaran, receipt_file, notes, pengguna_id) 
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    $insert_query = "INSERT INTO pengeluaran (tenant_id, store_id, nomor_pengeluaran, kategori, description, jumlah, metode_pembayaran, tanggal_pengeluaran, receipt_file, notes, pengguna_id) 
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     
     $stmt = $conn->prepare($insert_query);
     if (!$stmt) {
@@ -183,7 +186,7 @@ function addExpense($conn, $user_id) {
         exit;
     }
 
-    $stmt->bind_param('sssdssssi', $nomor_pengeluaran, $kategori, $description, $jumlah, $metode_pembayaran, $tanggal, $receipt_file, $notes, $user_id);
+    $stmt->bind_param('iisssdssssi', $tenantId, $storeId, $nomor_pengeluaran, $kategori, $description, $jumlah, $metode_pembayaran, $tanggal, $receipt_file, $notes, $user_id);
     
     if ($stmt->execute()) {
         // Log aktivitas
@@ -209,7 +212,9 @@ function editExpense($conn, $user_id) {
         exit;
     }
 
-    $update_query = "UPDATE pengeluaran SET kategori = ?, description = ?, jumlah = ?, metode_pembayaran = ?, tanggal_pengeluaran = ?, notes = ? WHERE id = ?";
+    $tenantId = requireValidTenantContext(true);
+    $storeId = max(1, getCurrentStoreId());
+    $update_query = "UPDATE pengeluaran SET kategori = ?, description = ?, jumlah = ?, metode_pembayaran = ?, tanggal_pengeluaran = ?, notes = ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
     
     $stmt = $conn->prepare($update_query);
     if (!$stmt) {
@@ -217,13 +222,13 @@ function editExpense($conn, $user_id) {
         exit;
     }
 
-    $stmt->bind_param('ssdsssi', $kategori, $description, $jumlah, $metode_pembayaran, $tanggal, $notes, $id);
+    $stmt->bind_param('ssdsssiii', $kategori, $description, $jumlah, $metode_pembayaran, $tanggal, $notes, $id, $tenantId, $storeId);
     
     if ($stmt->execute()) {
         // Get nomor pengeluaran for log
-        $get_nomor = "SELECT nomor_pengeluaran FROM pengeluaran WHERE id = ?";
+        $get_nomor = "SELECT nomor_pengeluaran FROM pengeluaran WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt2 = $conn->prepare($get_nomor);
-        $stmt2->bind_param('i', $id);
+        $stmt2->bind_param('iii', $id, $tenantId, $storeId);
         $stmt2->execute();
         $rows = fetchAllAssoc($stmt2);
         $nomor = isset($rows[0]['nomor_pengeluaran']) ? $rows[0]['nomor_pengeluaran'] : '';
@@ -243,13 +248,15 @@ function getExpenseList($conn) {
     $end_date = isset($_POST['end_date']) ? trim($_POST['end_date']) : date('Y-m-d');
     $category = isset($_POST['category']) ? trim($_POST['category']) : '';
 
+    $tenantId = requireValidTenantContext(true);
+    $storeId = max(1, getCurrentStoreId());
     $query = "SELECT p.id, p.nomor_pengeluaran, p.tanggal_pengeluaran, p.kategori, p.description, p.jumlah, p.metode_pembayaran, p.notes, pg.nama_pengguna AS username
               FROM pengeluaran p 
               LEFT JOIN pengguna pg ON p.pengguna_id = pg.id 
-              WHERE DATE(p.tanggal_pengeluaran) BETWEEN ? AND ?";
+              WHERE p.tenant_id = ? AND p.store_id = ? AND DATE(p.tanggal_pengeluaran) BETWEEN ? AND ?";
 
-    $params = [$start_date, $end_date];
-    $types = 'ss';
+    $params = [$tenantId, $storeId, $start_date, $end_date];
+    $types = 'iiss';
 
     if (!empty($category)) {
         $query .= " AND p.kategori = ?";
@@ -303,9 +310,11 @@ function getExpenseDetail($conn) {
         exit;
     }
 
+    $tenantId = requireValidTenantContext(true);
+    $storeId = max(1, getCurrentStoreId());
     $query = "SELECT p.*, pg.nama_pengguna AS username FROM pengeluaran p 
               LEFT JOIN pengguna pg ON p.pengguna_id = pg.id 
-              WHERE p.id = ?";
+              WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ?";
     
     $stmt = $conn->prepare($query);
     if (!$stmt) {
@@ -313,7 +322,7 @@ function getExpenseDetail($conn) {
         exit;
     }
 
-    $stmt->bind_param('i', $id);
+    $stmt->bind_param('iii', $id, $tenantId, $storeId);
     $stmt->execute();
     $rows = fetchAllAssoc($stmt);
 
@@ -336,14 +345,16 @@ function deleteExpense($conn) {
     }
 
     // Get nomor pengeluaran, kategori, and receipt file before delete
-    $query = "SELECT nomor_pengeluaran, kategori, receipt_file FROM pengeluaran WHERE id = ?";
+    $tenantId = requireValidTenantContext(true);
+    $storeId = max(1, getCurrentStoreId());
+    $query = "SELECT nomor_pengeluaran, kategori, receipt_file FROM pengeluaran WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt = $conn->prepare($query);
     if (!$stmt) {
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
         exit;
     }
 
-    $stmt->bind_param('i', $id);
+    $stmt->bind_param('iii', $id, $tenantId, $storeId);
     $stmt->execute();
     $rows = fetchAllAssoc($stmt);
     
@@ -354,25 +365,27 @@ function deleteExpense($conn) {
         $nomor_pengeluaran = $row['nomor_pengeluaran'];
         $kategori = $row['kategori'];
         
-        // Delete receipt file if exists
         if (!empty($row['receipt_file'])) {
-            $file_path = __DIR__ . '/../../assets/uploads/receipts/' . $row['receipt_file'];
+            $relR = ltrim(str_replace('\\', '/', $row['receipt_file']), '/');
+            $file_path = strpos($relR, 'uploads/') === 0
+                ? (__DIR__ . '/../../' . $relR)
+                : (__DIR__ . '/../../assets/uploads/receipts/' . $relR);
             if (file_exists($file_path)) {
-                unlink($file_path);
+                @unlink($file_path);
             }
         }
     }
     $stmt->close();
 
     // Delete from database
-    $delete_query = "DELETE FROM pengeluaran WHERE id = ?";
+    $delete_query = "DELETE FROM pengeluaran WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt = $conn->prepare($delete_query);
     if (!$stmt) {
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
         exit;
     }
 
-    $stmt->bind_param('i', $id);
+    $stmt->bind_param('iii', $id, $tenantId, $storeId);
     
     if ($stmt->execute()) {
         // Log aktivitas

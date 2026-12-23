@@ -28,11 +28,11 @@ ensurePointSchema($conn);
 $pointSettings = getPointSettings($conn);
 $taxSettings = getGlobalTaxSettings($conn, true);
 
-// Fetch current store name for dynamic titles
-$store_name_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-$store_name_result = $conn->query($store_name_query);
-$store_name = ($store_name_result && $store_name_result->num_rows > 0)
-    ? $store_name_result->fetch_assoc()['nama_toko']
+// Fetch current store name for dynamic titles (scoped to active tenant & store)
+require_once __DIR__ . '/../../helpers/store_helper.php';
+$activeStoreSettings = getStoreSettings($conn);
+$store_name = !empty($activeStoreSettings['nama_toko'])
+    ? $activeStoreSettings['nama_toko']
     : 'POS Toko Beras';
 ?>
 <!DOCTYPE html>
@@ -471,17 +471,11 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
 
                 <!-- Tab: Pengaturan Aplikasi (Admin Only) -->
                 <?php if ($_SESSION['role'] === 'admin'): 
-                    // Fetch current settings
-                    $settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-                    $settings_result = $conn->query($settings_query);
-                    $settings = $settings_result->fetch_assoc() ?? [
-                        'nama_toko' => 'PJB PUSAT JAJANAN BOGOR',
-                        'alamat_toko' => 'Jl. Veteran III Tapos Citapen . jembatan citapen',
-                        'no_tlp_toko' => '',
-                        'footer_struk' => 'Terima Kasih Atas Kunjungannya',
-                        'gunakan_berat' => 0,
-                        'mode_pembulatan' => 'none'
-                    ];
+                    // Fetch current settings (scoped to active tenant & store)
+                    $settings = getStoreSettings($conn);
+                    if (empty($settings['nama_toko'])) {
+                        $settings['nama_toko'] = 'POS Toko Beras';
+                    }
                     // Prepare printer list from Windows Control Panel
                     $installedPrinters = getWindowsInstalledPrintersList();
                     $winDefaultPrinter = getWindowsDefaultPrinterName();
@@ -506,11 +500,16 @@ $store_name = ($store_name_result && $store_name_result->num_rows > 0)
                     $menuDefinitions = getMenuAccessDefinitions();
 
                     $userList = [];
-                    $usersQuery = $conn->query("SELECT id, nama_pengguna, peran FROM pengguna ORDER BY peran DESC, nama_pengguna ASC");
-                    if ($usersQuery) {
-                        while ($u = $usersQuery->fetch_assoc()) {
+                    $tenantId = getCurrentTenantId();
+                    $usersStmt = $conn->prepare("SELECT id, nama_pengguna, peran FROM pengguna WHERE tenant_id = ? ORDER BY peran DESC, nama_pengguna ASC");
+                    if ($usersStmt) {
+                        $usersStmt->bind_param('i', $tenantId);
+                        $usersStmt->execute();
+                        $usersQuery = $usersStmt->get_result();
+                        while ($usersQuery && $u = $usersQuery->fetch_assoc()) {
                             $userList[] = $u;
                         }
+                        $usersStmt->close();
                     }
 
                     $selectedUserId = isset($_GET['target_user_id']) ? (int)$_GET['target_user_id'] : 0;
