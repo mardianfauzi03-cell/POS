@@ -27,6 +27,21 @@ header('Content-Type: application/json; charset=utf-8');
 
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
+$ensureStoreOwnership = function($table, $id) use ($conn, $tenantId, $storeId) {
+    $id = (int)$id;
+    if ($id <= 0) return false;
+    $allowed = ['produk', 'level_pelanggan', 'satuan'];
+    if (!in_array($table, $allowed, true)) return false;
+    $st = $conn->prepare("SELECT id FROM `$table` WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+    if (!$st) return false;
+    $st->bind_param("iii", $id, $tenantId, $storeId);
+    $st->execute();
+    $res = $st->get_result();
+    $ok = ($res && $res->num_rows > 0);
+    $st->close();
+    return $ok;
+};
+
 try {
     switch ($action) {
         case 'get_tiers':
@@ -57,7 +72,7 @@ try {
             $sql = "
                 SELECT hb.*, lp.nama as nama_level, lp.kode as kode_level, s.nama_satuan
                 FROM harga_bertingkat hb
-                JOIN level_pelanggan lp ON hb.level_id = lp.id
+                JOIN level_pelanggan lp ON hb.level_id = lp.id AND lp.tenant_id = hb.tenant_id AND lp.store_id = hb.store_id
                 LEFT JOIN satuan s ON hb.satuan_id = s.id
                 WHERE hb.produk_id = $productId AND hb.tenant_id = {$tenantId} AND hb.store_id = {$storeId}
             ";
@@ -108,6 +123,15 @@ try {
 
             if ($productId <= 0 || $levelId <= 0) {
                 echo json_encode(['success' => false, 'message' => 'Produk dan Level harus ditentukan']);
+                exit;
+            }
+
+            if (!$ensureStoreOwnership('level_pelanggan', $levelId)) {
+                echo json_encode(['success' => false, 'message' => 'Level pelanggan tidak ditemukan pada toko aktif']);
+                exit;
+            }
+            if ($satuanId !== null && !$ensureStoreOwnership('satuan', $satuanId)) {
+                echo json_encode(['success' => false, 'message' => 'Satuan tidak ditemukan pada toko aktif']);
                 exit;
             }
 
@@ -199,6 +223,15 @@ try {
 
             if ($productId <= 0 || $levelId <= 0) {
                 echo json_encode(['success' => false, 'message' => 'Produk dan level pelanggan wajib dipilih.']);
+                exit;
+            }
+
+            if (!$ensureStoreOwnership('level_pelanggan', $levelId)) {
+                echo json_encode(['success' => false, 'message' => 'Level pelanggan tidak ditemukan pada toko aktif.']);
+                exit;
+            }
+            if ($satuanId !== null && !$ensureStoreOwnership('satuan', $satuanId)) {
+                echo json_encode(['success' => false, 'message' => 'Satuan tidak ditemukan pada toko aktif.']);
                 exit;
             }
 
@@ -349,6 +382,11 @@ try {
                 exit;
             }
 
+            if (!$ensureStoreOwnership('level_pelanggan', $levelId)) {
+                echo json_encode(['success' => false, 'message' => 'Level pelanggan tidak ditemukan pada toko aktif']);
+                exit;
+            }
+
             if (!is_array($tierTemplate) || empty($tierTemplate)) {
                 echo json_encode(['success' => false, 'message' => 'Template rentang harga harus diisi']);
                 exit;
@@ -462,6 +500,11 @@ try {
 
             if ($sourceProductId <= 0 || $targetProductId <= 0 || $sourceProductId === $targetProductId) {
                 echo json_encode(['success' => false, 'message' => 'Produk sumber dan produk tujuan tidak valid']);
+                exit;
+            }
+
+            if (!$ensureStoreOwnership('produk', $sourceProductId) || !$ensureStoreOwnership('produk', $targetProductId)) {
+                echo json_encode(['success' => false, 'message' => 'Produk sumber atau tujuan tidak ditemukan pada toko aktif']);
                 exit;
             }
 

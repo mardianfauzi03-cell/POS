@@ -71,6 +71,12 @@ if ($action === 'create_store') {
         $insP->execute();
         $insP->close();
 
+        // 3. Buat level pelanggan default netral (Eceran) khusus untuk toko baru
+        if (!function_exists('ensureDefaultCustomerLevelsForStore')) {
+            require_once dirname(__DIR__, 2) . '/app/root-php/migrate_smart_pricing.php';
+        }
+        ensureDefaultCustomerLevelsForStore($conn, $tenantId, $newStoreId);
+
         $conn->commit();
         if (!empty($_SESSION['user_id'])) {
             logActivity($conn, (int)$_SESSION['user_id'], "Buat toko baru - $storeName ($storeCode)", 'stores', $newStoreId);

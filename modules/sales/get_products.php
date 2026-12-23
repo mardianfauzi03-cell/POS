@@ -118,8 +118,8 @@ function hydrateSalesProductRows($conn, $rows, $has_ps_table, $has_hb_table, $gl
         $tier_query = "SELECT hb.id, hb.produk_id, hb.satuan_id, hb.level_id, hb.min_qty, hb.max_qty, hb.harga_satuan, hb.is_active,
                               lp.nama as nama_level, lp.kode as kode_level
                        FROM harga_bertingkat hb
-                       JOIN level_pelanggan lp ON hb.level_id = lp.id
-                       WHERE hb.produk_id IN ({$inProds}) AND hb.is_active = 1 AND lp.is_active = 1
+                       JOIN level_pelanggan lp ON hb.level_id = lp.id AND lp.tenant_id = hb.tenant_id AND lp.store_id = hb.store_id
+                       WHERE hb.produk_id IN ({$inProds}) AND hb.tenant_id = " . (int)$tenantId . " AND hb.store_id = " . (int)$storeId . " AND hb.is_active = 1 AND lp.is_active = 1
                        ORDER BY hb.produk_id ASC, hb.level_id ASC, hb.min_qty ASC";
         $tier_res = $conn->query($tier_query);
         if ($tier_res && $tier_res->num_rows > 0) {

@@ -78,17 +78,22 @@ if (!function_exists('switchActiveStore')) {
     function switchActiveStore(mysqli $conn, int $storeId): bool {
         $tid = getCurrentTenantId();
         if ($tid <= 0 || $storeId <= 0) return false;
-        $stmt = $conn->prepare("SELECT id FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1");
+        $stmt = $conn->prepare("SELECT id, store_name FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param("ii", $storeId, $tid);
         $stmt->execute();
         $res = $stmt->get_result();
-        $valid = $res && $res->num_rows > 0;
+        $row = $res ? $res->fetch_assoc() : null;
         $stmt->close();
-        if ($valid) {
+        if ($row) {
             $_SESSION['active_store_id'] = $storeId;
+            $_SESSION['active_store_name'] = (string)($row['store_name'] ?? '');
+            if (function_exists('clearStoreSettingsCache')) {
+                clearStoreSettingsCache();
+            }
+            return true;
         }
-        return $valid;
+        return false;
     }
 }
 

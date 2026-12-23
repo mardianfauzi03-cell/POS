@@ -1,16 +1,33 @@
 <?php
 // Store helper for retrieving settings, store logo, and base64 conversions for receipts & reports
+require_once __DIR__ . '/../config/branding.php';
 require_once __DIR__ . '/../app/root-php/migrate_create_discounts_and_logo.php';
+
+if (!function_exists('clearStoreSettingsCache')) {
+    function clearStoreSettingsCache(?int $tenantId = null, ?int $storeId = null): void {
+        if (!isset($GLOBALS['__pos_store_settings_cache']) || !is_array($GLOBALS['__pos_store_settings_cache'])) {
+            $GLOBALS['__pos_store_settings_cache'] = [];
+            return;
+        }
+        if ($tenantId !== null && $storeId !== null) {
+            unset($GLOBALS['__pos_store_settings_cache'][$tenantId . '_' . $storeId]);
+        } else {
+            $GLOBALS['__pos_store_settings_cache'] = [];
+        }
+    }
+}
 
 if (!function_exists('getStoreSettings')) {
     function getStoreSettings($conn, $tenantId = null, $storeId = null) {
-        static $cachedByScope = [];
+        if (!isset($GLOBALS['__pos_store_settings_cache']) || !is_array($GLOBALS['__pos_store_settings_cache'])) {
+            $GLOBALS['__pos_store_settings_cache'] = [];
+        }
 
-        $tid = $tenantId !== null ? (int)$tenantId : (function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1);
-        $sid = $storeId !== null ? (int)$storeId : (function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1);
+        $tid = $tenantId !== null ? (int)$tenantId : (function_exists('getCurrentTenantId') ? getCurrentTenantId() : 0);
+        $sid = $storeId !== null ? (int)$storeId : (function_exists('getCurrentStoreId') ? getCurrentStoreId() : 0);
 
         $default = [
-            'nama_toko' => 'POS Toko Beras',
+            'nama_toko' => 'Toko',
             'alamat_toko' => '',
             'no_tlp_toko' => '',
             'footer_struk' => 'Terima Kasih Atas Kunjungannya',
@@ -22,8 +39,8 @@ if (!function_exists('getStoreSettings')) {
         }
 
         $cacheKey = $tid . '_' . $sid;
-        if (isset($cachedByScope[$cacheKey])) {
-            return $cachedByScope[$cacheKey];
+        if (isset($GLOBALS['__pos_store_settings_cache'][$cacheKey])) {
+            return $GLOBALS['__pos_store_settings_cache'][$cacheKey];
         }
 
         if (!$conn || $conn->connect_error) {
@@ -49,6 +66,29 @@ if (!function_exists('getStoreSettings')) {
                     }
                     $stmt->close();
                 }
+
+                // Jika nama_toko di pengaturan kosong, ambil nama cabang dari tabel stores (milik tenant & store ini)
+                if (!$row || trim((string)($row['nama_toko'] ?? '')) === '') {
+                    $stStmt = @$conn->prepare("SELECT store_name, address, phone FROM stores WHERE id = ? AND tenant_id = ? LIMIT 1");
+                    if ($stStmt) {
+                        $stStmt->bind_param("ii", $sid, $tid);
+                        $stStmt->execute();
+                        $stRow = $stStmt->get_result()->fetch_assoc();
+                        $stStmt->close();
+                        if ($stRow) {
+                            if (!$row) $row = [];
+                            if (trim((string)($row['nama_toko'] ?? '')) === '' && trim((string)($stRow['store_name'] ?? '')) !== '') {
+                                $row['nama_toko'] = trim((string)$stRow['store_name']);
+                            }
+                            if (trim((string)($row['alamat_toko'] ?? '')) === '' && trim((string)($stRow['address'] ?? '')) !== '') {
+                                $row['alamat_toko'] = trim((string)$stRow['address']);
+                            }
+                            if (trim((string)($row['no_tlp_toko'] ?? '')) === '' && trim((string)($stRow['phone'] ?? '')) !== '') {
+                                $row['no_tlp_toko'] = trim((string)$stRow['phone']);
+                            }
+                        }
+                    }
+                }
             } else {
                 // Hanya untuk database lama yang belum dimigrasi sama sekali
                 $resFallback = @$conn->query("SELECT * FROM pengaturan ORDER BY id ASC LIMIT 1");
@@ -57,12 +97,12 @@ if (!function_exists('getStoreSettings')) {
                 }
             }
 
-            $cachedByScope[$cacheKey] = $row ? array_merge($default, $row) : $default;
+            $GLOBALS['__pos_store_settings_cache'][$cacheKey] = $row ? array_merge($default, $row) : $default;
         } catch (Throwable $e) {
-            $cachedByScope[$cacheKey] = $default;
+            $GLOBALS['__pos_store_settings_cache'][$cacheKey] = $default;
         }
 
-        return $cachedByScope[$cacheKey];
+        return $GLOBALS['__pos_store_settings_cache'][$cacheKey];
     }
 }
 

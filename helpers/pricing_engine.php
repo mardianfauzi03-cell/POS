@@ -15,29 +15,46 @@ if (!function_exists('getDefaultCustomerLevel')) {
      * @param string $type 'umum' atau 'baru'
      * @return array|null
      */
-    function getDefaultCustomerLevel($conn, $type = 'umum') {
+    function getDefaultCustomerLevel($conn, $type = 'umum', $tenantId = null, $storeId = null) {
+        $tid = $tenantId !== null ? (int)$tenantId : (function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1);
+        $sid = $storeId !== null ? (int)$storeId : (function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1);
         $col = ($type === 'baru') ? 'is_default_baru' : 'is_default_umum';
-        $sql = "SELECT * FROM level_pelanggan WHERE $col = 1 AND is_active = 1 LIMIT 1";
-        $res = $conn->query($sql);
-        if ($res && $res->num_rows > 0) {
-            $row = $res->fetch_assoc();
-            $row['nama_level'] = $row['nama'] ?? 'Eceran';
-            $row['kode_level'] = $row['kode'] ?? 'ECERAN';
-            return $row;
+        $stmt = $conn->prepare("SELECT * FROM level_pelanggan WHERE tenant_id = ? AND store_id = ? AND $col = 1 AND is_active = 1 LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("ii", $tid, $sid);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res && $res->num_rows > 0) {
+                $row = $res->fetch_assoc();
+                $stmt->close();
+                $row['nama_level'] = $row['nama'] ?? 'Eceran';
+                $row['kode_level'] = $row['kode'] ?? 'ECERAN';
+                return $row;
+            }
+            $stmt->close();
         }
 
-        // Fallback: ambil level aktif pertama berdasarkan urutan
-        $fallback = $conn->query("SELECT * FROM level_pelanggan WHERE is_active = 1 ORDER BY urutan ASC, id ASC LIMIT 1");
-        if ($fallback && $fallback->num_rows > 0) {
-            $row = $fallback->fetch_assoc();
-            $row['nama_level'] = $row['nama'] ?? 'Eceran';
-            $row['kode_level'] = $row['kode'] ?? 'ECERAN';
-            return $row;
+        // Fallback: ambil level aktif pertama di toko aktif berdasarkan urutan
+        $fbStmt = $conn->prepare("SELECT * FROM level_pelanggan WHERE tenant_id = ? AND store_id = ? AND is_active = 1 ORDER BY urutan ASC, id ASC LIMIT 1");
+        if ($fbStmt) {
+            $fbStmt->bind_param("ii", $tid, $sid);
+            $fbStmt->execute();
+            $fallback = $fbStmt->get_result();
+            if ($fallback && $fallback->num_rows > 0) {
+                $row = $fallback->fetch_assoc();
+                $fbStmt->close();
+                $row['nama_level'] = $row['nama'] ?? 'Eceran';
+                $row['kode_level'] = $row['kode'] ?? 'ECERAN';
+                return $row;
+            }
+            $fbStmt->close();
         }
 
-        // Fallback darurat jika belum ada level
+        // Fallback darurat jika toko belum punya level (id=0 agar tidak mencocokkan level toko lain)
         return [
-            'id' => 1,
+            'id' => 0,
+            'tenant_id' => $tid,
+            'store_id' => $sid,
             'kode' => 'ECERAN',
             'kode_level' => 'ECERAN',
             'nama' => 'Eceran',
@@ -62,18 +79,20 @@ if (!function_exists('resolveCustomerLevel')) {
     function resolveCustomerLevel($conn, $customerId = null, $customerName = null) {
         $customerId = (int)$customerId;
         $customerName = trim((string)$customerName);
+        $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1;
 
         // Jika customer ID valid
         if ($customerId > 0) {
             $stmt = $conn->prepare("
                 SELECT lp.* 
                 FROM pelanggan p
-                LEFT JOIN level_pelanggan lp ON p.level_id = lp.id
-                WHERE p.id = ? AND (p.aktif = 1 OR p.aktif IS NULL)
+                LEFT JOIN level_pelanggan lp ON p.level_id = lp.id AND lp.tenant_id = p.tenant_id AND lp.store_id = p.store_id
+                WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? AND (p.aktif = 1 OR p.aktif IS NULL)
                 LIMIT 1
             ");
             if ($stmt) {
-                $stmt->bind_param("i", $customerId);
+                $stmt->bind_param("iii", $customerId, $tid, $sid);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 if ($res && $res->num_rows > 0) {
@@ -95,12 +114,12 @@ if (!function_exists('resolveCustomerLevel')) {
             $stmt = $conn->prepare("
                 SELECT lp.* 
                 FROM pelanggan p
-                LEFT JOIN level_pelanggan lp ON p.level_id = lp.id
-                WHERE LOWER(TRIM(p.nama)) = LOWER(TRIM(?)) AND (p.aktif = 1 OR p.aktif IS NULL)
+                LEFT JOIN level_pelanggan lp ON p.level_id = lp.id AND lp.tenant_id = p.tenant_id AND lp.store_id = p.store_id
+                WHERE LOWER(TRIM(p.nama)) = LOWER(TRIM(?)) AND p.tenant_id = ? AND p.store_id = ? AND (p.aktif = 1 OR p.aktif IS NULL)
                 LIMIT 1
             ");
             if ($stmt) {
-                $stmt->bind_param("s", $customerName);
+                $stmt->bind_param("sii", $customerName, $tid, $sid);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 if ($res && $res->num_rows > 0) {
@@ -118,7 +137,7 @@ if (!function_exists('resolveCustomerLevel')) {
         }
 
         // Default pelanggan umum
-        return getDefaultCustomerLevel($conn, 'umum');
+        return getDefaultCustomerLevel($conn, 'umum', $tid, $sid);
     }
 }
 
@@ -135,10 +154,12 @@ if (!function_exists('getProductBasePrice')) {
         $productId = (int)$productId;
         $satuanId = $satuanId !== null ? (int)$satuanId : null;
         $satuanName = trim((string)$satuanName);
+        $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1;
 
-        $prodStmt = $conn->prepare("SELECT id, kode, kode_bar, nama, harga_jual, harga_beli, stok, satuan_default, is_active FROM produk WHERE id = ? LIMIT 1");
+        $prodStmt = $conn->prepare("SELECT id, kode, kode_bar, nama, harga_jual, harga_beli, stok, satuan_default, is_active FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
         if (!$prodStmt) return null;
-        $prodStmt->bind_param("i", $productId);
+        $prodStmt->bind_param("iii", $productId, $tid, $sid);
         $prodStmt->execute();
         $prodRes = $prodStmt->get_result();
         $product = $prodRes ? $prodRes->fetch_assoc() : null;
@@ -162,6 +183,8 @@ if (!function_exists('getProductBasePrice')) {
                 FROM produk_satuan ps
                 JOIN satuan s ON ps.satuan_id = s.id
                 WHERE ps.produk_id = " . (int)$productId . "
+                  AND ps.tenant_id = " . (int)$tid . "
+                  AND ps.store_id = " . (int)$sid . "
             ";
             if ($satuanId > 0) {
                 $satQuery .= " AND (ps.id = " . (int)$satuanId . " OR ps.satuan_id = " . (int)$satuanId . ")";
@@ -218,13 +241,15 @@ if (!function_exists('getMatchingTierRule')) {
         $quantity = (float)$quantity;
         $satuanId = $satuanId !== null && (int)$satuanId > 0 ? (int)$satuanId : null;
         $konversi = (float)$konversi;
+        $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1;
 
         // Jika satuanId ada tapi konversi masih default 1.0, cek apakah ini satuan turunan di produk_satuan
         if ($satuanId !== null && $konversi <= 1.0) {
             $chk = $conn->query("SELECT COALESCE(ps.konversi_override, s.konversi) as konversi 
                                  FROM produk_satuan ps 
                                  JOIN satuan s ON ps.satuan_id = s.id 
-                                 WHERE ps.produk_id = $productId AND (ps.id = $satuanId OR ps.satuan_id = $satuanId) LIMIT 1");
+                                 WHERE ps.produk_id = $productId AND ps.tenant_id = $tid AND ps.store_id = $sid AND (ps.id = $satuanId OR ps.satuan_id = $satuanId) LIMIT 1");
             if ($chk && $chk->num_rows > 0) {
                 $cRow = $chk->fetch_assoc();
                 $konversi = (float)$cRow['konversi'];
@@ -235,9 +260,11 @@ if (!function_exists('getMatchingTierRule')) {
         $baseSql = "
             SELECT hb.*, lp.nama as nama_level, lp.kode as kode_level
             FROM harga_bertingkat hb
-            JOIN level_pelanggan lp ON hb.level_id = lp.id
+            JOIN level_pelanggan lp ON hb.level_id = lp.id AND lp.tenant_id = hb.tenant_id AND lp.store_id = hb.store_id
             WHERE hb.produk_id = ?
               AND hb.level_id = ?
+              AND hb.tenant_id = ?
+              AND hb.store_id = ?
               AND hb.is_active = 1
               AND lp.is_active = 1
               AND hb.min_qty <= ?
@@ -251,7 +278,7 @@ if (!function_exists('getMatchingTierRule')) {
             $sql = $baseSql . " AND hb.satuan_id = ? ORDER BY hb.min_qty DESC LIMIT 1";
             $stmt = $conn->prepare($sql);
             if ($stmt) {
-                $stmt->bind_param("iiddi", $productId, $levelId, $quantity, $quantity, $satuanId);
+                $stmt->bind_param("iiiiddi", $productId, $levelId, $tid, $sid, $quantity, $quantity, $satuanId);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 $rule = ($res && $res->num_rows > 0) ? $res->fetch_assoc() : null;
@@ -264,7 +291,7 @@ if (!function_exists('getMatchingTierRule')) {
             $sql = $baseSql . " AND (hb.satuan_id = ? OR hb.satuan_id IS NULL) ORDER BY (hb.satuan_id = ?) DESC, hb.min_qty DESC LIMIT 1";
             $stmt = $conn->prepare($sql);
             if ($stmt) {
-                $stmt->bind_param("iiddii", $productId, $levelId, $quantity, $quantity, $satuanId, $satuanId);
+                $stmt->bind_param("iiiiddii", $productId, $levelId, $tid, $sid, $quantity, $quantity, $satuanId, $satuanId);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 $rule = ($res && $res->num_rows > 0) ? $res->fetch_assoc() : null;
@@ -276,7 +303,7 @@ if (!function_exists('getMatchingTierRule')) {
             $sql = $baseSql . " AND hb.satuan_id IS NULL ORDER BY hb.min_qty DESC LIMIT 1";
             $stmt = $conn->prepare($sql);
             if ($stmt) {
-                $stmt->bind_param("iidd", $productId, $levelId, $quantity, $quantity);
+                $stmt->bind_param("iiiidd", $productId, $levelId, $tid, $sid, $quantity, $quantity);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 $rule = ($res && $res->num_rows > 0) ? $res->fetch_assoc() : null;
@@ -330,12 +357,14 @@ if (!function_exists('calculateSmartPrice')) {
         }
 
         // 1. Tentukan level pelanggan yang berlaku
+        $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
+        $sid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1;
         if ($explicitLevelId) {
-            $lvlStmt = $conn->prepare("SELECT * FROM level_pelanggan WHERE id = ? AND is_active = 1 LIMIT 1");
-            $lvlStmt->bind_param("i", $explicitLevelId);
+            $lvlStmt = $conn->prepare("SELECT * FROM level_pelanggan WHERE id = ? AND tenant_id = ? AND store_id = ? AND is_active = 1 LIMIT 1");
+            $lvlStmt->bind_param("iii", $explicitLevelId, $tid, $sid);
             $lvlStmt->execute();
             $lvlRes = $lvlStmt->get_result();
-            $level = ($lvlRes && $lvlRes->num_rows > 0) ? $lvlRes->fetch_assoc() : getDefaultCustomerLevel($conn, 'umum');
+            $level = ($lvlRes && $lvlRes->num_rows > 0) ? $lvlRes->fetch_assoc() : getDefaultCustomerLevel($conn, 'umum', $tid, $sid);
             $lvlStmt->close();
         } else {
             $level = resolveCustomerLevel($conn, $customerId, $customerName);
@@ -619,18 +648,20 @@ if (!function_exists('logPriceTierChange')) {
      * @param array $data
      */
     function logPriceTierChange($conn, $data) {
+        $tid = isset($data['tenant_id']) ? (int)$data['tenant_id'] : (function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1);
+        $sid = isset($data['store_id']) ? (int)$data['store_id'] : (function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1);
         $stmt = $conn->prepare("
             INSERT INTO log_harga_bertingkat (
-                harga_bertingkat_id, produk_id, level_id, satuan_id, aksi,
+                tenant_id, store_id, harga_bertingkat_id, produk_id, level_id, satuan_id, aksi,
                 harga_lama, harga_baru, min_qty_lama, max_qty_lama, min_qty_baru, max_qty_baru,
                 alasan, user_id, username
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         if ($stmt) {
             $hbId = $data['harga_bertingkat_id'] ?? null;
             $pid = (int)$data['produk_id'];
             $lid = (int)$data['level_id'];
-            $sid = $data['satuan_id'] ?? null;
+            $sidSatuan = $data['satuan_id'] ?? null;
             $aksi = $data['aksi'];
             $hLama = $data['harga_lama'] ?? null;
             $hBaru = $data['harga_baru'] ?? null;
@@ -643,8 +674,8 @@ if (!function_exists('logPriceTierChange')) {
             $username = $data['username'] ?? ($_SESSION['username'] ?? null);
 
             $stmt->bind_param(
-                "iiiisddiiiisis",
-                $hbId, $pid, $lid, $sid, $aksi,
+                "iiiiiisddiiiisis",
+                $tid, $sid, $hbId, $pid, $lid, $sidSatuan, $aksi,
                 $hLama, $hBaru, $minLama, $maxLama, $minBaru, $maxBaru,
                 $alasan, $userId, $username
             );

@@ -33,7 +33,7 @@ require_once __DIR__ . '/../../helpers/store_helper.php';
 $activeStoreSettings = getStoreSettings($conn);
 $store_name = !empty($activeStoreSettings['nama_toko'])
     ? $activeStoreSettings['nama_toko']
-    : 'POS Toko Beras';
+    : (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -478,7 +478,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     // Fetch current settings (scoped to active tenant & store)
                     $settings = getStoreSettings($conn);
                     if (empty($settings['nama_toko'])) {
-                        $settings['nama_toko'] = 'POS Toko Beras';
+                        $settings['nama_toko'] = 'Toko';
                     }
                     // Prepare printer list from Windows Control Panel
                     $installedPrinters = getWindowsInstalledPrintersList();

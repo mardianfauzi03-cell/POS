@@ -158,7 +158,7 @@ if (!function_exists('getStructuredReceiptData')) {
 
         return [
             'store' => [
-                'nama' => $settings['nama_toko'] ?? 'POS Toko Beras',
+                'nama' => $settings['nama_toko'] ?? 'Toko',
                 'alamat' => $settings['alamat_toko'] ?? '',
                 'telepon' => $settings['no_tlp_toko'] ?? '',
                 'footer' => $settings['footer_struk'] ?? 'Terima Kasih Atas Kunjungannya',
@@ -320,7 +320,7 @@ if (!function_exists('buildEscPosGenericReportBinary')) {
         $BOLD_OFF = $ESC . "E\x00";
         $CUT = $GS . "V\x42\x00";
 
-        $storeNama = escposNormalizeDocText($settings['nama_toko'] ?? 'POS Toko Beras');
+        $storeNama = escposNormalizeDocText($settings['nama_toko'] ?? 'Toko');
         $storeAlamat = escposNormalizeDocText($settings['alamat_toko'] ?? '');
         $title = escposNormalizeDocText($docData['title'] ?? 'LAPORAN');
         $subtitle = escposNormalizeDocText($docData['subtitle'] ?? '');
@@ -431,7 +431,7 @@ if (!function_exists('buildEscPosPriceLabelBinary')) {
         }
 
         $showStore = !empty($docData['show_store_name']);
-        $storeName = escposNormalizeDocText($settings['nama_toko'] ?? 'POS Toko Beras');
+        $storeName = escposNormalizeDocText($settings['nama_toko'] ?? 'Toko');
         $sepDash = str_repeat('-', $cols) . "\n";
         $out = $INIT;
 

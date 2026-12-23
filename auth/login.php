@@ -2,13 +2,34 @@
 session_start();
 // Load DB config directly from config/db.php to avoid missing root db.php
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/branding.php';
 require_once __DIR__ . '/../helpers/store_helper.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
 
-// Fetch nama toko & logo toko dari helper
-$storeSettings = getStoreSettings($conn);
-$nama_toko = htmlspecialchars($storeSettings['nama_toko'] ?? 'POS Toko Beras');
-$logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
+// Pisahkan Identitas Aplikasi/Platform vs Nama Toko:
+// - Online Edition (sebelum login): tampilkan Nama Aplikasi/Platform dari config/branding.php (.env APP_NAME)
+// - Offline Edition / jika sesi toko sudah ada: tampilkan Nama Toko aktif, fallback ke Nama Aplikasi/Platform
+$appBrandName = getAppBrandName();
+$appTagline = getAppTagline();
+$logo_toko_url = '';
+$displayLoginTitle = $appBrandName;
+
+if (function_exists('isOfflineEdition') && isOfflineEdition()) {
+    $storeSettings = getStoreSettings($conn, 1, 1);
+    $rawStoreName = trim((string)($storeSettings['nama_toko'] ?? ''));
+    if ($rawStoreName !== '' && strcasecmp($rawStoreName, 'Toko') !== 0) {
+        $displayLoginTitle = $rawStoreName;
+    }
+    $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
+} elseif (!empty($_SESSION['tenant_id']) && !empty($_SESSION['active_store_id'])) {
+    $storeSettings = getStoreSettings($conn, (int)$_SESSION['tenant_id'], (int)$_SESSION['active_store_id']);
+    $rawStoreName = trim((string)($storeSettings['nama_toko'] ?? ''));
+    if ($rawStoreName !== '' && strcasecmp($rawStoreName, 'Toko') !== 0) {
+        $displayLoginTitle = $rawStoreName;
+    }
+    $logo_toko_url = getStoreLogoUrl($storeSettings['logo_toko'] ?? '');
+}
+$nama_toko = htmlspecialchars($displayLoginTitle);
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -39,7 +39,7 @@ if (!function_exists('sidebarCanAccess')) {
 }
 
 $storeSettingsSidebar = isset($conn) ? getStoreSettings($conn) : [];
-$nama_toko = !empty($storeSettingsSidebar['nama_toko']) ? $storeSettingsSidebar['nama_toko'] : 'POS Toko Beras';
+$nama_toko = !empty($storeSettingsSidebar['nama_toko']) ? $storeSettingsSidebar['nama_toko'] : (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS');
 $logo_toko = (string)($storeSettingsSidebar['logo_toko'] ?? '');
 
 // Dapatkan path dari URL untuk menentukan halaman aktif

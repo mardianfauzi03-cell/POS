@@ -1,7 +1,7 @@
 {
-  "name": "POS Toko Beras",
-  "short_name": "POS Beras",
-  "description": "Sistem Point of Sale untuk Toko Beras dengan fitur penjualan, pembelian, stok, dan laporan",
+  "name": "Kasir POS",
+  "short_name": "Kasir POS",
+  "description": "Sistem Point of Sales dengan fitur penjualan, pembelian, stok, dan laporan",
   "start_url": "./index.php",
   "scope": "./",
   "display": "standalone",

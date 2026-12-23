@@ -1,10 +1,10 @@
 /**
- * Root Service Worker - POS Toko Beras
+ * Root Service Worker - Kasir POS
  * Provides PWA app shell + static asset caching and offline cashier navigation
  * without caching sensitive API mutations.
  */
 
-const CACHE_NAME = 'pos-beras-v33';
+const CACHE_NAME = 'kasir-pos-v34';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 

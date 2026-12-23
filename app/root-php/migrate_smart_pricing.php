@@ -16,7 +16,9 @@ function runSmartPricingMigration($conn) {
     try {
         $createLevelSql = "CREATE TABLE IF NOT EXISTS level_pelanggan (
             id INT AUTO_INCREMENT PRIMARY KEY,
-            kode VARCHAR(50) NOT NULL UNIQUE,
+            tenant_id INT NOT NULL DEFAULT 1,
+            store_id INT NOT NULL DEFAULT 1,
+            kode VARCHAR(50) NOT NULL,
             nama VARCHAR(100) NOT NULL,
             deskripsi TEXT NULL,
             urutan INT NOT NULL DEFAULT 0,
@@ -25,7 +27,9 @@ function runSmartPricingMigration($conn) {
             is_active TINYINT(1) NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            INDEX idx_level_active (is_active, urutan)
+            UNIQUE KEY uq_level_pelanggan_tenant_store_kode (tenant_id, store_id, kode),
+            INDEX idx_level_active (is_active, urutan),
+            INDEX idx_level_pelanggan_tenant_store (tenant_id, store_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
         $conn->query($createLevelSql);
 
@@ -158,6 +162,38 @@ function runSmartPricingMigration($conn) {
     }
 
     return true;
+}
+
+if (!function_exists('ensureDefaultCustomerLevelsForStore')) {
+    /**
+     * Membuat level pelanggan default netral (Eceran) untuk toko baru
+     * hanya jika toko tersebut belum memiliki level pelanggan sama sekali.
+     * Tidak menyalin level atau aturan harga dari toko lain.
+     */
+    function ensureDefaultCustomerLevelsForStore($conn, $tenantId, $storeId) {
+        $tenantId = (int)$tenantId;
+        $storeId = (int)$storeId;
+        if ($tenantId <= 0 || $storeId <= 0 || !$conn) {
+            return false;
+        }
+        $chk = $conn->prepare("SELECT COUNT(*) AS cnt FROM level_pelanggan WHERE tenant_id = ? AND store_id = ?");
+        if (!$chk) return false;
+        $chk->bind_param("ii", $tenantId, $storeId);
+        $chk->execute();
+        $res = $chk->get_result();
+        $cnt = ($res && $row = $res->fetch_assoc()) ? (int)$row['cnt'] : 0;
+        $chk->close();
+
+        if ($cnt === 0) {
+            $ins = $conn->prepare("INSERT INTO level_pelanggan (tenant_id, store_id, kode, nama, deskripsi, urutan, is_default_umum, is_default_baru, is_active) VALUES (?, ?, 'ECERAN', 'Eceran', 'Pelanggan retail / eceran umum', 1, 1, 1, 1)");
+            if ($ins) {
+                $ins->bind_param("ii", $tenantId, $storeId);
+                $ins->execute();
+                $ins->close();
+            }
+        }
+        return true;
+    }
 }
 
 // Otomatis jalankan jika dieksekusi langsung

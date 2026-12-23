@@ -371,7 +371,7 @@ if (!function_exists('ensureSaasV1Schema')) {
         $lookupTables = [
             'penjualan', 'transaksi_detail', 'pembelian', 'po_barang',
             'pengiriman_antar_toko', 'produk', 'kategori', 'satuan', 'produk_satuan',
-            'pemasok', 'pelanggan', 'level_pelanggan', 'harga_bertingkat', 'discounts',
+            'pemasok', 'pelanggan', 'level_pelanggan', 'harga_bertingkat', 'log_harga_bertingkat', 'discounts',
             'retur_penjualan', 'retur_pembelian', 'penyesuaian_stok', 'piutang',
             'pengeluaran', 'shift_kasir', 'log_aktivitas', 'print_jobs'
         ];
