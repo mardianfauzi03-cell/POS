@@ -38,9 +38,9 @@ function ensure_transaksi_detail_diskon_column($conn) {
     return false;
 }
 
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+$settings = getStoreSettings($conn);
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 // Ambil setting printer untuk halaman detail transaksi.
 $report_printer = getReportPrinterSettings($settings, 'transaction_detail');
 // Cetak ulang struk (ikon aksi) harus mengikuti printer penjualan.
@@ -229,8 +229,9 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                             END) as total_modal,
                             SUM(td.keuntungan) as total_keuntungan
                             FROM transaksi_detail td
-                            WHERE DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
-                              AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')";
+                            WHERE td.tenant_id = $repTid AND td.store_id = $repSid
+                              AND DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
+                              AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')";
             
             if (!empty($nomor_struk)) {
                 $nomor_struk = $conn->real_escape_string($nomor_struk);
@@ -288,9 +289,10 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
                                        MAX(cancelled_by_name) AS cancelled_by_name,
                                        MAX(cancelled_at) AS cancelled_at
                                 FROM penjualan
+                                WHERE tenant_id = $repTid AND store_id = $repSid
                                 GROUP BY nomor_struk
                             ) pj_s ON pj_s.nomor_struk = td.nomor_struk
-                            WHERE DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
+                            WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND DATE(td.tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'";
 
             if (!empty($nomor_struk)) {
                 $nomor_struk_esc = $conn->real_escape_string($nomor_struk);

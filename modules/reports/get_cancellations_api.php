@@ -15,20 +15,25 @@ if (empty($_SESSION['loggedin'])) {
 
 $typeFilter = trim((string)($_GET['type'] ?? ''));
 $allowedTypes = ['penjualan', 'pembelian', 'po', 'delivery'];
+$tenantId = (int)getCurrentTenantId();
+$storeId = (int)getCurrentStoreId();
 
 $rows = [];
 if ($typeFilter !== '' && in_array($typeFilter, $allowedTypes, true)) {
-    $stmt = $conn->prepare("SELECT * FROM transaction_cancellations WHERE transaction_type = ? ORDER BY cancelled_at DESC, id DESC LIMIT 100");
+    $stmt = $conn->prepare("SELECT * FROM transaction_cancellations WHERE tenant_id = ? AND store_id = ? AND transaction_type = ? ORDER BY cancelled_at DESC, id DESC LIMIT 100");
     if ($stmt) {
-        $stmt->bind_param('s', $typeFilter);
+        $stmt->bind_param('iis', $tenantId, $storeId, $typeFilter);
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
     }
 } else {
-    $res = $conn->query("SELECT * FROM transaction_cancellations ORDER BY cancelled_at DESC, id DESC LIMIT 100");
-    if ($res) {
-        $rows = $res->fetch_all(MYSQLI_ASSOC);
+    $stmt = $conn->prepare("SELECT * FROM transaction_cancellations WHERE tenant_id = ? AND store_id = ? ORDER BY cancelled_at DESC, id DESC LIMIT 100");
+    if ($stmt) {
+        $stmt->bind_param('ii', $tenantId, $storeId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
     }
 }
 

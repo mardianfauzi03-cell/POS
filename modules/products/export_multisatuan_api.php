@@ -13,12 +13,14 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
 
 try {
-    // Master Satuan
+    $expTid = (int)getCurrentTenantId();
+    // Master Satuan (scoped to tenant)
     $satuanList = [];
     $resSat = $conn->query("
         SELECT s.*,
-               (SELECT COUNT(*) FROM produk_satuan ps WHERE ps.satuan_id = s.id) AS used_in_products
+               (SELECT COUNT(*) FROM produk_satuan ps WHERE ps.satuan_id = s.id AND ps.tenant_id = s.tenant_id) AS used_in_products
         FROM satuan s
+        WHERE s.tenant_id = $expTid
         ORDER BY s.nama_satuan ASC
     ");
     if ($resSat) {
@@ -75,8 +77,9 @@ try {
                ps.harga_jual,
                ps.is_default
         FROM produk_satuan ps
-        JOIN produk p ON ps.produk_id = p.id
-        JOIN satuan s ON ps.satuan_id = s.id
+        JOIN produk p ON ps.produk_id = p.id AND p.tenant_id = $expTid
+        JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = $expTid
+        WHERE ps.tenant_id = $expTid
         ORDER BY p.nama ASC, COALESCE(ps.konversi_override, s.konversi, 1) ASC, s.nama_satuan ASC
     ");
     if ($resPu) {

@@ -1,9 +1,9 @@
 <?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'receivables_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 // Ambil setting printer laporan PIUTANG dari helper terpusat.
 $report_printer = getReportPrinterSettings($settings, 'receivables');
 
@@ -96,16 +96,16 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
                     p.tanggal_jatuh_tempo, p.dibuat_pada 
                     FROM piutang p
-                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
-                    WHERE p.status != 'paid' AND DATE(p.tanggal_jatuh_tempo) BETWEEN '$start_date' AND '$end_date'
+                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id
+                    WHERE p.tenant_id = $repTid AND p.store_id = $repSid AND p.status != 'paid' AND DATE(p.tanggal_jatuh_tempo) BETWEEN '$start_date' AND '$end_date'
                     ORDER BY p.tanggal_jatuh_tempo DESC";
         } else {
             $sql = "SELECT p.id, p.nomor_faktur, pel.nama as nama_pelanggan, 
                     p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
                     p.tanggal_jatuh_tempo, p.dibuat_pada 
                     FROM piutang p
-                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
-                    WHERE p.status != 'paid'
+                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id
+                    WHERE p.tenant_id = $repTid AND p.store_id = $repSid AND p.status != 'paid'
                     ORDER BY p.tanggal_jatuh_tempo DESC";
         }
         $result = $conn->query($sql);

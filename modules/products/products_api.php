@@ -118,7 +118,7 @@ if (!function_exists('queryPaginatedProducts')) {
 
         $totalAll = $total;
         if ($whereSql !== '') {
-            $resAll = $conn->query("SELECT COUNT(*) AS cnt FROM produk");
+            $resAll = $conn->query("SELECT COUNT(*) AS cnt FROM produk WHERE tenant_id = " . (int)$tenantId);
             if ($resAll && ($ra = $resAll->fetch_assoc())) {
                 $totalAll = (int)$ra['cnt'];
             }

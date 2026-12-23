@@ -1,14 +1,13 @@
 <?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once dirname(__DIR__, 2) . '/config/db.php'; require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'sales_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php'; ensureCancelTransactionSchema($conn); 
 
-// Ambil setting printer laporan PENJUALAN dari helper terpusat.
-// Ubah profile ini jika nanti ingin menggunakan key pengaturan lain.
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+// Ambil setting printer laporan PENJUALAN dari helper terpusat (scoped to tenant & store).
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'sales');
 $ukuran_kertas = $report_printer['paper_size'];
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
@@ -51,7 +50,7 @@ function format_rupiah_id($value) {
         <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
         <?php
         $levels_list = [];
-        $lvl_q = $conn->query("SELECT * FROM level_pelanggan ORDER BY urutan ASC");
+        $lvl_q = $conn->query("SELECT * FROM level_pelanggan WHERE tenant_id = $repTid ORDER BY urutan ASC");
         if ($lvl_q) {
             while ($lrow = $lvl_q->fetch_assoc()) {
                 $levels_list[] = $lrow;
@@ -112,8 +111,9 @@ function format_rupiah_id($value) {
                                      SUM(subtotal) as total_omzet,
                                      SUM(COALESCE(diskon, 0)) as total_diskon
                               FROM transaksi_detail
-                              WHERE DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
-                                AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.status = 'cancelled')
+                              WHERE tenant_id = $repTid AND store_id = $repSid
+                                AND DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date'
+                                AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.tenant_id = transaksi_detail.tenant_id AND pj_c.store_id = transaksi_detail.store_id AND pj_c.status = 'cancelled')
                               GROUP BY level_nama
                               ORDER BY total_omzet DESC";
         $res_level_summary = $conn->query($sql_level_summary);
@@ -175,7 +175,7 @@ function format_rupiah_id($value) {
             $conn->query("ALTER TABLE transaksi_detail ADD COLUMN berat_kg_satuan DECIMAL(10,3) DEFAULT 1");
         }
 
-        $where_sql = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date' AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.status = 'cancelled')";
+        $where_sql = "tenant_id = $repTid AND store_id = $repSid AND DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date' AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.tenant_id = transaksi_detail.tenant_id AND pj_c.store_id = transaksi_detail.store_id AND pj_c.status = 'cancelled')";
         if ($selected_level_id !== null) {
             $where_sql .= " AND level_pelanggan_id = $selected_level_id";
         }
@@ -272,7 +272,8 @@ function format_rupiah_id($value) {
         $total_retur_valid = 0;
         $sql_retur = "SELECT COALESCE(SUM(total_retur), 0) AS total_retur_valid
                       FROM retur_penjualan
-                      WHERE DATE(tanggal_retur) BETWEEN '$start_date' AND '$end_date'
+                      WHERE tenant_id = $repTid AND store_id = $repSid
+                        AND DATE(tanggal_retur) BETWEEN '$start_date' AND '$end_date'
                         AND status IN ('pending', 'approved')";
         $result_retur = $conn->query($sql_retur);
         if ($result_retur && $row_retur = $result_retur->fetch_assoc()) {

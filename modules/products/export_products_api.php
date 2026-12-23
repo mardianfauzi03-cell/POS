@@ -39,10 +39,9 @@ try {
         }
     }
 
-    $where = "";
-    if (!empty($whereConditions)) {
-        $where = "WHERE " . implode(" AND ", $whereConditions);
-    }
+    $expTid = (int)getCurrentTenantId();
+    $whereConditions[] = "p.tenant_id = $expTid";
+    $where = "WHERE " . implode(" AND ", $whereConditions);
 
     // Tentukan sorting
     $orderBy = "p.id DESC";

@@ -17,15 +17,15 @@ ensureMasterPosSchema($conn);
 ensureCancelTransactionSchema($conn);
 enforceMenuAccess($conn, 'sales_by_product');
 
-// Ambil setting toko
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result ? $settings_result->fetch_assoc() : [];
+// Ambil setting toko (scoped to tenant & store)
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'sales');
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 function format_rupiah_id($value) {
     return 'Rp ' . number_format((float)$value, 0, ',', '.');
@@ -41,7 +41,7 @@ $sort_by = trim($_GET['sort_by'] ?? 'qty_desc');
 
 // Kategori list
 $categories = [];
-$cat_res = $conn->query("SELECT id, nama FROM kategori ORDER BY nama ASC");
+$cat_res = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid ORDER BY nama ASC");
 if ($cat_res) {
     while ($cr = $cat_res->fetch_assoc()) {
         $categories[] = $cr;
@@ -50,7 +50,7 @@ if ($cat_res) {
 
 // Kasir / Pengguna list
 $cashiers = [];
-$usr_res = $conn->query("SELECT id, nama_pengguna FROM pengguna ORDER BY nama_pengguna ASC");
+$usr_res = $conn->query("SELECT id, nama_pengguna FROM pengguna WHERE tenant_id = $repTid ORDER BY nama_pengguna ASC");
 if ($usr_res) {
     while ($ur = $usr_res->fetch_assoc()) {
         $cashiers[] = $ur;
@@ -59,7 +59,7 @@ if ($usr_res) {
 
 // Produk list untuk autocomplete pilihan nama produk
 $product_options = [];
-$prod_opt_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') AS satuan, stok FROM produk ORDER BY nama ASC");
+$prod_opt_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') AS satuan, stok FROM produk WHERE tenant_id = $repTid ORDER BY nama ASC");
 if ($prod_opt_res) {
     while ($po = $prod_opt_res->fetch_assoc()) {
         $product_options[] = $po;
@@ -71,8 +71,10 @@ $start_date_esc = $conn->real_escape_string($start_date);
 $end_date_esc = $conn->real_escape_string($end_date);
 
 $where = [
+    "td.tenant_id = $repTid",
+    "td.store_id = $repSid",
     "DATE(td.tanggal_transaksi) BETWEEN '$start_date_esc' AND '$end_date_esc'",
-    "NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')"
+    "NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')"
 ];
 
 if ($search_nama !== '') {
@@ -96,7 +98,8 @@ $retur_sql = "SELECT r.produk_id,
                      SUM(r.jumlah_retur) as total_qty_retur, 
                      SUM(r.total_retur) as total_nominal_retur 
               FROM retur_penjualan r 
-              WHERE DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
+              WHERE r.tenant_id = $repTid AND r.store_id = $repSid
+                AND DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
                 AND r.status = 'approved'
               GROUP BY r.produk_id";
 $retur_res = $conn->query($retur_sql);
@@ -134,9 +137,9 @@ $query = "SELECT
             SUM(td.subtotal - td.keuntungan) as total_modal,
             SUM(td.keuntungan) as estimasi_laba
           FROM transaksi_detail td
-          LEFT JOIN produk p ON td.produk_id = p.id
-          LEFT JOIN kategori k ON p.kategori_id = k.id
-          LEFT JOIN penjualan pj ON td.nomor_struk = pj.nomor_struk
+          LEFT JOIN produk p ON td.produk_id = p.id AND p.tenant_id = td.tenant_id
+          LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = td.tenant_id
+          LEFT JOIN penjualan pj ON td.nomor_struk = pj.nomor_struk AND pj.tenant_id = td.tenant_id AND pj.store_id = td.store_id
           WHERE $where_clause
           GROUP BY td.produk_id, td.nama_produk
           ORDER BY $order_sql";

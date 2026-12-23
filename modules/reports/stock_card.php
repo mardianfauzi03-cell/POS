@@ -16,15 +16,15 @@ require_once dirname(__DIR__, 2) . '/config/printers/reports.php';
 ensureMasterPosSchema($conn);
 enforceMenuAccess($conn, 'stock_card');
 
-// Ambil info toko
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result ? $settings_result->fetch_assoc() : [];
+// Ambil info toko (scoped to tenant & store)
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'stock');
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 // Filter parameter
 $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : date('Y-m-01');
@@ -34,7 +34,7 @@ $jenis_filter = trim($_GET['jenis_transaksi'] ?? '');
 
 // Ambil daftar produk untuk pilihan dropdown
 $products_list = [];
-$prod_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') as satuan, stok FROM produk ORDER BY nama ASC");
+$prod_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') as satuan, stok FROM produk WHERE tenant_id = $repTid ORDER BY nama ASC");
 if ($prod_res) {
     while ($pr = $prod_res->fetch_assoc()) {
         $products_list[] = $pr;
@@ -63,20 +63,20 @@ $saldo_akhir_periode = 0;
 if ($selected_product) {
     $current_stock = (float)$selected_product['stok'];
 
-    // 1. Hitung total semua mutasi tercatat untuk produk ini
-    $res_all = $conn->query("SELECT SUM(qty_masuk) as all_in, SUM(qty_keluar) as all_out FROM riwayat_mutasi_stok WHERE produk_id = $produk_id");
+    // 1. Hitung total semua mutasi tercatat untuk produk ini (scoped to tenant & store)
+    $res_all = $conn->query("SELECT SUM(qty_masuk) as all_in, SUM(qty_keluar) as all_out FROM riwayat_mutasi_stok WHERE tenant_id = $repTid AND store_id = $repSid AND produk_id = $produk_id");
     $row_all = $res_all ? $res_all->fetch_assoc() : null;
     $net_all = (float)($row_all['all_in'] ?? 0) - (float)($row_all['all_out'] ?? 0);
     $baseline_stock = max(0, $current_stock - $net_all);
 
     // 2. Hitung mutasi sebelum periode ($start_date 00:00:00)
-    $res_prev = $conn->query("SELECT SUM(qty_masuk) as prev_in, SUM(qty_keluar) as prev_out FROM riwayat_mutasi_stok WHERE produk_id = $produk_id AND tanggal < '{$start_date_esc} 00:00:00'");
+    $res_prev = $conn->query("SELECT SUM(qty_masuk) as prev_in, SUM(qty_keluar) as prev_out FROM riwayat_mutasi_stok WHERE tenant_id = $repTid AND store_id = $repSid AND produk_id = $produk_id AND tanggal < '{$start_date_esc} 00:00:00'");
     $row_prev = $res_prev ? $res_prev->fetch_assoc() : null;
     $net_prev = (float)($row_prev['prev_in'] ?? 0) - (float)($row_prev['prev_out'] ?? 0);
     $saldo_awal_periode = $baseline_stock + $net_prev;
 
     // 3. Ambil mutasi dalam periode
-    $where_mut = ["produk_id = $produk_id", "tanggal BETWEEN '{$start_date_esc} 00:00:00' AND '{$end_date_esc} 23:59:59'"];
+    $where_mut = ["tenant_id = $repTid", "store_id = $repSid", "produk_id = $produk_id", "tanggal BETWEEN '{$start_date_esc} 00:00:00' AND '{$end_date_esc} 23:59:59'"];
     if ($jenis_filter !== '') {
         $jf_esc = $conn->real_escape_string($jenis_filter);
         $where_mut[] = "jenis_transaksi = '$jf_esc'";

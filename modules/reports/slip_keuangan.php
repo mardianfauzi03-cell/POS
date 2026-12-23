@@ -16,14 +16,14 @@ if (!isset($_SESSION['loggedin'])) {
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'slip_keuangan'
 enforceMenuAccess($conn, 'slip_keuangan');
 
-// Ambil setting printer slip keuangan dari helper terpusat.
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+// Ambil setting printer slip keuangan dari helper terpusat (scoped to tenant & store).
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'slip_keuangan');
 $ukuran_kertas = $report_printer['paper_size'];
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
@@ -85,14 +85,14 @@ function getTotal($conn, $sql, $types, $params) {
 
 $omzet = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(td.subtotal) AS total FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')",
+    "SELECT SUM(td.subtotal) AS total FROM transaksi_detail td WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')",
     'ss',
     [$start_date, $end_date]
 );
 
 $retur_penjualan = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(total_retur) AS total FROM retur_penjualan WHERE DATE(tanggal_retur) BETWEEN ? AND ? AND status = 'approved'",
+    "SELECT SUM(total_retur) AS total FROM retur_penjualan WHERE tenant_id = $repTid AND store_id = $repSid AND DATE(tanggal_retur) BETWEEN ? AND ? AND status = 'approved'",
     'ss',
     [$start_date, $end_date]
 );
@@ -101,7 +101,7 @@ $net_sales = $omzet - $retur_penjualan;
 
 $keuntungan_kotor = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(td.keuntungan) AS total FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')",
+    "SELECT SUM(td.keuntungan) AS total FROM transaksi_detail td WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')",
     'ss',
     [$start_date, $end_date]
 );
@@ -120,9 +120,11 @@ $potongan_profit_retur = $is_reset ? 0 : getTotal(
                SUM(COALESCE(jumlah, 0)) AS total_qty,
                SUM(COALESCE(keuntungan, 0)) AS total_keuntungan
         FROM transaksi_detail
+        WHERE tenant_id = $repTid AND store_id = $repSid
         GROUP BY nomor_struk, produk_id
      ) td ON td.nomor_struk = r.nomor_struk AND td.produk_id = r.produk_id
-     WHERE DATE(r.tanggal_retur) BETWEEN ? AND ?
+     WHERE r.tenant_id = $repTid AND r.store_id = $repSid
+       AND DATE(r.tanggal_retur) BETWEEN ? AND ?
        AND r.status = 'approved'",
     'ss',
     [$start_date, $end_date]
@@ -132,21 +134,21 @@ $keuntungan_bersih = $keuntungan_kotor - $potongan_profit_retur;
 
 $piutang = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(sisa_jumlah) AS total FROM piutang WHERE status IN ('unpaid','partial')",
+    "SELECT SUM(sisa_jumlah) AS total FROM piutang WHERE tenant_id = $repTid AND store_id = $repSid AND status IN ('unpaid','partial')",
     '',
     []
 );
 
 $pembayaran_piutang = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(jumlah_pembayaran) AS total FROM pembayaran_piutang WHERE DATE(tanggal_pembayaran) BETWEEN ? AND ?",
+    "SELECT SUM(jumlah_pembayaran) AS total FROM pembayaran_piutang WHERE tenant_id = $repTid AND store_id = $repSid AND DATE(tanggal_pembayaran) BETWEEN ? AND ?",
     'ss',
     [$start_date, $end_date]
 );
 
 $pengeluaran = $is_reset ? 0 : getTotal(
     $conn,
-    "SELECT SUM(jumlah) AS total FROM pengeluaran WHERE DATE(tanggal_pengeluaran) BETWEEN ? AND ?",
+    "SELECT SUM(jumlah) AS total FROM pengeluaran WHERE tenant_id = $repTid AND store_id = $repSid AND DATE(tanggal_pengeluaran) BETWEEN ? AND ?",
     'ss',
     [$start_date, $end_date]
 );
@@ -161,7 +163,7 @@ $uang_tunai_cash = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -175,7 +177,7 @@ $uang_tunai_piutang = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'piutang' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'piutang' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -189,7 +191,7 @@ $uang_tunai_split = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_tunai
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -205,7 +207,7 @@ $uang_non_tunai_transfer = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'transfer' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'transfer' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -219,7 +221,7 @@ $uang_non_tunai_debit = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'debit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'debit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -233,7 +235,7 @@ $uang_non_tunai_credit = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'credit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'credit' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -247,7 +249,7 @@ $uang_non_tunai_split = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_non_tunai
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -263,7 +265,7 @@ $split_cash_only = $is_reset ? 0 : getTotal(
     FROM (
         SELECT nomor_struk, SUM(total) AS total
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'cash' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
         GROUP BY nomor_struk
     ) p",
     'ss',
@@ -276,7 +278,7 @@ $split_payment_cash = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_tunai
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -288,7 +290,7 @@ $split_payment_non_tunai = $is_reset ? 0 : getTotal(
     FROM (
         SELECT DISTINCT nomor_struk, uang_non_tunai
         FROM penjualan
-        WHERE COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
+        WHERE tenant_id = $repTid AND store_id = $repSid AND COALESCE(status, 'completed') != 'cancelled' AND metode_pembayaran = 'split' AND DATE(tanggal_penjualan) BETWEEN ? AND ?
     ) p",
     'ss',
     [$start_date, $end_date]
@@ -296,7 +298,9 @@ $split_payment_non_tunai = $is_reset ? 0 : getTotal(
 
 // Hitung total pembeli (jumlah struk unik)
 function getTotalBuyers($conn, $start_date, $end_date) {
-    $stmt = $conn->prepare("SELECT COUNT(DISTINCT td.nomor_struk) AS total FROM transaksi_detail td WHERE DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')");
+    $tid = (int)getCurrentTenantId();
+    $sid = (int)getCurrentStoreId();
+    $stmt = $conn->prepare("SELECT COUNT(DISTINCT td.nomor_struk) AS total FROM transaksi_detail td WHERE td.tenant_id = $tid AND td.store_id = $sid AND DATE(td.tanggal_transaksi) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')");
     if (!$stmt) {
         return 0;
     }

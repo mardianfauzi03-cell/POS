@@ -18,6 +18,8 @@ $start_date = isset($_GET['start_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', 
 $end_date = isset($_GET['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['end_date']) ? $_GET['end_date'] : date('Y-m-d');
 $start_dt = $start_date . ' 00:00:00';
 $end_dt = $end_date . ' 23:59:59';
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 // 1. Summary KPI (hanya membaca baris parent is_bundle = 1 sehingga tidak double-counting)
 $kpiSql = "
@@ -27,9 +29,9 @@ $kpiSql = "
         COALESCE(SUM(td.keuntungan), 0) AS total_laba,
         COALESCE(SUM(td.jumlah * COALESCE(p.bundle_diskon_nominal, 0)), 0) AS total_diskon_bundling
     FROM transaksi_detail td
-    LEFT JOIN produk p ON p.id = td.produk_id
-    WHERE td.is_bundle = 1 AND td.tanggal_transaksi BETWEEN ? AND ?
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+    LEFT JOIN produk p ON p.id = td.produk_id AND p.tenant_id = td.tenant_id
+    WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND td.is_bundle = 1 AND td.tanggal_transaksi BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
 ";
 $stmtKpi = $conn->prepare($kpiSql);
 $stmtKpi->bind_param('ss', $start_dt, $end_dt);
@@ -48,9 +50,9 @@ $bsSql = "
            COALESCE(SUM(td.keuntungan), 0) AS total_laba,
            COALESCE(SUM(td.jumlah * COALESCE(p.bundle_diskon_nominal, 0)), 0) AS total_diskon
     FROM transaksi_detail td
-    LEFT JOIN produk p ON p.id = td.produk_id
-    WHERE td.is_bundle = 1 AND td.tanggal_transaksi BETWEEN ? AND ?
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+    LEFT JOIN produk p ON p.id = td.produk_id AND p.tenant_id = td.tenant_id
+    WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND td.is_bundle = 1 AND td.tanggal_transaksi BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
     GROUP BY td.produk_id
     ORDER BY qty_terjual DESC
 ";
@@ -72,9 +74,9 @@ $tcSql = "
            SUM(bsd.returned_qty) AS total_qty_retur,
            COUNT(DISTINCT bsd.nomor_struk) AS jml_transaksi
     FROM bundle_sales_detail bsd
-    JOIN produk p ON p.id = bsd.component_product_id
-    WHERE bsd.created_at BETWEEN ? AND ?
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = bsd.nomor_struk AND pj_c.status = 'cancelled')
+    JOIN produk p ON p.id = bsd.component_product_id AND p.tenant_id = bsd.tenant_id
+    WHERE bsd.tenant_id = $repTid AND bsd.store_id = $repSid AND bsd.created_at BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = bsd.nomor_struk AND pj_c.tenant_id = bsd.tenant_id AND pj_c.store_id = bsd.store_id AND pj_c.status = 'cancelled')
     GROUP BY bsd.component_product_id
     ORDER BY total_qty_terpakai DESC
 ";
@@ -90,8 +92,9 @@ $mutasiRows = [];
 $mutSql = "
     SELECT r.*, p.kode, p.nama AS nama_produk
     FROM riwayat_mutasi_stok r
-    JOIN produk p ON p.id = r.produk_id
-    WHERE r.jenis_transaksi IN ('bundling', 'retur_bundling')
+    JOIN produk p ON p.id = r.produk_id AND p.tenant_id = r.tenant_id
+    WHERE r.tenant_id = $repTid AND r.store_id = $repSid
+      AND r.jenis_transaksi IN ('bundling', 'retur_bundling')
       AND r.tanggal BETWEEN ? AND ?
     ORDER BY r.tanggal DESC, r.id DESC
     LIMIT 200

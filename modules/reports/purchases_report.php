@@ -1,13 +1,13 @@
 <?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'purchases_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php'; ensureCancelTransactionSchema($conn); 
 
-// Ambil setting printer laporan PEMBELIAN dari helper terpusat.
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+// Ambil setting printer laporan PEMBELIAN dari helper terpusat (scoped to tenant & store).
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'purchases');
 $ukuran_kertas = $report_printer['paper_size'];
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
@@ -87,7 +87,7 @@ function format_rupiah_id($value) {
         <?php
         $start_date_escaped = $conn->real_escape_string($start_date);
         $end_date_escaped = $conn->real_escape_string($end_date);
-        $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, pembelian.biaya, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id JOIN produk ON pembelian.produk_id = produk.id WHERE COALESCE(pembelian.status, 'completed') != 'cancelled' AND DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date_escaped' AND '$end_date_escaped' ORDER BY pembelian.tanggal_pembelian DESC";
+        $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, pembelian.biaya, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id AND pemasok.tenant_id = pembelian.tenant_id JOIN produk ON pembelian.produk_id = produk.id AND produk.tenant_id = pembelian.tenant_id WHERE pembelian.tenant_id = $repTid AND pembelian.store_id = $repSid AND COALESCE(pembelian.status, 'completed') != 'cancelled' AND DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date_escaped' AND '$end_date_escaped' ORDER BY pembelian.tanggal_pembelian DESC";
         $result = $conn->query($sql);
         $purchase_rows = [];
         $mobile_purchase_items = [];

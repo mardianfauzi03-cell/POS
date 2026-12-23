@@ -7,14 +7,13 @@ require_once dirname(__DIR__, 2) . '/config/printers/reports.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once __DIR__ . '/stock_report_api.php';
 
-// Ambil setting printer laporan STOK dari helper terpusat.
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+// Ambil setting printer laporan STOK dari helper terpusat (scoped to tenant & store).
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'stock');
 $ukuran_kertas = $report_printer['paper_size'];
+$repTid = (int)getCurrentTenantId();
 
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
@@ -63,7 +62,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
         $categories_list = [];
         $checkKatTbl = $conn->query("SHOW TABLES LIKE 'kategori'");
         if ($checkKatTbl && $checkKatTbl->num_rows > 0) {
-            $katRes = $conn->query("SELECT id, nama FROM kategori ORDER BY nama ASC");
+            $katRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid ORDER BY nama ASC");
             if ($katRes) {
                 while ($kRow = $katRes->fetch_assoc()) {
                     $categories_list[] = $kRow;

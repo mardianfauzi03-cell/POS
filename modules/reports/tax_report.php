@@ -19,12 +19,15 @@ $end_date = isset($_GET['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GE
 $kategori_id = isset($_GET['kategori_id']) && $_GET['kategori_id'] !== '' ? intval($_GET['kategori_id']) : 0;
 $tab_view = isset($_GET['view']) ? $_GET['view'] : 'harian';
 
-$store_row = $conn->query("SELECT nama_toko, alamat_toko FROM pengaturan WHERE id = 1 LIMIT 1")->fetch_assoc() ?: [];
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+$store_row = getStoreSettings($conn);
 $nama_toko = $store_row['nama_toko'] ?? 'POS Toko Beras';
 $alamat_toko = $store_row['alamat_toko'] ?? '';
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 $categories = [];
-$kRes = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama ASC");
+$kRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid AND is_active = 1 ORDER BY nama ASC");
 if ($kRes) {
     while ($k = $kRes->fetch_assoc()) {
         $categories[] = $k;
@@ -44,9 +47,9 @@ $summarySql = "
         COALESCE(SUM(td.pajak_nominal), 0) AS total_pajak,
         COALESCE(SUM(CASE WHEN td.total_incl_pajak > 0 THEN td.total_incl_pajak ELSE (td.subtotal + td.pajak_nominal) END), 0) AS total_bruto
     FROM transaksi_detail td
-    LEFT JOIN produk p ON p.id = td.produk_id
-    WHERE td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+    LEFT JOIN produk p ON p.id = td.produk_id AND p.tenant_id = td.tenant_id
+    WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
 ";
 $stmtSum = $conn->prepare($summarySql);
 $stmtSum->bind_param('ss', $start_dt, $end_dt);
@@ -60,8 +63,8 @@ $buyTaxSql = "
         COALESCE(SUM(pb.harga_sebelum_pajak), 0) AS total_modal_dpp,
         COALESCE(SUM(pb.pajak_nominal), 0) AS total_pajak_modal
     FROM pembelian pb
-    LEFT JOIN produk p ON p.id = pb.produk_id
-    WHERE COALESCE(pb.status, 'completed') != 'cancelled' AND pb.tanggal_pembelian BETWEEN ? AND ? {$whereKat}
+    LEFT JOIN produk p ON p.id = pb.produk_id AND p.tenant_id = pb.tenant_id
+    WHERE pb.tenant_id = $repTid AND pb.store_id = $repSid AND COALESCE(pb.status, 'completed') != 'cancelled' AND pb.tanggal_pembelian BETWEEN ? AND ? {$whereKat}
 ";
 $stmtBuy = $conn->prepare($buyTaxSql);
 $stmtBuy->bind_param('ss', $start_dt, $end_dt);
@@ -78,9 +81,9 @@ $dailySql = "
            COALESCE(SUM(td.pajak_nominal), 0) AS pajak,
            COALESCE(SUM(CASE WHEN td.total_incl_pajak > 0 THEN td.total_incl_pajak ELSE (td.subtotal + td.pajak_nominal) END), 0) AS total
     FROM transaksi_detail td
-    LEFT JOIN produk p ON p.id = td.produk_id
-    WHERE td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+    LEFT JOIN produk p ON p.id = td.produk_id AND p.tenant_id = td.tenant_id
+    WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
     GROUP BY DATE(td.tanggal_transaksi)
     ORDER BY tgl DESC
 ";
@@ -100,9 +103,9 @@ $monthlySql = "
            COALESCE(SUM(td.pajak_nominal), 0) AS pajak,
            COALESCE(SUM(CASE WHEN td.total_incl_pajak > 0 THEN td.total_incl_pajak ELSE (td.subtotal + td.pajak_nominal) END), 0) AS total
     FROM transaksi_detail td
-    LEFT JOIN produk p ON p.id = td.produk_id
-    WHERE td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+    LEFT JOIN produk p ON p.id = td.produk_id AND p.tenant_id = td.tenant_id
+    WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
     GROUP BY DATE_FORMAT(td.tanggal_transaksi, '%Y-%m')
     ORDER BY bulan DESC
 ";
@@ -125,10 +128,10 @@ $prodSql = "
            COALESCE(SUM(td.pajak_nominal), 0) AS pajak,
            COALESCE(SUM(CASE WHEN td.total_incl_pajak > 0 THEN td.total_incl_pajak ELSE (td.subtotal + td.pajak_nominal) END), 0) AS total
     FROM transaksi_detail td
-    LEFT JOIN produk p ON p.id = td.produk_id
-    LEFT JOIN kategori k ON k.id = p.kategori_id
-    WHERE td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+    LEFT JOIN produk p ON p.id = td.produk_id AND p.tenant_id = td.tenant_id
+    LEFT JOIN kategori k ON k.id = p.kategori_id AND k.tenant_id = td.tenant_id
+    WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
     GROUP BY td.produk_id
     ORDER BY pajak DESC, dpp DESC
 ";
@@ -149,10 +152,10 @@ $catSql = "
            COALESCE(SUM(td.pajak_nominal), 0) AS pajak,
            COALESCE(SUM(CASE WHEN td.total_incl_pajak > 0 THEN td.total_incl_pajak ELSE (td.subtotal + td.pajak_nominal) END), 0) AS total
     FROM transaksi_detail td
-    LEFT JOIN produk p ON p.id = td.produk_id
-    LEFT JOIN kategori k ON k.id = p.kategori_id
-    WHERE td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
-      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.status = 'cancelled')
+    LEFT JOIN produk p ON p.id = td.produk_id AND p.tenant_id = td.tenant_id
+    LEFT JOIN kategori k ON k.id = p.kategori_id AND k.tenant_id = td.tenant_id
+    WHERE td.tenant_id = $repTid AND td.store_id = $repSid AND td.tanggal_transaksi BETWEEN ? AND ? {$whereKat}
+      AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
     GROUP BY COALESCE(k.id, 0), COALESCE(k.nama, 'Tanpa Kategori')
     ORDER BY pajak DESC, dpp DESC
 ";

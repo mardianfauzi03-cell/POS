@@ -144,9 +144,10 @@ if (!function_exists('queryStockReportData')) {
             $hasKatTable = true;
         }
 
-        $baseConds = [];
-        $baseTypes = '';
-        $baseArgs = [];
+        $tenantId = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
+        $baseConds = ['p.tenant_id = ?'];
+        $baseTypes = 'i';
+        $baseArgs = [$tenantId];
 
         if ($hasActiveCol) {
             $baseConds[] = 'p.is_active = 1';

@@ -13,9 +13,10 @@ ensureCancelTransactionSchema($conn);
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'transaction_detail_report'
 enforceMenuAccess($conn, 'transaction_detail_report'); 
 
-$settings_query = "SELECT nama_toko FROM pengaturan WHERE id = 1 LIMIT 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+require_once __DIR__ . '/../../helpers/store_helper.php';
+$settings = getStoreSettings($conn);
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -52,9 +53,9 @@ $settings = $settings_result->fetch_assoc() ?? [];
             <?php
             $sql = "SELECT pj.id, pj.nomor_struk, COALESCE(pj.status, 'completed') AS sale_status, p.nama, pj.jumlah, pj.total, pg.nama_lengkap, pj.tanggal_penjualan 
                     FROM penjualan pj 
-                    LEFT JOIN produk p ON pj.produk_id = p.id 
-                    LEFT JOIN pengguna pg ON pj.kasir_id = pg.id 
-                    WHERE COALESCE(pj.status, 'completed') != 'cancelled'
+                    LEFT JOIN produk p ON pj.produk_id = p.id AND p.tenant_id = pj.tenant_id
+                    LEFT JOIN pengguna pg ON pj.kasir_id = pg.id AND pg.tenant_id = pj.tenant_id
+                    WHERE pj.tenant_id = $repTid AND pj.store_id = $repSid AND COALESCE(pj.status, 'completed') != 'cancelled'
                     ORDER BY pj.tanggal_penjualan DESC";
             $result = $conn->query($sql);
             $trx_rows = [];

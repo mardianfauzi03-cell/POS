@@ -11,14 +11,14 @@ ensureCancelTransactionSchema($conn);
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'profit_report'
 enforceMenuAccess($conn, 'profit_report');
 
-// Ambil setting printer laporan KEUNTUNGAN dari helper terpusat.
-$settings_query = "SELECT * FROM pengaturan WHERE id = 1";
-$settings_result = $conn->query($settings_query);
-$settings = $settings_result->fetch_assoc() ?? [];
+// Ambil setting printer laporan KEUNTUNGAN dari helper terpusat (scoped to tenant & store).
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'profit');
 $ukuran_kertas = $report_printer['paper_size'];
+$repTid = (int)getCurrentTenantId();
+$repSid = (int)getCurrentStoreId();
 
 $base_url = getAppBaseUrl();
 $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
@@ -55,7 +55,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 
         <?php
         $levels_list = [];
-        $lvl_q = $conn->query("SELECT * FROM level_pelanggan ORDER BY urutan ASC");
+        $lvl_q = $conn->query("SELECT * FROM level_pelanggan WHERE tenant_id = $repTid ORDER BY urutan ASC");
         if ($lvl_q) {
             while ($lrow = $lvl_q->fetch_assoc()) {
                 $levels_list[] = $lrow;
@@ -114,14 +114,14 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
         $total_piutang_belum_lunas = 0;
         $total_pembayaran_piutang = 0;
         
-        $sql_piutang = "SELECT COALESCE(SUM(sisa_jumlah), 0) AS total_piutang FROM piutang WHERE status != 'paid'";
+        $sql_piutang = "SELECT COALESCE(SUM(sisa_jumlah), 0) AS total_piutang FROM piutang WHERE tenant_id = $repTid AND store_id = $repSid AND status != 'paid'";
         $result_piutang = $conn->query($sql_piutang);
         if ($result_piutang && $result_piutang->num_rows > 0) {
             $row_piutang = $result_piutang->fetch_assoc();
             $total_piutang_belum_lunas = (float)($row_piutang['total_piutang'] ?? 0);
         }
         
-        $sql_pembayaran_piutang = "SELECT COALESCE(SUM(jumlah_pembayaran), 0) AS total_pembayaran FROM pembayaran_piutang WHERE DATE(tanggal_pembayaran) BETWEEN '$start_date_esc' AND '$end_date_esc'";
+        $sql_pembayaran_piutang = "SELECT COALESCE(SUM(jumlah_pembayaran), 0) AS total_pembayaran FROM pembayaran_piutang WHERE tenant_id = $repTid AND store_id = $repSid AND DATE(tanggal_pembayaran) BETWEEN '$start_date_esc' AND '$end_date_esc'";
         $result_pembayaran_piutang = $conn->query($sql_pembayaran_piutang);
         if ($result_pembayaran_piutang && $result_pembayaran_piutang->num_rows > 0) {
             $row_pembayaran_piutang = $result_pembayaran_piutang->fetch_assoc();
@@ -161,7 +161,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                 </div>
             </div>
             <?php
-            $where_profit = "DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date' AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.status = 'cancelled')";
+            $where_profit = "tenant_id = $repTid AND store_id = $repSid AND DATE(tanggal_transaksi) BETWEEN '$start_date' AND '$end_date' AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = transaksi_detail.nomor_struk AND pj_c.tenant_id = transaksi_detail.tenant_id AND pj_c.store_id = transaksi_detail.store_id AND pj_c.status = 'cancelled')";
             if ($selected_level_id !== null) {
                 $where_profit .= " AND level_pelanggan_id = $selected_level_id";
             }
@@ -257,9 +257,11 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                            SUM(COALESCE(jumlah, 0)) AS total_qty,
                            SUM(COALESCE(keuntungan, 0)) AS total_keuntungan
                     FROM transaksi_detail
+                    WHERE tenant_id = $repTid AND store_id = $repSid
                     GROUP BY nomor_struk, produk_id
                 ) td ON td.nomor_struk = r.nomor_struk AND td.produk_id = r.produk_id
-                WHERE DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
+                WHERE r.tenant_id = $repTid AND r.store_id = $repSid
+                  AND DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
                   AND r.status = 'approved'";
             $result_retur_approved = $conn->query($sql_retur_approved);
             if ($result_retur_approved && $result_retur_approved->num_rows > 0) {
@@ -284,9 +286,11 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                            SUM(COALESCE(jumlah, 0)) AS total_qty,
                            SUM(COALESCE(keuntungan, 0)) AS total_keuntungan
                     FROM transaksi_detail
+                    WHERE tenant_id = $repTid AND store_id = $repSid
                     GROUP BY nomor_struk, produk_id
                 ) td ON td.nomor_struk = r.nomor_struk AND td.produk_id = r.produk_id
-                WHERE DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
+                WHERE r.tenant_id = $repTid AND r.store_id = $repSid
+                  AND DATE(r.tanggal_retur) BETWEEN '$start_date_esc' AND '$end_date_esc'
                   AND r.status = 'approved'
                 GROUP BY r.produk_id
                 ORDER BY total_potongan_profit DESC, nama_produk ASC";
