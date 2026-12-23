@@ -87,9 +87,9 @@ try {
         }
 
         if ($prodId > 0 && $qtyRev > 0) {
-            $lockStmt = $conn->prepare("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = ? FOR UPDATE");
+            $lockStmt = $conn->prepare("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
             if ($lockStmt) {
-                $lockStmt->bind_param('i', $prodId);
+                $lockStmt->bind_param('iii', $prodId, $tenantId, $storeId);
                 $lockStmt->execute();
                 $sRes = $lockStmt->get_result()->fetch_assoc();
                 $lockStmt->close();
@@ -97,8 +97,8 @@ try {
                 $sRes = null;
             }
 
-            $upStk = $conn->prepare("UPDATE produk SET stok = stok - ? WHERE id = ?");
-            $upStk->bind_param('di', $qtyRev, $prodId);
+            $upStk = $conn->prepare("UPDATE produk SET stok = stok - ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $upStk->bind_param('diii', $qtyRev, $prodId, $tenantId, $storeId);
             $upStk->execute();
             $upStk->close();
 

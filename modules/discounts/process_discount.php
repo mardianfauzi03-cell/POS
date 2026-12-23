@@ -150,6 +150,19 @@ try {
             $is_active = isset($_POST['is_active']) ? (intval($_POST['is_active']) === 1 ? 1 : 0) : 1;
             $keterangan = trim($_POST['keterangan'] ?? '');
 
+            foreach ([['kategori', $kategori_id, 'Kategori'], ['produk', $produk_id, 'Produk'], ['satuan', $satuan_id, 'Satuan']] as [$tbl, $refId, $lbl]) {
+                if ($refId !== null) {
+                    $chkRef = $conn->prepare("SELECT id FROM `$tbl` WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+                    $chkRef->bind_param("iii", $refId, $tenantId, $storeId);
+                    $chkRef->execute();
+                    if (!$chkRef->get_result()->fetch_assoc()) {
+                        $chkRef->close();
+                        throw new Exception("$lbl tidak valid atau bukan milik toko aktif.");
+                    }
+                    $chkRef->close();
+                }
+            }
+
             // Validasi
             if (empty($nama_promo)) {
                 throw new Exception('Nama promo/diskon wajib diisi.');
@@ -240,6 +253,19 @@ try {
             $end_date = trim($_POST['end_date'] ?? '');
             $is_active = isset($_POST['is_active']) ? (intval($_POST['is_active']) === 1 ? 1 : 0) : 1;
             $keterangan = trim($_POST['keterangan'] ?? '');
+
+            foreach ([['kategori', $kategori_id, 'Kategori'], ['produk', $produk_id, 'Produk'], ['satuan', $satuan_id, 'Satuan']] as [$tbl, $refId, $lbl]) {
+                if ($refId !== null) {
+                    $chkRef = $conn->prepare("SELECT id FROM `$tbl` WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+                    $chkRef->bind_param("iii", $refId, $tenantId, $storeId);
+                    $chkRef->execute();
+                    if (!$chkRef->get_result()->fetch_assoc()) {
+                        $chkRef->close();
+                        throw new Exception("$lbl tidak valid atau bukan milik toko aktif.");
+                    }
+                    $chkRef->close();
+                }
+            }
 
             // Validasi
             if (empty($nama_promo)) {

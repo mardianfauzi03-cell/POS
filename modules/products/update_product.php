@@ -53,9 +53,9 @@ function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefa
 
     $oldDefaultId = 0;
     $oldDefaultSatuanId = 0;
-    $oldDefaultStmt = $conn->prepare("SELECT id, satuan_id FROM produk_satuan WHERE produk_id = ? AND is_default = 1 ORDER BY id ASC LIMIT 1");
+    $oldDefaultStmt = $conn->prepare("SELECT id, satuan_id FROM produk_satuan WHERE produk_id = ? AND tenant_id = ? AND store_id = ? AND is_default = 1 ORDER BY id ASC LIMIT 1");
     if ($oldDefaultStmt) {
-        $oldDefaultStmt->bind_param('i', $produkId);
+        $oldDefaultStmt->bind_param('iii', $produkId, $tenantId, $storeId);
         $oldDefaultStmt->execute();
         $oldDefaultRes = $oldDefaultStmt->get_result();
         if ($oldDefaultRes && $oldDefaultRes->num_rows > 0) {
@@ -66,11 +66,11 @@ function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefa
         $oldDefaultStmt->close();
     }
 
-    $resetDefaultStmt = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ?");
+    $resetDefaultStmt = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ? AND tenant_id = ? AND store_id = ?");
     if (!$resetDefaultStmt) {
         return false;
     }
-    $resetDefaultStmt->bind_param('i', $produkId);
+    $resetDefaultStmt->bind_param('iii', $produkId, $tenantId, $storeId);
     $resetOk = $resetDefaultStmt->execute();
     $resetDefaultStmt->close();
     if (!$resetOk) {
@@ -100,9 +100,9 @@ function syncDefaultSatuanProduk(mysqli $conn, int $produkId, string $satuanDefa
     }
 
     if ($oldDefaultId > 0 && $oldDefaultSatuanId !== $satuanId) {
-        $deleteOldStmt = $conn->prepare("DELETE FROM produk_satuan WHERE id = ? AND produk_id = ?");
+        $deleteOldStmt = $conn->prepare("DELETE FROM produk_satuan WHERE id = ? AND produk_id = ? AND tenant_id = ? AND store_id = ?");
         if ($deleteOldStmt) {
-            $deleteOldStmt->bind_param('ii', $oldDefaultId, $produkId);
+            $deleteOldStmt->bind_param('iiii', $oldDefaultId, $produkId, $tenantId, $storeId);
             $deleteOldStmt->execute();
             $deleteOldStmt->close();
         }
@@ -171,6 +171,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         header('Location: products.php');
         exit;
     }
+
+    // Validasi kepemilikan kategori milik toko aktif
+    $katChk = $conn->prepare("SELECT id FROM kategori WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+    $katChk->bind_param('iii', $kategori_id, $tenantId, $storeId);
+    $katChk->execute();
+    if (!$katChk->get_result()->fetch_assoc()) {
+        $katChk->close();
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => '⚠️ Kategori tidak valid atau bukan milik toko aktif.'
+        ];
+        header('Location: products.php');
+        exit;
+    }
+    $katChk->close();
 
     // Guard: jual tidak boleh lebih kecil dari modal
     if ($price < $cost_price) {

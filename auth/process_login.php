@@ -144,13 +144,58 @@ if ($result && $result->num_rows > 0) {
             exit;
         }
 
+        $isOnline = function_exists('isOnlineEdition') && isOnlineEdition();
+        $tenantId = (int)($user['tenant_id'] ?? 0);
+        if ($tenantId <= 0) {
+            if ($isOnline) {
+                $_SESSION['error'] = "Akun tidak memiliki tenant yang valid. Hubungi Administrator.";
+                header("Location: login.php");
+                exit;
+            }
+            $tenantId = 1;
+        }
+
+        if ($isOnline) {
+            $tStatus = strtolower(trim((string)($user['tenant_status'] ?? '')));
+            if ($tStatus !== 'active') {
+                $_SESSION['error'] = "Akun tenant tidak aktif atau belum terdaftar. Hubungi Super Admin.";
+                header("Location: login.php");
+                exit;
+            }
+        }
+
+        $storeId = (int)($user['default_store_id'] ?? 0);
+        if ($storeId <= 0 && !$isOnline) {
+            $storeId = 1;
+        }
+        if ($storeId <= 0) {
+            $_SESSION['error'] = "Akun belum memiliki toko default yang valid. Hubungi Administrator.";
+            header("Location: login.php");
+            exit;
+        }
+
+        // Validasi bahwa toko benar-benar milik tenant pengguna dan berstatus aktif
+        $storeCheck = $conn->prepare("SELECT id, store_name FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1");
+        if (!$storeCheck) {
+            $_SESSION['error'] = "Gagal memvalidasi toko pengguna.";
+            header("Location: login.php");
+            exit;
+        }
+        $storeCheck->bind_param("ii", $storeId, $tenantId);
+        $storeCheck->execute();
+        $storeRow = $storeCheck->get_result()->fetch_assoc();
+        $storeCheck->close();
+
+        if (!$storeRow) {
+            $_SESSION['error'] = "Toko default akun Anda tidak valid, nonaktif, atau bukan milik tenant Anda.";
+            header("Location: login.php");
+            exit;
+        }
+
         clearLoginAttempts($conn, $clientIp, $username);
         session_regenerate_id(true);
         unset($_SESSION['csrf_token']);
         getCsrfToken();
-
-        $tenantId = max(1, (int)($user['tenant_id'] ?? 1));
-        $storeId = max(1, (int)($user['default_store_id'] ?? 1));
 
         $_SESSION['loggedin'] = true;
         $_SESSION['username'] = $user['nama_pengguna'];
@@ -160,6 +205,7 @@ if ($result && $result->num_rows > 0) {
         $_SESSION['tenant_id'] = $tenantId;
         $_SESSION['default_store_id'] = $storeId;
         $_SESSION['active_store_id'] = $storeId;
+        $_SESSION['active_store_name'] = (string)($storeRow['store_name'] ?? '');
 
         logLogin($conn, (int)$user['id'], $user['nama_pengguna']);
 

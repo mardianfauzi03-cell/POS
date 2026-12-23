@@ -84,12 +84,12 @@ try {
             $stmt = $conn->prepare("
                 SELECT hb.*, lp.nama as nama_level, lp.kode as kode_level, s.nama_satuan
                 FROM harga_bertingkat hb
-                JOIN level_pelanggan lp ON hb.level_id = lp.id
-                LEFT JOIN satuan s ON hb.satuan_id = s.id
-                WHERE hb.produk_id = ?
+                JOIN level_pelanggan lp ON hb.level_id = lp.id AND lp.tenant_id = hb.tenant_id AND lp.store_id = hb.store_id
+                LEFT JOIN satuan s ON hb.satuan_id = s.id AND s.tenant_id = hb.tenant_id AND s.store_id = hb.store_id
+                WHERE hb.produk_id = ? AND hb.tenant_id = ? AND hb.store_id = ?
                 ORDER BY lp.urutan ASC, hb.min_qty ASC
             ");
-            $stmt->bind_param("i", $productId);
+            $stmt->bind_param("iii", $productId, $tenantId, $storeId);
             $stmt->execute();
             $res = $stmt->get_result();
             $tiers = [];

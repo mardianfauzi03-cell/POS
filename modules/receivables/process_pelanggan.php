@@ -7,11 +7,37 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'customers'
 enforceMenuAccess($conn, 'customers');
 
 $action = $_POST['action'] ?? '';
+$tenantId = (int)requireValidTenantContext($action === 'sync_contacts_ajax');
+$storeId = (int)getCurrentStoreId();
+
+$resolveValidLevelId = function($requestedLevelId) use ($conn, $tenantId, $storeId) {
+    $lvl = (int)$requestedLevelId;
+    if ($lvl > 0) {
+        $chk = $conn->prepare("SELECT id FROM level_pelanggan WHERE id = ? AND tenant_id = ? AND store_id = ? AND is_active = 1 LIMIT 1");
+        if ($chk) {
+            $chk->bind_param("iii", $lvl, $tenantId, $storeId);
+            $chk->execute();
+            $r = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if ($r) return (int)$r['id'];
+        }
+    }
+    $def = $conn->prepare("SELECT id FROM level_pelanggan WHERE tenant_id = ? AND store_id = ? AND is_default_baru = 1 AND is_active = 1 LIMIT 1");
+    if ($def) {
+        $def->bind_param("ii", $tenantId, $storeId);
+        $def->execute();
+        $r = $def->get_result()->fetch_assoc();
+        $def->close();
+        if ($r) return (int)$r['id'];
+    }
+    return null;
+};
 
 if ($action === 'add') {
     $nama = trim($_POST['nama'] ?? '');
@@ -22,7 +48,7 @@ if ($action === 'add') {
     
     // Generate kode pelanggan: PLG + 4 digit
     // Get last kode safely
-    $last_row = $conn->query("SELECT kode FROM pelanggan ORDER BY id DESC LIMIT 1");
+    $last_row = $conn->query("SELECT kode FROM pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY id DESC LIMIT 1");
     $last_pelanggan = $last_row ? $last_row->fetch_assoc() : null;
     $last_code = $last_pelanggan['kode'] ?? '';
 
@@ -33,11 +59,11 @@ if ($action === 'add') {
         $new_number = 1;
     }
 
-    // Ensure kode is unique (handle race or gaps)
+    // Ensure kode is unique within tenant+store
     do {
         $candidate = 'PLG' . str_pad($new_number, 4, '0', STR_PAD_LEFT);
-        $chk = $conn->prepare('SELECT COUNT(*) as cnt FROM pelanggan WHERE kode = ?');
-        $chk->bind_param('s', $candidate);
+        $chk = $conn->prepare('SELECT COUNT(*) as cnt FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND kode = ?');
+        $chk->bind_param('iis', $tenantId, $storeId, $candidate);
         $chk->execute();
         $res = $chk->get_result();
         $exists = ($res && ($r = $res->fetch_assoc()) && $r['cnt'] > 0);
@@ -48,15 +74,10 @@ if ($action === 'add') {
     $kode = $candidate;
     
     $poin = max(0, intval($_POST['poin'] ?? 0));
-    $level_id = intval($_POST['level_id'] ?? 0);
-    if ($level_id <= 0) {
-        $defLvlRes = $conn->query("SELECT id FROM level_pelanggan WHERE is_default_baru = 1 LIMIT 1");
-        $defLvl = $defLvlRes ? $defLvlRes->fetch_assoc() : null;
-        $level_id = (int)($defLvl['id'] ?? 1);
-    }
+    $level_id = $resolveValidLevelId($_POST['level_id'] ?? 0);
     
-    $stmt = $conn->prepare("INSERT INTO pelanggan (kode, nama, level_id, telepon, surel, alamat, kota, poin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("ssissssi", $kode, $nama, $level_id, $telepon, $surel, $alamat, $kota, $poin);
+    $stmt = $conn->prepare("INSERT INTO pelanggan (tenant_id, store_id, kode, nama, level_id, telepon, surel, alamat, kota, poin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->bind_param("iississssi", $tenantId, $storeId, $kode, $nama, $level_id, $telepon, $surel, $alamat, $kota, $poin);
     
     if ($stmt->execute()) {
         // Log aktivitas
@@ -105,15 +126,10 @@ if ($action === 'edit') {
     $kota = $_POST['kota'] ?? null;
     $aktif = $_POST['aktif'] ?? 1;
     $poin = max(0, intval($_POST['poin'] ?? 0));
-    $level_id = intval($_POST['level_id'] ?? 0);
-    if ($level_id <= 0) {
-        $defLvlRes = $conn->query("SELECT id FROM level_pelanggan WHERE is_default_baru = 1 LIMIT 1");
-        $defLvl = $defLvlRes ? $defLvlRes->fetch_assoc() : null;
-        $level_id = (int)($defLvl['id'] ?? 1);
-    }
+    $level_id = $resolveValidLevelId($_POST['level_id'] ?? 0);
     
-    $stmt = $conn->prepare("UPDATE pelanggan SET nama = ?, level_id = ?, telepon = ?, surel = ?, alamat = ?, kota = ?, aktif = ?, poin = ? WHERE id = ?");
-    $stmt->bind_param("sissssiii", $nama, $level_id, $telepon, $surel, $alamat, $kota, $aktif, $poin, $id);
+    $stmt = $conn->prepare("UPDATE pelanggan SET nama = ?, level_id = ?, telepon = ?, surel = ?, alamat = ?, kota = ?, aktif = ?, poin = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmt->bind_param("sissssiiiii", $nama, $level_id, $telepon, $surel, $alamat, $kota, $aktif, $poin, $id, $tenantId, $storeId);
     
     if ($stmt->execute()) {
         // Log aktivitas
@@ -146,9 +162,9 @@ if ($action === 'sync_contacts_ajax') {
     $updated = 0;
     $skipped = 0;
     
-    // Cari nomor terakhir untuk kode pelanggan PLGxxxx
+    // Cari nomor terakhir untuk kode pelanggan PLGxxxx di toko aktif
     $last_number = 0;
-    $res_code = $conn->query("SELECT kode FROM pelanggan WHERE kode LIKE 'PLG%' ORDER BY id DESC LIMIT 100");
+    $res_code = $conn->query("SELECT kode FROM pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND kode LIKE 'PLG%' ORDER BY id DESC LIMIT 100");
     if ($res_code) {
         while ($r = $res_code->fetch_assoc()) {
             if (preg_match('/PLG(\d{4})/', $r['kode'], $m)) {
@@ -179,7 +195,7 @@ if ($action === 'sync_contacts_ajax') {
         if (!empty($clean_phone)) {
             $phone_esc = $conn->real_escape_string($clean_phone);
             $raw_phone_esc = $conn->real_escape_string($raw_tel);
-            $q = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE telepon = '$phone_esc' OR telepon = '$raw_phone_esc' LIMIT 1");
+            $q = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND (telepon = '$phone_esc' OR telepon = '$raw_phone_esc') LIMIT 1");
             if ($q && $q->num_rows > 0) {
                 $existing = $q->fetch_assoc();
             }
@@ -187,7 +203,7 @@ if ($action === 'sync_contacts_ajax') {
         
         if (!$existing) {
             $nama_esc = $conn->real_escape_string($nama);
-            $q = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE LOWER(nama) = LOWER('$nama_esc') LIMIT 1");
+            $q = $conn->query("SELECT id, nama, telepon FROM pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND LOWER(nama) = LOWER('$nama_esc') LIMIT 1");
             if ($q && $q->num_rows > 0) {
                 $existing = $q->fetch_assoc();
             }
@@ -197,7 +213,7 @@ if ($action === 'sync_contacts_ajax') {
             // Update nomor jika sebelumnya kosong
             if (empty($existing['telepon']) && !empty($clean_phone)) {
                 $upd_phone = $conn->real_escape_string($clean_phone);
-                $conn->query("UPDATE pelanggan SET telepon = '$upd_phone' WHERE id = " . $existing['id']);
+                $conn->query("UPDATE pelanggan SET telepon = '$upd_phone' WHERE id = " . (int)$existing['id'] . " AND tenant_id = {$tenantId} AND store_id = {$storeId}");
                 $updated++;
             } else {
                 $skipped++;
@@ -205,8 +221,8 @@ if ($action === 'sync_contacts_ajax') {
         } else {
             $last_number++;
             $kode = 'PLG' . str_pad($last_number, 4, '0', STR_PAD_LEFT);
-            $stmt = $conn->prepare("INSERT INTO pelanggan (kode, nama, telepon, surel, alamat, kota, aktif) VALUES (?, ?, ?, ?, ?, ?, 1)");
-            $stmt->bind_param("ssssss", $kode, $nama, $clean_phone, $surel, $alamat, $kota);
+            $stmt = $conn->prepare("INSERT INTO pelanggan (tenant_id, store_id, kode, nama, telepon, surel, alamat, kota, aktif) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)");
+            $stmt->bind_param("iissssss", $tenantId, $storeId, $kode, $nama, $clean_phone, $surel, $alamat, $kota);
             if ($stmt->execute()) {
                 $imported++;
                 if ($user_id) {

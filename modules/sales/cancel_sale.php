@@ -104,9 +104,9 @@ try {
         $isBundle = ((int)($td['is_bundle'] ?? 0) === 1);
 
         if ($isBundle) {
-            $bsdStmt = $conn->prepare("SELECT * FROM bundle_sales_detail WHERE transaksi_detail_id = ? FOR UPDATE");
+            $bsdStmt = $conn->prepare("SELECT * FROM bundle_sales_detail WHERE transaksi_detail_id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
             if ($bsdStmt) {
-                $bsdStmt->bind_param('i', $tdId);
+                $bsdStmt->bind_param('iii', $tdId, $tenantId, $storeId);
                 $bsdStmt->execute();
                 $compRows = $bsdStmt->get_result()->fetch_all(MYSQLI_ASSOC);
                 $bsdStmt->close();
@@ -114,14 +114,14 @@ try {
                     $cProdId = (int)$comp['component_product_id'];
                     $qtyRestore = (int)round((float)($comp['qty_sold_base'] ?? 0));
                     if ($qtyRestore > 0 && $cProdId > 0) {
-                        $up = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
-                        $up->bind_param('ii', $qtyRestore, $cProdId);
+                        $up = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                        $up->bind_param('iiii', $qtyRestore, $cProdId, $tenantId, $storeId);
                         $up->execute();
                         $up->close();
 
                         restoreProductExpiryFefo($conn, $cProdId, $qtyRestore);
 
-                        $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $cProdId)->fetch_assoc();
+                        $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $cProdId . " AND tenant_id = " . (int)$tenantId . " AND store_id = " . (int)$storeId)->fetch_assoc();
                         logStockMutation(
                             $conn,
                             $cProdId,
@@ -143,14 +143,14 @@ try {
             $konv = max(0.001, (float)($td['berat_kg_satuan'] ?? 1));
             $qtyRestore = (int)round((float)$td['jumlah'] * $konv);
             if ($qtyRestore > 0) {
-                $up = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
-                $up->bind_param('ii', $qtyRestore, $prodId);
+                $up = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                $up->bind_param('iiii', $qtyRestore, $prodId, $tenantId, $storeId);
                 $up->execute();
                 $up->close();
 
                 restoreProductExpiryFefo($conn, $prodId, $qtyRestore);
 
-                $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $prodId)->fetch_assoc();
+                $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = " . $prodId . " AND tenant_id = " . (int)$tenantId . " AND store_id = " . (int)$storeId)->fetch_assoc();
                 logStockMutation(
                     $conn,
                     $prodId,
@@ -183,16 +183,16 @@ try {
             if ((float)$piuRow['total_jumlah'] > 0) {
                 $grandTotal = (float)$piuRow['total_jumlah'];
             }
-            $delPay = $conn->prepare("DELETE FROM pembayaran_piutang WHERE piutang_id = ?");
+            $delPay = $conn->prepare("DELETE FROM pembayaran_piutang WHERE piutang_id = ? AND tenant_id = ? AND store_id = ?");
             if ($delPay) {
-                $delPay->bind_param('i', $piuId);
+                $delPay->bind_param('iii', $piuId, $tenantId, $storeId);
                 $delPay->execute();
                 $delPay->close();
             }
             $noteAppend = "\n[DIBATALKAN " . date('d/m/Y H:i') . " oleh {$adminName}: {$reason}" . ($paidBefore > 0 ? " | Cicilan dibatalkan: Rp " . number_format($paidBefore, 0, ',', '.') : '') . "]";
-            $upPiu = $conn->prepare("UPDATE piutang SET status = 'cancelled', jumlah_dibayar = 0, sisa_jumlah = 0, catatan = CONCAT(COALESCE(catatan,''), ?) WHERE id = ?");
+            $upPiu = $conn->prepare("UPDATE piutang SET status = 'cancelled', jumlah_dibayar = 0, sisa_jumlah = 0, catatan = CONCAT(COALESCE(catatan,''), ?) WHERE id = ? AND tenant_id = ? AND store_id = ?");
             if ($upPiu) {
-                $upPiu->bind_param('si', $noteAppend, $piuId);
+                $upPiu->bind_param('siii', $noteAppend, $piuId, $tenantId, $storeId);
                 $upPiu->execute();
                 $upPiu->close();
             }
@@ -202,9 +202,9 @@ try {
 
     // 4. Reverse shift_kasir (works cleanly even on closed shift per Admin policy)
     if ($shiftId > 0) {
-        $shStmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ? FOR UPDATE");
+        $shStmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
         if ($shStmt) {
-            $shStmt->bind_param('i', $shiftId);
+            $shStmt->bind_param('iii', $shiftId, $tenantId, $storeId);
             $shStmt->execute();
             $sh = $shStmt->get_result()->fetch_assoc();
             $shStmt->close();
@@ -233,9 +233,9 @@ try {
                 $newSelisih = ((string)$sh['status'] === 'closed') ? ((float)$sh['kas_aktual'] - $newKas) : (float)($sh['selisih'] ?? 0);
                 $shiftNote = "\n[Penyesuaian Batal #{$nomorStruk} oleh {$adminName}: -Rp " . number_format($grandTotal, 0, ',', '.') . "]";
 
-                $upSh = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = ?, total_penjualan_transfer = ?, total_penjualan_piutang = ?, kas_seharusnya = ?, selisih = ?, catatan = CONCAT(COALESCE(catatan,''), ?) WHERE id = ?");
+                $upSh = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = ?, total_penjualan_transfer = ?, total_penjualan_piutang = ?, kas_seharusnya = ?, selisih = ?, catatan = CONCAT(COALESCE(catatan,''), ?) WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if ($upSh) {
-                    $upSh->bind_param('dddddsi', $newTunai, $newTrans, $newPiut, $newKas, $newSelisih, $shiftNote, $shiftId);
+                    $upSh->bind_param('dddddsiii', $newTunai, $newTrans, $newPiut, $newKas, $newSelisih, $shiftNote, $shiftId, $tenantId, $storeId);
                     $upSh->execute();
                     $upSh->close();
                 }
@@ -246,9 +246,9 @@ try {
 
     // 5. Reverse pelanggan total_pembelian / total_transaksi / poin
     if ($custName !== '' && strcasecmp($custName, 'Umum') !== 0 && strcasecmp($custName, 'Pelanggan Umum') !== 0) {
-        $pelStmt = $conn->prepare("SELECT id, poin, total_pembelian, total_transaksi FROM pelanggan WHERE LOWER(nama) = LOWER(?) LIMIT 1 FOR UPDATE");
+        $pelStmt = $conn->prepare("SELECT id, poin, total_pembelian, total_transaksi FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama) = LOWER(?) LIMIT 1 FOR UPDATE");
         if ($pelStmt) {
-            $pelStmt->bind_param('s', $custName);
+            $pelStmt->bind_param('iis', $tenantId, $storeId, $custName);
             $pelStmt->execute();
             $pel = $pelStmt->get_result()->fetch_assoc();
             $pelStmt->close();
@@ -256,9 +256,9 @@ try {
                 $newPoin = max(0, (int)($pel['poin'] ?? 0) - $totalPoinDidapat);
                 $newBelanja = max(0.0, (float)($pel['total_pembelian'] ?? 0) - $grandTotal);
                 $newTrx = max(0, (int)($pel['total_transaksi'] ?? 0) - 1);
-                $upPel = $conn->prepare("UPDATE pelanggan SET poin = ?, total_pembelian = ?, total_transaksi = ? WHERE id = ?");
+                $upPel = $conn->prepare("UPDATE pelanggan SET poin = ?, total_pembelian = ?, total_transaksi = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if ($upPel) {
-                    $upPel->bind_param('idii', $newPoin, $newBelanja, $newTrx, $pel['id']);
+                    $upPel->bind_param('idiiii', $newPoin, $newBelanja, $newTrx, $pel['id'], $tenantId, $storeId);
                     $upPel->execute();
                     $upPel->close();
                 }

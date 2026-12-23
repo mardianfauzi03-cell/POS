@@ -158,6 +158,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     if ($kategori_id > 0) {
+        $katChk = $conn->prepare("SELECT id FROM kategori WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        $katChk->bind_param("iii", $kategori_id, $tenantId, $storeId);
+        $katChk->execute();
+        if (!$katChk->get_result()->fetch_assoc()) {
+            $katChk->close();
+            respondAddProductFail('Kategori tidak valid atau bukan milik toko aktif.', $is_ajax);
+        }
+        $katChk->close();
         $stmt = $conn->prepare("INSERT INTO produk (tenant_id, store_id, kode, kode_bar, nama, foto, harga_beli, harga_jual, stok, kategori_id, satuan_default, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak, harga_modal_sebelum_pajak, nominal_pajak_modal, harga_modal_setelah_pajak, pajak_penjualan_mode, pajak_penjualan_persen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("iissssddiissdidddsd", $tenantId, $storeId, $kode, $kode_bar, $nama, $fotoPath, $harga_beli, $harga_jual, $stok, $kategori_id, $satuan_terkecil_nama, $pajak_pembelian_mode, $pajak_pembelian_persen, $harga_beli_inklusif_pajak, $harga_modal_sebelum_pajak, $nominal_pajak_modal, $harga_modal_setelah_pajak, $pajak_penjualan_mode, $pajak_penjualan_persen);
     } else {

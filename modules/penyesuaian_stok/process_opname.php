@@ -66,7 +66,7 @@ $action = $_POST['action'] ?? ($_GET['action'] ?? 'save');
 
 // Enforce store ownership on any incoming opname_id / id
 $incomingOpnameId = intval($_POST['opname_id'] ?? ($_GET['opname_id'] ?? ($_POST['id'] ?? ($_GET['id'] ?? 0))));
-if ($incomingOpnameId > 0 && in_array($action, ['approve', 'delete', 'remove_product', 'scan', 'add_product', 'get_scan_logs', 'update_detail', 'update'], true)) {
+if ($incomingOpnameId > 0 && in_array($action, ['approve', 'delete', 'remove_product', 'scan', 'add_product', 'get_scan_logs', 'update_detail', 'update', 'save_detail', 'accumulate_stok', 'quick_add_product'], true)) {
     if (!verifyRecordOwnership($conn, 'stok_opname', $incomingOpnameId, true)) {
         if (ob_get_length()) ob_clean();
         echo json_encode(['success' => false, 'message' => 'Akses ditolak: Data opname bukan milik toko aktif.']);

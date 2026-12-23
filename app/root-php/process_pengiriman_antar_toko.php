@@ -217,14 +217,14 @@ try {
                         $qtyKonv = (float)($dr['jumlah'] ?? 0) * max(0.001, (float)($dr['konversi_satuan'] ?? 1));
                     }
                     if ($pid > 0 && $qtyKonv > 0) {
-                        $lockProd = prepare_or_throw($conn, "SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = ? FOR UPDATE", 'Lock produk batal pengiriman');
-                        $lockProd->bind_param('i', $pid);
+                        $lockProd = prepare_or_throw($conn, "SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE", 'Lock produk batal pengiriman');
+                        $lockProd->bind_param('iii', $pid, $tenantId, $storeId);
                         $lockProd->execute();
                         $sRes = $lockProd->get_result()->fetch_assoc();
                         $lockProd->close();
 
-                        $upS = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
-                        $upS->bind_param('di', $qtyKonv, $pid);
+                        $upS = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                        $upS->bind_param('diii', $qtyKonv, $pid, $tenantId, $storeId);
                         $upS->execute();
                         $upS->close();
                         $newStok = isset($sRes['stok']) ? ((float)$sRes['stok'] + $qtyKonv) : $qtyKonv;
@@ -234,8 +234,8 @@ try {
                 }
             }
 
-            $up = $conn->prepare("UPDATE pengiriman_antar_toko SET status = 'Dibatalkan', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ?, diupdate_pada = NOW() WHERE id = ?");
-            $up->bind_param('issi', $auth['user_id'], $auth['display_name'], $reason, $pengiriman_id);
+            $up = $conn->prepare("UPDATE pengiriman_antar_toko SET status = 'Dibatalkan', cancelled_at = NOW(), cancelled_by = ?, cancelled_by_name = ?, cancel_reason = ?, diupdate_pada = NOW() WHERE id = ? AND tenant_id = ? AND (store_id = ? OR source_store_id = ?)");
+            $up->bind_param('issiiii', $auth['user_id'], $auth['display_name'], $reason, $pengiriman_id, $tenantId, $storeId, $storeId);
             $up->execute();
             $up->close();
 
@@ -414,7 +414,7 @@ try {
                      VALUES (?, ?, ?, ?, ?, ?, ?)";
         }
         
-        $update_stok = "UPDATE produk SET stok = stok - ? WHERE id = ?";
+        $update_stok = "UPDATE produk SET stok = stok - ? WHERE id = ? AND tenant_id = " . (int)$tenantId . " AND store_id = " . (int)$storeId;
         
         $has_stock_log_table = table_exists($conn, 'log_pengurangan_stok');
         $insert_log = "INSERT INTO log_pengurangan_stok 
@@ -425,13 +425,16 @@ try {
             $produk_id = intval($item['produk_id']);
             
             // Get product name for snapshot
-            $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ?");
-            $prod_query->bind_param("i", $produk_id);
+            $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            $prod_query->bind_param("iii", $produk_id, $tenantId, $storeId);
             $prod_query->execute();
             $prod_result = $prod_query->get_result();
             $prod_data = $prod_result->fetch_assoc();
-            $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
             $prod_query->close();
+            if (!$prod_data) {
+                throw new Exception("Produk ID {$produk_id} tidak ditemukan pada toko aktif.");
+            }
+            $nama_produk = $prod_data['nama'];
             
             $jumlah = floatval($item['jumlah']);
             $satuan = $item['satuan'] ?? 'unit';
@@ -448,9 +451,9 @@ try {
             $baseSell = (float)($lockedProducts[$produk_id]['harga_jual'] ?? 0);
             $unitSellOverride = 0.0;
             if ($produk_satuan_id > 0) {
-                $psStmt = $conn->prepare("SELECT ps.harga_jual, COALESCE(ps.konversi_override, s.konversi) AS konv FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.id = ? AND ps.produk_id = ? LIMIT 1");
+                $psStmt = $conn->prepare("SELECT ps.harga_jual, COALESCE(ps.konversi_override, s.konversi) AS konv FROM produk_satuan ps JOIN satuan s ON ps.satuan_id = s.id WHERE ps.id = ? AND ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ? LIMIT 1");
                 if ($psStmt) {
-                    $psStmt->bind_param("ii", $produk_satuan_id, $produk_id);
+                    $psStmt->bind_param("iiii", $produk_satuan_id, $produk_id, $tenantId, $storeId);
                     $psStmt->execute();
                     $psRow = $psStmt->get_result()->fetch_assoc();
                     $psStmt->close();

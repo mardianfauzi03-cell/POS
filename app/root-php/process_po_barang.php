@@ -15,7 +15,8 @@ require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
 enforceMenuAccess($conn, 'po_barang');
 enforceWritableLicense($conn, true);
 require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
-$tenantId = requireValidTenantContext($action === 'cancel');
+$reqAction = $_POST['action'] ?? ($_GET['action'] ?? '');
+$tenantId = requireValidTenantContext($reqAction === 'cancel');
 $storeId = getCurrentStoreId();
 
 function ensure_po_detail_columns($conn) {
@@ -189,6 +190,15 @@ try {
             $biaya_kuli = isset($_POST['biaya_kuli']) ? (float)$_POST['biaya_kuli'] : 0;
             $dp = isset($_POST['dp']) ? (float)$_POST['dp'] : 0;
             
+            $supChk = $conn->prepare("SELECT id FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            $supChk->bind_param("iii", $supplier_id, $tenantId, $storeId);
+            $supChk->execute();
+            if (!$supChk->get_result()->fetch_assoc()) {
+                $supChk->close();
+                throw new Exception("Supplier tidak valid atau bukan milik toko aktif.");
+            }
+            $supChk->close();
+
             // Get existing PO first for logging
             $check_query = "SELECT nomor_po FROM po_barang WHERE id = ? AND tenant_id = ? AND store_id = ? AND status = 'Draft'";
             $stmt = $conn->prepare($check_query);
@@ -253,13 +263,16 @@ try {
                 $produk_id = intval($produk_id);
                 
                 // Get product name for snapshot
-                $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ?");
-                $prod_query->bind_param("i", $produk_id);
+                $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+                $prod_query->bind_param("iii", $produk_id, $tenantId, $storeId);
                 $prod_query->execute();
                 $prod_result = $prod_query->get_result();
                 $prod_data = $prod_result->fetch_assoc();
-                $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
                 $prod_query->close();
+                if (!$prod_data) {
+                    throw new Exception("Produk ID {$produk_id} tidak ditemukan pada toko aktif.");
+                }
+                $nama_produk = $prod_data['nama'];
                 
                 $jumlah = floatval($jumlah_arr[$idx] ?? 0);
                 $satuan = $satuan_arr[$idx] ?? 'unit';
@@ -313,6 +326,14 @@ try {
         if ($supplier_id <= 0) {
             throw new Exception("Supplier tidak valid");
         }
+        $supChk = $conn->prepare("SELECT id FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        $supChk->bind_param("iii", $supplier_id, $tenantId, $storeId);
+        $supChk->execute();
+        if (!$supChk->get_result()->fetch_assoc()) {
+            $supChk->close();
+            throw new Exception("Supplier tidak valid atau bukan milik toko aktif.");
+        }
+        $supChk->close();
         
         if (is_array($items_raw)) {
             $items = $items_raw;
@@ -402,13 +423,16 @@ try {
             $produk_id = intval($item['produk_id']);
             
             // Get product name for snapshot
-            $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ?");
-            $prod_query->bind_param("i", $produk_id);
+            $prod_query = $conn->prepare("SELECT nama FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            $prod_query->bind_param("iii", $produk_id, $tenantId, $storeId);
             $prod_query->execute();
             $prod_result = $prod_query->get_result();
             $prod_data = $prod_result->fetch_assoc();
-            $nama_produk = $prod_data['nama'] ?? 'Produk Unknown';
             $prod_query->close();
+            if (!$prod_data) {
+                throw new Exception("Produk ID {$produk_id} tidak ditemukan pada toko aktif.");
+            }
+            $nama_produk = $prod_data['nama'];
             
             $jumlah = floatval($item['jumlah']);
             $satuan = $item['satuan'] ?? 'unit';

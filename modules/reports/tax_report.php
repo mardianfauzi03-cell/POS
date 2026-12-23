@@ -27,7 +27,7 @@ $repTid = (int)getCurrentTenantId();
 $repSid = (int)getCurrentStoreId();
 
 $categories = [];
-$kRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid AND is_active = 1 ORDER BY nama ASC");
+$kRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid AND store_id = $repSid AND is_active = 1 ORDER BY nama ASC");
 if ($kRes) {
     while ($k = $kRes->fetch_assoc()) {
         $categories[] = $k;

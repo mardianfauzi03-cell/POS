@@ -52,8 +52,10 @@ $foto_select_expr = $has_foto_column
 /**
  * Helper: Hydrate 1..N product rows with bundle_components, satuan_list, tier_rules, tax_policy.
  */
-function hydrateSalesProductRows($conn, $rows, $has_ps_table, $has_hb_table, $globalTax) {
+function hydrateSalesProductRows($conn, $rows, $has_ps_table, $has_hb_table, $globalTax, $tenantId = null, $storeId = null) {
     if (empty($rows)) return [];
+    $tenantId = $tenantId !== null ? (int)$tenantId : (int)getCurrentTenantId();
+    $storeId = $storeId !== null ? (int)$storeId : (int)getCurrentStoreId();
 
     $productIds = [];
     $bundleIds = [];
@@ -77,8 +79,8 @@ function hydrateSalesProductRows($conn, $rows, $has_ps_table, $has_hb_table, $gl
             SELECT bc.*, cp.nama AS component_nama, cp.kode AS component_kode, cp.stok AS component_stok,
                    cp.satuan_default AS component_satuan_default, cp.is_active AS component_is_active, cp.is_bundle AS component_is_bundle
             FROM bundle_components bc
-            JOIN produk cp ON cp.id = bc.component_product_id
-            WHERE bc.bundle_product_id IN ({$inBundles})
+            JOIN produk cp ON cp.id = bc.component_product_id AND cp.tenant_id = bc.tenant_id AND cp.store_id = bc.store_id
+            WHERE bc.bundle_product_id IN ({$inBundles}) AND bc.tenant_id = {$tenantId} AND bc.store_id = {$storeId}
             ORDER BY bc.bundle_product_id ASC, bc.id ASC
         ");
         if ($bcRes && $bcRes->num_rows > 0) {
@@ -98,8 +100,8 @@ function hydrateSalesProductRows($conn, $rows, $has_ps_table, $has_hb_table, $gl
                                 COALESCE(ps.konversi_override, s.konversi) as konversi,
                                 ps.harga_jual as satuan_harga, ps.is_default, ps.barcode
                          FROM produk_satuan ps
-                         JOIN satuan s ON ps.satuan_id = s.id
-                         WHERE ps.produk_id IN ({$inProds})
+                         JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+                         WHERE ps.produk_id IN ({$inProds}) AND ps.tenant_id = {$tenantId} AND ps.store_id = {$storeId}
                          ORDER BY ps.produk_id ASC, COALESCE(ps.konversi_override, s.konversi) ASC";
         $satuan_res = $conn->query($satuan_query);
         if ($satuan_res && $satuan_res->num_rows > 0) {
@@ -267,7 +269,7 @@ if ($mode === 'search') {
     $selectKat = $has_kategori_column
         ? "p.kategori_id, COALESCE(k.nama, 'Lainnya') AS kategori_nama"
         : "0 AS kategori_id, 'Semua' AS kategori_nama";
-    $joinKat = $has_kategori_column ? " LEFT JOIN kategori k ON p.kategori_id = k.id" : "";
+    $joinKat = $has_kategori_column ? " LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id" : "";
 
     // Total matching products for pagination state
     $total = 0;
@@ -323,7 +325,7 @@ if ($mode === 'search') {
 
         $unitCounts = [];
         if ($has_ps_table) {
-            $ucRes = $conn->query("SELECT produk_id, COUNT(*) AS cnt FROM produk_satuan WHERE produk_id IN ({$inIds}) GROUP BY produk_id");
+            $ucRes = $conn->query("SELECT produk_id, COUNT(*) AS cnt FROM produk_satuan WHERE produk_id IN ({$inIds}) AND tenant_id = {$tenantId} AND store_id = {$storeId} GROUP BY produk_id");
             if ($ucRes) {
                 while ($uc = $ucRes->fetch_assoc()) {
                     $unitCounts[(int)$uc['produk_id']] = (int)$uc['cnt'];
@@ -335,7 +337,7 @@ if ($mode === 'search') {
         $bundleComps = [];
         if (!empty($bundleIds)) {
             $inB = implode(',', $bundleIds);
-            $bcRes = @$conn->query("SELECT bc.*, cp.stok AS component_stok FROM bundle_components bc JOIN produk cp ON cp.id = bc.component_product_id WHERE bc.bundle_product_id IN ({$inB})");
+            $bcRes = @$conn->query("SELECT bc.*, cp.stok AS component_stok FROM bundle_components bc JOIN produk cp ON cp.id = bc.component_product_id AND cp.tenant_id = bc.tenant_id AND cp.store_id = bc.store_id WHERE bc.bundle_product_id IN ({$inB}) AND bc.tenant_id = {$tenantId} AND bc.store_id = {$storeId}");
             if ($bcRes) {
                 while ($bc = $bcRes->fetch_assoc()) {
                     $bid = (int)$bc['bundle_product_id'];
@@ -416,7 +418,7 @@ if ($mode === 'detail') {
     $tenantId = getCurrentTenantId();
     $storeId = getCurrentStoreId();
     if ($id <= 0 && $barcode !== '' && $has_ps_table) {
-        $stmtPsBar = $conn->prepare("SELECT ps.produk_id, ps.id AS ps_id, ps.satuan_id FROM produk_satuan ps JOIN produk p ON p.id = ps.produk_id WHERE p.tenant_id = ? AND p.store_id = ? AND ps.barcode = ?" . ($has_active_column ? " AND p.is_active = 1" : "") . " LIMIT 1");
+        $stmtPsBar = $conn->prepare("SELECT ps.produk_id, ps.id AS ps_id, ps.satuan_id FROM produk_satuan ps JOIN produk p ON p.id = ps.produk_id WHERE p.tenant_id = ? AND p.store_id = ? AND ps.tenant_id = p.tenant_id AND ps.store_id = p.store_id AND ps.barcode = ?" . ($has_active_column ? " AND p.is_active = 1" : "") . " LIMIT 1");
         if ($stmtPsBar) {
             $stmtPsBar->bind_param('iis', $tenantId, $storeId, $barcode);
             $stmtPsBar->execute();
@@ -433,7 +435,7 @@ if ($mode === 'detail') {
     $selectKat = $has_kategori_column
         ? "p.kategori_id, k.pajak_penjualan_mode AS cat_pajak_mode, k.pajak_penjualan_persen AS cat_pajak_persen, COALESCE(k.nama, 'Lainnya') AS kategori_nama"
         : "0 AS kategori_id, 'inherit' AS cat_pajak_mode, NULL AS cat_pajak_persen, 'Semua' AS kategori_nama";
-    $joinKat = $has_kategori_column ? " LEFT JOIN kategori k ON p.kategori_id = k.id" : "";
+    $joinKat = $has_kategori_column ? " LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id" : "";
 
     $whereParts = ['p.tenant_id = ?', 'p.store_id = ?'];
     $types = 'ii';
@@ -477,7 +479,7 @@ if ($mode === 'detail') {
         $stmt->close();
     }
 
-    $hydrated = hydrateSalesProductRows($conn, $rawRows, $has_ps_table, $has_hb_table, $globalTax);
+    $hydrated = hydrateSalesProductRows($conn, $rawRows, $has_ps_table, $has_hb_table, $globalTax, $tenantId, $storeId);
     if (empty($hydrated)) {
         echo json_encode([
             'success' => false,
@@ -515,7 +517,7 @@ if ($has_kategori_column) {
                      k.pajak_penjualan_mode AS cat_pajak_mode, k.pajak_penjualan_persen AS cat_pajak_persen,
                      COALESCE(k.nama, 'Lainnya') as kategori_nama
               FROM produk p
-              LEFT JOIN kategori k ON p.kategori_id = k.id
+              LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id
               WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId}"
            . ($has_active_column ? " AND p.is_active = 1" : "")
            . " ORDER BY p.is_bundle DESC, p.nama ASC";
@@ -540,5 +542,5 @@ if ($result && $result->num_rows > 0) {
     }
 }
 
-$products = hydrateSalesProductRows($conn, $rawRows, $has_ps_table, $has_hb_table, $globalTax);
+$products = hydrateSalesProductRows($conn, $rawRows, $has_ps_table, $has_hb_table, $globalTax, $tenantId, $storeId);
 echo json_encode($products, JSON_UNESCAPED_UNICODE);

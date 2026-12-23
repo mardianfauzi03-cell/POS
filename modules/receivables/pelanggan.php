@@ -7,14 +7,17 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/point_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'customers'
 enforceMenuAccess($conn, 'customers');
+$tenantId = (int)requireValidTenantContext(false);
+$storeId = (int)getCurrentStoreId();
 ensurePointSchema($conn);
 
-// Query level pelanggan aktif
+// Query level pelanggan aktif untuk toko aktif
 $customerLevelsList = [];
-$resLevels = $conn->query("SELECT id, kode, nama, is_default_baru FROM level_pelanggan WHERE is_active = 1 ORDER BY urutan ASC, nama ASC");
+$resLevels = $conn->query("SELECT id, kode, nama, is_default_baru FROM level_pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY urutan ASC, nama ASC");
 if ($resLevels) {
     while ($lvlRow = $resLevels->fetch_assoc()) {
         $customerLevelsList[] = $lvlRow;
@@ -26,7 +29,7 @@ if ($resLevels) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Kelola Pelanggan - POS Toko Beras</title>
+    <title>Kelola Pelanggan - Kasir POS</title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
@@ -142,8 +145,9 @@ if ($resLevels) {
                           COALESCE(lp.kode, 'ECERAN') as kode_level,
                           COALESCE(SUM(pj.total), 0) as total_pembelian_real
                           FROM pelanggan p
-                          LEFT JOIN level_pelanggan lp ON p.level_id = lp.id
-                          LEFT JOIN penjualan pj ON LOWER(TRIM(pj.nama_pelanggan)) = LOWER(TRIM(p.nama))
+                          LEFT JOIN level_pelanggan lp ON p.level_id = lp.id AND lp.tenant_id = p.tenant_id AND lp.store_id = p.store_id
+                          LEFT JOIN penjualan pj ON pj.tenant_id = p.tenant_id AND pj.store_id = p.store_id AND LOWER(TRIM(pj.nama_pelanggan)) = LOWER(TRIM(p.nama))
+                          WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId}
                           GROUP BY p.id
                           ORDER BY p.nama";
                 $result = $conn->query($query);

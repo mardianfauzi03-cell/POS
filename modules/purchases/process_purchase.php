@@ -111,7 +111,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $no_sj = $no_sj_input;
         
         $tenantId = requireValidTenantContext(true);
-        $storeId = max(1, getCurrentStoreId());
+        $storeId = getCurrentStoreId();
+
+        // Validasi supplier_id milik tenant & toko aktif
+        $supChk = $conn->prepare("SELECT id FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        $supChk->bind_param('iii', $supplier_id, $tenantId, $storeId);
+        $supChk->execute();
+        $supRow = $supChk->get_result()->fetch_assoc();
+        $supChk->close();
+        if (!$supRow) {
+            throw new Exception('Supplier tidak valid atau bukan milik toko aktif.');
+        }
 
         // Cek apakah nomor sudah digunakan pada toko ini
         $check = $conn->prepare("SELECT id FROM pembelian WHERE tenant_id = ? AND store_id = ? AND nomor_pembelian = ? LIMIT 1");
@@ -170,8 +180,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
             
             // Get product tax policy & name for snapshot with row lock
-            $prod_query = $conn->prepare("SELECT id, nama, harga_jual, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ? AND tenant_id = ? FOR UPDATE");
-            $prod_query->bind_param("ii", $product_id, $tenantId);
+            $prod_query = $conn->prepare("SELECT id, nama, harga_jual, pajak_pembelian_mode, pajak_pembelian_persen, harga_beli_inklusif_pajak FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
+            $prod_query->bind_param("iii", $product_id, $tenantId, $storeId);
             $prod_query->execute();
             $prod_result = $prod_query->get_result();
             $prod_data = $prod_result->fetch_assoc() ?: null;
@@ -308,14 +318,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     nominal_pajak_modal = ?,
                     harga_modal_setelah_pajak = ?,
                     harga_jual = IF(? > 0, ?, harga_jual)
-                WHERE id = ? AND tenant_id = ?
+                WHERE id = ? AND tenant_id = ? AND store_id = ?
             ");
             
             if (!$update_stmt) {
                 throw new Exception('Failed to prepare update: ' . $conn->error);
             }
             
-            $update_stmt->bind_param('ddddddiii', $jumlah_konversi, $base_cost_after_tax, $base_pre_tax, $base_tax_amt, $base_cost_after_tax, $base_sell, $base_sell, $product_id, $tenantId);
+            $update_stmt->bind_param('ddddddiiii', $jumlah_konversi, $base_cost_after_tax, $base_pre_tax, $base_tax_amt, $base_cost_after_tax, $base_sell, $base_sell, $product_id, $tenantId, $storeId);
             
             if (!$update_stmt->execute()) {
                 throw new Exception('Failed to update stock: ' . $update_stmt->error);
@@ -325,7 +335,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Catat ke kartu stok (mutasi stok)
             $user_id_tx = $creatorUserId;
             $username_tx = resolveCreatorDisplayName($_SESSION['username'] ?? '');
-            $stk_res = $conn->query("SELECT stok FROM produk WHERE id = $product_id");
+            $stk_res = $conn->query("SELECT stok FROM produk WHERE id = $product_id AND tenant_id = $tenantId AND store_id = $storeId");
             $new_bal = ($stk_res && $stk_row = $stk_res->fetch_assoc()) ? (float)$stk_row['stok'] : 0;
             logStockMutation($conn, $product_id, 'pembelian', $no_sj, $jumlah_konversi, 0, $new_bal, $satuan_digunakan, "Pembelian SJ $no_sj: $nama_produk x $quantity $satuan_digunakan", $user_id_tx, $username_tx);
 
@@ -336,9 +346,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             // Update harga jual multisatuan default jika diberikan
             if ($ms_price > 0 && $ps_id > 0) {
-                $ms_stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE id = ? AND tenant_id = ?");
+                $ms_stmt = $conn->prepare("UPDATE produk_satuan SET harga_jual = ? WHERE id = ? AND produk_id = ? AND tenant_id = ? AND store_id = ?");
                 if ($ms_stmt) {
-                    $ms_stmt->bind_param('dii', $ms_price, $ps_id, $tenantId);
+                    $ms_stmt->bind_param('diiii', $ms_price, $ps_id, $product_id, $tenantId, $storeId);
                     $ms_stmt->execute();
                     $ms_stmt->close();
                 } else {

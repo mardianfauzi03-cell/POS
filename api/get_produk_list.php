@@ -65,6 +65,7 @@ try {
     $selectSql = implode(', ', $selectParts);
 
     $tenantId = (int)getCurrentTenantId();
+    $tenantId = (int)requireValidTenantContext(true);
     $storeId = (int)getCurrentStoreId();
     if (!$isPaged) {
         $whereLegacy = 'WHERE p.tenant_id = ' . $tenantId . ' AND p.store_id = ' . $storeId . ($hasActiveCol ? ' AND COALESCE(p.is_active, 1) = 1' : '');
@@ -113,7 +114,7 @@ try {
 
     if ($barcodeExact !== '') {
         if ($hasKodeBar && $hasPsTable) {
-            $conds[] = '(LOWER(p.kode_bar) = LOWER(?) OR LOWER(p.kode) = LOWER(?) OR EXISTS (SELECT 1 FROM produk_satuan ps_b WHERE ps_b.produk_id = p.id AND LOWER(ps_b.barcode) = LOWER(?)))';
+            $conds[] = '(LOWER(p.kode_bar) = LOWER(?) OR LOWER(p.kode) = LOWER(?) OR EXISTS (SELECT 1 FROM produk_satuan ps_b WHERE ps_b.produk_id = p.id AND ps_b.tenant_id = p.tenant_id AND ps_b.store_id = p.store_id AND LOWER(ps_b.barcode) = LOWER(?)))';
             $types .= 'sss';
             $args[] = $barcodeExact;
             $args[] = $barcodeExact;
@@ -131,7 +132,7 @@ try {
     } elseif ($q !== '') {
         $like = '%' . $q . '%';
         if ($hasKodeBar && $hasPsTable) {
-            $conds[] = '(p.nama LIKE ? OR p.kode LIKE ? OR p.kode_bar LIKE ? OR EXISTS (SELECT 1 FROM produk_satuan ps_b WHERE ps_b.produk_id = p.id AND ps_b.barcode LIKE ?))';
+            $conds[] = '(p.nama LIKE ? OR p.kode LIKE ? OR p.kode_bar LIKE ? OR EXISTS (SELECT 1 FROM produk_satuan ps_b WHERE ps_b.produk_id = p.id AND ps_b.tenant_id = p.tenant_id AND ps_b.store_id = p.store_id AND ps_b.barcode LIKE ?))';
             $types .= 'ssss';
             $args[] = $like;
             $args[] = $like;

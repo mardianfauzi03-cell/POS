@@ -34,7 +34,7 @@ $jenis_filter = trim($_GET['jenis_transaksi'] ?? '');
 
 // Ambil daftar produk untuk pilihan dropdown
 $products_list = [];
-$prod_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') as satuan, stok FROM produk WHERE tenant_id = $repTid ORDER BY nama ASC");
+$prod_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') as satuan, stok FROM produk WHERE tenant_id = $repTid AND store_id = $repSid ORDER BY nama ASC");
 if ($prod_res) {
     while ($pr = $prod_res->fetch_assoc()) {
         $products_list[] = $pr;

@@ -90,10 +90,12 @@ if (!function_exists('getStoreSettings')) {
                     }
                 }
             } else {
-                // Hanya untuk database lama yang belum dimigrasi sama sekali
-                $resFallback = @$conn->query("SELECT * FROM pengaturan ORDER BY id ASC LIMIT 1");
-                if ($resFallback && $resFallback->num_rows > 0) {
-                    $row = $resFallback->fetch_assoc();
+                // Hanya untuk database offline lama yang belum dimigrasi sama sekali (dilarang di Online Edition)
+                if (!function_exists('isOnlineEdition') || !isOnlineEdition()) {
+                    $resFallback = @$conn->query("SELECT * FROM pengaturan ORDER BY id ASC LIMIT 1");
+                    if ($resFallback && $resFallback->num_rows > 0) {
+                        $row = $resFallback->fetch_assoc();
+                    }
                 }
             }
 

@@ -73,9 +73,9 @@ try {
     }
 
     if (!$satuan_row && $default_name !== '') {
-        $fallback_stmt = $conn->prepare("SELECT nama_satuan, konversi FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1");
+        $fallback_stmt = $conn->prepare("SELECT nama_satuan, konversi FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) AND tenant_id = ? AND store_id = ? LIMIT 1");
         if ($fallback_stmt) {
-            $fallback_stmt->bind_param("s", $default_name);
+            $fallback_stmt->bind_param("sii", $default_name, $tenantId, $storeId);
             $fallback_stmt->execute();
             $fallback_result = $fallback_stmt->get_result();
             $satuan_row = $fallback_result->fetch_assoc();
@@ -96,12 +96,12 @@ try {
                                 ps.harga_jual,
                                 ps.is_default
                          FROM produk_satuan ps
-                         JOIN satuan s ON ps.satuan_id = s.id
-                         WHERE ps.produk_id = ?
+                         JOIN satuan s ON ps.satuan_id = s.id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+                         WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ?
                          ORDER BY ps.is_default DESC, COALESCE(ps.konversi_override, s.konversi) ASC, s.nama_satuan ASC";
     $all_stmt = $conn->prepare($all_satuan_query);
     if ($all_stmt) {
-        $all_stmt->bind_param("i", $produk_id);
+        $all_stmt->bind_param("iii", $produk_id, $tenantId, $storeId);
         $all_stmt->execute();
         $all_result = $all_stmt->get_result();
         while ($unit_row = $all_result->fetch_assoc()) {

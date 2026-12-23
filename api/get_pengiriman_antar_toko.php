@@ -51,10 +51,10 @@ try {
                   pd.satuan as satuan_display,
                   pd.harga_per_unit, pd.subtotal
               FROM pengiriman_antar_toko_detail pd
-              LEFT JOIN produk pr ON pd.produk_id = pr.id
-              WHERE pd.pengiriman_id = ?";
+              LEFT JOIN produk pr ON pd.produk_id = pr.id AND pr.tenant_id = pd.tenant_id AND pr.store_id = pd.store_id
+              WHERE pd.pengiriman_id = ? AND pd.tenant_id = ?";
     $stmt = $conn->prepare($get_detail);
-    $stmt->bind_param("i", $pengiriman_id);
+    $stmt->bind_param("ii", $pengiriman_id, $tenantId);
     $stmt->execute();
     $detail_result = $stmt->get_result();
     while ($row = $detail_result->fetch_assoc()) {

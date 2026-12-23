@@ -6,19 +6,22 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'receivables'
 enforceMenuAccess($conn, 'receivables');
+$tenantId = (int)requireValidTenantContext(false);
+$storeId = (int)getCurrentStoreId();
 
 $piutang_id = intval($_GET['id'] ?? 0);
 $piutang = null;
 $stmtPiutang = $conn->prepare("SELECT p.*, pel.nama as nama_pelanggan, pel.telepon, pel.alamat, u.nama_pengguna as dibuat_oleh_nama 
                          FROM piutang p 
-                         LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id 
+                         LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id AND pel.store_id = p.store_id
                          LEFT JOIN pengguna u ON p.dibuat_oleh = u.id 
-                         WHERE p.id = ?");
+                         WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ?");
 if ($stmtPiutang) {
-    $stmtPiutang->bind_param('i', $piutang_id);
+    $stmtPiutang->bind_param('iii', $piutang_id, $tenantId, $storeId);
     $stmtPiutang->execute();
     $resPiutang = $stmtPiutang->get_result();
     $piutang = $resPiutang ? $resPiutang->fetch_assoc() : null;
@@ -35,10 +38,10 @@ $pembayaran_rows = [];
 $stmtPembayaran = $conn->prepare("SELECT pp.*, u.nama_pengguna as dibuat_oleh_nama 
                                  FROM pembayaran_piutang pp 
                                  LEFT JOIN pengguna u ON pp.dibuat_oleh = u.id 
-                                 WHERE pp.piutang_id = ? 
+                                 WHERE pp.piutang_id = ? AND pp.tenant_id = ? AND pp.store_id = ?
                                  ORDER BY pp.tanggal_pembayaran DESC");
 if ($stmtPembayaran) {
-    $stmtPembayaran->bind_param('i', $piutang_id);
+    $stmtPembayaran->bind_param('iii', $piutang_id, $tenantId, $storeId);
     $stmtPembayaran->execute();
     $resPembayaran = $stmtPembayaran->get_result();
     while ($resPembayaran && $pr = $resPembayaran->fetch_assoc()) {

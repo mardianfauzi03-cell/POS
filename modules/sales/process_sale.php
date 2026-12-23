@@ -127,9 +127,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $client_tx_id_raw = trim((string)($_POST['client_tx_id'] ?? ''));
     $client_tx_id = preg_replace('/[^a-zA-Z0-9_-]/', '', $client_tx_id_raw);
     if ($client_tx_id !== '') {
-        $dbIdemStmt = $conn->prepare("SELECT nomor_struk, total, needs_stock_opname, negative_stock_note FROM penjualan_offline_sync WHERE client_tx_id = ? LIMIT 1");
+        $dbIdemStmt = $conn->prepare("SELECT nomor_struk, total, needs_stock_opname, negative_stock_note FROM penjualan_offline_sync WHERE client_tx_id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
         if ($dbIdemStmt) {
-            $dbIdemStmt->bind_param('s', $client_tx_id);
+            $dbIdemStmt->bind_param('sii', $client_tx_id, $tenantId, $storeId);
             $dbIdemStmt->execute();
             $exSync = $dbIdemStmt->get_result()->fetch_assoc();
             $dbIdemStmt->close();
@@ -231,8 +231,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             // Customer for piutang
             if ($payment_method === 'piutang' && $customer_name !== '') {
-                $chkCust = $conn->prepare("SELECT id FROM pelanggan WHERE tenant_id = ? AND LOWER(nama) = LOWER(?) AND aktif = 1 LIMIT 1");
-                $chkCust->bind_param('is', $tenantId, $customer_name);
+                $chkCust = $conn->prepare("SELECT id FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama) = LOWER(?) AND aktif = 1 LIMIT 1");
+                $chkCust->bind_param('iis', $tenantId, $storeId, $customer_name);
                 $chkCust->execute();
                 $cRes = $chkCust->get_result();
                 if ($cRes->num_rows === 0) {
@@ -279,10 +279,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $prodStmt = $conn->prepare("
                     SELECT p.*, k.pajak_penjualan_mode AS cat_pajak_mode, k.pajak_penjualan_persen AS cat_pajak_persen
                     FROM produk p
-                    LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id
-                    WHERE p.id = ? AND p.tenant_id = ? LIMIT 1
+                    LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id
+                    WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? LIMIT 1
                 ");
-                $prodStmt->bind_param('ii', $p_id, $tenantId);
+                $prodStmt->bind_param('iii', $p_id, $tenantId, $storeId);
                 $prodStmt->execute();
                 $prodRow = $prodStmt->get_result()->fetch_assoc();
                 $prodStmt->close();
@@ -413,8 +413,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $lockedStockMap = [];
 
             foreach ($lockIds as $lid) {
-                $lStmt = $conn->prepare("SELECT id, nama, stok, COALESCE(satuan_default, 'pcs') AS satuan_default, is_active FROM produk WHERE id = ? AND tenant_id = ? LIMIT 1 FOR UPDATE");
-                $lStmt->bind_param('ii', $lid, $tenantId);
+                $lStmt = $conn->prepare("SELECT id, nama, stok, COALESCE(satuan_default, 'pcs') AS satuan_default, is_active FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1 FOR UPDATE");
+                $lStmt->bind_param('iii', $lid, $tenantId, $storeId);
                 $lStmt->execute();
                 $lRow = $lStmt->get_result()->fetch_assoc();
                 $lStmt->close();
@@ -606,8 +606,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                             $needsStockOpname = 1;
                         }
 
-                        $upStk = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ?");
-                        $upStk->bind_param('iii', $newStockInt, $compId, $tenantId);
+                        $upStk = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                        $upStk->bind_param('iiii', $newStockInt, $compId, $tenantId, $storeId);
                         $upStk->execute();
                         $upStk->close();
 
@@ -644,8 +644,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $needsStockOpname = 1;
                     }
 
-                    $updStockStmt = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ?");
-                    $updStockStmt->bind_param("iii", $newStockInt, $product_id, $tenantId);
+                    $updStockStmt = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                    $updStockStmt->bind_param("iiii", $newStockInt, $product_id, $tenantId, $storeId);
                     $updStockStmt->execute();
                     $updStockStmt->close();
 
@@ -708,24 +708,24 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             if ($active_shift) {
                 $act_shift_id = (int)$active_shift['id'];
                 if ($payment_method === 'cash') {
-                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + ?, kas_seharusnya = kas_seharusnya + ? WHERE id = ?");
-                    if ($shSt) { $shSt->bind_param('ddi', $total_transaction, $total_transaction, $act_shift_id); $shSt->execute(); $shSt->close(); }
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + ?, kas_seharusnya = kas_seharusnya + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                    if ($shSt) { $shSt->bind_param('ddiii', $total_transaction, $total_transaction, $act_shift_id, $tenantId, $storeId); $shSt->execute(); $shSt->close(); }
                 } elseif ($payment_method === 'split') {
-                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + ?, total_penjualan_transfer = total_penjualan_transfer + ?, kas_seharusnya = kas_seharusnya + ? WHERE id = ?");
-                    if ($shSt) { $shSt->bind_param('dddi', $split_cash, $split_non_tunai, $split_cash, $act_shift_id); $shSt->execute(); $shSt->close(); }
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_tunai = total_penjualan_tunai + ?, total_penjualan_transfer = total_penjualan_transfer + ?, kas_seharusnya = kas_seharusnya + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                    if ($shSt) { $shSt->bind_param('dddiii', $split_cash, $split_non_tunai, $split_cash, $act_shift_id, $tenantId, $storeId); $shSt->execute(); $shSt->close(); }
                 } elseif ($payment_method === 'piutang') {
-                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_piutang = total_penjualan_piutang + ? WHERE id = ?");
-                    if ($shSt) { $shSt->bind_param('di', $total_transaction, $act_shift_id); $shSt->execute(); $shSt->close(); }
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_piutang = total_penjualan_piutang + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                    if ($shSt) { $shSt->bind_param('diii', $total_transaction, $act_shift_id, $tenantId, $storeId); $shSt->execute(); $shSt->close(); }
                 } else {
-                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_transfer = total_penjualan_transfer + ? WHERE id = ?");
-                    if ($shSt) { $shSt->bind_param('di', $total_transaction, $act_shift_id); $shSt->execute(); $shSt->close(); }
+                    $shSt = $conn->prepare("UPDATE shift_kasir SET total_penjualan_transfer = total_penjualan_transfer + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                    if ($shSt) { $shSt->bind_param('diii', $total_transaction, $act_shift_id, $tenantId, $storeId); $shSt->execute(); $shSt->close(); }
                 }
             }
 
             // Piutang
             if ($payment_method === 'piutang' && $customer_name !== '') {
-                $pelStmt = $conn->prepare("SELECT id FROM pelanggan WHERE tenant_id = ? AND nama = ? LIMIT 1");
-                $pelStmt->bind_param("is", $tenantId, $customer_name);
+                $pelStmt = $conn->prepare("SELECT id FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND nama = ? LIMIT 1");
+                $pelStmt->bind_param("iis", $tenantId, $storeId, $customer_name);
                 $pelStmt->execute();
                 $pelRes = $pelStmt->get_result();
                 if ($pelRes && $pelRes->num_rows > 0) {
@@ -780,7 +780,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $conn->commit();
             $inTransaction = false;
             if ($receiptLockAcquired) {
-                @$conn->query("SELECT RELEASE_LOCK('pos_receipt_seq_lock')");
+                @$conn->query("SELECT RELEASE_LOCK('" . $conn->real_escape_string($lockName) . "')");
                 $receiptLockAcquired = false;
             }
 
@@ -805,9 +805,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $points_awarded = $pointResult['points_earned'];
                 $total_customer_points = $pointResult['total_points'];
                 if ($points_awarded > 0) {
-                    $updPoinStmt = $conn->prepare("UPDATE penjualan SET poin_didapat = ? WHERE nomor_struk = ?");
+                    $updPoinStmt = $conn->prepare("UPDATE penjualan SET poin_didapat = ? WHERE nomor_struk = ? AND tenant_id = ? AND store_id = ?");
                     if ($updPoinStmt) {
-                        $updPoinStmt->bind_param("is", $points_awarded, $receipt_number);
+                        $updPoinStmt->bind_param("isii", $points_awarded, $receipt_number, $tenantId, $storeId);
                         $updPoinStmt->execute();
                         $updPoinStmt->close();
                     }
@@ -890,12 +890,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 @$conn->rollback();
             }
             if (!empty($receiptLockAcquired)) {
-                @$conn->query("SELECT RELEASE_LOCK('pos_receipt_seq_lock')");
+                @$conn->query("SELECT RELEASE_LOCK('" . $conn->real_escape_string($lockName ?? 'pos_receipt_seq_lock') . "')");
             }
             if ($client_tx_id !== '' && ((int)$e->getCode() === 1062 || stripos($e->getMessage(), 'uniq_client_tx_id') !== false || stripos($e->getMessage(), 'Duplicate entry') !== false)) {
-                $dupStmt = $conn->prepare("SELECT nomor_struk, total, needs_stock_opname, negative_stock_note FROM penjualan_offline_sync WHERE client_tx_id = ? LIMIT 1");
+                $dupStmt = $conn->prepare("SELECT nomor_struk, total, needs_stock_opname, negative_stock_note FROM penjualan_offline_sync WHERE client_tx_id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
                 if ($dupStmt) {
-                    $dupStmt->bind_param('s', $client_tx_id);
+                    $dupStmt->bind_param('sii', $client_tx_id, $tenantId, $storeId);
                     $dupStmt->execute();
                     $dupRow = $dupStmt->get_result()->fetch_assoc();
                     $dupStmt->close();

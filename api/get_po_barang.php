@@ -45,10 +45,10 @@ try {
                   pbd.satuan as satuan_display,
                   pbd.harga_satuan, pbd.subtotal
               FROM po_barang_detail pbd
-              LEFT JOIN produk pr ON pbd.produk_id = pr.id
-              WHERE pbd.po_id = ?";
+              LEFT JOIN produk pr ON pbd.produk_id = pr.id AND pr.tenant_id = pbd.tenant_id AND pr.store_id = pbd.store_id
+              WHERE pbd.po_id = ? AND pbd.tenant_id = ? AND pbd.store_id = ?";
     $stmt = $conn->prepare($get_detail);
-    $stmt->bind_param("i", $po_id);
+    $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
     $stmt->execute();
     $detail_result = $stmt->get_result();
     while ($row = $detail_result->fetch_assoc()) {

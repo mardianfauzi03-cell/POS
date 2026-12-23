@@ -41,7 +41,7 @@ $sort_by = trim($_GET['sort_by'] ?? 'qty_desc');
 
 // Kategori list
 $categories = [];
-$cat_res = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid ORDER BY nama ASC");
+$cat_res = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = $repTid AND store_id = $repSid ORDER BY nama ASC");
 if ($cat_res) {
     while ($cr = $cat_res->fetch_assoc()) {
         $categories[] = $cr;
@@ -59,7 +59,7 @@ if ($usr_res) {
 
 // Produk list untuk autocomplete pilihan nama produk
 $product_options = [];
-$prod_opt_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') AS satuan, stok FROM produk WHERE tenant_id = $repTid ORDER BY nama ASC");
+$prod_opt_res = $conn->query("SELECT id, kode, nama, kode_bar, COALESCE(satuan_default, 'pcs') AS satuan, stok FROM produk WHERE tenant_id = $repTid AND store_id = $repSid ORDER BY nama ASC");
 if ($prod_opt_res) {
     while ($po = $prod_opt_res->fetch_assoc()) {
         $product_options[] = $po;

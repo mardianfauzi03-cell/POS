@@ -30,13 +30,17 @@ if (!function_exists('getCurrentStoreId')) {
 if (!function_exists('requireValidTenantContext')) {
     function requireValidTenantContext(bool $isAjax = false): int {
         $tenantId = getCurrentTenantId();
-        if ($tenantId <= 0) {
+        $storeId = getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) {
             http_response_code(403);
+            $msg = $tenantId <= 0
+                ? 'Konteks tenant tidak valid. Silakan login ulang.'
+                : 'Konteks toko tidak valid. Silakan login ulang.';
             if ($isAjax) {
                 header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['success' => false, 'message' => 'Konteks tenant tidak valid. Silakan login ulang.']);
+                echo json_encode(['success' => false, 'message' => $msg]);
             } else {
-                echo 'Akses ditolak: Konteks tenant tidak valid. Silakan login ulang.';
+                echo 'Akses ditolak: ' . $msg;
             }
             exit;
         }
@@ -46,7 +50,13 @@ if (!function_exists('requireValidTenantContext')) {
 
 if (!function_exists('getTenantUploadRelDir')) {
     function getTenantUploadRelDir(string $subDir = 'products', ?int $tenantId = null): string {
-        $tid = $tenantId !== null && $tenantId > 0 ? $tenantId : max(1, getCurrentTenantId());
+        $tid = $tenantId !== null && $tenantId > 0 ? $tenantId : getCurrentTenantId();
+        if ($tid <= 0) {
+            $tid = isOfflineEdition() ? 1 : 0;
+        }
+        if ($tid <= 0) {
+            throw new RuntimeException('Konteks tenant tidak valid untuk direktori upload.');
+        }
         $cleanSub = trim(preg_replace('/[^a-zA-Z0-9_-]/', '', $subDir), '/');
         if ($cleanSub === '') {
             $cleanSub = 'files';
