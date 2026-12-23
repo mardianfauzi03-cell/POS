@@ -84,8 +84,8 @@ foreach ($selected_items as $item) {
         // Check existing pending/approved retur count
         $exStmt = $conn->prepare("SELECT COALESCE(SUM(jumlah_retur), 0) AS total_existing
                                   FROM retur_penjualan
-                                  WHERE penjualan_id = ? AND status IN ('pending', 'approved')");
-        $exStmt->bind_param('i', $penjualan_id);
+                                  WHERE penjualan_id = ? AND tenant_id = ? AND store_id = ? AND status IN ('pending', 'approved')");
+        $exStmt->bind_param('iii', $penjualan_id, $tenantId, $storeId);
         $exStmt->execute();
         $total_existing_retur = (int)($exStmt->get_result()->fetch_assoc()['total_existing'] ?? 0);
         $exStmt->close();
@@ -106,9 +106,9 @@ foreach ($selected_items as $item) {
         // Determine unit conversion for regular items
         $konversi = 1.0;
         if (!$is_bundle) {
-            $tdStmt = $conn->prepare("SELECT berat_kg_satuan FROM transaksi_detail WHERE nomor_struk = ? AND produk_id = ? LIMIT 1");
+            $tdStmt = $conn->prepare("SELECT berat_kg_satuan FROM transaksi_detail WHERE nomor_struk = ? AND produk_id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
             if ($tdStmt) {
-                $tdStmt->bind_param('si', $sale['nomor_struk'], $sale['produk_id']);
+                $tdStmt->bind_param('siii', $sale['nomor_struk'], $sale['produk_id'], $tenantId, $storeId);
                 $tdStmt->execute();
                 $tdRow = $tdStmt->get_result()->fetch_assoc();
                 $tdStmt->close();
@@ -119,10 +119,10 @@ foreach ($selected_items as $item) {
             if ($konversi <= 1.0 && !empty($sale['satuan_digunakan'])) {
                 $sStmt = $conn->prepare("SELECT COALESCE(ps.konversi_override, s.konversi, 1) AS k
                                          FROM satuan s
-                                         LEFT JOIN produk_satuan ps ON ps.satuan_id = s.id AND ps.produk_id = ?
-                                         WHERE LOWER(s.nama_satuan) = LOWER(?) LIMIT 1");
+                                         LEFT JOIN produk_satuan ps ON ps.satuan_id = s.id AND ps.produk_id = ? AND ps.tenant_id = s.tenant_id AND ps.store_id = s.store_id
+                                         WHERE s.tenant_id = ? AND s.store_id = ? AND LOWER(s.nama_satuan) = LOWER(?) LIMIT 1");
                 if ($sStmt) {
-                    $sStmt->bind_param('is', $sale['produk_id'], $sale['satuan_digunakan']);
+                    $sStmt->bind_param('iiis', $sale['produk_id'], $tenantId, $storeId, $sale['satuan_digunakan']);
                     $sStmt->execute();
                     $sRow = $sStmt->get_result()->fetch_assoc();
                     $sStmt->close();
@@ -169,14 +169,14 @@ foreach ($selected_items as $item) {
 
         if ($is_bundle) {
             // Kembalikan stok komponen bundling dari bundle_sales_detail (anti double return)
-            $bsdSql = "SELECT * FROM bundle_sales_detail WHERE nomor_struk = ? AND bundle_product_id = ?"
+            $bsdSql = "SELECT * FROM bundle_sales_detail WHERE nomor_struk = ? AND bundle_product_id = ? AND tenant_id = ? AND store_id = ?"
                     . ($komponen_id > 0 ? " AND component_product_id = ?" : "")
                     . " FOR UPDATE";
             $bsdStmt = $conn->prepare($bsdSql);
             if ($komponen_id > 0) {
-                $bsdStmt->bind_param('sii', $sale['nomor_struk'], $sale['produk_id'], $komponen_id);
+                $bsdStmt->bind_param('siiii', $sale['nomor_struk'], $sale['produk_id'], $tenantId, $storeId, $komponen_id);
             } else {
-                $bsdStmt->bind_param('si', $sale['nomor_struk'], $sale['produk_id']);
+                $bsdStmt->bind_param('siii', $sale['nomor_struk'], $sale['produk_id'], $tenantId, $storeId);
             }
             $bsdStmt->execute();
             $bsdRows = $bsdStmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -203,20 +203,20 @@ foreach ($selected_items as $item) {
                 }
 
                 // Update returned_qty on bundle_sales_detail
-                $upBsd = $conn->prepare("UPDATE bundle_sales_detail SET returned_qty = returned_qty + ? WHERE id = ?");
-                $upBsd->bind_param('di', $restoreQty, $bRow['id']);
+                $upBsd = $conn->prepare("UPDATE bundle_sales_detail SET returned_qty = returned_qty + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                $upBsd->bind_param('diii', $restoreQty, $bRow['id'], $tenantId, $storeId);
                 $upBsd->execute();
                 $upBsd->close();
 
                 // Restore component physical stock safely
                 $addInt = (int)round($restoreQty);
-                $upStk = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
-                $upStk->bind_param('ii', $addInt, $compId);
+                $upStk = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                $upStk->bind_param('iiii', $addInt, $compId, $tenantId, $storeId);
                 $upStk->execute();
                 $upStk->close();
 
-                $stkRes = $conn->prepare("SELECT stok, COALESCE(satuan_default, 'pcs') AS sat, nama FROM produk WHERE id = ?");
-                $stkRes->bind_param('i', $compId);
+                $stkRes = $conn->prepare("SELECT stok, COALESCE(satuan_default, 'pcs') AS sat, nama FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                $stkRes->bind_param('iii', $compId, $tenantId, $storeId);
                 $stkRes->execute();
                 $cProd = $stkRes->get_result()->fetch_assoc();
                 $stkRes->close();
@@ -241,9 +241,9 @@ foreach ($selected_items as $item) {
             }
 
             if ($retur_mode === 'partial_component' && $partialTotalAdjusted > 0) {
-                $upRetAmt = $conn->prepare("UPDATE retur_penjualan SET total_retur = ?, harga_satuan = ? WHERE id = ?");
+                $upRetAmt = $conn->prepare("UPDATE retur_penjualan SET total_retur = ?, harga_satuan = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 $unitPartial = $partialTotalAdjusted / max(1, $jumlah_retur);
-                $upRetAmt->bind_param('ddi', $partialTotalAdjusted, $unitPartial, $retur_id);
+                $upRetAmt->bind_param('ddiii', $partialTotalAdjusted, $unitPartial, $retur_id, $tenantId, $storeId);
                 $upRetAmt->execute();
                 $upRetAmt->close();
                 $total_retur = $partialTotalAdjusted;
@@ -251,13 +251,13 @@ foreach ($selected_items as $item) {
         } else {
             // Produk reguler dengan konversi satuan
             $restoreBase = (int)round($jumlah_retur * $konversi);
-            $upStk = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ?");
-            $upStk->bind_param('ii', $restoreBase, $sale['produk_id']);
+            $upStk = $conn->prepare("UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $upStk->bind_param('iiii', $restoreBase, $sale['produk_id'], $tenantId, $storeId);
             $upStk->execute();
             $upStk->close();
 
-            $resStk = $conn->prepare("SELECT stok, COALESCE(satuan_default, 'pcs') AS sat FROM produk WHERE id = ?");
-            $resStk->bind_param('i', $sale['produk_id']);
+            $resStk = $conn->prepare("SELECT stok, COALESCE(satuan_default, 'pcs') AS sat FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $resStk->bind_param('iii', $sale['produk_id'], $tenantId, $storeId);
             $resStk->execute();
             $curStk = $resStk->get_result()->fetch_assoc();
             $resStk->close();

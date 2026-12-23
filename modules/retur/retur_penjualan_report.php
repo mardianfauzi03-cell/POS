@@ -33,7 +33,7 @@ $sql = "SELECT r.*, u1.nama_pengguna as input_by, u2.nama_pengguna as approved_b
         WHERE r.tenant_id = ? AND r.store_id = ? AND DATE(r.tanggal_retur) BETWEEN ? AND ?";
 
 $params = [$tenantId, $storeId, $date_from, $date_to];
-$types = 'iis';
+$types = 'iiss';
 
 if (!empty($status_filter)) {
     $sql .= " AND r.status = ?";
@@ -77,8 +77,8 @@ while ($row = $result->fetch_assoc()) {
 
 $stmt->close();
 
-// Get unique reasons for filter
-$reasons_result = $conn->query("SELECT DISTINCT alasan_retur FROM retur_penjualan ORDER BY alasan_retur");
+// Get unique reasons for filter (scoped to active store)
+$reasons_result = $conn->query("SELECT DISTINCT alasan_retur FROM retur_penjualan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY alasan_retur");
 $reasons = [];
 while ($row = $reasons_result->fetch_assoc()) {
     $reasons[] = $row['alasan_retur'];

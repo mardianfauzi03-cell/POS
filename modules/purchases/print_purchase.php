@@ -99,7 +99,7 @@ $sql_items = "SELECT
                 p.biaya,
                 p.total_biaya
               FROM pembelian p
-              LEFT JOIN produk pr ON p.produk_id = pr.id
+              LEFT JOIN produk pr ON p.produk_id = pr.id AND pr.tenant_id = p.tenant_id AND pr.store_id = p.store_id
               WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
               ORDER BY p.id";
 

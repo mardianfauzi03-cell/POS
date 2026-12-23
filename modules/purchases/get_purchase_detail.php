@@ -110,7 +110,7 @@ $sql_items = "SELECT
                 p.total_biaya,
                 p.id
               FROM pembelian p
-              LEFT JOIN produk pr ON p.produk_id = pr.id
+              LEFT JOIN produk pr ON p.produk_id = pr.id AND pr.tenant_id = p.tenant_id AND pr.store_id = p.store_id
               WHERE p.tenant_id = ? AND p.store_id = ? AND (p.nomor_pembelian = ? 
                      OR (p.nomor_pembelian IS NULL 
                          AND p.pemasok_id = (SELECT pemasok_id FROM pembelian WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ? LIMIT 1)
@@ -123,7 +123,7 @@ if (!$stmt_items) {
     exit;
 }
 
-$stmt_items->bind_param('iisssiisii', $tenantId, $storeId, $no_sj, $no_sj, $tenantId, $storeId, $no_sj, $tenantId, $storeId);
+$stmt_items->bind_param('iissiisii', $tenantId, $storeId, $no_sj, $no_sj, $tenantId, $storeId, $no_sj, $tenantId, $storeId);
 $stmt_items->execute();
 $items_result = $stmt_items->get_result();
 $stmt_items->close();

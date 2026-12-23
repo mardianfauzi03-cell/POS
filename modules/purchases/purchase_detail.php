@@ -58,7 +58,7 @@ $creator_join = $has_dibuat_oleh ? "LEFT JOIN pengguna u ON u.id = p.dibuat_oleh
 $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, p.jumlah, {$jumlah_konversi_select} AS jumlah_konversi, {$satuan_select} AS satuan_digunakan, p.biaya, p.total_biaya, p.status_pembayaran, p.notes,
                                {$produk_select} AS produk, s.nama AS supplier, {$creator_select}
                         FROM pembelian p
-                        LEFT JOIN produk pr ON pr.id = p.produk_id
+                        LEFT JOIN produk pr ON pr.id = p.produk_id AND pr.tenant_id = p.tenant_id AND pr.store_id = p.store_id
                         LEFT JOIN pemasok s ON s.id = p.pemasok_id AND s.tenant_id = p.tenant_id AND s.store_id = p.store_id
                         {$creator_join}
                         WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?

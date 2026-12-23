@@ -101,8 +101,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // CRITICAL VALIDATION: total retur existing + retur baru tidak boleh melebihi jumlah pembelian asli
         $stmt = $conn->prepare("SELECT COALESCE(SUM(jumlah_retur), 0) as total_existing
                                FROM retur_pembelian
-                               WHERE pembelian_id = ? AND status IN ('pending', 'approved')");
-        $stmt->bind_param('i', $pembelian_id);
+                               WHERE pembelian_id = ? AND tenant_id = ? AND store_id = ? AND status IN ('pending', 'approved')");
+        $stmt->bind_param('iii', $pembelian_id, $tenantId, $storeId);
         $stmt->execute();
         $result = $stmt->get_result();
         $existing = $result->fetch_assoc();
@@ -173,16 +173,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $retur_id = $conn->insert_id;
 
             // Update stok produk - RETUR PEMBELIAN: stok BERKURANG (barang keluar kembali ke supplier)
-            $update_stok_sql = "UPDATE produk SET stok = stok - ? WHERE id = ?";
+            $update_stok_sql = "UPDATE produk SET stok = stok - ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
             $stok_stmt = $conn->prepare($update_stok_sql);
             if ($stok_stmt) {
-                $stok_stmt->bind_param('ii', $jumlah_retur, $produk_id);
+                $stok_stmt->bind_param('iiii', $jumlah_retur, $produk_id, $tenantId, $storeId);
                 $stok_stmt->execute();
                 $stok_stmt->close();
             }
 
             // Log mutasi stok
-            $res_stk = $conn->query("SELECT stok, COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = " . intval($produk_id));
+            $res_stk = $conn->query("SELECT stok, COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = " . intval($produk_id) . " AND tenant_id = {$tenantId} AND store_id = {$storeId}");
             $cur_stk = $res_stk ? $res_stk->fetch_assoc() : null;
             $saldo_retur = $cur_stk ? (float)$cur_stk['stok'] : 0;
             $satuan_retur = $cur_stk['satuan'] ?? 'pcs';

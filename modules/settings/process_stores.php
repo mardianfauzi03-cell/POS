@@ -81,7 +81,13 @@ if ($action === 'create_store') {
         if (!empty($_SESSION['user_id'])) {
             logActivity($conn, (int)$_SESSION['user_id'], "Buat toko baru - $storeName ($storeCode)", 'stores', $newStoreId);
         }
-        $_SESSION['alert'] = ['type' => 'success', 'message' => "Toko baru '$storeName' berhasil dibuat dengan data operasional kosong."];
+        $switchedMsg = '';
+        if (!empty($_POST['activate_after_create'])) {
+            if (switchActiveStore($conn, $newStoreId)) {
+                $switchedMsg = ' Toko aktif sesi ini otomatis berpindah ke toko baru.';
+            }
+        }
+        $_SESSION['alert'] = ['type' => 'success', 'message' => "Toko baru '$storeName' berhasil dibuat dengan data operasional kosong.$switchedMsg"];
     } catch (Throwable $e) {
         $conn->rollback();
         $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Gagal membuat toko: ' . $e->getMessage()];

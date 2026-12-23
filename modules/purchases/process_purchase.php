@@ -197,6 +197,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
             $satuan_digunakan = trim((string)($item['satuan'] ?? ''));
             $satuan_id = isset($item['satuan_id']) && $item['satuan_id'] !== '' ? (int)$item['satuan_id'] : 0;
+            if ($satuan_id > 0) {
+                $chkSat = $conn->prepare("SELECT id FROM satuan WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+                if ($chkSat) {
+                    $chkSat->bind_param('iii', $satuan_id, $tenantId, $storeId);
+                    $chkSat->execute();
+                    if (!$chkSat->get_result()->fetch_assoc()) {
+                        $satuan_id = 0;
+                    }
+                    $chkSat->close();
+                }
+            }
             $konversi_satuan = isset($item['konversi']) ? (float)$item['konversi'] : 1;
             if ($konversi_satuan <= 0) {
                 $konversi_satuan = 1;

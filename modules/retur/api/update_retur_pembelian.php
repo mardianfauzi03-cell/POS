@@ -95,8 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // CRITICAL VALIDATION: Check total retur against original purchase
         // Get all other existing retur for this purchase item (excluding current one being edited)
         $stmt = $conn->prepare("SELECT SUM(jumlah_retur) as total_existing FROM retur_pembelian 
-                               WHERE pembelian_id = ? AND id != ? AND status IN ('pending', 'approved')");
-        $stmt->bind_param('ii', $pembelian_id, $retur_id);
+                               WHERE pembelian_id = ? AND id != ? AND tenant_id = ? AND store_id = ? AND status IN ('pending', 'approved')");
+        $stmt->bind_param('iiii', $pembelian_id, $retur_id, $tenantId, $storeId);
         $stmt->execute();
         $result = $stmt->get_result();
         $existing = $result->fetch_assoc();
@@ -138,7 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                            jumlah_retur = ?, 
                            total_retur = ?,
                            updated_at = NOW()
-                       WHERE id = ?";
+                       WHERE id = ? AND tenant_id = ? AND store_id = ?";
         
         $update_stmt = $conn->prepare($update_sql);
         if (!$update_stmt) {
@@ -147,17 +147,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         
-        $update_stmt->bind_param('ssidi', $alasan_retur, $keterangan, $jumlah_retur_baru, $total_retur_baru, $retur_id);
+        $update_stmt->bind_param('ssidiii', $alasan_retur, $keterangan, $jumlah_retur_baru, $total_retur_baru, $retur_id, $tenantId, $storeId);
         
         if ($update_stmt->execute()) {
             // Update stok produk - adjust by difference
             // For purchase return: if old was 5 and now 3, perbedaan = 2 (add 2 back)
             if ($perbedaan_retur != 0) {
-                $update_stok_sql = "UPDATE produk SET stok = stok + ? WHERE id = ?";
+                $update_stok_sql = "UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
                 $stok_stmt = $conn->prepare($update_stok_sql);
                 if ($stok_stmt) {
                     $produk_id = (int)$purchase['produk_id'];
-                    $stok_stmt->bind_param('ii', $perbedaan_retur, $produk_id);
+                    $stok_stmt->bind_param('iiii', $perbedaan_retur, $produk_id, $tenantId, $storeId);
                     $stok_stmt->execute();
                     $stok_stmt->close();
                 }

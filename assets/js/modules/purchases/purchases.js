@@ -12,13 +12,19 @@ let currentProductBaseCost = 0;
 let currentProductBaseSell = 0;
 
 function getPurchaseDraftUserScope() {
+    const tScope = (typeof window.POS_CURRENT_TENANT_ID !== 'undefined' && Number(window.POS_CURRENT_TENANT_ID) > 0)
+        ? 't_' + String(window.POS_CURRENT_TENANT_ID)
+        : 't_0';
+    const sScope = (typeof window.POS_CURRENT_STORE_ID !== 'undefined' && Number(window.POS_CURRENT_STORE_ID) > 0)
+        ? 's_' + String(window.POS_CURRENT_STORE_ID)
+        : 's_0';
+    let uScope = 'u_guest';
     if (typeof window.POS_CURRENT_USER_ID !== 'undefined' && Number(window.POS_CURRENT_USER_ID) > 0) {
-        return 'u_' + String(window.POS_CURRENT_USER_ID);
+        uScope = 'u_' + String(window.POS_CURRENT_USER_ID);
+    } else if (typeof window.POS_CURRENT_USERNAME === 'string' && window.POS_CURRENT_USERNAME.trim() !== '') {
+        uScope = 'u_' + window.POS_CURRENT_USERNAME.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     }
-    if (typeof window.POS_CURRENT_USERNAME === 'string' && window.POS_CURRENT_USERNAME.trim() !== '') {
-        return 'u_' + window.POS_CURRENT_USERNAME.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-    }
-    return 'u_guest';
+    return tScope + '_' + sScope + '_' + uScope;
 }
 
 const PURCHASE_CART_STORAGE_KEY = 'pos_draft_pembelian_' + getPurchaseDraftUserScope();

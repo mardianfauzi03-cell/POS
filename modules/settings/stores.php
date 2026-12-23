@@ -129,6 +129,12 @@ $maxStores = max(1, (int)($licInfo['max_stores'] ?? 1));
                             <label class="form-label small">Alamat</label>
                             <textarea name="address" class="form-control" rows="2"></textarea>
                         </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" name="activate_after_create" value="1" id="activateAfterCreateCheck" checked>
+                            <label class="form-check-label small" for="activateAfterCreateCheck">
+                                Langsung masuk (aktifkan) ke toko baru setelah dibuat
+                            </label>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>

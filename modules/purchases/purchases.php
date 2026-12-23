@@ -930,7 +930,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 <select class="form-control form-control-sm" name="kategori_id" id="kategoriSelectPurchase">
                                     <option value="">-- Pilih Kategori --</option>
                                     <?php
-                                    $res_kat = $conn->query("SELECT id, nama FROM kategori WHERE is_active = 1 ORDER BY nama");
+                                    $res_kat = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = " . (int)getCurrentTenantId() . " AND store_id = " . (int)getCurrentStoreId() . " AND is_active = 1 ORDER BY nama");
                                     if ($res_kat) {
                                         while ($k = $res_kat->fetch_assoc()) {
                                             echo "<option value='" . $k['id'] . "'>" . htmlspecialchars($k['nama']) . "</option>";
@@ -975,7 +975,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                             <option value="liter">liter</option>
                                             <option value="bungkus">bungkus</option>
                                             <?php
-                                            $res_satuan_p = $conn->query("SELECT id, nama_satuan FROM satuan ORDER BY nama_satuan");
+                                            $res_satuan_p = $conn->query("SELECT id, nama_satuan FROM satuan WHERE tenant_id = " . (int)getCurrentTenantId() . " AND store_id = " . (int)getCurrentStoreId() . " ORDER BY nama_satuan");
                                             if ($res_satuan_p) {
                                                 while ($sat = $res_satuan_p->fetch_assoc()) {
                                                     if (!in_array(strtolower($sat['nama_satuan']), ['pcs','kg','gram','liter','bungkus'])) {
@@ -1450,6 +1450,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                 });
             });
         });
+    </script>
+    <script>
+        window.POS_CURRENT_TENANT_ID = <?php echo (int)getCurrentTenantId(); ?>;
+        window.POS_CURRENT_STORE_ID = <?php echo (int)getCurrentStoreId(); ?>;
     </script>
     <script src="../../assets/js/modules/purchases/purchases.js?v=<?php echo time(); ?>"></script>
     <script>

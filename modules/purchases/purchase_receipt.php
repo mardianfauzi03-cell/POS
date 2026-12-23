@@ -91,7 +91,7 @@ $produk_select = $has_nama_produk ? 'COALESCE(p.nama_produk, pr.nama)' : 'pr.nam
 
 $stmt_items = $conn->prepare("SELECT {$produk_select} AS nama_produk, p.jumlah, {$jumlah_konversi_select} AS jumlah_konversi, {$satuan_select} AS satuan_digunakan, p.biaya, p.total_biaya
                               FROM pembelian p
-                              LEFT JOIN produk pr ON p.produk_id = pr.id
+                              LEFT JOIN produk pr ON p.produk_id = pr.id AND pr.tenant_id = p.tenant_id AND pr.store_id = p.store_id
                               WHERE p.nomor_pembelian = ? AND p.tenant_id = ? AND p.store_id = ?
                               ORDER BY p.id ASC");
 $stmt_items->bind_param('sii', $no_sj, $tenantId, $storeId);
@@ -211,10 +211,10 @@ ob_start();
     $biaya_kuli = 0;
     $dp = 0;
     
-    $biaya_query = "SELECT biaya_sopir, biaya_kuli, dp FROM pembelian WHERE nomor_pembelian = ? LIMIT 1";
+    $biaya_query = "SELECT biaya_sopir, biaya_kuli, dp FROM pembelian WHERE nomor_pembelian = ? AND tenant_id = ? AND store_id = ? LIMIT 1";
     $biaya_stmt = $conn->prepare($biaya_query);
     if ($biaya_stmt) {
-        $biaya_stmt->bind_param('s', $no_sj);
+        $biaya_stmt->bind_param('sii', $no_sj, $tenantId, $storeId);
         $biaya_stmt->execute();
         $biaya_result = $biaya_stmt->get_result();
         if ($biaya_row = $biaya_result->fetch_assoc()) {

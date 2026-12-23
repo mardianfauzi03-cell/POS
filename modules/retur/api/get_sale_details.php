@@ -54,11 +54,11 @@ if ($result->num_rows > 0) {
     if ((int)($data['is_bundle'] ?? 0) === 1) {
         $cStmt = $conn->prepare("SELECT bsd.component_product_id, cp.nama, bsd.quantity_per_bundle, bsd.satuan_digunakan, bsd.konversi, bsd.quantity_sold, bsd.returned_qty
                                  FROM bundle_sales_detail bsd
-                                 JOIN produk cp ON cp.id = bsd.component_product_id
-                                 WHERE bsd.nomor_struk = ? AND bsd.bundle_product_id = ?");
+                                 JOIN produk cp ON cp.id = bsd.component_product_id AND cp.tenant_id = bsd.tenant_id AND cp.store_id = bsd.store_id
+                                 WHERE bsd.nomor_struk = ? AND bsd.bundle_product_id = ? AND bsd.tenant_id = ? AND bsd.store_id = ?");
         $comps = [];
         if ($cStmt) {
-            $cStmt->bind_param('si', $data['nomor_struk'], $data['produk_id']);
+            $cStmt->bind_param('siii', $data['nomor_struk'], $data['produk_id'], $tenantId, $storeId);
             $cStmt->execute();
             $cRes = $cStmt->get_result();
             while ($c = $cRes->fetch_assoc()) $comps[] = $c;

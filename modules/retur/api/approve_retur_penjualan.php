@@ -100,7 +100,7 @@ try {
                 tanggal_persetujuan = NOW(),
                 keterangan_persetujuan = ?,
                 updated_at = NOW()
-            WHERE id = ?");
+            WHERE id = ? AND tenant_id = ? AND store_id = ?");
     
     if (!$update_stmt) {
         $conn->rollback();
@@ -108,7 +108,7 @@ try {
         exit;
     }
     
-    $update_stmt->bind_param('sisi', $status, $user_id, $keterangan_persetujuan, $id);
+    $update_stmt->bind_param('sisiii', $status, $user_id, $keterangan_persetujuan, $id, $tenantId, $storeId);
     
     if ($update_stmt->execute()) {
         $update_stmt->close();
@@ -120,11 +120,11 @@ try {
             $username = $_SESSION['username'] ?? 'Admin';
             if ($isBundleRet) {
                 $kompId = !empty($retur['komponen_produk_id']) ? (int)$retur['komponen_produk_id'] : 0;
-                $bsdSql = "SELECT * FROM bundle_sales_detail WHERE nomor_struk = ? AND bundle_product_id = ?"
+                $bsdSql = "SELECT * FROM bundle_sales_detail WHERE nomor_struk = ? AND bundle_product_id = ? AND tenant_id = ? AND store_id = ?"
                         . ($kompId > 0 ? " AND component_product_id = ?" : "") . " FOR UPDATE";
                 $bsdStmt = $conn->prepare($bsdSql);
-                if ($kompId > 0) $bsdStmt->bind_param('sii', $retur['nomor_struk'], $retur['produk_id'], $kompId);
-                else $bsdStmt->bind_param('si', $retur['nomor_struk'], $retur['produk_id']);
+                if ($kompId > 0) $bsdStmt->bind_param('siiii', $retur['nomor_struk'], $retur['produk_id'], $tenantId, $storeId, $kompId);
+                else $bsdStmt->bind_param('siii', $retur['nomor_struk'], $retur['produk_id'], $tenantId, $storeId);
                 $bsdStmt->execute();
                 $bRows = $bsdStmt->get_result()->fetch_all(MYSQLI_ASSOC);
                 $bsdStmt->close();
@@ -135,29 +135,29 @@ try {
                         : ($retQty * (float)$bRow['quantity_per_bundle'] * max(0.001, (float)$bRow['konversi']));
                     $revQty = min((float)$bRow['returned_qty'], $revQty);
                     if ($revQty > 0) {
-                        $upBsd = $conn->prepare("UPDATE bundle_sales_detail SET returned_qty = GREATEST(0, returned_qty - ?) WHERE id = ?");
-                        $upBsd->bind_param('di', $revQty, $bRow['id']);
+                        $upBsd = $conn->prepare("UPDATE bundle_sales_detail SET returned_qty = GREATEST(0, returned_qty - ?) WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                        $upBsd->bind_param('diii', $revQty, $bRow['id'], $tenantId, $storeId);
                         $upBsd->execute();
                         $upBsd->close();
 
                         $revInt = (int)round($revQty);
-                        $upStk = $conn->prepare("UPDATE produk SET stok = GREATEST(0, stok - ?) WHERE id = ?");
-                        $upStk->bind_param('ii', $revInt, $bRow['component_product_id']);
+                        $upStk = $conn->prepare("UPDATE produk SET stok = GREATEST(0, stok - ?) WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                        $upStk->bind_param('iiii', $revInt, $bRow['component_product_id'], $tenantId, $storeId);
                         $upStk->execute();
                         $upStk->close();
 
-                        $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id=" . (int)$bRow['component_product_id'])->fetch_assoc();
+                        $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id=" . (int)$bRow['component_product_id'] . " AND tenant_id = {$tenantId} AND store_id = {$storeId}")->fetch_assoc();
                         logStockMutation($conn, (int)$bRow['component_product_id'], 'penyesuaian_stok', $retur['nomor_retur'], 0, $revQty, (float)($sRes['stok'] ?? 0), $sRes['sat'] ?? 'pcs', "Penolakan retur bundling {$retur['nomor_retur']}", $user_id, $username);
                     }
                 }
             } else {
                 $konv = max(0.001, (float)($retur['konversi_satuan'] ?? 1));
                 $revBase = (int)round($retQty * $konv);
-                $upStk = $conn->prepare("UPDATE produk SET stok = GREATEST(0, stok - ?) WHERE id = ?");
-                $upStk->bind_param('ii', $revBase, $retur['produk_id']);
+                $upStk = $conn->prepare("UPDATE produk SET stok = GREATEST(0, stok - ?) WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                $upStk->bind_param('iiii', $revBase, $retur['produk_id'], $tenantId, $storeId);
                 $upStk->execute();
                 $upStk->close();
-                $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id=" . (int)$retur['produk_id'])->fetch_assoc();
+                $sRes = $conn->query("SELECT stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id=" . (int)$retur['produk_id'] . " AND tenant_id = {$tenantId} AND store_id = {$storeId}")->fetch_assoc();
                 logStockMutation($conn, (int)$retur['produk_id'], 'penyesuaian_stok', $retur['nomor_retur'], 0, (float)$revBase, (float)($sRes['stok'] ?? 0), $sRes['sat'] ?? 'pcs', "Penolakan retur {$retur['nomor_retur']}", $user_id, $username);
             }
         }
