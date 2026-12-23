@@ -9,9 +9,11 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
+enforceWritableLicense($conn, true);
 
 function ensure_po_detail_columns($conn) {
     $table_check = $conn->query("SHOW TABLES LIKE 'po_barang_detail'");

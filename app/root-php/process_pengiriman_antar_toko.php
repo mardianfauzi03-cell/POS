@@ -10,9 +10,11 @@ require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
 
 // Check menu access untuk pengiriman_antar_toko
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
+enforceWritableLicense($conn, true);
 
 function ensure_pengiriman_detail_columns($conn) {
     $table_check = $conn->query("SHOW TABLES LIKE 'pengiriman_antar_toko_detail'");

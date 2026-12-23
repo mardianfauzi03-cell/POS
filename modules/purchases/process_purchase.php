@@ -8,6 +8,9 @@ require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
 require_once __DIR__ . '/../../helpers/expiry_helper.php';
 require_once __DIR__ . '/../../helpers/creator_identity_helper.php';
+require_once __DIR__ . '/../../helpers/license_helper.php';
+
+enforceWritableLicense($conn, true);
 
 ensureTaxBundlePrintSchema($conn);
 ensureExpiryBatchSchema($conn);

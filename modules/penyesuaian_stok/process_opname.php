@@ -2,6 +2,7 @@
 session_start();
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
+require_once __DIR__ . '/../../helpers/license_helper.php';
 
 ini_set('display_errors', 0);
 error_reporting(0);
@@ -14,6 +15,8 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit;
 }
+
+enforceWritableLicense($conn, true);
 
 function ensure_stok_opname_tables($conn) {
     // 1. Ensure columns on stok_opname_detail

@@ -52,7 +52,7 @@ if (!function_exists('verifySignedLicensePayload')) {
 }
 
 if (!function_exists('parseAndValidatePoslicFile')) {
-    function parseAndValidatePoslicFile(string $rawContent, ?string $publicKeyPem = null): array {
+    function parseAndValidatePoslicFile(string $rawContent, ?string $publicKeyPem = null, ?int $expectedTenantId = null): array {
         $outer = json_decode(trim($rawContent), true);
         if (!is_array($outer) || empty($outer['payload']) || empty($outer['signature'])) {
             return ['ok' => false, 'message' => 'Format file lisensi (.poslic) tidak valid.'];
@@ -67,6 +67,10 @@ if (!function_exists('parseAndValidatePoslicFile')) {
         $data = json_decode($payloadStr, true);
         if (!is_array($data) || empty($data['license_uid']) || empty($data['license_key']) || empty($data['license_type'])) {
             return ['ok' => false, 'message' => 'Isi payload lisensi tidak lengkap.'];
+        }
+
+        if ($expectedTenantId !== null && $expectedTenantId > 0 && isset($data['tenant_id']) && (int)$data['tenant_id'] > 0 && (int)$data['tenant_id'] !== $expectedTenantId) {
+            return ['ok' => false, 'message' => 'Lisensi ini diterbitkan untuk pelanggan (tenant) lain.'];
         }
 
         $depType = strtolower((string)($data['deployment_type'] ?? 'offline'));
@@ -95,7 +99,7 @@ if (!function_exists('parseAndValidatePoslicFile')) {
 
 if (!function_exists('activateLicenseForTenant')) {
     function activateLicenseForTenant(mysqli $conn, int $tenantId, string $rawPoslic): array {
-        $parsed = parseAndValidatePoslicFile($rawPoslic);
+        $parsed = parseAndValidatePoslicFile($rawPoslic, null, $tenantId);
         if (!$parsed['ok']) {
             return $parsed;
         }
@@ -123,9 +127,9 @@ if (!function_exists('activateLicenseForTenant')) {
 
         $conn->begin_transaction();
         try {
-            // Cek apakah license_uid sudah ada
-            $chk = $conn->prepare("SELECT id, status FROM licenses WHERE license_uid = ? LIMIT 1");
-            $chk->bind_param("s", $uid);
+            // Cek apakah license_uid sudah ada milik tenant ini
+            $chk = $conn->prepare("SELECT id, status FROM licenses WHERE license_uid = ? AND tenant_id = ? LIMIT 1");
+            $chk->bind_param("si", $uid, $tenantId);
             $chk->execute();
             $existing = $chk->get_result()->fetch_assoc();
             $chk->close();
@@ -216,12 +220,12 @@ if (!function_exists('getCurrentLicenseStatus')) {
     function getCurrentLicenseStatus(mysqli $conn, ?int $tenantId = null): array {
         $tid = $tenantId !== null ? $tenantId : getCurrentTenantId();
         if ($tid <= 0) {
-            return ['status' => 'unlicensed', 'writable' => true, 'message' => 'Belum ada konteks tenant'];
+            return ['status' => 'unlicensed', 'writable' => false, 'message' => 'Konteks tenant tidak valid.'];
         }
 
         $stmt = @$conn->prepare("SELECT l.*, p.name AS plan_name, p.plan_code FROM licenses l LEFT JOIN plans p ON p.id = l.plan_id WHERE l.tenant_id = ? ORDER BY l.id DESC LIMIT 1");
         if (!$stmt) {
-            return ['status' => 'unlicensed', 'writable' => true, 'message' => 'Tabel lisensi belum siap'];
+            return ['status' => 'error', 'writable' => false, 'message' => 'Gagal memverifikasi tabel lisensi.'];
         }
         $stmt->bind_param("i", $tid);
         $stmt->execute();
@@ -231,8 +235,8 @@ if (!function_exists('getCurrentLicenseStatus')) {
         if (!$lic) {
             return [
                 'status' => 'unlicensed',
-                'writable' => true,
-                'message' => 'Belum ada lisensi aktif yang diimpor.',
+                'writable' => false,
+                'message' => 'Lisensi belum diaktivasi. Aplikasi dalam Mode Baca Saja sampai lisensi valid diaktifkan.',
                 'device_fingerprint' => getDeviceFingerprint()
             ];
         }
@@ -244,36 +248,104 @@ if (!function_exists('getCurrentLicenseStatus')) {
             ]);
         }
 
-        // Anti-Rollback Jam (khususnya Offline Subscription)
-        $fp = getDeviceFingerprint();
-        $nowTs = time();
-        $nowStr = date('Y-m-d H:i:s', $nowTs);
-        $stmtAct = @$conn->prepare("SELECT MAX(last_seen_at) AS max_seen FROM license_activations WHERE license_id = ?");
-        if ($stmtAct) {
-            $stmtAct->bind_param("i", $lic['id']);
-            $stmtAct->execute();
-            $maxSeen = $stmtAct->get_result()->fetch_assoc()['max_seen'] ?? null;
-            $stmtAct->close();
-            if ($maxSeen) {
-                $maxSeenTs = strtotime($maxSeen);
-                if ($maxSeenTs !== false && $nowTs < ($maxSeenTs - 300)) {
-                    return array_merge($lic, [
-                        'status' => 'clock_tampered',
-                        'writable' => false,
-                        'message' => 'Terdeteksi perubahan tanggal sistem mundur. Perbaiki jam server untuk melanjutkan transaksi.'
-                    ]);
-                }
-            }
-            $updSeen = @$conn->prepare("UPDATE license_activations SET last_seen_at = GREATEST(last_seen_at, ?) WHERE license_id = ? AND device_fingerprint = ?");
-            if ($updSeen) {
-                $updSeen->bind_param("sis", $nowStr, $lic['id'], $fp);
-                $updSeen->execute();
-                $updSeen->close();
-            }
+        // Re-verifikasi tanda tangan digital ECDSA-SHA256 pada runtime (cegah manipulasi DB)
+        $rawPayload = (string)($lic['signed_payload'] ?? '');
+        $rawSig = (string)($lic['signature'] ?? '');
+        if ($rawPayload === '' || $rawSig === '' || !verifySignedLicensePayload($rawPayload, $rawSig)) {
+            return array_merge($lic, [
+                'status' => 'tampered',
+                'writable' => false,
+                'message' => 'Tanda tangan digital lisensi tidak valid atau data lisensi telah dimanipulasi.'
+            ]);
         }
 
-        if ($lic['license_type'] === 'perpetual') {
+        $signedData = json_decode($rawPayload, true);
+        if (!is_array($signedData)) {
             return array_merge($lic, [
+                'status' => 'tampered',
+                'writable' => false,
+                'message' => 'Payload lisensi rusak.'
+            ]);
+        }
+
+        if (isset($signedData['tenant_id']) && (int)$signedData['tenant_id'] > 0 && (int)$signedData['tenant_id'] !== $tid) {
+            return array_merge($lic, [
+                'status' => 'tampered',
+                'writable' => false,
+                'message' => 'Lisensi tidak sesuai dengan identitas tenant.'
+            ]);
+        }
+
+        $depType = strtolower((string)($signedData['deployment_type'] ?? 'offline'));
+        if ((isOfflineEdition() && $depType !== 'offline') || (isOnlineEdition() && $depType !== 'online')) {
+            return array_merge($lic, [
+                'status' => 'tampered',
+                'writable' => false,
+                'message' => 'Mode deployment lisensi tidak sesuai dengan edisi aplikasi.'
+            ]);
+        }
+
+        $boundFp = trim((string)($signedData['device_fingerprint'] ?? '*'));
+        $fp = getDeviceFingerprint();
+        if ($boundFp !== '' && $boundFp !== '*' && !hash_equals($boundFp, $fp)) {
+            return array_merge($lic, [
+                'status' => 'device_mismatch',
+                'writable' => false,
+                'message' => 'Identitas instalasi perangkat tidak cocok dengan lisensi.'
+            ]);
+        }
+
+        // Anti-Rollback Jam & Validasi Aktivasi Perangkat
+        $nowTs = time();
+        $nowStr = date('Y-m-d H:i:s', $nowTs);
+        $stmtAct = $conn->prepare("SELECT MAX(last_seen_at) AS max_seen FROM license_activations WHERE license_id = ?");
+        if (!$stmtAct) {
+            return array_merge($lic, [
+                'status' => 'error',
+                'writable' => false,
+                'message' => 'Gagal memverifikasi riwayat aktivasi perangkat.'
+            ]);
+        }
+        $stmtAct->bind_param("i", $lic['id']);
+        $stmtAct->execute();
+        $maxSeen = $stmtAct->get_result()->fetch_assoc()['max_seen'] ?? null;
+        $stmtAct->close();
+        if ($maxSeen) {
+            $maxSeenTs = strtotime($maxSeen);
+            if ($maxSeenTs !== false && $nowTs < ($maxSeenTs - 300)) {
+                return array_merge($lic, [
+                    'status' => 'clock_tampered',
+                    'writable' => false,
+                    'message' => 'Terdeteksi perubahan tanggal sistem mundur. Perbaiki jam server untuk melanjutkan transaksi.'
+                ]);
+            }
+        }
+        $updSeen = $conn->prepare("UPDATE license_activations SET last_seen_at = GREATEST(last_seen_at, ?) WHERE license_id = ? AND device_fingerprint = ? AND status = 'active'");
+        if ($updSeen) {
+            $updSeen->bind_param("sis", $nowStr, $lic['id'], $fp);
+            $updSeen->execute();
+            $updSeen->close();
+        }
+
+        // Gunakan nilai dari signed payload (bukan kolom DB yang bisa diubah)
+        $licType = strtolower((string)($signedData['license_type'] ?? 'subscription')) === 'perpetual' ? 'perpetual' : 'subscription';
+        $startsAtStr = (string)($signedData['starts_at'] ?? date('Y-m-d'));
+        $expiresAtStr = $licType === 'perpetual' ? null : (!empty($signedData['expires_at']) ? (string)$signedData['expires_at'] : null);
+        $graceDays = max(0, (int)($signedData['grace_days'] ?? 7));
+
+        $today = strtotime(date('Y-m-d'));
+        $startsTs = strtotime($startsAtStr);
+        if ($startsTs !== false && $today < $startsTs) {
+            return array_merge($lic, [
+                'status' => 'not_started',
+                'writable' => false,
+                'message' => 'Masa aktif lisensi baru dimulai pada ' . $startsAtStr . '.'
+            ]);
+        }
+
+        if ($licType === 'perpetual') {
+            return array_merge($lic, [
+                'license_type' => 'perpetual',
                 'status' => 'active',
                 'writable' => true,
                 'days_remaining' => null,
@@ -282,14 +354,14 @@ if (!function_exists('getCurrentLicenseStatus')) {
         }
 
         // Subscription date evaluation
-        $today = strtotime(date('Y-m-d'));
-        $expTs = !empty($lic['expires_at']) ? strtotime($lic['expires_at']) : $today;
-        $graceDays = max(0, (int)($lic['grace_days'] ?? 7));
+        $expTs = $expiresAtStr ? strtotime($expiresAtStr) : $today;
         $graceEndTs = strtotime('+' . $graceDays . ' days', $expTs);
 
         if ($today <= $expTs) {
             $daysLeft = (int)floor(($expTs - $today) / 86400);
             return array_merge($lic, [
+                'license_type' => 'subscription',
+                'expires_at' => $expiresAtStr,
                 'status' => 'active',
                 'writable' => true,
                 'days_remaining' => $daysLeft,
@@ -300,6 +372,8 @@ if (!function_exists('getCurrentLicenseStatus')) {
         if ($today <= $graceEndTs) {
             $graceLeft = (int)floor(($graceEndTs - $today) / 86400);
             return array_merge($lic, [
+                'license_type' => 'subscription',
+                'expires_at' => $expiresAtStr,
                 'status' => 'grace',
                 'writable' => true,
                 'days_remaining' => 0,
@@ -309,6 +383,8 @@ if (!function_exists('getCurrentLicenseStatus')) {
         }
 
         return array_merge($lic, [
+            'license_type' => 'subscription',
+            'expires_at' => $expiresAtStr,
             'status' => 'expired',
             'writable' => false,
             'days_remaining' => 0,
