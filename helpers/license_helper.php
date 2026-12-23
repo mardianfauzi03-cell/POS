@@ -127,6 +127,21 @@ if (!function_exists('activateLicenseForTenant')) {
 
         $conn->begin_transaction();
         try {
+            // Cek blocklist lisensi yang pernah dicabut / dihapus permanen agar tidak dapat diaktifkan ulang
+            $blkTable = @$conn->query("SHOW TABLES LIKE 'revoked_license_blocklist'");
+            if ($blkTable && $blkTable->num_rows > 0) {
+                $blk = $conn->prepare("SELECT id FROM revoked_license_blocklist WHERE license_uid = ? OR license_key = ? LIMIT 1");
+                if ($blk) {
+                    $blk->bind_param("ss", $uid, $key);
+                    $blk->execute();
+                    $isBlocked = $blk->get_result()->fetch_assoc();
+                    $blk->close();
+                    if ($isBlocked) {
+                        throw new RuntimeException('Lisensi ini telah dicabut atau dihapus permanen oleh Super Admin dan tidak dapat digunakan kembali.');
+                    }
+                }
+            }
+
             // Cek apakah license_uid sudah ada milik tenant ini
             $chk = $conn->prepare("SELECT id, status FROM licenses WHERE license_uid = ? AND tenant_id = ? LIMIT 1");
             $chk->bind_param("si", $uid, $tenantId);
