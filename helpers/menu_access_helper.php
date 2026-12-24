@@ -186,10 +186,20 @@ function getUserAllowedMenuMap($conn, $userId, $role) {
         return array_fill_keys(array_keys($definitions), true);
     }
 
-    // Ambil custom menu access dari database
-    $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? LIMIT 1");
+    // Ambil custom menu access dari database (scoped by tenant)
+    $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+    if ($tid > 0) {
+        $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? AND tenant_id = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param('ii', $userId, $tid);
+        }
+    } else {
+        $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param('i', $userId);
+        }
+    }
     if ($stmt) {
-        $stmt->bind_param('i', $userId);
         if ($stmt->execute()) {
             $result = $stmt->get_result();
             if ($result && $result->num_rows > 0) {
@@ -236,12 +246,27 @@ function saveUserAllowedMenuKeys($conn, $userId, $selectedKeys, $role) {
     $validKeys = array_values(array_unique($validKeys));
     $csv = implode(',', $validKeys);
 
-    $stmt = $conn->prepare("INSERT INTO user_menu_access (user_id, allowed_menu_keys) VALUES (?, ?) ON DUPLICATE KEY UPDATE allowed_menu_keys = VALUES(allowed_menu_keys), updated_at = CURRENT_TIMESTAMP");
+    // Ambil tenant_id dan store_id dari pengguna target (wajib karena tabel user_menu_access tidak punya DEFAULT 1)
+    $uTid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
+    $uSid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1;
+    $uStmt = @$conn->prepare("SELECT tenant_id, COALESCE(NULLIF(default_store_id, 0), NULLIF(store_id, 0), 1) AS sid FROM pengguna WHERE id = ? LIMIT 1");
+    if ($uStmt) {
+        $uStmt->bind_param('i', $userId);
+        $uStmt->execute();
+        $uRow = $uStmt->get_result()->fetch_assoc();
+        $uStmt->close();
+        if ($uRow) {
+            $uTid = (int)$uRow['tenant_id'];
+            $uSid = (int)$uRow['sid'];
+        }
+    }
+
+    $stmt = $conn->prepare("INSERT INTO user_menu_access (tenant_id, store_id, user_id, allowed_menu_keys) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE allowed_menu_keys = VALUES(allowed_menu_keys), updated_at = CURRENT_TIMESTAMP");
     if (!$stmt) {
         return false;
     }
 
-    $stmt->bind_param('is', $userId, $csv);
+    $stmt->bind_param('iiis', $uTid, $uSid, $userId, $csv);
     $ok = $stmt->execute();
     $stmt->close();
 
