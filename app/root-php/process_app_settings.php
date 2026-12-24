@@ -577,6 +577,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $create_table = "
             CREATE TABLE pengaturan (
                 id INT AUTO_INCREMENT PRIMARY KEY,
+                tenant_id INT NOT NULL,
+                store_id INT NOT NULL,
                 nama_toko VARCHAR(255) NOT NULL,
                 alamat_toko TEXT,
                 no_tlp_toko VARCHAR(20),
@@ -605,7 +607,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 nama_printer_kecil VARCHAR(255) DEFAULT '',
                 nama_printer_besar VARCHAR(255) DEFAULT '',
                 dibuat_pada TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                diperbarui_pada TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                diperbarui_pada TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_pengaturan_tenant_store (tenant_id, store_id)
             )
         ";
         if (!$conn->query($create_table)) {
@@ -617,10 +620,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         
-        // Insert default record
-          $insert_default = "INSERT INTO pengaturan (nama_toko, alamat_toko, no_tlp_toko, footer_struk, ukuran_kertas_struk, mode_pembulatan, print_penjualan_size, print_pembeli_size, print_retur_size, print_hutang_size, print_pulang_size, print_laporan_size, printer_struk_type, printer_pembelian_type, printer_laporan_type, printer_retur_type, printer_hutang_type, printer_pulang_type, printer_stok_type, printer_pembelian_report_type, printer_slip_keuangan_type, printer_piutang_type, printer_pengiriman_type, auto_cut_thermal) 
-              VALUES ('PJB PUSAT JAJANAN BOGOR', 'Jl. Veteran III Tapos Citapen . jembatan citapen', '08123456789', 'Terima Kasih Atas Kunjungannya', '58', 'none', '58', '58', '58', 'A4', 'A4', 'A4', 'small', 'small', 'large', 'small', 'large', 'large', 'large', 'large', 'large', 'large', 'large', 0)";
-        $conn->query($insert_default);
+        // Insert default record scoped to active tenant & store (neutral values, no PJB copy)
+        $defTid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+        $defSid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+        if ($defTid > 0 && $defSid > 0) {
+            $insert_default = $conn->prepare("INSERT INTO pengaturan (tenant_id, store_id, nama_toko, alamat_toko, no_tlp_toko, footer_struk, ukuran_kertas_struk, mode_pembulatan, print_penjualan_size, print_pembeli_size, print_retur_size, print_hutang_size, print_pulang_size, print_laporan_size, printer_struk_type, printer_pembelian_type, printer_laporan_type, printer_retur_type, printer_hutang_type, printer_pulang_type, printer_stok_type, printer_pembelian_report_type, printer_slip_keuangan_type, printer_piutang_type, printer_pengiriman_type, auto_cut_thermal) 
+                VALUES (?, ?, 'Toko Baru', '', '', 'Terima Kasih Atas Kunjungannya', '58', 'none', '58', '58', '58', 'A4', 'A4', 'A4', 'small', 'small', 'large', 'small', 'large', 'large', 'large', 'large', 'large', 'large', 'large', 0)");
+            if ($insert_default) {
+                $insert_default->bind_param('ii', $defTid, $defSid);
+                $insert_default->execute();
+                $insert_default->close();
+            }
+        }
     } else {
         // Cek apakah kolom printer ada, jika tidak tambahkan
         $columns_check = $conn->query("SHOW COLUMNS FROM pengaturan LIKE 'print_penjualan_size'");
