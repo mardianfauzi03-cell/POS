@@ -17,11 +17,10 @@ if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
 }
 enforceMenuAccess($conn, 'customer_levels');
 require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
-$tenantId = requireValidTenantContext($isAjax ?? false);
-$storeId = getCurrentStoreId();
-
-$isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
+$isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
           (isset($_POST['is_ajax']) && $_POST['is_ajax'] === '1');
+$tenantId = requireValidTenantContext($isAjax);
+$storeId = getCurrentStoreId();
 
 function respondResult($success, $message, $isAjax) {
     if ($isAjax) {
@@ -213,8 +212,12 @@ if ($action === 'delete') {
     if ($custCount > 0) {
         // Reassign pelanggan ke default level
         $defLevel = $conn->query("SELECT id FROM level_pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_default_umum = 1 LIMIT 1")->fetch_assoc();
-        $reassignId = (int)($defLevel['id'] ?? 1);
-        $conn->query("UPDATE pelanggan SET level_id = $reassignId WHERE level_id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
+        $reassignId = isset($defLevel['id']) ? (int)$defLevel['id'] : null;
+        if ($reassignId !== null && $reassignId > 0) {
+            $conn->query("UPDATE pelanggan SET level_id = $reassignId WHERE level_id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
+        } else {
+            $conn->query("UPDATE pelanggan SET level_id = NULL WHERE level_id = $id AND tenant_id = {$tenantId} AND store_id = {$storeId}");
+        }
     }
 
     // Hapus aturan harga bertingkat yang terkait dengan level ini

@@ -84,8 +84,22 @@ if ($action === 'create_store') {
         $switchedMsg = '';
         if (!empty($_POST['activate_after_create'])) {
             if (switchActiveStore($conn, $newStoreId)) {
-                $switchedMsg = ' Toko aktif sesi ini otomatis berpindah ke toko baru.';
+                $switchedMsg = " Toko aktif sesi ini otomatis berpindah ke '$storeName'.";
             }
+        } else {
+            $curActiveName = trim((string)($_SESSION['active_store_name'] ?? ''));
+            if ($curActiveName === '') {
+                $curSid = (int)getCurrentStoreId();
+                $stCur = $conn->prepare("SELECT store_name FROM stores WHERE id = ? AND tenant_id = ? LIMIT 1");
+                if ($stCur) {
+                    $stCur->bind_param("ii", $curSid, $tenantId);
+                    $stCur->execute();
+                    $rCur = $stCur->get_result()->fetch_assoc();
+                    $curActiveName = (string)($rCur['store_name'] ?? ('#' . $curSid));
+                    $stCur->close();
+                }
+            }
+            $switchedMsg = " Anda saat ini masih mengelola toko '$curActiveName'. Klik 'Aktifkan Toko Ini' pada '$storeName' jika ingin masuk ke toko baru.";
         }
         $_SESSION['alert'] = ['type' => 'success', 'message' => "Toko baru '$storeName' berhasil dibuat dengan data operasional kosong.$switchedMsg"];
     } catch (Throwable $e) {

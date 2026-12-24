@@ -16,6 +16,19 @@ require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
 $tenantId = requireValidTenantContext(false);
 $storeId = getCurrentStoreId();
 
+// Ambil nama toko aktif untuk indikator yang jelas di halaman Smart Pricing
+$activeStoreName = trim((string)($_SESSION['active_store_name'] ?? ''));
+if ($activeStoreName === '') {
+    $stNameStmt = $conn->prepare("SELECT store_name FROM stores WHERE id = ? AND tenant_id = ? LIMIT 1");
+    if ($stNameStmt) {
+        $stNameStmt->bind_param("ii", $storeId, $tenantId);
+        $stNameStmt->execute();
+        $stNameRow = $stNameStmt->get_result()->fetch_assoc();
+        $activeStoreName = trim((string)($stNameRow['store_name'] ?? 'Toko'));
+        $stNameStmt->close();
+    }
+}
+
 // Ambil semua kategori aktif
 $categories = [];
 $catRes = $conn->query("SELECT id, nama FROM kategori WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1 ORDER BY nama ASC");
@@ -44,7 +57,7 @@ $prodSql = "
            COALESCE(k.nama, 'Tanpa Kategori') as kategori_nama,
            COUNT(hb.id) as total_rules
     FROM produk p
-    LEFT JOIN kategori k ON p.kategori_id = k.id
+    LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id
     LEFT JOIN harga_bertingkat hb ON hb.produk_id = p.id AND hb.tenant_id = p.tenant_id AND hb.store_id = p.store_id AND hb.is_active = 1
     WHERE p.tenant_id = {$tenantId} AND p.store_id = {$storeId} AND p.is_active = 1
 ";
@@ -80,7 +93,7 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Harga Bertingkat (Smart Pricing) - POS Toko Beras</title>
+    <title>Harga Bertingkat (Smart Pricing) - <?php echo htmlspecialchars($activeStoreName); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">
@@ -100,7 +113,10 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
             <button class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
                 <i class="fas fa-bars"></i>
             </button>
-            <h2>Smart Pricing — Harga Bertingkat</h2>
+            <div>
+                <h2 class="mb-0">Smart Pricing — Harga Bertingkat</h2>
+                <small class="text-primary fw-semibold"><i class="fas fa-store me-1"></i>Sedang mengelola toko: <?php echo htmlspecialchars($activeStoreName); ?></small>
+            </div>
             <div class="top-info d-none d-md-block">
                 <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? ''); ?>!</span>
             </div>
@@ -503,7 +519,7 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
     <script src="../../assets/js/common.js"></script>
     <script>
         let currentProductId = <?php echo $selectedProductId; ?>;
-        let currentLevelId = <?php echo !empty($levels) ? (int)$levels[0]['id'] : 1; ?>;
+        let currentLevelId = <?php echo !empty($levels) ? (int)$levels[0]['id'] : 0; ?>;
         let currentProductData = null;
         let currentLevels = <?php echo json_encode($levels); ?>;
         let currentTiers = [];

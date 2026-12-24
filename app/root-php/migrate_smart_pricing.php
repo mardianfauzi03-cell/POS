@@ -33,10 +33,12 @@ function runSmartPricingMigration($conn) {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
         $conn->query($createLevelSql);
 
-        // Seed initial customer levels if empty
+        // Seed initial customer levels ONLY for store (1,1) if completely empty & offline/fresh DB
         $checkLevelCount = $conn->query("SELECT COUNT(*) as count FROM level_pelanggan");
         $count = $checkLevelCount ? (int)$checkLevelCount->fetch_assoc()['count'] : 0;
         if ($count === 0) {
+            $seedTid = 1;
+            $seedSid = 1;
             $initialLevels = [
                 ['ECERAN', 'Eceran', 'Pelanggan retail / eceran umum', 1, 1, 1, 1],
                 ['RESELLER', 'Reseller', 'Mitra pengecer / reseller', 2, 0, 0, 1],
@@ -44,12 +46,14 @@ function runSmartPricingMigration($conn) {
                 ['GROSIR_BESAR', 'Grosir Besar', 'Pelanggan kulakan partai besar', 4, 0, 0, 1],
                 ['DISTRIBUTOR', 'Distributor', 'Distributor utama / agen wilayah', 5, 0, 0, 1],
             ];
-            $stmt = $conn->prepare("INSERT INTO level_pelanggan (kode, nama, deskripsi, urutan, is_default_umum, is_default_baru, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            foreach ($initialLevels as $lvl) {
-                $stmt->bind_param("sssiiii", $lvl[0], $lvl[1], $lvl[2], $lvl[3], $lvl[4], $lvl[5], $lvl[6]);
-                $stmt->execute();
+            $stmt = $conn->prepare("INSERT INTO level_pelanggan (tenant_id, store_id, kode, nama, deskripsi, urutan, is_default_umum, is_default_baru, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if ($stmt) {
+                foreach ($initialLevels as $lvl) {
+                    $stmt->bind_param("iisssiiii", $seedTid, $seedSid, $lvl[0], $lvl[1], $lvl[2], $lvl[3], $lvl[4], $lvl[5], $lvl[6]);
+                    $stmt->execute();
+                }
+                $stmt->close();
             }
-            $stmt->close();
         }
     } catch (Exception $e) {
         error_log("Error creating level_pelanggan table: " . $e->getMessage());
@@ -62,12 +66,11 @@ function runSmartPricingMigration($conn) {
             $conn->query("ALTER TABLE pelanggan ADD COLUMN level_id INT NULL DEFAULT NULL AFTER nama");
             $conn->query("ALTER TABLE pelanggan ADD INDEX idx_pelanggan_level (level_id)");
 
-            // Tetapkan pelanggan lama ke level default baru (atau default umum)
-            $defLevelRes = $conn->query("SELECT id FROM level_pelanggan WHERE is_default_baru = 1 LIMIT 1");
-            if ($defLevelRes && $defLevelRes->num_rows > 0) {
-                $defaultId = (int)$defLevelRes->fetch_assoc()['id'];
-                $conn->query("UPDATE pelanggan SET level_id = $defaultId WHERE level_id IS NULL OR level_id = 0");
-            }
+            // Tetapkan pelanggan lama ke level default baru milik tenant & store yang sama (TIDAK lintas toko)
+            $conn->query("UPDATE pelanggan p
+                          JOIN level_pelanggan lp ON lp.tenant_id = p.tenant_id AND lp.store_id = p.store_id AND lp.is_default_baru = 1
+                          SET p.level_id = lp.id
+                          WHERE p.level_id IS NULL OR p.level_id = 0");
         }
     } catch (Exception $e) {
         error_log("Error adding level_id to pelanggan: " . $e->getMessage());
@@ -77,6 +80,8 @@ function runSmartPricingMigration($conn) {
     try {
         $createHargaSql = "CREATE TABLE IF NOT EXISTS harga_bertingkat (
             id INT AUTO_INCREMENT PRIMARY KEY,
+            tenant_id INT NOT NULL,
+            store_id INT NOT NULL,
             produk_id INT NOT NULL,
             satuan_id INT NULL DEFAULT NULL,
             level_id INT NOT NULL,

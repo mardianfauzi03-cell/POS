@@ -53,6 +53,10 @@ try {
                 echo json_encode(['success' => false, 'message' => 'Produk tidak valid']);
                 exit;
             }
+            if (!$ensureStoreOwnership('produk', $productId)) {
+                echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan pada toko aktif']);
+                exit;
+            }
 
             // Ambil info produk
             $product = getProductBasePrice($conn, $productId, $satuanId);
@@ -73,7 +77,7 @@ try {
                 SELECT hb.*, lp.nama as nama_level, lp.kode as kode_level, s.nama_satuan
                 FROM harga_bertingkat hb
                 JOIN level_pelanggan lp ON hb.level_id = lp.id AND lp.tenant_id = hb.tenant_id AND lp.store_id = hb.store_id
-                LEFT JOIN satuan s ON hb.satuan_id = s.id
+                LEFT JOIN satuan s ON hb.satuan_id = s.id AND s.tenant_id = hb.tenant_id AND s.store_id = hb.store_id
                 WHERE hb.produk_id = $productId AND hb.tenant_id = {$tenantId} AND hb.store_id = {$storeId}
             ";
             if ($levelId) {
@@ -126,6 +130,10 @@ try {
                 exit;
             }
 
+            if (!$ensureStoreOwnership('produk', $productId)) {
+                echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan pada toko aktif']);
+                exit;
+            }
             if (!$ensureStoreOwnership('level_pelanggan', $levelId)) {
                 echo json_encode(['success' => false, 'message' => 'Level pelanggan tidak ditemukan pada toko aktif']);
                 exit;
@@ -226,6 +234,10 @@ try {
                 exit;
             }
 
+            if (!$ensureStoreOwnership('produk', $productId)) {
+                echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan pada toko aktif.']);
+                exit;
+            }
             if (!$ensureStoreOwnership('level_pelanggan', $levelId)) {
                 echo json_encode(['success' => false, 'message' => 'Level pelanggan tidak ditemukan pada toko aktif.']);
                 exit;
@@ -508,7 +520,7 @@ try {
                 exit;
             }
 
-            $sourceTiersRes = $conn->query("SELECT * FROM harga_bertingkat WHERE produk_id = $sourceProductId AND tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1");
+            $sourceTiersRes = $conn->query("SELECT hb.* FROM harga_bertingkat hb JOIN level_pelanggan lp ON lp.id = hb.level_id AND lp.tenant_id = hb.tenant_id AND lp.store_id = hb.store_id WHERE hb.produk_id = $sourceProductId AND hb.tenant_id = {$tenantId} AND hb.store_id = {$storeId} AND hb.is_active = 1 AND lp.is_active = 1");
             $sourceTiers = [];
             while ($row = $sourceTiersRes->fetch_assoc()) {
                 $sourceTiers[] = $row;
