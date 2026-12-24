@@ -268,13 +268,25 @@ while ($row = $result_produk->fetch_assoc()) {
         document.getElementById('createOpnameForm').addEventListener('submit', function(e) {
             e.preventDefault();
             
-            if (document.querySelectorAll('.produk-checkbox:checked').length === 0) {
+            const checkedBoxes = document.querySelectorAll('.produk-checkbox:checked');
+            if (checkedBoxes.length === 0) {
                 alert('Pilih minimal 1 produk!');
                 return;
             }
 
+            const selectedIds = Array.from(checkedBoxes).map(cb => parseInt(cb.value, 10)).filter(id => id > 0);
             const formData = new FormData(this);
-            formData.append('action', 'create');
+            // Kirim sebagai 1 field JSON agar tidak terpotong batas max_input_vars PHP saat memilih ribuan produk
+            formData.delete('produk_ids[]');
+            formData.set('action', 'create');
+            formData.set('produk_ids_json', JSON.stringify(selectedIds));
+
+            const submitBtn = this.querySelector('button[type="submit"]');
+            const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan (' + selectedIds.length + ' produk)...';
+            }
 
             fetch('process_opname.php', {
                 method: 'POST',
@@ -285,10 +297,18 @@ while ($row = $result_produk->fetch_assoc()) {
                 if (data.success) {
                     window.location.href = 'detail_opname.php?id=' + data.opname_id;
                 } else {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = origBtnHtml;
+                    }
                     alert('Error: ' + (data.message || 'Gagal membuat opname'));
                 }
             })
             .catch(error => {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = origBtnHtml;
+                }
                 console.error('Error:', error);
                 alert('Error: ' + error.message);
             });

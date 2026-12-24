@@ -81,7 +81,16 @@ ensure_stok_opname_tables($conn);
 if ($action === 'create') {
     $tanggal_opname = $_POST['tanggal_opname'] ?? date('Y-m-d');
     $keterangan = $_POST['keterangan'] ?? '';
-    $produk_ids = $_POST['produk_ids'] ?? [];
+    $produk_ids = [];
+    if (!empty($_POST['produk_ids_json'])) {
+        $decodedIds = json_decode((string)$_POST['produk_ids_json'], true);
+        if (is_array($decodedIds)) {
+            $produk_ids = $decodedIds;
+        }
+    } elseif (!empty($_POST['produk_ids']) && is_array($_POST['produk_ids'])) {
+        $produk_ids = $_POST['produk_ids'];
+    }
+    $produk_ids = array_values(array_unique(array_filter(array_map('intval', $produk_ids), fn($id) => $id > 0)));
 
     if (empty($produk_ids)) {
         if (ob_get_length()) ob_clean();
@@ -91,27 +100,39 @@ if ($action === 'create') {
 
     // Generate nomor opname
     $nomor = 'OPN' . date('YmdHis');
-    
-    // Insert main record
-    $sql = "INSERT INTO stok_opname (tenant_id, store_id, nomor_opname, tanggal_opname, status, keterangan, dibuat_oleh)
-            VALUES (?, ?, ?, ?, 'draft', ?, ?)";
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param("iisssi", $tenantId, $storeId, $nomor, $tanggal_opname, $keterangan, $pengguna_id);
-    
-    if ($stmt->execute()) {
+
+    $conn->begin_transaction();
+    try {
+        // Insert main record
+        $sql = "INSERT INTO stok_opname (tenant_id, store_id, nomor_opname, tanggal_opname, status, keterangan, dibuat_oleh)
+                VALUES (?, ?, ?, ?, 'draft', ?, ?)";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            throw new Exception($conn->error);
+        }
+        $stmt->bind_param("iisssi", $tenantId, $storeId, $nomor, $tanggal_opname, $keterangan, $pengguna_id);
+        if (!$stmt->execute()) {
+            throw new Exception($stmt->error);
+        }
         $opname_id = $conn->insert_id;
-        
-        // Insert detail records
+        $stmt->close();
+
+        // Insert detail records in one transaction for fast bulk creation
         $sql_detail = "INSERT INTO stok_opname_detail (tenant_id, store_id, opname_id, produk_id, nama_produk, stok_sistem)
                        SELECT ?, ?, ?, id, nama, stok FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt_detail = $conn->prepare($sql_detail);
-        
+        if (!$stmt_detail) {
+            throw new Exception($conn->error);
+        }
+
         foreach ($produk_ids as $produk_id) {
-            $produk_id = intval($produk_id);
             $stmt_detail->bind_param("iiiiii", $tenantId, $storeId, $opname_id, $produk_id, $tenantId, $storeId);
             $stmt_detail->execute();
         }
-        
+        $stmt_detail->close();
+
+        $conn->commit();
+
         if (ob_get_length()) ob_clean();
         echo json_encode([
             'success' => true,
@@ -120,9 +141,10 @@ if ($action === 'create') {
             'nomor_opname' => $nomor
         ]);
         exit;
-    } else {
+    } catch (Throwable $e) {
+        $conn->rollback();
         if (ob_get_length()) ob_clean();
-        echo json_encode(['success' => false, 'message' => 'Error: ' . $conn->error]);
+        echo json_encode(['success' => false, 'message' => 'Error: ' . $e->getMessage()]);
         exit;
     }
 }
