@@ -66,7 +66,7 @@ $action = $_POST['action'] ?? ($_GET['action'] ?? 'save');
 
 // Enforce store ownership on any incoming opname_id / id
 $incomingOpnameId = intval($_POST['opname_id'] ?? ($_GET['opname_id'] ?? ($_POST['id'] ?? ($_GET['id'] ?? 0))));
-if ($incomingOpnameId > 0 && in_array($action, ['approve', 'delete', 'remove_product', 'scan', 'add_product', 'get_scan_logs', 'update_detail', 'update', 'save_detail', 'accumulate_stok', 'quick_add_product'], true)) {
+if ($incomingOpnameId > 0 && in_array($action, ['list_details', 'approve', 'delete', 'remove_product', 'scan', 'add_product', 'get_scan_logs', 'update_detail', 'update', 'save_detail', 'accumulate_stok', 'quick_add_product'], true)) {
     if (!verifyRecordOwnership($conn, 'stok_opname', $incomingOpnameId, true)) {
         if (ob_get_length()) ob_clean();
         echo json_encode(['success' => false, 'message' => 'Akses ditolak: Data opname bukan milik toko aktif.']);
@@ -932,6 +932,148 @@ if ($action === 'get_scan_history') {
     echo json_encode([
         'success' => true,
         'logs' => $logs
+    ]);
+    exit;
+}
+
+// ==========================================
+// ACTION: list_details (Server-Side Pagination & Search agar tetap cepat untuk ribuan produk)
+// ==========================================
+if ($action === 'list_details') {
+    $opname_id = intval($_GET['opname_id'] ?? ($_POST['opname_id'] ?? 0));
+    $page = max(1, intval($_GET['page'] ?? 1));
+    $per_page = max(10, min(100, intval($_GET['per_page'] ?? 25)));
+    $q = trim((string)($_GET['q'] ?? ''));
+    $status_filter = trim((string)($_GET['status'] ?? 'all'));
+
+    if ($opname_id <= 0) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'ID opname tidak valid']);
+        exit;
+    }
+
+    // 1. Summary aggregate query (cepat, 1 query)
+    $sumStmt = $conn->prepare("SELECT
+            COUNT(*) AS total_all,
+            SUM(CASE WHEN sod.stok_fisik IS NULL THEN 1 ELSE 0 END) AS belum_input,
+            SUM(CASE WHEN sod.stok_fisik IS NOT NULL AND sod.selisih != 0 THEN 1 ELSE 0 END) AS ada_selisih,
+            COALESCE(SUM(CASE WHEN sod.stok_fisik IS NOT NULL THEN sod.selisih * COALESCE(p.harga_beli, 0) ELSE 0 END), 0) AS total_selisih_rp
+        FROM stok_opname_detail sod
+        LEFT JOIN produk p ON sod.produk_id = p.id
+        WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?");
+    $summary = ['total_all' => 0, 'belum_input' => 0, 'ada_selisih' => 0, 'total_selisih_rp' => 0.0];
+    if ($sumStmt) {
+        $sumStmt->bind_param("iii", $opname_id, $tenantId, $storeId);
+        $sumStmt->execute();
+        $sr = $sumStmt->get_result()->fetch_assoc();
+        if ($sr) {
+            $summary = [
+                'total_all' => (int)($sr['total_all'] ?? 0),
+                'belum_input' => (int)($sr['belum_input'] ?? 0),
+                'ada_selisih' => (int)($sr['ada_selisih'] ?? 0),
+                'total_selisih_rp' => (float)($sr['total_selisih_rp'] ?? 0),
+            ];
+        }
+        $sumStmt->close();
+    }
+
+    // 2. Build filtered WHERE
+    $where = ["sod.opname_id = ?", "sod.tenant_id = ?", "sod.store_id = ?"];
+    $types = "iii";
+    $params = [$opname_id, $tenantId, $storeId];
+
+    if ($q !== '') {
+        $like = '%' . $q . '%';
+        $where[] = "(p.nama LIKE ? OR p.kode LIKE ? OR p.kode_bar LIKE ?)";
+        $types .= "sss";
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+    }
+
+    if ($status_filter === 'unfilled') {
+        $where[] = "sod.stok_fisik IS NULL";
+    } elseif ($status_filter === 'diff') {
+        $where[] = "sod.stok_fisik IS NOT NULL AND sod.selisih != 0";
+    } elseif ($status_filter === 'filled') {
+        $where[] = "sod.stok_fisik IS NOT NULL";
+    }
+
+    $whereSql = implode(' AND ', $where);
+
+    // 3. Count matching rows
+    $cntSql = "SELECT COUNT(*) AS total FROM stok_opname_detail sod LEFT JOIN produk p ON sod.produk_id = p.id WHERE {$whereSql}";
+    $cntStmt = $conn->prepare($cntSql);
+    $cntStmt->bind_param($types, ...$params);
+    $cntStmt->execute();
+    $total = (int)($cntStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $cntStmt->close();
+
+    $totalPages = max(1, (int)ceil($total / $per_page));
+    if ($page > $totalPages) {
+        $page = $totalPages;
+    }
+    $offset = ($page - 1) * $per_page;
+
+    // 4. Fetch ONLY current page rows (25 rows)
+    $listSql = "SELECT sod.id, sod.opname_id, sod.produk_id, sod.stok_sistem, sod.stok_fisik, sod.selisih, sod.keterangan,
+                       COALESCE(NULLIF(p.nama, ''), sod.nama_produk, '-') AS nama,
+                       COALESCE(p.kode, '-') AS kode,
+                       COALESCE(p.kode_bar, '') AS kode_bar,
+                       COALESCE(p.satuan_default, 'pcs') AS satuan_default,
+                       COALESCE(p.harga_beli, 0) AS harga_beli,
+                       COALESCE(sl.log_count, 0) AS log_count
+                FROM stok_opname_detail sod
+                LEFT JOIN produk p ON sod.produk_id = p.id
+                LEFT JOIN (
+                    SELECT opname_detail_id, COUNT(*) AS log_count
+                    FROM stok_opname_scan_log
+                    WHERE opname_id = ?
+                    GROUP BY opname_detail_id
+                ) sl ON sl.opname_detail_id = sod.id
+                WHERE {$whereSql}
+                ORDER BY nama ASC
+                LIMIT ? OFFSET ?";
+    $listTypes = "i" . $types . "ii";
+    $listParams = array_merge([$opname_id], $params, [$per_page, $offset]);
+    $listStmt = $conn->prepare($listSql);
+    $listStmt->bind_param($listTypes, ...$listParams);
+    $listStmt->execute();
+    $res = $listStmt->get_result();
+
+    $items = [];
+    while ($r = $res->fetch_assoc()) {
+        $items[] = [
+            'id' => (int)$r['id'],
+            'opname_id' => (int)$r['opname_id'],
+            'produk_id' => (int)$r['produk_id'],
+            'nama' => (string)$r['nama'],
+            'kode' => (string)$r['kode'],
+            'kode_bar' => (string)$r['kode_bar'],
+            'satuan_default' => (string)$r['satuan_default'],
+            'harga_beli' => (float)$r['harga_beli'],
+            'stok_sistem' => (int)$r['stok_sistem'],
+            'stok_fisik' => $r['stok_fisik'] !== null ? (int)$r['stok_fisik'] : null,
+            'selisih' => (int)($r['selisih'] ?? 0),
+            'keterangan' => ($r['keterangan'] === 'Input langsung tabel' ? '' : (string)($r['keterangan'] ?? '')),
+            'log_count' => (int)$r['log_count'],
+        ];
+    }
+    $listStmt->close();
+
+    if (ob_get_length()) ob_clean();
+    echo json_encode([
+        'success' => true,
+        'items' => $items,
+        'pagination' => [
+            'page' => $page,
+            'per_page' => $per_page,
+            'total' => $total,
+            'total_pages' => $totalPages,
+            'from' => $total > 0 ? ($offset + 1) : 0,
+            'to' => min($offset + $per_page, $total),
+        ],
+        'summary' => $summary,
     ]);
     exit;
 }

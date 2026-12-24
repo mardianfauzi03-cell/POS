@@ -69,8 +69,35 @@ if (!$log_table_check || $log_table_check->num_rows === 0) {
 // Bersihkan keterangan dummy "Input langsung tabel" dari database agar kolom keterangan selalu bersih
 $conn->query("UPDATE stok_opname_detail SET keterangan = '' WHERE opname_id = {$opname_id} AND keterangan = 'Input langsung tabel'");
 
-// Get detail data (single grouped JOIN instead of 3,800+ correlated subqueries)
-$sql_detail = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli,
+// 1. Summary aggregate query (1 query cepat tanpa memuat ribuan baris ke PHP)
+$sumStmt = $conn->prepare("SELECT
+        COUNT(*) AS total_all,
+        SUM(CASE WHEN sod.stok_fisik IS NULL THEN 1 ELSE 0 END) AS belum_input,
+        SUM(CASE WHEN sod.stok_fisik IS NOT NULL AND sod.selisih != 0 THEN 1 ELSE 0 END) AS ada_selisih,
+        COALESCE(SUM(CASE WHEN sod.stok_fisik IS NOT NULL THEN sod.selisih * COALESCE(p.harga_beli, 0) ELSE 0 END), 0) AS total_selisih_rp
+    FROM stok_opname_detail sod
+    LEFT JOIN produk p ON sod.produk_id = p.id
+    WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?");
+$total_all_items = 0;
+$produk_belum_input = 0;
+$total_selisih = 0;
+$total_selisih_rupiah = 0.0;
+if ($sumStmt) {
+    $sumStmt->bind_param("iii", $opname_id, $tenantId, $storeId);
+    $sumStmt->execute();
+    $sr = $sumStmt->get_result()->fetch_assoc();
+    if ($sr) {
+        $total_all_items = (int)($sr['total_all'] ?? 0);
+        $produk_belum_input = (int)($sr['belum_input'] ?? 0);
+        $total_selisih = (int)($sr['ada_selisih'] ?? 0);
+        $total_selisih_rupiah = (float)($sr['total_selisih_rp'] ?? 0);
+    }
+    $sumStmt->close();
+}
+
+// 2. Muat HANYA 25 baris pertama di HTML awal agar render instan dan scan kamera tidak lag
+$initial_per_page = 25;
+$sql_detail = "SELECT sod.*, COALESCE(NULLIF(p.nama, ''), sod.nama_produk, '-') AS nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli,
                       COALESCE(sl.log_count, 0) AS log_count
                FROM stok_opname_detail sod
                LEFT JOIN produk p ON sod.produk_id = p.id
@@ -80,43 +107,19 @@ $sql_detail = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.har
                    WHERE opname_id = ?
                    GROUP BY opname_detail_id
                ) sl ON sl.opname_detail_id = sod.id
-               WHERE sod.opname_id = ?
-               ORDER BY p.nama";
+               WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?
+               ORDER BY nama ASC
+               LIMIT ?";
 $stmt_detail = $conn->prepare($sql_detail);
-$stmt_detail->bind_param("ii", $opname_id, $opname_id);
+$stmt_detail->bind_param("iiiii", $opname_id, $opname_id, $tenantId, $storeId, $initial_per_page);
 $stmt_detail->execute();
 $result_detail = $stmt_detail->get_result();
 
 $detail_list = [];
-$total_selisih = 0;
-$produk_belum_input = 0;
-$total_selisih_rupiah = 0;
-$selisih_items = [];
-
 while ($row = $result_detail->fetch_assoc()) {
     $detail_list[] = $row;
-
-    $selisih_qty = intval($row['selisih'] ?? 0);
-    $harga_modal = floatval($row['harga_beli'] ?? 0);
-    $nominal_selisih = $selisih_qty * $harga_modal;
-
-    if ($row['stok_fisik'] === null) {
-        $produk_belum_input++;
-    }
-
-    if ($row['selisih'] != 0) {
-        $total_selisih++;
-        $selisih_items[] = [
-            'nama' => $row['nama'] ?? '-',
-            'kode' => $row['kode'] ?? '-',
-            'selisih' => $selisih_qty,
-            'nominal' => $nominal_selisih
-        ];
-    }
-
-    $total_selisih_rupiah += $nominal_selisih;
 }
-
+$stmt_detail->close();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -510,7 +513,7 @@ while ($row = $result_detail->fetch_assoc()) {
                             </p>
                             <p class="mb-0 text-muted">
                                 <strong>Progress:</strong> 
-                                <?php echo count($detail_list) - $produk_belum_input; ?> / <?php echo count($detail_list); ?> produk
+                                <?php echo $total_all_items - $produk_belum_input; ?> / <?php echo $total_all_items; ?> produk
                             </p>
                         </div>
                     </div>
@@ -522,7 +525,7 @@ while ($row = $result_detail->fetch_assoc()) {
                 <div class="col-6 col-md-3">
                     <div class="card text-center">
                         <div class="card-body">
-                            <h5><?php echo count($detail_list); ?></h5>
+                            <h5><?php echo $total_all_items; ?></h5>
                             <p class="text-muted mb-0">Total Produk</p>
                         </div>
                     </div>
@@ -555,28 +558,28 @@ while ($row = $result_detail->fetch_assoc()) {
                 </div>
             </div>
 
-            <!-- Barcode Scanner & Search Bar Toolbar -->
-            <div class="card mb-3 no-print border-success border-2 shadow-sm">
+            <!-- Barcode Scanner & Search Bar Toolbar (Gaya Menu Produk: Cari & Scan Cepat) -->
+            <div class="card mb-3 no-print border-primary border-opacity-25 shadow-sm">
                 <div class="card-body p-3">
                     <div class="row g-2 align-items-center">
                         <div class="col-md-7 col-lg-8">
                             <div class="input-group">
-                                <button class="btn btn-success px-3 fw-bold d-flex align-items-center gap-2" type="button" id="btnScanOpname" title="Buka Kamera Scan Barcode">
-                                    <i class="fas fa-camera fa-lg"></i>
-                                    <span>Scan Barcode</span>
+                                <input type="text" class="form-control" id="opnameBarcodeInput" placeholder="Cari kode, barcode, atau nama barang..." autocomplete="off">
+                                <button class="btn btn-outline-primary btn-barcode-scan fw-semibold d-flex align-items-center gap-2" type="button" id="btnScanOpname" title="Scan Barcode Kamera HP">
+                                    <i class="fas fa-camera"></i>
+                                    <span class="d-none d-sm-inline">Scan</span>
                                 </button>
-                                <input type="text" class="form-control" id="opnameBarcodeInput" placeholder="Scan barcode / ketik nama / kode barang..." autocomplete="off">
                                 <button class="btn btn-outline-secondary" type="button" id="btnClearBarcode" title="Hapus pencarian">
                                     <i class="fas fa-times"></i>
                                 </button>
                             </div>
                             <small class="text-muted mt-1 d-block">
-                                <i class="fas fa-info-circle text-success"></i> Scan barcode dengan kamera HP atau alat barcode scanner gun. Inputan fisik akan otomatis diakumulasikan antar petugas/rak.
+                                <i class="fas fa-info-circle text-primary"></i> Klik nama produk untuk input/detail SO, atau scan barcode untuk langsung masuk ke input stok fisik.
                             </small>
                         </div>
                         <div class="col-md-5 col-lg-4 text-md-end d-flex gap-2 justify-content-md-end flex-wrap">
                             <select id="opnameFilterStatus" class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0">
-                                <option value="all">Semua Produk (<?php echo count($detail_list); ?>)</option>
+                                <option value="all">Semua Produk (<?php echo $total_all_items; ?>)</option>
                                 <option value="unfilled">Belum Diisi (<?php echo $produk_belum_input; ?>)</option>
                                 <option value="diff">Ada Selisih (<?php echo $total_selisih; ?>)</option>
                                 <option value="filled">Sudah Diisi</option>
@@ -593,7 +596,7 @@ while ($row = $result_detail->fetch_assoc()) {
             <div class="card">
                 <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h5 class="mb-0">Daftar Hitung Stok Fisik</h5>
-                    <span class="badge bg-secondary" id="tableFilteredCount"><?php echo count($detail_list); ?> produk ditampilkan</span>
+                    <span class="badge bg-secondary" id="tableFilteredCount">Menampilkan <?php echo count($detail_list); ?> dari <?php echo $total_all_items; ?> produk</span>
                 </div>
                 <div class="table-responsive opname-table-wrapper">
                     <table class="table table-hover mb-0 mobile-opname-table" id="opnameTable">
@@ -1812,6 +1815,7 @@ while ($row = $result_detail->fetch_assoc()) {
                     if (input) {
                         input.focus();
                         input.select();
+                        setTimeout(() => { input.focus(); input.select(); }, 120);
                     }
                 });
                 modalInputEl.addEventListener('hidden.bs.modal', function() {
@@ -1880,13 +1884,13 @@ while ($row = $result_detail->fetch_assoc()) {
                     }
                 });
 
-                // Live table filtering as user types
+                // Live server-side search as user types (hanya fetch 25 baris, tetap instan untuk 3800+ produk)
                 inputBarcode.addEventListener('input', function() {
                     clearTimeout(searchDebounceTimer);
                     searchDebounceTimer = setTimeout(() => {
                         opnameCurrentPage = 1;
-                        filterOpnameTable();
-                    }, 220);
+                        loadOpnamePage(1);
+                    }, 260);
                 });
 
                 // Auto-select text saat barcode input mendapat fokus
@@ -1930,12 +1934,34 @@ while ($row = $result_detail->fetch_assoc()) {
             if (filterSelect) {
                 filterSelect.addEventListener('change', () => {
                     opnameCurrentPage = 1;
-                    filterOpnameTable();
+                    loadOpnamePage(1);
                 });
             }
 
-            // Terapkan pagination awal agar browser tidak merender ribuan baris sekaligus
-            filterOpnameTable();
+            // Klik item produk pada tabel untuk membuka detail & input SO
+            const tbodyEl = document.getElementById('opnameTableBody');
+            if (tbodyEl) {
+                tbodyEl.addEventListener('click', function(e) {
+                    const firstCell = e.target.closest('td:first-child');
+                    if (!firstCell) return;
+                    const row = firstCell.closest('tr.product-row');
+                    if (!row) return;
+                    const did = parseInt(row.getAttribute('data-detail-id') || '0', 10);
+                    if (did > 0) {
+                        openInputModalByDetailId(did);
+                    }
+                });
+            }
+
+            // Inisialisasi bar pagination awal dari total server
+            updateOpnamePaginationBar({
+                page: 1,
+                per_page: OPNAME_PAGE_SIZE,
+                total: <?php echo (int)$total_all_items; ?>,
+                total_pages: <?php echo max(1, (int)ceil($total_all_items / 25)); ?>,
+                from: <?php echo $total_all_items > 0 ? 1 : 0; ?>,
+                to: <?php echo min(25, (int)$total_all_items); ?>
+            });
         });
 
         // ==========================================
@@ -2535,118 +2561,172 @@ while ($row = $result_detail->fetch_assoc()) {
         }
 
         // ==========================================
-        // TABLE FILTERING, SEARCH & PAGINATION (50 baris/halaman agar tetap ringan untuk ribuan produk)
+        // SERVER-SIDE SEARCH & PAGINATION (25 baris/halaman — 0ms lag untuk ribuan produk)
         // ==========================================
-        const OPNAME_PAGE_SIZE = 50;
+        const OPNAME_PAGE_SIZE = 25;
         let opnameCurrentPage = 1;
+        let opnameFetchController = null;
 
         function changeOpnamePage(delta) {
-            opnameCurrentPage = Math.max(1, opnameCurrentPage + delta);
-            filterOpnameTable();
+            const next = Math.max(1, opnameCurrentPage + delta);
+            loadOpnamePage(next);
         }
 
         function filterOpnameTable() {
-            const query = (document.getElementById('opnameBarcodeInput')?.value || '').toLowerCase().trim();
-            const filterStatus = document.getElementById('opnameFilterStatus')?.value || 'all';
-            const rows = document.querySelectorAll('#opnameTableBody tr.product-row');
-            const matchedRows = [];
+            loadOpnamePage(opnameCurrentPage);
+        }
 
-            rows.forEach(row => {
-                const nama = row.getAttribute('data-nama') || '';
-                const kode = row.getAttribute('data-kode') || '';
-                const barcode = (row.getAttribute('data-barcode') || '').toLowerCase();
-                const stokFisik = row.getAttribute('data-stok-fisik');
-                const stokSistem = parseInt(row.getAttribute('data-stok-sistem')) || 0;
-
-                const matchText = !query || nama.includes(query) || kode.includes(query) || barcode.includes(query);
-
-                let matchStatus = true;
-                const isFilled = stokFisik !== '' && stokFisik !== null;
-                const fisikVal = isFilled ? parseInt(stokFisik) : null;
-                const hasDiff = isFilled && fisikVal !== stokSistem;
-
-                if (filterStatus === 'unfilled') {
-                    matchStatus = !isFilled;
-                } else if (filterStatus === 'diff') {
-                    matchStatus = hasDiff;
-                } else if (filterStatus === 'filled') {
-                    matchStatus = isFilled;
-                }
-
-                if (matchText && matchStatus) {
-                    matchedRows.push(row);
-                } else if (row.style.display !== 'none') {
-                    row.style.display = 'none';
-                }
-            });
-
-            const totalMatched = matchedRows.length;
-            const totalPages = Math.max(1, Math.ceil(totalMatched / OPNAME_PAGE_SIZE));
-            if (opnameCurrentPage > totalPages) opnameCurrentPage = totalPages;
-            const startIdx = (opnameCurrentPage - 1) * OPNAME_PAGE_SIZE;
-            const endIdx = startIdx + OPNAME_PAGE_SIZE;
-
-            matchedRows.forEach((row, idx) => {
-                const shouldShow = (idx >= startIdx && idx < endIdx);
-                const targetDisplay = shouldShow ? '' : 'none';
-                if (row.style.display !== targetDisplay) {
-                    row.style.display = targetDisplay;
-                }
-            });
-
-            const countBadge = document.getElementById('tableFilteredCount');
-            if (countBadge) {
-                countBadge.textContent = `${totalMatched} produk cocok`;
-            }
-
+        function updateOpnamePaginationBar(pag) {
             const pagBar = document.getElementById('opnamePaginationBar');
             const pageInfo = document.getElementById('opnamePageInfo');
             const btnPrev = document.getElementById('btnOpnamePrev');
             const btnNext = document.getElementById('btnOpnameNext');
-            if (pagBar) {
-                if (totalMatched > OPNAME_PAGE_SIZE) {
-                    pagBar.style.removeProperty('display');
-                    if (pageInfo) {
-                        pageInfo.textContent = `Menampilkan ${startIdx + 1}–${Math.min(endIdx, totalMatched)} dari ${totalMatched} produk (Hal ${opnameCurrentPage}/${totalPages})`;
-                    }
-                    if (btnPrev) btnPrev.disabled = (opnameCurrentPage <= 1);
-                    if (btnNext) btnNext.disabled = (opnameCurrentPage >= totalPages);
-                } else {
-                    pagBar.style.setProperty('display', 'none', 'important');
+            const countBadge = document.getElementById('tableFilteredCount');
+            if (countBadge) {
+                countBadge.textContent = `Menampilkan ${pag.from}–${pag.to} dari ${pag.total} produk`;
+            }
+            if (!pagBar) return;
+            if (pag.total > pag.per_page) {
+                pagBar.style.removeProperty('display');
+                if (pageInfo) {
+                    pageInfo.textContent = `Menampilkan ${pag.from}–${pag.to} dari ${pag.total} produk (Hal ${pag.page}/${pag.total_pages})`;
                 }
+                if (btnPrev) btnPrev.disabled = (pag.page <= 1);
+                if (btnNext) btnNext.disabled = (pag.page >= pag.total_pages);
+            } else {
+                pagBar.style.setProperty('display', 'none', 'important');
             }
         }
 
-        // ==========================================
-        // RECALCULATE SUMMARY CARDS (DYNAMIC DOM)
-        // ==========================================
-        function updateSummaryCards() {
-            const rows = document.querySelectorAll('#opnameTableBody tr.product-row');
-            let totalProduk = rows.length;
-            let belumInput = 0;
-            let adaSelisih = 0;
-            let totalSelisihRp = 0;
+        function buildOpnameRowElement(item) {
+            const tr = document.createElement('tr');
+            tr.id = 'row-detail-' + item.id;
+            tr.className = 'product-row';
+            tr.setAttribute('data-detail-id', item.id);
+            tr.setAttribute('data-produk-id', item.produk_id);
+            tr.setAttribute('data-nama', String(item.nama || '').toLowerCase());
+            tr.setAttribute('data-kode', String(item.kode || '').toLowerCase());
+            tr.setAttribute('data-barcode', item.kode_bar || '');
+            tr.setAttribute('data-stok-sistem', item.stok_sistem);
+            tr.setAttribute('data-stok-fisik', item.stok_fisik !== null ? item.stok_fisik : '');
+            tr.setAttribute('data-harga-beli', item.harga_beli || 0);
+            tr.setAttribute('data-satuan', item.satuan_default || 'pcs');
 
-            rows.forEach(row => {
-                const stokFisikAttr = row.getAttribute('data-stok-fisik');
-                const stokSistem = parseInt(row.getAttribute('data-stok-sistem')) || 0;
-                const hargaBeli = parseFloat(row.getAttribute('data-harga-beli')) || 0;
+            const hasFisik = item.stok_fisik !== null && item.stok_fisik !== undefined;
+            const selisih = parseInt(item.selisih || 0, 10);
+            const nominal = selisih * parseFloat(item.harga_beli || 0);
+            const logCnt = parseInt(item.log_count || 0, 10);
 
-                if (stokFisikAttr === '' || stokFisikAttr === null) {
-                    belumInput++;
+            let selisihHtml = '<span class="text-muted">-</span>';
+            if (hasFisik) {
+                const badgeCls = selisih > 0 ? 'bg-success' : (selisih < 0 ? 'bg-danger' : 'bg-secondary');
+                const sign = selisih > 0 ? '+' : '';
+                selisihHtml = `<span class="badge ${badgeCls}">${sign}${selisih}</span>`;
+            }
+
+            let nominalHtml = '<span class="text-muted">Rp 0</span>';
+            if (hasFisik && selisih !== 0) {
+                const nomCls = nominal >= 0 ? 'nominal-plus' : 'nominal-minus';
+                const signN = nominal >= 0 ? '+' : '-';
+                nominalHtml = `<span class="nominal-amount ${nomCls}">${signN}Rp ${Math.abs(Math.round(nominal)).toLocaleString('id-ID')}</span>`;
+            }
+
+            tr.innerHTML = `
+                <td data-label="Produk" style="cursor:pointer;" title="Klik untuk melihat detail & input stok fisik">
+                    <strong class="text-primary">${escapeHtml(item.nama)}</strong><br>
+                    <small class="text-muted">${escapeHtml(item.kode)}</small>
+                    ${item.kode_bar ? `<span class="badge bg-light text-dark border ms-1"><i class="fas fa-barcode"></i> ${escapeHtml(item.kode_bar)}</span>` : ''}
+                </td>
+                <td class="text-center" data-label="Stok Sistem">
+                    <span class="badge bg-info" title="Stok menurut sistem">${item.stok_sistem}</span>
+                </td>
+                <td data-label="Stok Fisik">
+                    <div class="stok-input-wrapper">
+                        <span class="total-stok-badge badge ${hasFisik ? 'bg-primary' : 'bg-light text-muted border'}"
+                              id="badge-total-${item.id}"
+                              onclick="openInputModalByDetailId(${item.id})"
+                              title="Total fisik saat ini (Klik untuk rincian / koreksi)">
+                            ${hasFisik ? item.stok_fisik : '-'}
+                        </span>
+                        <input type="number" class="form-control form-control-sm input-stok-tambah"
+                               data-detail-id="${item.id}" placeholder="+ Qty" min="1" autocomplete="off"
+                               title="Ketik angka untuk menambah fisik, tekan Enter">
+                        <button type="button" class="btn btn-sm btn-outline-success btn-scan-item"
+                                onclick="openInputModalByDetailId(${item.id})" title="Input Fisik & Akumulasi">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-info btn-scan-history ${logCnt === 0 ? 'd-none' : ''}"
+                                id="btn-log-${item.id}"
+                                onclick="showScanHistoryModal(${item.id})" title="Lihat riwayat inputan multi-user">
+                            <i class="fas fa-history"></i> <span class="badge bg-info p-1 log-counter">${logCnt}</span>
+                        </button>
+                    </div>
+                </td>
+                <td class="text-center cell-selisih" data-label="Selisih">${selisihHtml}</td>
+                <td class="text-end cell-nominal" data-label="Nilai Selisih">${nominalHtml}</td>
+                <td data-label="Keterangan">
+                    <input type="text" class="form-control form-control-sm cell-keterangan" placeholder="Catatan..."
+                           value="${escapeHtml(item.keterangan || '')}"
+                           onchange="updateKeterangan(${item.id}, ${item.opname_id}, this.value, this)">
+                </td>
+                <td class="no-print-col text-center" data-label="Aksi">
+                    <button class="btn btn-sm btn-outline-danger" onclick="removeDetailItem(this)" title="Hapus item dari opname">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            `;
+            return tr;
+        }
+
+        function loadOpnamePage(page) {
+            opnameCurrentPage = Math.max(1, parseInt(page, 10) || 1);
+            const query = (document.getElementById('opnameBarcodeInput')?.value || '').trim();
+            const filterStatus = document.getElementById('opnameFilterStatus')?.value || 'all';
+            const tbody = document.getElementById('opnameTableBody');
+            if (!tbody) return;
+
+            if (opnameFetchController) {
+                opnameFetchController.abort();
+            }
+            opnameFetchController = new AbortController();
+
+            const url = `process_opname.php?action=list_details&opname_id=${currentOpnameId}&page=${opnameCurrentPage}&per_page=${OPNAME_PAGE_SIZE}&q=${encodeURIComponent(query)}&status=${encodeURIComponent(filterStatus)}`;
+            fetch(url, { signal: opnameFetchController.signal })
+            .then(r => r.json())
+            .then(data => {
+                if (!data || !data.success) return;
+                tbody.innerHTML = '';
+                const items = data.items || [];
+                if (items.length === 0) {
+                    const emptyTr = document.createElement('tr');
+                    emptyTr.innerHTML = '<td colspan="7" class="text-center py-4 text-muted">Tidak ada produk yang cocok dengan pencarian/filter.</td>';
+                    tbody.appendChild(emptyTr);
                 } else {
-                    const fisik = parseInt(stokFisikAttr);
-                    const selisih = fisik - stokSistem;
-                    if (selisih !== 0) {
-                        adaSelisih++;
-                        totalSelisihRp += (selisih * hargaBeli);
-                    }
+                    const frag = document.createDocumentFragment();
+                    items.forEach(item => frag.appendChild(buildOpnameRowElement(item)));
+                    tbody.appendChild(frag);
+                }
+                if (data.pagination) {
+                    updateOpnamePaginationBar(data.pagination);
+                }
+                if (data.summary) {
+                    applyServerSummaryToCards(data.summary);
+                }
+            })
+            .catch(err => {
+                if (err.name !== 'AbortError') {
+                    console.error('loadOpnamePage error:', err);
                 }
             });
+        }
 
+        function applyServerSummaryToCards(sum) {
+            const totalProduk = parseInt(sum.total_all || 0, 10);
+            const belumInput = parseInt(sum.belum_input || 0, 10);
+            const adaSelisih = parseInt(sum.ada_selisih || 0, 10);
+            const totalSelisihRp = parseFloat(sum.total_selisih_rp || 0);
             produkBelumInput = belumInput;
 
-            // Update filter dropdown counters
             const filterSelect = document.getElementById('opnameFilterStatus');
             if (filterSelect) {
                 const optAll = filterSelect.querySelector('option[value="all"]');
@@ -2657,44 +2737,37 @@ while ($row = $result_detail->fetch_assoc()) {
                 if (optDiff) optDiff.textContent = `Ada Selisih (${adaSelisih})`;
             }
 
-            // Update stats cards in DOM
             const summaryCards = document.querySelectorAll('.summary-cards .card');
             if (summaryCards.length >= 4) {
-                // Card 1: Total
                 const h1 = summaryCards[0].querySelector('h5');
                 if (h1) h1.textContent = totalProduk;
-
-                // Card 2: Belum diisi
                 const h2 = summaryCards[1].querySelector('h5');
                 if (h2) h2.textContent = belumInput;
-
-                // Card 3: Ada selisih
                 const h3 = summaryCards[2].querySelector('h5');
                 if (h3) h3.textContent = adaSelisih;
-
-                // Card 4: Total rupiah
                 const h4 = summaryCards[3].querySelector('h5');
                 if (h4) {
-                    const sign = totalSelisihRp >= 0 ? '+' : '-';
+                    h4.textContent = `${totalSelisihRp >= 0 ? '+' : '-'}Rp ${Math.abs(Math.round(totalSelisihRp)).toLocaleString('id-ID')}`;
                     h4.className = totalSelisihRp >= 0 ? 'text-success' : 'text-danger';
-                    h4.textContent = `${sign}Rp ${Math.abs(totalSelisihRp).toLocaleString('id-ID')}`;
                 }
             }
-
-            // Update Total Selisih Value di bawah
-            const totalValEl = document.querySelector('.total-selisih-value');
-            if (totalValEl) {
-                const sign = totalSelisihRp >= 0 ? '+' : '-';
-                totalValEl.className = 'total-selisih-value ' + (totalSelisihRp >= 0 ? 'text-success' : 'text-danger');
-                totalValEl.textContent = `${sign}Rp ${Math.abs(totalSelisihRp).toLocaleString('id-ID')}`;
+            const bigSummary = document.querySelector('.total-selisih-value');
+            if (bigSummary) {
+                bigSummary.textContent = `${totalSelisihRp >= 0 ? '+' : '-'}Rp ${Math.abs(Math.round(totalSelisihRp)).toLocaleString('id-ID')}`;
+                bigSummary.className = 'total-selisih-value ' + (totalSelisihRp >= 0 ? 'text-success' : 'text-danger');
             }
+        }
 
-            // Update Approve Button disabled state
+        // ==========================================
+        // RECALCULATE SUMMARY CARDS (AMBIL RINGKASAN AKURAT DARI SERVER)
+        // ==========================================
+        function updateSummaryCards() {
+            loadOpnamePage(opnameCurrentPage);
             const approveBtn = document.getElementById('approveBtn');
             if (approveBtn) {
-                if (belumInput > 0) {
+                if (produkBelumInput > 0) {
                     approveBtn.disabled = true;
-                    approveBtn.title = `Lengkapi semua input terlebih dahulu (${belumInput} produk belum diisi)`;
+                    approveBtn.title = `Lengkapi semua input terlebih dahulu (${produkBelumInput} produk belum diisi)`;
                 } else {
                     approveBtn.disabled = false;
                     approveBtn.title = 'Klik untuk menyetujui opname';
