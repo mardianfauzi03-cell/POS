@@ -64,24 +64,87 @@ $deviceFp = getDeviceFingerprint();
             <?php endif; ?>
 
             <div class="row g-3">
-                <div class="col-md-6">
-                    <div class="card h-100">
+                <div class="col-12 col-lg-6">
+                    <div class="card h-100 shadow-sm">
                         <div class="card-header bg-light fw-bold">Informasi Lisensi Saat Ini</div>
-                        <div class="card-body">
-                            <table class="table table-sm table-borderless mb-0">
-                                <tr><th width="40%">Status</th><td><span class="badge bg-<?php echo ($licenseInfo['status'] === 'active') ? 'success' : (($licenseInfo['status'] === 'grace') ? 'warning text-dark' : (($licenseInfo['status'] === 'unlicensed') ? 'secondary' : 'danger')); ?>"><?php echo strtoupper((string)$licenseInfo['status']); ?></span></td></tr>
-                                <tr><th>Keterangan</th><td><?php echo htmlspecialchars((string)($licenseInfo['message'] ?? '-')); ?></td></tr>
-                                <tr><th>License Key</th><td><code><?php echo htmlspecialchars((string)($licenseInfo['license_key'] ?? 'Belum diaktivasi')); ?></code></td></tr>
-                                <tr><th>Jenis Lisensi</th><td><?php echo ($licenseInfo['license_type'] ?? '') === 'perpetual' ? 'Sekali Beli (Permanen)' : (($licenseInfo['license_type'] ?? '') === 'subscription' ? 'Berlangganan' : '-'); ?></td></tr>
-                                <tr><th>Paket</th><td><?php echo htmlspecialchars((string)($licenseInfo['plan_name'] ?? '-')); ?></td></tr>
-                                <tr><th>Berlaku Sampai</th><td><?php echo !empty($licenseInfo['expires_at']) ? htmlspecialchars($licenseInfo['expires_at']) : (($licenseInfo['license_type'] ?? '') === 'perpetual' ? 'Permanen (Tanpa Batas Waktu)' : '-'); ?></td></tr>
-                                <tr><th>Device ID Instalasi</th><td><code class="small user-select-all"><?php echo htmlspecialchars($deviceFp); ?></code></td></tr>
-                            </table>
+                        <div class="card-body p-3">
+                            <style>
+                                .lic-info-list .lic-row {
+                                    display: flex;
+                                    flex-wrap: wrap;
+                                    gap: 0.25rem 0.75rem;
+                                    padding: 0.5rem 0;
+                                    border-bottom: 1px solid #f1f5f9;
+                                }
+                                .lic-info-list .lic-row:last-child { border-bottom: 0; }
+                                .lic-info-list .lic-label {
+                                    flex: 0 0 155px;
+                                    font-weight: 600;
+                                    font-size: 0.85rem;
+                                    color: #475569;
+                                }
+                                .lic-info-list .lic-val {
+                                    flex: 1 1 180px;
+                                    min-width: 0;
+                                    font-size: 0.88rem;
+                                    overflow-wrap: anywhere;
+                                    word-break: break-word;
+                                }
+                                .lic-device-code {
+                                    display: block;
+                                    background: #f8fafc;
+                                    border: 1px solid #e2e8f0;
+                                    border-radius: 6px;
+                                    padding: 0.4rem 0.55rem;
+                                    font-size: 0.76rem;
+                                    word-break: break-all;
+                                    overflow-wrap: anywhere;
+                                }
+                                @media (max-width: 575.98px) {
+                                    .lic-info-list .lic-label { flex: 0 0 100%; font-size: 0.78rem; }
+                                    .lic-info-list .lic-val { flex: 0 0 100%; }
+                                }
+                            </style>
+                            <div class="lic-info-list">
+                                <div class="lic-row">
+                                    <div class="lic-label">Status</div>
+                                    <div class="lic-val"><span class="badge bg-<?php echo ($licenseInfo['status'] === 'active') ? 'success' : (($licenseInfo['status'] === 'grace') ? 'warning text-dark' : (($licenseInfo['status'] === 'unlicensed') ? 'secondary' : 'danger')); ?>"><?php echo strtoupper((string)$licenseInfo['status']); ?></span></div>
+                                </div>
+                                <div class="lic-row">
+                                    <div class="lic-label">Keterangan</div>
+                                    <div class="lic-val"><?php echo htmlspecialchars((string)($licenseInfo['message'] ?? '-')); ?></div>
+                                </div>
+                                <div class="lic-row">
+                                    <div class="lic-label">License Key</div>
+                                    <div class="lic-val"><code style="word-break:break-all;"><?php echo htmlspecialchars((string)($licenseInfo['license_key'] ?? 'Belum diaktivasi')); ?></code></div>
+                                </div>
+                                <div class="lic-row">
+                                    <div class="lic-label">Jenis Lisensi</div>
+                                    <div class="lic-val"><?php echo ($licenseInfo['license_type'] ?? '') === 'perpetual' ? 'Sekali Beli (Permanen)' : (($licenseInfo['license_type'] ?? '') === 'subscription' ? 'Berlangganan (Bulanan / Tahunan)' : '-'); ?></div>
+                                </div>
+                                <div class="lic-row">
+                                    <div class="lic-label">Paket</div>
+                                    <div class="lic-val"><?php echo htmlspecialchars((string)($licenseInfo['plan_name'] ?? '-')); ?></div>
+                                </div>
+                                <div class="lic-row">
+                                    <div class="lic-label">Berlaku Sampai</div>
+                                    <div class="lic-val"><?php echo !empty($licenseInfo['expires_at']) ? htmlspecialchars($licenseInfo['expires_at']) : (($licenseInfo['license_type'] ?? '') === 'perpetual' ? 'Permanen (Tanpa Batas Waktu)' : '-'); ?></div>
+                                </div>
+                                <div class="lic-row">
+                                    <div class="lic-label">Device ID Instalasi</div>
+                                    <div class="lic-val">
+                                        <code class="lic-device-code user-select-all" id="deviceIdCodeText"><?php echo htmlspecialchars($deviceFp); ?></code>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm mt-1 py-0 px-2" style="font-size:0.75rem;" onclick="navigator.clipboard?.writeText(document.getElementById('deviceIdCodeText').textContent)">
+                                            <i class="far fa-copy me-1"></i>Salin Device ID
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-md-6">
+                <div class="col-12 col-lg-6">
                     <div class="card h-100">
                         <div class="card-header bg-light fw-bold">Aktivasi / Perpanjangan Offline (.poslic)</div>
                         <div class="card-body">

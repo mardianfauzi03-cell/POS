@@ -316,29 +316,30 @@ while ($q && $r = $q->fetch_assoc()) {
                                     <div class="col-12 col-sm-6">
                                         <label class="form-label small fw-semibold">Jenis Lisensi</label>
                                         <select name="license_type" class="form-select form-select-sm">
-                                            <option value="subscription">Subscription</option>
-                                            <option value="perpetual">Perpetual</option>
+                                            <option value="subscription">Berlangganan (Bulanan / Tahunan)</option>
+                                            <option value="perpetual">Sekali Beli (Permanen)</option>
                                         </select>
                                     </div>
                                     <div class="col-12 col-sm-6">
                                         <label class="form-label small fw-semibold">Paket</label>
-                                        <select name="plan_id" class="form-select form-select-sm">
+                                        <select name="plan_id" id="issuePlanSelect" class="form-select form-select-sm" onchange="saUpdatePlanNote()">
                                             <?php foreach ($plans as $pl): ?>
-                                                <option value="<?php echo (int)$pl['id']; ?>"><?php echo htmlspecialchars($pl['name']); ?></option>
+                                                <option value="<?php echo (int)$pl['id']; ?>" data-code="<?php echo htmlspecialchars(strtolower((string)$pl['plan_code'])); ?>"><?php echo htmlspecialchars($pl['name']); ?></option>
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
                                 </div>
-                                <div class="row g-2">
+                                <div class="row g-2 mb-2">
                                     <div class="col-6">
                                         <label class="form-label small fw-semibold">Max Perangkat</label>
-                                        <input type="number" name="max_devices" class="form-control form-control-sm" value="2" min="1">
+                                        <input type="number" name="max_devices" id="issueMaxDevices" class="form-control form-control-sm" value="2" min="1">
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small fw-semibold">Max Toko/Cabang</label>
-                                        <input type="number" name="max_stores" class="form-control form-control-sm" value="1" min="1">
+                                        <input type="number" name="max_stores" id="issueMaxStores" class="form-control form-control-sm" value="1" min="1">
                                     </div>
                                 </div>
+                                <div id="saPlanInfoBox" class="alert alert-light border small mb-0 py-2 px-2" style="font-size:0.76rem;line-height:1.35;"></div>
                             </div>
                         </div>
                         <div class="col-12 col-lg-4">
@@ -690,6 +691,20 @@ while ($q && $r = $q->fetch_assoc()) {
 
     <script>
         window.SA_CSRF_TOKEN = <?php echo json_encode(getCsrfToken()); ?>;
+        function saUpdatePlanNote() {
+            const sel = document.getElementById('issuePlanSelect');
+            const box = document.getElementById('saPlanInfoBox');
+            if (!sel || !box) return;
+            const code = (sel.options[sel.selectedIndex]?.getAttribute('data-code') || 'basic').toLowerCase();
+            const notes = {
+                basic: '<strong>Basic (1 Toko, 2 Perangkat):</strong> Kasir penjualan, produk, kategori, piutang, laporan penjualan, &amp; pengaturan dasar.',
+                standard: '<strong>Standard (1 Toko, 5 Perangkat):</strong> Semua fitur Basic + Multi Satuan, Barcode, Pembelian, Supplier, Pengeluaran, Shift, Setoran Kas, Laporan Stok/Pembelian, &amp; User.',
+                premium: '<strong>Premium (5 Toko, 20 Perangkat):</strong> <u>Semua fitur aktif</u> termasuk Smart Pricing, Paket Bundling, PO Barang, Pengiriman Antar Toko, Retur, Stok Opname, Import/Export Excel, &amp; Multi-Cabang.',
+                custom: '<strong>Custom (10 Toko, 50 Perangkat):</strong> <u>Semua fitur aktif</u> dengan kapasitas besar &amp; dapat disesuaikan per fitur di menu <em>Atur Fitur</em>.'
+            };
+            box.innerHTML = (notes[code] || notes.basic) + '<div class="text-muted mt-1">* Jika menu <em>Atur Fitur</em> sudah dicentang manual, checklist tersebut menggantikan bawaan paket.</div>';
+        }
+        document.addEventListener('DOMContentLoaded', saUpdatePlanNote);
     </script>
     <script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="assets/superadmin.js?v=<?php echo time(); ?>"></script>
