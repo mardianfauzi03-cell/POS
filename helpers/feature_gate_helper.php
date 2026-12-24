@@ -50,12 +50,41 @@ if (!function_exists('getPlatformFeatureDefinitions')) {
     }
 }
 
+if (!function_exists('resolveCanonicalFeatureKey')) {
+    function resolveCanonicalFeatureKey(string $featureKey): string {
+        $key = strtolower(trim($featureKey));
+        $aliases = [
+            'pengiriman_antar_toko' => 'pengiriman',
+            'stock_adjustment'      => 'penyesuaian_stok',
+            'activity_log'          => 'log_aktivitas',
+        ];
+        return $aliases[$key] ?? $key;
+    }
+}
+
+if (!function_exists('clearTenantFeatureCache')) {
+    function clearTenantFeatureCache(?int $tenantId = null): void {
+        if (!isset($GLOBALS['__pos_tenant_features_cache']) || !is_array($GLOBALS['__pos_tenant_features_cache'])) {
+            $GLOBALS['__pos_tenant_features_cache'] = [];
+        }
+        if ($tenantId === null) {
+            $GLOBALS['__pos_tenant_features_cache'] = [];
+        } else {
+            unset($GLOBALS['__pos_tenant_features_cache'][$tenantId]);
+        }
+    }
+}
+
 if (!function_exists('getTenantEnabledFeatures')) {
     function getTenantEnabledFeatures(mysqli $conn, ?int $tenantId = null): array {
-        static $cache = [];
+        if (!isset($GLOBALS['__pos_tenant_features_cache']) || !is_array($GLOBALS['__pos_tenant_features_cache'])) {
+            $GLOBALS['__pos_tenant_features_cache'] = [];
+        }
         $tid = $tenantId !== null ? $tenantId : (function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1);
         if ($tid <= 0) return [];
-        if (isset($cache[$tid])) return $cache[$tid];
+        if (isset($GLOBALS['__pos_tenant_features_cache'][$tid])) {
+            return $GLOBALS['__pos_tenant_features_cache'][$tid];
+        }
 
         $defs = getPlatformFeatureDefinitions();
 
@@ -66,13 +95,14 @@ if (!function_exists('getTenantEnabledFeatures')) {
             if ($stmt->execute()) {
                 $res = $stmt->get_result();
                 if ($res && $res->num_rows > 0) {
-                    $map = [];
+                    $map = array_fill_keys(array_keys($defs), false);
                     while ($row = $res->fetch_assoc()) {
-                        $map[(string)$row['feature_key']] = ((int)$row['is_enabled'] === 1);
+                        $fk = resolveCanonicalFeatureKey((string)$row['feature_key']);
+                        $map[$fk] = ((int)$row['is_enabled'] === 1);
                     }
                     $stmt->close();
-                    $cache[$tid] = $map;
-                    return $cache[$tid];
+                    $GLOBALS['__pos_tenant_features_cache'][$tid] = $map;
+                    return $GLOBALS['__pos_tenant_features_cache'][$tid];
                 }
             }
             $stmt->close();
@@ -89,16 +119,19 @@ if (!function_exists('getTenantEnabledFeatures')) {
                     if (is_array($decoded)) {
                         if (in_array('*', $decoded, true)) {
                             $stmtLic->close();
-                            $cache[$tid] = array_fill_keys(array_keys($defs), true);
-                            return $cache[$tid];
+                            $GLOBALS['__pos_tenant_features_cache'][$tid] = array_fill_keys(array_keys($defs), true);
+                            return $GLOBALS['__pos_tenant_features_cache'][$tid];
                         }
                         $map = array_fill_keys(array_keys($defs), false);
                         foreach ($decoded as $fk) {
-                            $map[(string)$fk] = true;
+                            $canon = resolveCanonicalFeatureKey((string)$fk);
+                            if (array_key_exists($canon, $map)) {
+                                $map[$canon] = true;
+                            }
                         }
                         $stmtLic->close();
-                        $cache[$tid] = $map;
-                        return $cache[$tid];
+                        $GLOBALS['__pos_tenant_features_cache'][$tid] = $map;
+                        return $GLOBALS['__pos_tenant_features_cache'][$tid];
                     }
                 }
             }
@@ -106,35 +139,58 @@ if (!function_exists('getTenantEnabledFeatures')) {
         }
 
         // 3. Default backward-compatible (belum ada pembatasan paket)
-        $cache[$tid] = array_fill_keys(array_keys($defs), true);
-        return $cache[$tid];
+        $GLOBALS['__pos_tenant_features_cache'][$tid] = array_fill_keys(array_keys($defs), true);
+        return $GLOBALS['__pos_tenant_features_cache'][$tid];
     }
 }
 
 if (!function_exists('hasTenantFeature')) {
     function hasTenantFeature(mysqli $conn, string $featureKey, ?int $tenantId = null): bool {
+        $canon = resolveCanonicalFeatureKey($featureKey);
+        if ($canon === '') return false;
         $map = getTenantEnabledFeatures($conn, $tenantId);
         if (empty($map)) return false;
-        if (!array_key_exists($featureKey, $map)) {
-            return true;
+        if (!array_key_exists($canon, $map)) {
+            return false;
         }
-        return !empty($map[$featureKey]);
+        return !empty($map[$canon]);
     }
 }
 
 if (!function_exists('enforceTenantFeature')) {
     function enforceTenantFeature(mysqli $conn, string $featureKey, bool $isAjax = false): void {
         if (!hasTenantFeature($conn, $featureKey)) {
-            http_response_code(403);
-            if ($isAjax) {
+            $isAjaxReq = $isAjax
+                || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+                || (strpos(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json') !== false);
+
+            if ($isAjaxReq) {
+                http_response_code(403);
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode([
                     'success' => false,
-                    'message' => 'Fitur ini tidak termasuk dalam paket langganan Anda.'
+                    'message' => 'Akses fitur dinonaktifkan untuk toko Anda.'
                 ]);
-            } else {
-                echo '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fitur Tidak Tersedia</title></head><body style="font-family:Arial,sans-serif;background:#f8f9fa;padding:24px"><div style="max-width:520px;margin:40px auto;background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px"><h3>Fitur Tidak Tersedia</h3><p>Fitur <strong>' . htmlspecialchars($featureKey) . '</strong> belum diaktifkan pada paket toko Anda. Hubungi Super Admin untuk upgrade paket.</p><p><a href="javascript:history.back()">Kembali</a></p></div></body></html>';
+                exit;
             }
+
+            require_once __DIR__ . '/layout_helper.php';
+            $baseUrl = rtrim((string)getAppBaseUrl(), '/');
+            $fallbackRoutes = [
+                'dashboard' => '/index.php',
+                'sales'     => '/sales.php',
+                'products'  => '/products.php',
+                'settings'  => '/settings.php',
+            ];
+            $targetUrl = $baseUrl . '/auth/logout.php';
+            $currentScript = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+            foreach ($fallbackRoutes as $fk => $relPath) {
+                if (hasTenantFeature($conn, $fk) && !($fk === 'dashboard' && $currentScript === 'index.php')) {
+                    $targetUrl = $baseUrl . $relPath;
+                    break;
+                }
+            }
+            header('Location: ' . $targetUrl);
             exit;
         }
     }

@@ -157,6 +157,8 @@ $asset_ver = '20261214c';
         <!-- Manajemen Menu - Tampilkan jika ada akses ke minimal satu submenu -->
         <?php 
         $canAccessManagement = sidebarCanAccess($menuAccessMap, 'products', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'barcode', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'multisatuan', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'bundles', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'smart_pricing', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'customers', $currentUserRole) ||
@@ -172,7 +174,11 @@ $asset_ver = '20261214c';
             <ul class="dropdown-menu">
                 <?php if (sidebarCanAccess($menuAccessMap, 'products', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/products.php" class="<?php echo ($current_page === 'products.php' || (strpos($current_path, 'modules/products') !== false && $current_page !== 'bundles.php' && $current_page !== 'price_labels.php' && $current_page !== 'multisatuan.php')) ? 'active' : ''; ?>">Produk</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'barcode', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/products/price_labels.php" class="<?php echo ($current_page === 'price_labels.php') ? 'active' : ''; ?>"><i class="fas fa-tags me-1"></i> Cetak Label Harga</a></li>
+                <?php endif; ?>
+                <?php if (sidebarCanAccess($menuAccessMap, 'multisatuan', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/modules/products/multisatuan.php" class="<?php echo ($current_page === 'multisatuan.php') ? 'active' : ''; ?>"><i class="fas fa-balance-scale me-1"></i> Multisatuan</a></li>
                 <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'bundles', $currentUserRole)): ?>

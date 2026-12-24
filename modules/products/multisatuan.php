@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once __DIR__ . '/../../config/db.php'; 
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
+enforceTenantFeature($conn, 'multisatuan', false);
 require_once __DIR__ . '/multisatuan_api.php';
 
 $msInitialData = queryPaginatedMultisatuan($conn, [

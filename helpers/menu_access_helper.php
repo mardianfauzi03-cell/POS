@@ -18,6 +18,14 @@ function getMenuAccessDefinitions() {
             'label' => 'Manajemen - Produk',
             'roles' => ['admin']
         ],
+        'multisatuan' => [
+            'label' => 'Manajemen - Multi Satuan',
+            'roles' => ['admin']
+        ],
+        'barcode' => [
+            'label' => 'Manajemen - Barcode & Cetak Label Harga',
+            'roles' => ['admin']
+        ],
         'bundles' => [
             'label' => 'Manajemen - Paket Bundling (Promo)',
             'roles' => ['admin']

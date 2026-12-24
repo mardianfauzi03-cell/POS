@@ -35,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $ins->close();
         $conn->commit();
+        clearTenantFeatureCache($tenantId);
         logPlatformAudit($conn, 'update_tenant_features', $tenantId, 'tenant_features', (string)$tenantId, ['enabled_count' => count($posted)]);
         $alert = ['type' => 'success', 'message' => 'Checklist fitur pelanggan berhasil disimpan.'];
     } catch (Throwable $e) {

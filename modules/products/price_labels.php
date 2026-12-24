@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
 enforceMenuAccess($conn, 'products');
+enforceTenantFeature($conn, 'barcode', false);
 
 $tenantId = requireValidTenantContext(false);
 $storeId = getCurrentStoreId();
