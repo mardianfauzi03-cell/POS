@@ -13,8 +13,13 @@ if (function_exists('isOfflineEdition') && isOfflineEdition()) {
 }
 
 if (!function_exists('requireSuperAdmin')) {
-    function requireSuperAdmin(): int {
+    function requireSuperAdmin(bool $isApi = false): int {
         if (empty($_SESSION['super_admin_loggedin']) || empty($_SESSION['super_admin_id'])) {
+            if ($isApi) {
+                http_response_code(401);
+                header('Content-Type: application/json; charset=utf-8');
+                exit(json_encode(['success' => false, 'message' => 'Unauthorized: Sesi Super Admin tidak valid.']));
+            }
             header('Location: login.php');
             exit;
         }
@@ -22,6 +27,11 @@ if (!function_exists('requireSuperAdmin')) {
         $saId = (int)$_SESSION['super_admin_id'];
         $chk = @$conn->prepare("SELECT is_active FROM super_admins WHERE id = ? LIMIT 1");
         if (!$chk) {
+            if ($isApi) {
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+                exit(json_encode(['success' => false, 'message' => 'Gagal memverifikasi akun Super Admin.']));
+            }
             header('Location: login.php');
             exit;
         }
@@ -31,6 +41,11 @@ if (!function_exists('requireSuperAdmin')) {
         $chk->close();
         if (!$row || (int)$row['is_active'] !== 1) {
             unset($_SESSION['super_admin_loggedin'], $_SESSION['super_admin_id'], $_SESSION['super_admin_username'], $_SESSION['super_admin_name'], $_SESSION['is_super_admin']);
+            if ($isApi) {
+                http_response_code(401);
+                header('Content-Type: application/json; charset=utf-8');
+                exit(json_encode(['success' => false, 'message' => 'Unauthorized: Akun Super Admin nonaktif.']));
+            }
             header('Location: login.php');
             exit;
         }
@@ -47,8 +62,12 @@ if (!function_exists('logPlatformAudit')) {
         $stmt = @$conn->prepare("INSERT INTO platform_audit_logs (actor_type, actor_id, tenant_id, action, target_type, target_id, details_json, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         if ($stmt) {
             $stmt->bind_param("siisssss", $actorType, $actorId, $tenantId, $action, $targetType, $targetId, $json, $ip);
-            $stmt->execute();
+            if (!$stmt->execute()) {
+                error_log('logPlatformAudit execute failed: ' . $stmt->error);
+            }
             $stmt->close();
+        } else {
+            error_log('logPlatformAudit prepare failed: ' . $conn->error);
         }
     }
 }

@@ -159,10 +159,13 @@ function getMenuAccessDefinitions() {
 
 function ensureUserMenuAccessTable($conn) {
     $sql = "CREATE TABLE IF NOT EXISTS user_menu_access (
+        tenant_id INT NOT NULL,
+        store_id INT NOT NULL,
         user_id INT NOT NULL,
         allowed_menu_keys TEXT NULL,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (user_id),
+        KEY idx_uma_tenant_store (tenant_id, store_id),
         CONSTRAINT fk_user_menu_access_user FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 
@@ -194,17 +197,16 @@ function getUserAllowedMenuMap($conn, $userId, $role) {
         return array_fill_keys(array_keys($definitions), true);
     }
 
-    // Ambil custom menu access dari database (scoped by tenant)
+    // Ambil custom menu access dari database (wajib scoped by tenant)
+    if (!function_exists('getCurrentTenantId')) {
+        @require_once __DIR__ . '/tenant_helper.php';
+    }
     $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+    $stmt = null;
     if ($tid > 0) {
         $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? AND tenant_id = ? LIMIT 1");
         if ($stmt) {
             $stmt->bind_param('ii', $userId, $tid);
-        }
-    } else {
-        $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? LIMIT 1");
-        if ($stmt) {
-            $stmt->bind_param('i', $userId);
         }
     }
     if ($stmt) {
@@ -254,19 +256,29 @@ function saveUserAllowedMenuKeys($conn, $userId, $selectedKeys, $role) {
     $validKeys = array_values(array_unique($validKeys));
     $csv = implode(',', $validKeys);
 
-    // Ambil tenant_id dan store_id dari pengguna target (wajib karena tabel user_menu_access tidak punya DEFAULT 1)
-    $uTid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 1;
-    $uSid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 1;
-    $uStmt = @$conn->prepare("SELECT tenant_id, COALESCE(NULLIF(default_store_id, 0), NULLIF(store_id, 0), 1) AS sid FROM pengguna WHERE id = ? LIMIT 1");
+    // Ambil tenant_id dan store_id dari pengguna target dalam tenant aktif (tanpa fallback ke 1)
+    if (!function_exists('getCurrentTenantId')) {
+        @require_once __DIR__ . '/tenant_helper.php';
+    }
+    $uTid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+    $uSid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+    if ($uTid <= 0) {
+        return false;
+    }
+    $uStmt = @$conn->prepare("SELECT tenant_id, COALESCE(NULLIF(default_store_id, 0), NULLIF(store_id, 0), ?) AS sid FROM pengguna WHERE id = ? AND tenant_id = ? LIMIT 1");
     if ($uStmt) {
-        $uStmt->bind_param('i', $userId);
+        $uStmt->bind_param('iii', $uSid, $userId, $uTid);
         $uStmt->execute();
         $uRow = $uStmt->get_result()->fetch_assoc();
         $uStmt->close();
-        if ($uRow) {
-            $uTid = (int)$uRow['tenant_id'];
-            $uSid = (int)$uRow['sid'];
+        if (!$uRow) {
+            return false;
         }
+        $uTid = (int)$uRow['tenant_id'];
+        $uSid = (int)$uRow['sid'];
+    }
+    if ($uTid <= 0 || $uSid <= 0) {
+        return false;
     }
 
     $stmt = $conn->prepare("INSERT INTO user_menu_access (tenant_id, store_id, user_id, allowed_menu_keys) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE allowed_menu_keys = VALUES(allowed_menu_keys), updated_at = CURRENT_TIMESTAMP");

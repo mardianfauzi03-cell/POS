@@ -69,15 +69,25 @@ if (!function_exists('androidPrinterGeneratePairingCode')) {
 }
 
 if (!function_exists('androidPrinterAuditLog')) {
-    function androidPrinterAuditLog($conn, string $eventType, ?int $deviceId = null, ?string $deviceUid = null, ?int $userId = null, ?string $jobUid = null, string $details = ''): void
+    function androidPrinterAuditLog($conn, string $eventType, ?int $deviceId = null, ?string $deviceUid = null, ?int $userId = null, ?string $jobUid = null, string $details = '', int $tenantId = 0, int $storeId = 0): void
     {
         if (!$conn) {
             return;
         }
+        if ($tenantId <= 0 || $storeId <= 0) {
+            if (!function_exists('getCurrentTenantId')) {
+                @require_once __DIR__ . '/tenant_helper.php';
+            }
+            $tenantId = $tenantId > 0 ? $tenantId : (function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0);
+            $storeId = $storeId > 0 ? $storeId : (function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0);
+        }
+        if ($tenantId <= 0 || $storeId <= 0) {
+            return;
+        }
         $ip = androidPrinterGetClientIp();
-        $stmt = @$conn->prepare("INSERT INTO printer_audit_logs (event_type, device_id, device_uid, user_id, job_uid, ip_address, details) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt = @$conn->prepare("INSERT INTO printer_audit_logs (tenant_id, store_id, event_type, device_id, device_uid, user_id, job_uid, ip_address, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if ($stmt) {
-            $stmt->bind_param('sisisss', $eventType, $deviceId, $deviceUid, $userId, $jobUid, $ip, $details);
+            $stmt->bind_param('iisisisss', $tenantId, $storeId, $eventType, $deviceId, $deviceUid, $userId, $jobUid, $ip, $details);
             @$stmt->execute();
             $stmt->close();
         }
@@ -226,18 +236,31 @@ if (!function_exists('androidPrinterFormatPublicDevice')) {
 if (!function_exists('androidPrinterResolveTargetDevice')) {
     /**
      * Resolves which paired Android Bluetooth device should print a browser job.
-     * Strict multi-device isolation: prefers explicit device_uid -> browser terminal_key -> user_id.
-     * Does NOT force unrelated cashiers onto another cashier's Bluetooth printer when multiple devices exist.
+     * Strict multi-tenant & multi-device isolation: scoped by tenant_id & store_id.
      */
-    function androidPrinterResolveTargetDevice($conn, string $requestedDeviceUid = '', string $terminalKey = '', ?int $userId = null): array
+    function androidPrinterResolveTargetDevice($conn, string $requestedDeviceUid = '', string $terminalKey = '', ?int $userId = null, int $tenantId = 0, int $storeId = 0): array
     {
+        if ($tenantId <= 0 || $storeId <= 0) {
+            if (!function_exists('getCurrentTenantId')) {
+                @require_once __DIR__ . '/tenant_helper.php';
+            }
+            $tenantId = $tenantId > 0 ? $tenantId : (function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0);
+            $storeId = $storeId > 0 ? $storeId : (function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0);
+        }
+        if ($tenantId <= 0 || $storeId <= 0) {
+            return [
+                'ok' => false,
+                'error' => 'Konteks toko aktif tidak valid untuk resolusi perangkat Android.'
+            ];
+        }
+
         $reqUid = androidPrinterSanitizeDeviceUid($requestedDeviceUid);
         $term = androidPrinterSanitizeTerminalKey($terminalKey);
 
         if ($reqUid !== '') {
-            $stmt = $conn->prepare("SELECT * FROM android_printer_devices WHERE device_uid = ? AND pairing_status = 'paired' AND revoked_at IS NULL LIMIT 1");
+            $stmt = $conn->prepare("SELECT * FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND device_uid = ? AND pairing_status = 'paired' AND revoked_at IS NULL LIMIT 1");
             if ($stmt) {
-                $stmt->bind_param('s', $reqUid);
+                $stmt->bind_param('iis', $tenantId, $storeId, $reqUid);
                 $stmt->execute();
                 $row = $stmt->get_result()->fetch_assoc();
                 $stmt->close();
@@ -248,9 +271,9 @@ if (!function_exists('androidPrinterResolveTargetDevice')) {
         }
 
         if ($term !== '') {
-            $stmt = $conn->prepare("SELECT * FROM android_printer_devices WHERE terminal_key = ? AND pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 1");
+            $stmt = $conn->prepare("SELECT * FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND terminal_key = ? AND pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 1");
             if ($stmt) {
-                $stmt->bind_param('s', $term);
+                $stmt->bind_param('iis', $tenantId, $storeId, $term);
                 $stmt->execute();
                 $row = $stmt->get_result()->fetch_assoc();
                 $stmt->close();
@@ -261,9 +284,9 @@ if (!function_exists('androidPrinterResolveTargetDevice')) {
         }
 
         if ($userId !== null && $userId > 0) {
-            $stmt = $conn->prepare("SELECT * FROM android_printer_devices WHERE user_id = ? AND pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 2");
+            $stmt = $conn->prepare("SELECT * FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND user_id = ? AND pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 2");
             if ($stmt) {
-                $stmt->bind_param('i', $userId);
+                $stmt->bind_param('iii', $tenantId, $storeId, $userId);
                 $stmt->execute();
                 $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
                 $stmt->close();
@@ -277,10 +300,13 @@ if (!function_exists('androidPrinterResolveTargetDevice')) {
             }
         }
 
-        // Fallback ONLY when there is a single paired device in the whole store (single-phone setup)
-        $res = @$conn->query("SELECT * FROM android_printer_devices WHERE pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 2");
-        if ($res) {
-            $all = $res->fetch_all(MYSQLI_ASSOC);
+        // Fallback ONLY when there is a single paired device in the active store (single-phone setup)
+        $stmtAll = $conn->prepare("SELECT * FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 2");
+        if ($stmtAll) {
+            $stmtAll->bind_param('ii', $tenantId, $storeId);
+            $stmtAll->execute();
+            $all = $stmtAll->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmtAll->close();
             if (count($all) === 1) {
                 return ['ok' => true, 'device' => $all[0], 'matched_by' => 'single_store_device'];
             }

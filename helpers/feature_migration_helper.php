@@ -147,9 +147,11 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
 
         @$conn->query("CREATE TABLE IF NOT EXISTS `print_jobs` (
             `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+            `tenant_id` INT NOT NULL,
+            `store_id` INT NOT NULL,
             `job_uid` VARCHAR(64) NOT NULL UNIQUE,
-            `nomor_struk` VARCHAR(30) NULL DEFAULT NULL,
-            `job_type` ENUM('receipt','test','reprint') NOT NULL DEFAULT 'receipt',
+            `nomor_struk` VARCHAR(64) NOT NULL DEFAULT '',
+            `job_type` VARCHAR(30) NOT NULL DEFAULT 'receipt',
             `status` ENUM('queued','processing','success','failed','uncertain') NOT NULL DEFAULT 'queued',
             `target_mode` VARCHAR(30) NOT NULL DEFAULT 'server_spooler',
             `printer_name` VARCHAR(255) NULL DEFAULT NULL,
@@ -174,6 +176,7 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             `completed_at` DATETIME NULL DEFAULT NULL,
+            KEY `idx_pj_tenant_store` (`tenant_id`, `store_id`),
             KEY `idx_pj_struk_type` (`nomor_struk`, `job_type`),
             KEY `idx_pj_status_created` (`status`, `created_at`),
             KEY `idx_pj_device_status` (`device_id`, `status`, `leased_until`)
@@ -203,6 +206,8 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
         // 8. Android Bluetooth devices & print audit logs
         @$conn->query("CREATE TABLE IF NOT EXISTS `android_printer_devices` (
             `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+            `tenant_id` INT NOT NULL,
+            `store_id` INT NOT NULL,
             `device_uid` VARCHAR(64) NOT NULL UNIQUE,
             `device_name` VARCHAR(120) NOT NULL DEFAULT '',
             `device_model` VARCHAR(120) NOT NULL DEFAULT '',
@@ -229,6 +234,7 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
             `revoked_at` DATETIME NULL DEFAULT NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY `idx_apd_tenant_store` (`tenant_id`, `store_id`),
             KEY `idx_apd_user` (`user_id`),
             KEY `idx_apd_terminal` (`terminal_key`),
             KEY `idx_apd_status` (`pairing_status`, `last_seen_at`),
@@ -237,6 +243,8 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
 
         @$conn->query("CREATE TABLE IF NOT EXISTS `printer_audit_logs` (
             `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+            `tenant_id` INT NOT NULL,
+            `store_id` INT NOT NULL,
             `event_type` VARCHAR(50) NOT NULL,
             `device_id` BIGINT NULL DEFAULT NULL,
             `device_uid` VARCHAR(64) NULL DEFAULT NULL,
@@ -245,6 +253,7 @@ if (!function_exists('ensureTaxBundlePrintSchema')) {
             `ip_address` VARCHAR(45) NOT NULL DEFAULT '',
             `details` TEXT NULL,
             `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY `idx_pal_tenant_store` (`tenant_id`, `store_id`),
             KEY `idx_pal_event_time` (`event_type`, `created_at`),
             KEY `idx_pal_ip_time` (`ip_address`, `created_at`),
             KEY `idx_pal_device` (`device_uid`, `created_at`)

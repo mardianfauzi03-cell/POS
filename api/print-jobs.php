@@ -51,16 +51,24 @@ set_exception_handler(function ($e) {
 });
 
 // Strict Authentication: Session login OR valid print_api_token (per store)
+require_once __DIR__ . '/../helpers/tenant_helper.php';
 require_once __DIR__ . '/../helpers/store_helper.php';
 $isSessionAuthed = (!empty($_SESSION['loggedin']));
-$headerToken = (string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? ''));
+$headerToken = trim((string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? '')));
 $isTokenAuthed = false;
 $settings = [];
+$tenantId = 0;
+$storeId = 0;
 
 if ($isSessionAuthed) {
+    $tenantId = requireValidTenantContext(true);
+    $storeId = (int)getCurrentStoreId();
+    if ($storeId <= 0) {
+        pj_send(['success' => false, 'error' => 'Konteks toko aktif tidak valid'], 403);
+    }
     $settings = getStoreSettings($conn);
 } elseif ($headerToken !== '') {
-    $tokStmt = @$conn->prepare("SELECT * FROM pengaturan WHERE print_api_token = ? LIMIT 1");
+    $tokStmt = @$conn->prepare("SELECT * FROM pengaturan WHERE print_api_token = ? AND tenant_id > 0 AND store_id > 0 LIMIT 1");
     if ($tokStmt) {
         $tokStmt->bind_param('s', $headerToken);
         $tokStmt->execute();
@@ -68,12 +76,16 @@ if ($isSessionAuthed) {
         $tokStmt->close();
         if ($tokRow && hash_equals((string)$tokRow['print_api_token'], $headerToken)) {
             $settings = $tokRow;
+            $tenantId = (int)$tokRow['tenant_id'];
+            $storeId = (int)$tokRow['store_id'];
+            $_SESSION['tenant_id'] = $tenantId;
+            $_SESSION['active_store_id'] = $storeId;
             $isTokenAuthed = true;
         }
     }
 }
 
-if (!$isSessionAuthed && !$isTokenAuthed) {
+if ((!$isSessionAuthed && !$isTokenAuthed) || $tenantId <= 0 || $storeId <= 0) {
     pj_send(['success' => false, 'error' => 'Unauthorized: Login atau token print tidak valid'], 401);
 }
 
@@ -223,11 +235,16 @@ function dispatchRawEscPosLan($ip, $port, $rawBinary) {
     return ['ok' => true, 'message' => "Printed via LAN {$ip}:{$port}"];
 }
 
-function logToPrintLogs($conn, $username, $printerName, $printerType, $success, $errorMsg) {
+function logToPrintLogs($conn, $tenantId, $storeId, $username, $printerName, $printerType, $success, $errorMsg) {
+    $tid = (int)$tenantId;
+    $sid = (int)$storeId;
+    if ($tid <= 0 || $sid <= 0) {
+        return;
+    }
     $sInt = $success ? 1 : 0;
-    $stmt = @$conn->prepare("INSERT INTO print_logs (username, printer_name, printer_type, success, error_message, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
+    $stmt = @$conn->prepare("INSERT INTO print_logs (tenant_id, store_id, username, printer_name, printer_type, success, error_message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
     if ($stmt) {
-        $stmt->bind_param('sssis', $username, $printerName, $printerType, $sInt, $errorMsg);
+        $stmt->bind_param('iisssis', $tid, $sid, $username, $printerName, $printerType, $sInt, $errorMsg);
         $stmt->execute();
         $stmt->close();
     }
@@ -241,9 +258,10 @@ $action = $_REQUEST['action'] ?? ($rawInput['action'] ?? 'status');
 $username = (string)($_SESSION['username'] ?? 'API');
 $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
 
-// Expire stale Android Bluetooth leases into uncertain automatically so status queries stay accurate
-$staleStmt = @$conn->prepare("UPDATE print_jobs SET status = 'uncertain', uncertain_reason = COALESCE(NULLIF(uncertain_reason,''), 'Waktu konfirmasi cetak habis (koneksi Android terputus saat proses).'), updated_at = NOW() WHERE target_mode = 'android_bluetooth' AND status = 'processing' AND leased_until IS NOT NULL AND leased_until < NOW()");
+// Expire stale Android Bluetooth leases into uncertain automatically (scoped to active tenant & store)
+$staleStmt = @$conn->prepare("UPDATE print_jobs SET status = 'uncertain', uncertain_reason = COALESCE(NULLIF(uncertain_reason,''), 'Waktu konfirmasi cetak habis (koneksi Android terputus saat proses).'), updated_at = NOW() WHERE tenant_id = ? AND store_id = ? AND target_mode = 'android_bluetooth' AND status = 'processing' AND leased_until IS NOT NULL AND leased_until < NOW()");
 if ($staleStmt) {
+    $staleStmt->bind_param('ii', $tenantId, $storeId);
     @$staleStmt->execute();
     $staleStmt->close();
 }
@@ -273,19 +291,27 @@ if ($action === 'status') {
     }
 
     $recentJobs = [];
-    $jRes = @$conn->query("SELECT id, job_uid, nomor_struk, job_type, status, target_mode, printer_name, printer_address, printer_protocol, device_uid, copies, retry_count, is_reprint, error_message, uncertain_reason, created_at, completed_at FROM print_jobs ORDER BY id DESC LIMIT 15");
-    if ($jRes) {
-        while ($jr = $jRes->fetch_assoc()) $recentJobs[] = $jr;
+    $jStmt = @$conn->prepare("SELECT id, job_uid, nomor_struk, job_type, status, target_mode, printer_name, printer_address, printer_protocol, device_uid, copies, retry_count, is_reprint, error_message, uncertain_reason, created_at, completed_at FROM print_jobs WHERE tenant_id = ? AND store_id = ? ORDER BY id DESC LIMIT 15");
+    if ($jStmt) {
+        $jStmt->bind_param('ii', $tenantId, $storeId);
+        $jStmt->execute();
+        $jRes = $jStmt->get_result();
+        while ($jRes && ($jr = $jRes->fetch_assoc())) $recentJobs[] = $jr;
+        $jStmt->close();
     }
 
     $btDevices = [];
-    $btRes = @$conn->query("SELECT * FROM android_printer_devices WHERE pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 20");
-    if ($btRes) {
-        while ($br = $btRes->fetch_assoc()) {
+    $btStmt = @$conn->prepare("SELECT * FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND pairing_status = 'paired' AND revoked_at IS NULL ORDER BY last_seen_at DESC, id DESC LIMIT 20");
+    if ($btStmt) {
+        $btStmt->bind_param('ii', $tenantId, $storeId);
+        $btStmt->execute();
+        $btRes = $btStmt->get_result();
+        while ($btRes && ($br = $btRes->fetch_assoc())) {
             $btDevices[] = androidPrinterFormatPublicDevice($br);
         }
+        $btStmt->close();
     }
-    $btResolved = androidPrinterResolveTargetDevice($conn, $reqDeviceUid, $terminalKey, $userId);
+    $btResolved = androidPrinterResolveTargetDevice($conn, $reqDeviceUid, $terminalKey, $userId, $tenantId, $storeId);
 
     pj_send([
         'success' => true,
@@ -316,8 +342,8 @@ if ($action === 'job_status') {
     if ($jobUid === '') {
         pj_send(['success' => false, 'error' => 'job_uid wajib diisi'], 400);
     }
-    $jStmt = $conn->prepare("SELECT id, job_uid, nomor_struk, job_type, status, target_mode, printer_name, printer_address, printer_protocol, device_uid, error_message, uncertain_reason, created_at, updated_at, completed_at FROM print_jobs WHERE job_uid = ? LIMIT 1");
-    $jStmt->bind_param('s', $jobUid);
+    $jStmt = $conn->prepare("SELECT id, job_uid, nomor_struk, job_type, status, target_mode, printer_name, printer_address, printer_protocol, device_uid, error_message, uncertain_reason, created_at, updated_at, completed_at FROM print_jobs WHERE job_uid = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+    $jStmt->bind_param('sii', $jobUid, $tenantId, $storeId);
     $jStmt->execute();
     $job = $jStmt->get_result()->fetch_assoc();
     $jStmt->close();
@@ -376,7 +402,7 @@ if ($action === 'enqueue_and_print') {
     // Resolve per-device Android Bluetooth printer when targetMode is android_bluetooth
     $btDevice = null;
     if ($targetMode === 'android_bluetooth') {
-        $btResolved = androidPrinterResolveTargetDevice($conn, $reqDeviceUid, $terminalKey, $userId);
+        $btResolved = androidPrinterResolveTargetDevice($conn, $reqDeviceUid, $terminalKey, $userId, $tenantId, $storeId);
         if (!$btResolved['ok']) {
             pj_send([
                 'success' => false,
@@ -418,14 +444,14 @@ if ($action === 'enqueue_and_print') {
         ? ((int)($btDevice['auto_cut'] ?? 0) === 1)
         : ((int)($settings['auto_cut_thermal'] ?? 0) === 1);
 
-    // Deterministic UID prevents accidental double print for automatic receipt
+    // Deterministic UID scoped to tenant & store prevents accidental double print & cross-tenant collision
     $jobUid = ($jobType === 'receipt' && $nomorStruk !== '')
-        ? ('auto_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $nomorStruk))
-        : ($jobType . '_' . ($nomorStruk !== '' ? preg_replace('/[^a-zA-Z0-9_-]/', '', $nomorStruk) : 'test') . '_' . bin2hex(random_bytes(4)));
+        ? ("auto_t{$tenantId}_s{$storeId}_" . preg_replace('/[^a-zA-Z0-9_-]/', '', $nomorStruk))
+        : ($jobType . "_t{$tenantId}_s{$storeId}_" . ($nomorStruk !== '' ? preg_replace('/[^a-zA-Z0-9_-]/', '', $nomorStruk) : 'test') . '_' . bin2hex(random_bytes(4)));
 
     if ($jobType === 'receipt' && $nomorStruk !== '') {
-        $chk = $conn->prepare("SELECT id, job_uid, status, error_message, uncertain_reason FROM print_jobs WHERE job_uid = ? LIMIT 1");
-        $chk->bind_param('s', $jobUid);
+        $chk = $conn->prepare("SELECT id, job_uid, status, error_message, uncertain_reason FROM print_jobs WHERE job_uid = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        $chk->bind_param('sii', $jobUid, $tenantId, $storeId);
         $chk->execute();
         $exJob = $chk->get_result()->fetch_assoc();
         $chk->close();
@@ -451,9 +477,9 @@ if ($action === 'enqueue_and_print') {
             ]);
         }
     } elseif ($jobType === 'reprint' && $nomorStruk !== '' && empty($rawInput['confirm_reprint_uncertain'])) {
-        $uChk = $conn->prepare("SELECT job_uid, uncertain_reason FROM print_jobs WHERE nomor_struk = ? AND status = 'uncertain' ORDER BY id DESC LIMIT 1");
+        $uChk = $conn->prepare("SELECT job_uid, uncertain_reason FROM print_jobs WHERE tenant_id = ? AND store_id = ? AND nomor_struk = ? AND status = 'uncertain' ORDER BY id DESC LIMIT 1");
         if ($uChk) {
-            $uChk->bind_param('s', $nomorStruk);
+            $uChk->bind_param('iis', $tenantId, $storeId, $nomorStruk);
             $uChk->execute();
             $uncJob = $uChk->get_result()->fetch_assoc();
             $uChk->close();
@@ -504,10 +530,10 @@ if ($action === 'enqueue_and_print') {
     $btAddr = $btDevice ? (string)($btDevice['printer_address'] ?? '') : null;
     $btProto = $btDevice ? (string)($btDevice['printer_protocol'] ?? 'classic_spp') : null;
 
-    // Insert or update print_job (preserving current printer, mode, payload on retry of auto_<struk>)
+    // Insert or update print_job (scoped to tenant_id & store_id)
     $ins = $conn->prepare("INSERT INTO print_jobs
-        (job_uid, nomor_struk, job_type, status, target_mode, printer_name, printer_address, printer_protocol, paper_width, copies, payload_escpos, is_reprint, requested_by, requested_username, client_device, device_id, device_uid)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (tenant_id, store_id, job_uid, nomor_struk, job_type, status, target_mode, printer_name, printer_address, printer_protocol, paper_width, copies, payload_escpos, is_reprint, requested_by, requested_username, client_device, device_id, device_uid)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
             status = VALUES(status),
             target_mode = VALUES(target_mode),
@@ -528,7 +554,9 @@ if ($action === 'enqueue_and_print') {
             updated_at = NOW()");
     $pwStr = (string)$paperWidth;
     $ins->bind_param(
-        'sssssssssisiissis',
+        'iisssssssssisiissis',
+        $tenantId,
+        $storeId,
         $jobUid,
         $nomorStruk,
         $jobType,
@@ -550,7 +578,7 @@ if ($action === 'enqueue_and_print') {
     $ins->execute();
     $ins->close();
 
-    androidPrinterAuditLog($conn, 'job_enqueued', $btDeviceId, $btDeviceUid, $userId, $jobUid, 'mode=' . $targetMode . ' type=' . $jobType);
+    androidPrinterAuditLog($conn, 'job_enqueued', $btDeviceId, $btDeviceUid, $userId, $jobUid, 'mode=' . $targetMode . ' type=' . $jobType, $tenantId, $storeId);
 
     // If Android Bluetooth Printer mode, queue securely for target phone to claim via HTTPS API
     if ($targetMode === 'android_bluetooth') {
@@ -591,11 +619,11 @@ if ($action === 'enqueue_and_print') {
         : dispatchRawEscPosWindows($printerName, $rawEscPos);
 
     if ($dispatch['ok']) {
-        $up = $conn->prepare("UPDATE print_jobs SET status = 'success', error_message = NULL, completed_at = NOW() WHERE job_uid = ?");
-        $up->bind_param('s', $jobUid);
+        $up = $conn->prepare("UPDATE print_jobs SET status = 'success', error_message = NULL, completed_at = NOW() WHERE job_uid = ? AND tenant_id = ? AND store_id = ?");
+        $up->bind_param('sii', $jobUid, $tenantId, $storeId);
         $up->execute();
         $up->close();
-        logToPrintLogs($conn, $username, $printerName ?: $lanIp, 'small', true, '');
+        logToPrintLogs($conn, $tenantId, $storeId, $username, $printerName ?: $lanIp, 'small', true, '');
 
         pj_send([
             'success' => true,
@@ -607,11 +635,11 @@ if ($action === 'enqueue_and_print') {
         ]);
     } else {
         $err = $dispatch['error'] ?? 'Gagal mencetak';
-        $up = $conn->prepare("UPDATE print_jobs SET status = 'failed', error_message = ? WHERE job_uid = ?");
-        $up->bind_param('ss', $err, $jobUid);
+        $up = $conn->prepare("UPDATE print_jobs SET status = 'failed', error_message = ? WHERE job_uid = ? AND tenant_id = ? AND store_id = ?");
+        $up->bind_param('ssii', $err, $jobUid, $tenantId, $storeId);
         $up->execute();
         $up->close();
-        logToPrintLogs($conn, $username, $printerName ?: $lanIp, 'small', false, $err);
+        logToPrintLogs($conn, $tenantId, $storeId, $username, $printerName ?: $lanIp, 'small', false, $err);
 
         pj_send([
             'success' => false,
@@ -631,19 +659,23 @@ if ($action === 'mark_client_result') {
         pj_send(['success' => false, 'error' => 'job_uid missing'], 400);
     }
     $newStatus = $ok ? 'success' : 'failed';
-    $up = $conn->prepare("UPDATE print_jobs SET status = ?, error_message = ?, completed_at = IF(?='success', NOW(), completed_at) WHERE job_uid = ?");
-    $up->bind_param('ssss', $newStatus, $err, $newStatus, $jobUid);
+    $up = $conn->prepare("UPDATE print_jobs SET status = ?, error_message = ?, completed_at = IF(?='success', NOW(), completed_at) WHERE job_uid = ? AND tenant_id = ? AND store_id = ?");
+    $up->bind_param('ssssii', $newStatus, $err, $newStatus, $jobUid, $tenantId, $storeId);
     $up->execute();
+    $aff = $up->affected_rows;
     $up->close();
-    logToPrintLogs($conn, $username, 'Android Bridge', 'small', $ok, $err);
+    if ($aff <= 0) {
+        pj_send(['success' => false, 'error' => 'Print job tidak ditemukan untuk toko aktif'], 404);
+    }
+    logToPrintLogs($conn, $tenantId, $storeId, $username, 'Android Bridge', 'small', $ok, $err);
     pj_send(['success' => true, 'job_uid' => $jobUid, 'status' => $newStatus]);
 }
 
 if ($action === 'retry_job') {
     $jobUid = trim((string)($rawInput['job_uid'] ?? ''));
     $confirmUncertain = !empty($rawInput['confirm_reprint_uncertain']);
-    $jStmt = $conn->prepare("SELECT * FROM print_jobs WHERE job_uid = ? LIMIT 1");
-    $jStmt->bind_param('s', $jobUid);
+    $jStmt = $conn->prepare("SELECT * FROM print_jobs WHERE job_uid = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+    $jStmt->bind_param('sii', $jobUid, $tenantId, $storeId);
     $jStmt->execute();
     $job = $jStmt->get_result()->fetch_assoc();
     $jStmt->close();
@@ -663,7 +695,7 @@ if ($action === 'retry_job') {
     if ($job['target_mode'] === 'android_bluetooth') {
         $reqDeviceUid = androidPrinterSanitizeDeviceUid($rawInput['device_uid'] ?? ($job['device_uid'] ?? ''));
         $terminalKey = androidPrinterSanitizeTerminalKey($rawInput['terminal_key'] ?? '');
-        $btResolved = androidPrinterResolveTargetDevice($conn, $reqDeviceUid, $terminalKey, $userId);
+        $btResolved = androidPrinterResolveTargetDevice($conn, $reqDeviceUid, $terminalKey, $userId, $tenantId, $storeId);
         if (!$btResolved['ok']) {
             pj_send(['success' => false, 'status' => 'failed', 'error' => $btResolved['error']], 409);
         }
@@ -687,9 +719,9 @@ if ($action === 'retry_job') {
                 'error' => 'HP Android (' . ($btDev['device_name'] ?: $btDev['device_uid']) . ') belum terhubung ke printer Bluetooth.'
             ], 409);
         }
-        $up = $conn->prepare("UPDATE print_jobs SET status='queued', device_id=?, device_uid=?, printer_name=?, printer_address=?, printer_protocol=?, lease_token=NULL, leased_until=NULL, retry_count=retry_count+1, error_message=NULL, uncertain_reason=NULL, updated_at=NOW() WHERE job_uid=?");
+        $up = $conn->prepare("UPDATE print_jobs SET status='queued', device_id=?, device_uid=?, printer_name=?, printer_address=?, printer_protocol=?, lease_token=NULL, leased_until=NULL, retry_count=retry_count+1, error_message=NULL, uncertain_reason=NULL, updated_at=NOW() WHERE job_uid=? AND tenant_id=? AND store_id=?");
         $pName = $btDev['printer_name'] ?: ($btDev['device_name'] ?: 'Android Bluetooth');
-        $up->bind_param('isssss', $btDev['id'], $btDev['device_uid'], $pName, $btDev['printer_address'], $btDev['printer_protocol'], $jobUid);
+        $up->bind_param('isssssii', $btDev['id'], $btDev['device_uid'], $pName, $btDev['printer_address'], $btDev['printer_protocol'], $jobUid, $tenantId, $storeId);
         $up->execute();
         $up->close();
 
@@ -705,8 +737,8 @@ if ($action === 'retry_job') {
     }
 
     if ($job['target_mode'] === 'android_bridge') {
-        $up = $conn->prepare("UPDATE print_jobs SET status='processing', retry_count=retry_count+1, error_message=NULL, updated_at=NOW() WHERE job_uid=?");
-        $up->bind_param('s', $jobUid);
+        $up = $conn->prepare("UPDATE print_jobs SET status='processing', retry_count=retry_count+1, error_message=NULL, updated_at=NOW() WHERE job_uid=? AND tenant_id=? AND store_id=?");
+        $up->bind_param('sii', $jobUid, $tenantId, $storeId);
         $up->execute();
         $up->close();
         pj_send([
@@ -731,15 +763,15 @@ if ($action === 'retry_job') {
         : dispatchRawEscPosWindows($printerName, $rawEscPos);
 
     if ($dispatch['ok']) {
-        $up = $conn->prepare("UPDATE print_jobs SET status='success', retry_count=retry_count+1, error_message=NULL, uncertain_reason=NULL, completed_at=NOW() WHERE job_uid=?");
-        $up->bind_param('s', $jobUid);
+        $up = $conn->prepare("UPDATE print_jobs SET status='success', retry_count=retry_count+1, error_message=NULL, uncertain_reason=NULL, completed_at=NOW() WHERE job_uid=? AND tenant_id=? AND store_id=?");
+        $up->bind_param('sii', $jobUid, $tenantId, $storeId);
         $up->execute();
         $up->close();
         pj_send(['success' => true, 'status' => 'success', 'message' => $dispatch['message']]);
     } else {
         $err = $dispatch['error'] ?? 'Retry gagal';
-        $up = $conn->prepare("UPDATE print_jobs SET status='failed', retry_count=retry_count+1, error_message=? WHERE job_uid=?");
-        $up->bind_param('ss', $err, $jobUid);
+        $up = $conn->prepare("UPDATE print_jobs SET status='failed', retry_count=retry_count+1, error_message=? WHERE job_uid=? AND tenant_id=? AND store_id=?");
+        $up->bind_param('ssii', $err, $jobUid, $tenantId, $storeId);
         $up->execute();
         $up->close();
         pj_send(['success' => false, 'status' => 'failed', 'error' => $err], 500);

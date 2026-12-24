@@ -16,7 +16,13 @@ if (!function_exists('getPermissionActions')) {
 
 if (!function_exists('getTenantRoles')) {
     function getTenantRoles(mysqli $conn, ?int $tenantId = null): array {
-        $tid = $tenantId !== null ? $tenantId : (function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1);
+        if (!function_exists('getCurrentTenantId')) {
+            @require_once __DIR__ . '/tenant_helper.php';
+        }
+        $tid = $tenantId !== null ? $tenantId : (function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0);
+        if ($tid <= 0) {
+            return [];
+        }
         $roles = [];
         $stmt = $conn->prepare("SELECT id, role_name, is_system_admin, created_at FROM roles WHERE tenant_id = ? ORDER BY is_system_admin DESC, role_name ASC");
         if ($stmt) {
@@ -79,9 +85,15 @@ if (!function_exists('hasPermission')) {
         $roleId = (int)($_SESSION['role_id'] ?? 0);
 
         if ($roleId > 0) {
-            $stmtAdmin = @$conn->prepare("SELECT is_system_admin FROM roles WHERE id = ? LIMIT 1");
+            if (!function_exists('getCurrentTenantId')) {
+                @require_once __DIR__ . '/tenant_helper.php';
+            }
+            $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+            $stmtAdmin = ($tid > 0)
+                ? @$conn->prepare("SELECT is_system_admin FROM roles WHERE id = ? AND tenant_id = ? LIMIT 1")
+                : null;
             if ($stmtAdmin) {
-                $stmtAdmin->bind_param("i", $roleId);
+                $stmtAdmin->bind_param("ii", $roleId, $tid);
                 $stmtAdmin->execute();
                 $rowAdmin = $stmtAdmin->get_result()->fetch_assoc();
                 $stmtAdmin->close();

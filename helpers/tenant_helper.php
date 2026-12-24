@@ -20,10 +20,14 @@ if (!function_exists('getCurrentStoreId')) {
         if (isset($_SESSION['active_store_id']) && (int)$_SESSION['active_store_id'] > 0) {
             return (int)$_SESSION['active_store_id'];
         }
+        // Jangan fallback ke default_store_id jika konteks toko aktif di Online sudah dibatalkan/tidak valid
+        if (!isOfflineEdition()) {
+            return 0;
+        }
         if (isset($_SESSION['default_store_id']) && (int)$_SESSION['default_store_id'] > 0) {
             return (int)$_SESSION['default_store_id'];
         }
-        return isOfflineEdition() ? 1 : 0;
+        return 1;
     }
 }
 
@@ -161,7 +165,10 @@ if (!function_exists('isTenantApiOrAjaxRequest')) {
             return true;
         }
         $base = basename($script);
-        foreach (['get_', 'process_', 'cancel_', 'delete_', 'update_', 'approve_', 'save_', 'search_', 'check_', 'generate_'] as $pfx) {
+        if (substr($base, -8) === '_api.php') {
+            return true;
+        }
+        foreach (['get_', 'process_', 'cancel_', 'delete_', 'update_', 'approve_', 'save_', 'search_', 'check_', 'generate_', 'import_', 'export_'] as $pfx) {
             if (strpos($base, $pfx) === 0) {
                 return true;
             }

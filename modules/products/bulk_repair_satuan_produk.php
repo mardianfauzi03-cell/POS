@@ -6,9 +6,15 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'products'
 enforceMenuAccess($conn, 'products');
+$tenantId = requireValidTenantContext(false);
+$storeId = (int)getCurrentStoreId();
+if ($storeId <= 0) {
+    die('Konteks toko aktif tidak valid.');
+}
 
 function has_column(mysqli $conn, string $table, string $column): bool
 {
@@ -24,15 +30,15 @@ function has_column(mysqli $conn, string $table, string $column): bool
     return $exists;
 }
 
-function find_or_create_satuan_id(mysqli $conn, string $namaSatuan, array &$stats): int
+function find_or_create_satuan_id(mysqli $conn, string $namaSatuan, array &$stats, int $tenantId, int $storeId): int
 {
     $nama = trim($namaSatuan) !== '' ? trim($namaSatuan) : 'pcs';
 
-    $stmt = $conn->prepare("SELECT id FROM satuan WHERE LOWER(nama_satuan) = LOWER(?) LIMIT 1");
+    $stmt = $conn->prepare("SELECT id FROM satuan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama_satuan) = LOWER(?) LIMIT 1");
     if (!$stmt) {
         throw new RuntimeException('Gagal menyiapkan query cari satuan.');
     }
-    $stmt->bind_param('s', $nama);
+    $stmt->bind_param('iis', $tenantId, $storeId, $nama);
     $stmt->execute();
     $result = $stmt->get_result();
     if ($result && $result->num_rows > 0) {
@@ -47,20 +53,20 @@ function find_or_create_satuan_id(mysqli $conn, string $namaSatuan, array &$stat
     $hasIsActive = has_column($conn, 'satuan', 'is_active');
 
     if ($hasBeratKg && $hasKonversi && $hasIsActive) {
-        $insert = $conn->prepare("INSERT INTO satuan (nama_satuan, berat_kg, konversi, is_active) VALUES (?, 1, 1, 1)");
+        $insert = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, berat_kg, konversi, is_active) VALUES (?, ?, ?, 1, 1, 1)");
     } elseif ($hasKonversi && $hasIsActive) {
-        $insert = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi, is_active) VALUES (?, 1, 1)");
+        $insert = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi, is_active) VALUES (?, ?, ?, 1, 1)");
     } elseif ($hasKonversi) {
-        $insert = $conn->prepare("INSERT INTO satuan (nama_satuan, konversi) VALUES (?, 1)");
+        $insert = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan, konversi) VALUES (?, ?, ?, 1)");
     } else {
-        $insert = $conn->prepare("INSERT INTO satuan (nama_satuan) VALUES (?)");
+        $insert = $conn->prepare("INSERT INTO satuan (tenant_id, store_id, nama_satuan) VALUES (?, ?, ?)");
     }
 
     if (!$insert) {
         throw new RuntimeException('Gagal menyiapkan query tambah satuan.');
     }
 
-    $insert->bind_param('s', $nama);
+    $insert->bind_param('iis', $tenantId, $storeId, $nama);
     if (!$insert->execute()) {
         $error = $insert->error;
         $insert->close();
@@ -72,12 +78,12 @@ function find_or_create_satuan_id(mysqli $conn, string $namaSatuan, array &$stat
     return (int)$conn->insert_id;
 }
 
-function find_fallback_satuan_default(mysqli $conn, int $produkId): string
+function find_fallback_satuan_default(mysqli $conn, int $produkId, int $tenantId, int $storeId): string
 {
     $sql = "SELECT s.nama_satuan
             FROM produk_satuan ps
-            JOIN satuan s ON s.id = ps.satuan_id
-            WHERE ps.produk_id = ?
+            JOIN satuan s ON s.id = ps.satuan_id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+            WHERE ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ?
             ORDER BY ps.is_default DESC,
                      COALESCE(ps.konversi_override, s.konversi, 1) ASC,
                      ps.id ASC
@@ -87,7 +93,7 @@ function find_fallback_satuan_default(mysqli $conn, int $produkId): string
     if (!$stmt) {
         return 'pcs';
     }
-    $stmt->bind_param('i', $produkId);
+    $stmt->bind_param('iii', $produkId, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     $nama = 'pcs';
@@ -118,7 +124,7 @@ $errors = [];
 $hasPsBarcode = has_column($conn, 'produk_satuan', 'barcode');
 $hasKonversiOverride = has_column($conn, 'produk_satuan', 'konversi_override');
 
-$sqlProduk = "SELECT id, kode, nama, satuan_default, harga_jual, kode_bar FROM produk ORDER BY id";
+$sqlProduk = "SELECT id, kode, nama, satuan_default, harga_jual, kode_bar FROM produk WHERE tenant_id = {$tenantId} AND store_id = {$storeId} ORDER BY id";
 $resultProduk = $conn->query($sqlProduk);
 
 if (!$resultProduk) {
@@ -141,12 +147,12 @@ while ($produk = $resultProduk->fetch_assoc()) {
         $conn->begin_transaction();
 
         if ($satuanDefault === '') {
-            $satuanDefault = find_fallback_satuan_default($conn, $produkId);
-            $stmtUpdateDefault = $conn->prepare("UPDATE produk SET satuan_default = ? WHERE id = ?");
+            $satuanDefault = find_fallback_satuan_default($conn, $produkId, $tenantId, $storeId);
+            $stmtUpdateDefault = $conn->prepare("UPDATE produk SET satuan_default = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
             if (!$stmtUpdateDefault) {
                 throw new RuntimeException('Gagal menyiapkan update satuan_default produk.');
             }
-            $stmtUpdateDefault->bind_param('si', $satuanDefault, $produkId);
+            $stmtUpdateDefault->bind_param('siii', $satuanDefault, $produkId, $tenantId, $storeId);
             if (!$stmtUpdateDefault->execute()) {
                 $err = $stmtUpdateDefault->error;
                 $stmtUpdateDefault->close();
@@ -157,16 +163,16 @@ while ($produk = $resultProduk->fetch_assoc()) {
             $changed = true;
         }
 
-        $satuanId = find_or_create_satuan_id($conn, $satuanDefault, $stats);
+        $satuanId = find_or_create_satuan_id($conn, $satuanDefault, $stats, $tenantId, $storeId);
 
         $oldDefaultId = 0;
         $oldDefaultSatuanId = 0;
 
-        $stmtOldDefault = $conn->prepare("SELECT id, satuan_id FROM produk_satuan WHERE produk_id = ? AND is_default = 1 ORDER BY id ASC LIMIT 1");
+        $stmtOldDefault = $conn->prepare("SELECT id, satuan_id FROM produk_satuan WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND is_default = 1 ORDER BY id ASC LIMIT 1");
         if (!$stmtOldDefault) {
             throw new RuntimeException('Gagal menyiapkan query default lama.');
         }
-        $stmtOldDefault->bind_param('i', $produkId);
+        $stmtOldDefault->bind_param('iii', $tenantId, $storeId, $produkId);
         $stmtOldDefault->execute();
         $resOldDefault = $stmtOldDefault->get_result();
         if ($resOldDefault && $resOldDefault->num_rows > 0) {
@@ -176,11 +182,11 @@ while ($produk = $resultProduk->fetch_assoc()) {
         }
         $stmtOldDefault->close();
 
-        $stmtReset = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE produk_id = ?");
+        $stmtReset = $conn->prepare("UPDATE produk_satuan SET is_default = 0 WHERE tenant_id = ? AND store_id = ? AND produk_id = ?");
         if (!$stmtReset) {
             throw new RuntimeException('Gagal menyiapkan reset default produk_satuan.');
         }
-        $stmtReset->bind_param('i', $produkId);
+        $stmtReset->bind_param('iii', $tenantId, $storeId, $produkId);
         if (!$stmtReset->execute()) {
             $err = $stmtReset->error;
             $stmtReset->close();
@@ -189,11 +195,11 @@ while ($produk = $resultProduk->fetch_assoc()) {
         $stmtReset->close();
 
         $currentLinkId = 0;
-        $stmtLink = $conn->prepare("SELECT id FROM produk_satuan WHERE produk_id = ? AND satuan_id = ? LIMIT 1");
+        $stmtLink = $conn->prepare("SELECT id FROM produk_satuan WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND satuan_id = ? LIMIT 1");
         if (!$stmtLink) {
             throw new RuntimeException('Gagal menyiapkan cek link produk_satuan.');
         }
-        $stmtLink->bind_param('ii', $produkId, $satuanId);
+        $stmtLink->bind_param('iiii', $tenantId, $storeId, $produkId, $satuanId);
         $stmtLink->execute();
         $resLink = $stmtLink->get_result();
         if ($resLink && $resLink->num_rows > 0) {
@@ -203,29 +209,29 @@ while ($produk = $resultProduk->fetch_assoc()) {
 
         if ($currentLinkId > 0) {
             if ($hasPsBarcode && $hasKonversiOverride) {
-                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1, barcode = ?, konversi_override = 1 WHERE id = ?");
+                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1, barcode = ?, konversi_override = 1 WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmtUpdateLink) {
                     throw new RuntimeException('Gagal menyiapkan update link produk_satuan.');
                 }
-                $stmtUpdateLink->bind_param('dsi', $hargaJual, $barcodeProduk, $currentLinkId);
+                $stmtUpdateLink->bind_param('dsiii', $hargaJual, $barcodeProduk, $currentLinkId, $tenantId, $storeId);
             } elseif ($hasPsBarcode) {
-                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1, barcode = ? WHERE id = ?");
+                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1, barcode = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmtUpdateLink) {
                     throw new RuntimeException('Gagal menyiapkan update link produk_satuan.');
                 }
-                $stmtUpdateLink->bind_param('dsi', $hargaJual, $barcodeProduk, $currentLinkId);
+                $stmtUpdateLink->bind_param('dsiii', $hargaJual, $barcodeProduk, $currentLinkId, $tenantId, $storeId);
             } elseif ($hasKonversiOverride) {
-                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1, konversi_override = 1 WHERE id = ?");
+                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1, konversi_override = 1 WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmtUpdateLink) {
                     throw new RuntimeException('Gagal menyiapkan update link produk_satuan.');
                 }
-                $stmtUpdateLink->bind_param('di', $hargaJual, $currentLinkId);
+                $stmtUpdateLink->bind_param('diii', $hargaJual, $currentLinkId, $tenantId, $storeId);
             } else {
-                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1 WHERE id = ?");
+                $stmtUpdateLink = $conn->prepare("UPDATE produk_satuan SET harga_jual = ?, is_default = 1 WHERE id = ? AND tenant_id = ? AND store_id = ?");
                 if (!$stmtUpdateLink) {
                     throw new RuntimeException('Gagal menyiapkan update link produk_satuan.');
                 }
-                $stmtUpdateLink->bind_param('di', $hargaJual, $currentLinkId);
+                $stmtUpdateLink->bind_param('diii', $hargaJual, $currentLinkId, $tenantId, $storeId);
             }
 
             if (!$stmtUpdateLink->execute()) {
@@ -237,29 +243,29 @@ while ($produk = $resultProduk->fetch_assoc()) {
             $stats['link_updated']++;
         } else {
             if ($hasPsBarcode && $hasKonversiOverride) {
-                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, 1, ?, 1)");
+                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode, konversi_override) VALUES (?, ?, ?, ?, ?, 1, ?, 1)");
                 if (!$stmtInsertLink) {
                     throw new RuntimeException('Gagal menyiapkan insert link produk_satuan.');
                 }
-                $stmtInsertLink->bind_param('iids', $produkId, $satuanId, $hargaJual, $barcodeProduk);
+                $stmtInsertLink->bind_param('iiiids', $tenantId, $storeId, $produkId, $satuanId, $hargaJual, $barcodeProduk);
             } elseif ($hasPsBarcode) {
-                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, 1, ?)");
+                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, barcode) VALUES (?, ?, ?, ?, ?, 1, ?)");
                 if (!$stmtInsertLink) {
                     throw new RuntimeException('Gagal menyiapkan insert link produk_satuan.');
                 }
-                $stmtInsertLink->bind_param('iids', $produkId, $satuanId, $hargaJual, $barcodeProduk);
+                $stmtInsertLink->bind_param('iiiids', $tenantId, $storeId, $produkId, $satuanId, $hargaJual, $barcodeProduk);
             } elseif ($hasKonversiOverride) {
-                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default, konversi_override) VALUES (?, ?, ?, 1, 1)");
+                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default, konversi_override) VALUES (?, ?, ?, ?, ?, 1, 1)");
                 if (!$stmtInsertLink) {
                     throw new RuntimeException('Gagal menyiapkan insert link produk_satuan.');
                 }
-                $stmtInsertLink->bind_param('iid', $produkId, $satuanId, $hargaJual);
+                $stmtInsertLink->bind_param('iiiid', $tenantId, $storeId, $produkId, $satuanId, $hargaJual);
             } else {
-                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (produk_id, satuan_id, harga_jual, is_default) VALUES (?, ?, ?, 1)");
+                $stmtInsertLink = $conn->prepare("INSERT INTO produk_satuan (tenant_id, store_id, produk_id, satuan_id, harga_jual, is_default) VALUES (?, ?, ?, ?, ?, 1)");
                 if (!$stmtInsertLink) {
                     throw new RuntimeException('Gagal menyiapkan insert link produk_satuan.');
                 }
-                $stmtInsertLink->bind_param('iid', $produkId, $satuanId, $hargaJual);
+                $stmtInsertLink->bind_param('iiiid', $tenantId, $storeId, $produkId, $satuanId, $hargaJual);
             }
 
             if (!$stmtInsertLink->execute()) {
@@ -273,9 +279,9 @@ while ($produk = $resultProduk->fetch_assoc()) {
         }
 
         if ($oldDefaultId > 0 && $oldDefaultSatuanId !== $satuanId) {
-            $stmtDeleteOld = $conn->prepare("DELETE FROM produk_satuan WHERE id = ? AND produk_id = ?");
+            $stmtDeleteOld = $conn->prepare("DELETE FROM produk_satuan WHERE id = ? AND produk_id = ? AND tenant_id = ? AND store_id = ?");
             if ($stmtDeleteOld) {
-                $stmtDeleteOld->bind_param('ii', $oldDefaultId, $produkId);
+                $stmtDeleteOld->bind_param('iiii', $oldDefaultId, $produkId, $tenantId, $storeId);
                 if ($stmtDeleteOld->execute() && $stmtDeleteOld->affected_rows > 0) {
                     $stats['old_default_removed']++;
                     $changed = true;

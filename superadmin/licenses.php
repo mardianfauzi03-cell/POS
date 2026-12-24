@@ -129,11 +129,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'revoke_license') {
         $lid = (int)($_POST['license_id'] ?? 0);
         if ($lid > 0) {
+            require_once __DIR__ . '/superadmin_schema_helper.php';
+            ensureSuperAdminManagementSchema($conn);
+            $qLic = $conn->prepare("SELECT tenant_id, license_uid, license_key FROM licenses WHERE id = ? LIMIT 1");
+            $qLic->bind_param("i", $lid);
+            $qLic->execute();
+            $licRow = $qLic->get_result()->fetch_assoc();
+            $qLic->close();
+
             $st = $conn->prepare("UPDATE licenses SET status = 'revoked' WHERE id = ?");
             $st->bind_param("i", $lid);
             $st->execute();
             $st->close();
-            logPlatformAudit($conn, 'revoke_license', null, 'licenses', (string)$lid);
+            if ($licRow) {
+                blocklistLicenseRecord($conn, (string)$licRow['license_uid'], (string)$licRow['license_key'], (int)$licRow['tenant_id'], 'Dicabut oleh Super Admin', $superAdminId);
+                logPlatformAudit($conn, 'revoke_license', (int)$licRow['tenant_id'], 'licenses', (string)$lid, ['license_key' => $licRow['license_key']]);
+            }
             $alert = ['type' => 'warning', 'message' => "Lisensi #$lid telah dicabut (REVOKED)."];
         }
     }

@@ -9,7 +9,7 @@ require_once __DIR__ . '/superadmin_schema_helper.php';
 require_once dirname(__DIR__) . '/app/root-php/migrate_smart_pricing.php';
 
 header('Content-Type: application/json; charset=utf-8');
-$superAdminId = requireSuperAdmin();
+$superAdminId = requireSuperAdmin(true);
 ensureSuperAdminManagementSchema($conn);
 
 $action = trim((string)($_POST['action'] ?? $_GET['action'] ?? ''));

@@ -56,20 +56,23 @@ function ms_count_unit_usage($conn, $unitName, $produkId = null) {
     $total = 0;
     $unitName = trim((string)$unitName);
     if ($unitName === '') return 0;
+    $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+    $sid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+    if ($tid <= 0 || $sid <= 0) return 0;
 
     if ($produkId !== null && $produkId > 0) {
         $queries = [
-            "SELECT COUNT(*) AS c FROM transaksi_detail WHERE produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM pembelian WHERE produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM po_barang_detail WHERE produk_id = ? AND LOWER(satuan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM pengiriman_antar_toko_detail WHERE produk_id = ? AND LOWER(satuan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM retur_penjualan WHERE produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM retur_pembelian WHERE produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)"
+            "SELECT COUNT(*) AS c FROM transaksi_detail WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM pembelian WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM po_barang_detail WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND LOWER(satuan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM pengiriman_antar_toko_detail WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND LOWER(satuan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM retur_penjualan WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM retur_pembelian WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND LOWER(satuan_digunakan) = LOWER(?)"
         ];
         foreach ($queries as $sql) {
             $st = @$conn->prepare($sql);
             if ($st) {
-                $st->bind_param('is', $produkId, $unitName);
+                $st->bind_param('iiis', $tid, $sid, $produkId, $unitName);
                 $st->execute();
                 $r = $st->get_result()->fetch_assoc();
                 $total += (int)($r['c'] ?? 0);
@@ -78,17 +81,17 @@ function ms_count_unit_usage($conn, $unitName, $produkId = null) {
         }
     } else {
         $queries = [
-            "SELECT COUNT(*) AS c FROM transaksi_detail WHERE LOWER(satuan_digunakan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM pembelian WHERE LOWER(satuan_digunakan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM po_barang_detail WHERE LOWER(satuan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM pengiriman_antar_toko_detail WHERE LOWER(satuan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM retur_penjualan WHERE LOWER(satuan_digunakan) = LOWER(?)",
-            "SELECT COUNT(*) AS c FROM retur_pembelian WHERE LOWER(satuan_digunakan) = LOWER(?)"
+            "SELECT COUNT(*) AS c FROM transaksi_detail WHERE tenant_id = ? AND store_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM pembelian WHERE tenant_id = ? AND store_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM po_barang_detail WHERE tenant_id = ? AND store_id = ? AND LOWER(satuan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM pengiriman_antar_toko_detail WHERE tenant_id = ? AND store_id = ? AND LOWER(satuan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM retur_penjualan WHERE tenant_id = ? AND store_id = ? AND LOWER(satuan_digunakan) = LOWER(?)",
+            "SELECT COUNT(*) AS c FROM retur_pembelian WHERE tenant_id = ? AND store_id = ? AND LOWER(satuan_digunakan) = LOWER(?)"
         ];
         foreach ($queries as $sql) {
             $st = @$conn->prepare($sql);
             if ($st) {
-                $st->bind_param('s', $unitName);
+                $st->bind_param('iis', $tid, $sid, $unitName);
                 $st->execute();
                 $r = $st->get_result()->fetch_assoc();
                 $total += (int)($r['c'] ?? 0);
@@ -619,9 +622,11 @@ try {
                 $vals[] = $r['is_active'];
             }
             if (!empty($sets) && $uid > 0) {
-                $types .= 'i';
+                $types .= 'iii';
                 $vals[] = $uid;
-                $sql = "UPDATE satuan SET " . implode(', ', $sets) . " WHERE id = ?";
+                $vals[] = $tenantId;
+                $vals[] = $storeId;
+                $sql = "UPDATE satuan SET " . implode(', ', $sets) . " WHERE id = ? AND tenant_id = ? AND store_id = ?";
                 $st = $conn->prepare($sql);
                 if (!$st) throw new Exception($conn->error);
                 $st->bind_param($types, ...$vals);

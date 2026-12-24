@@ -1,5 +1,6 @@
 <?php
 // Store helper for retrieving settings, store logo, and base64 conversions for receipts & reports
+require_once __DIR__ . '/../config/edition.php';
 require_once __DIR__ . '/../config/branding.php';
 require_once __DIR__ . '/../app/root-php/migrate_create_discounts_and_logo.php';
 

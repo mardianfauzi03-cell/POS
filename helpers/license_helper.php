@@ -69,8 +69,33 @@ if (!function_exists('parseAndValidatePoslicFile')) {
             return ['ok' => false, 'message' => 'Isi payload lisensi tidak lengkap.'];
         }
 
-        if ($expectedTenantId !== null && $expectedTenantId > 0 && isset($data['tenant_id']) && (int)$data['tenant_id'] > 0 && (int)$data['tenant_id'] !== $expectedTenantId) {
-            return ['ok' => false, 'message' => 'Lisensi ini diterbitkan untuk pelanggan (tenant) lain.'];
+        if ($expectedTenantId !== null && $expectedTenantId > 0) {
+            if (isOnlineEdition() && (!isset($data['tenant_id']) || (int)$data['tenant_id'] <= 0)) {
+                return ['ok' => false, 'message' => 'Lisensi Online wajib mencantumkan tenant_id yang valid.'];
+            }
+            if (isset($data['tenant_id']) && (int)$data['tenant_id'] > 0 && (int)$data['tenant_id'] !== $expectedTenantId) {
+                return ['ok' => false, 'message' => 'Lisensi ini diterbitkan untuk pelanggan (tenant) lain.'];
+            }
+        }
+
+        $licTypeRaw = strtolower(trim((string)($data['license_type'] ?? '')));
+        if (!in_array($licTypeRaw, ['subscription', 'perpetual'], true)) {
+            return ['ok' => false, 'message' => 'Jenis lisensi (.poslic) tidak valid.'];
+        }
+
+        $startsAtRaw = trim((string)($data['starts_at'] ?? ''));
+        if ($startsAtRaw !== '' && strtotime($startsAtRaw) === false) {
+            return ['ok' => false, 'message' => 'Format tanggal mulai lisensi tidak valid.'];
+        }
+        if ($licTypeRaw === 'subscription') {
+            $expAtRaw = trim((string)($data['expires_at'] ?? ''));
+            $expTsCheck = $expAtRaw !== '' ? strtotime($expAtRaw) : false;
+            if ($expTsCheck === false) {
+                return ['ok' => false, 'message' => 'Lisensi berlangganan wajib memiliki tanggal kedaluwarsa yang valid.'];
+            }
+            if ($startsAtRaw !== '' && $expTsCheck < strtotime($startsAtRaw)) {
+                return ['ok' => false, 'message' => 'Tanggal kedaluwarsa lisensi tidak boleh lebih awal dari tanggal mulai.'];
+            }
         }
 
         $depType = strtolower((string)($data['deployment_type'] ?? 'offline'));
@@ -127,23 +152,24 @@ if (!function_exists('activateLicenseForTenant')) {
 
         $conn->begin_transaction();
         try {
-            // Cek blocklist lisensi yang pernah dicabut / dihapus permanen agar tidak dapat diaktifkan ulang
+            // Cek blocklist lisensi yang pernah dicabut / dihapus permanen (fail-closed jika query gagal)
             $blkTable = @$conn->query("SHOW TABLES LIKE 'revoked_license_blocklist'");
             if ($blkTable && $blkTable->num_rows > 0) {
                 $blk = $conn->prepare("SELECT id FROM revoked_license_blocklist WHERE license_uid = ? OR license_key = ? LIMIT 1");
-                if ($blk) {
-                    $blk->bind_param("ss", $uid, $key);
-                    $blk->execute();
-                    $isBlocked = $blk->get_result()->fetch_assoc();
-                    $blk->close();
-                    if ($isBlocked) {
-                        throw new RuntimeException('Lisensi ini telah dicabut atau dihapus permanen oleh Super Admin dan tidak dapat digunakan kembali.');
-                    }
+                if (!$blk || !$blk->bind_param("ss", $uid, $key) || !$blk->execute()) {
+                    throw new RuntimeException('Gagal memverifikasi daftar blokir lisensi.');
                 }
+                $isBlocked = $blk->get_result()->fetch_assoc();
+                $blk->close();
+                if ($isBlocked) {
+                    throw new RuntimeException('Lisensi ini telah dicabut atau dihapus permanen oleh Super Admin dan tidak dapat digunakan kembali.');
+                }
+            } elseif (isOnlineEdition()) {
+                throw new RuntimeException('Tabel verifikasi pencabutan lisensi tidak tersedia.');
             }
 
-            // Cek apakah license_uid sudah ada milik tenant ini
-            $chk = $conn->prepare("SELECT id, status FROM licenses WHERE license_uid = ? AND tenant_id = ? LIMIT 1");
+            // Cek apakah license_uid sudah ada milik tenant ini (FOR UPDATE cegah race condition aktivasi bersamaan)
+            $chk = $conn->prepare("SELECT id, status FROM licenses WHERE license_uid = ? AND tenant_id = ? LIMIT 1 FOR UPDATE");
             $chk->bind_param("si", $uid, $tenantId);
             $chk->execute();
             $existing = $chk->get_result()->fetch_assoc();
@@ -166,25 +192,25 @@ if (!function_exists('activateLicenseForTenant')) {
                 $ins->close();
             }
 
-            // Catat / perbarui aktivasi perangkat
+            // Catat / perbarui aktivasi perangkat dengan row lock & validasi batas perangkat
             $fp = getDeviceFingerprint();
             $devName = substr(php_uname('n'), 0, 150);
             $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, 45);
             $now = date('Y-m-d H:i:s');
 
-            $chkDev = $conn->prepare("SELECT id FROM license_activations WHERE license_id = ? AND device_fingerprint = ? LIMIT 1");
+            $chkDev = $conn->prepare("SELECT id, status FROM license_activations WHERE license_id = ? AND device_fingerprint = ? LIMIT 1 FOR UPDATE");
             $chkDev->bind_param("is", $licId, $fp);
             $chkDev->execute();
             $devRow = $chkDev->get_result()->fetch_assoc();
             $chkDev->close();
 
-            if ($devRow) {
-                $updDev = $conn->prepare("UPDATE license_activations SET status = 'active', last_seen_at = GREATEST(last_seen_at, ?), ip_address = ? WHERE id = ?");
+            if ($devRow && ($devRow['status'] ?? '') === 'active') {
+                $updDev = $conn->prepare("UPDATE license_activations SET last_seen_at = GREATEST(last_seen_at, ?), ip_address = ? WHERE id = ?");
                 $updDev->bind_param("ssi", $now, $ip, $devRow['id']);
                 $updDev->execute();
                 $updDev->close();
             } else {
-                $cntQ = $conn->prepare("SELECT COUNT(*) AS cnt FROM license_activations WHERE license_id = ? AND status = 'active'");
+                $cntQ = $conn->prepare("SELECT COUNT(*) AS cnt FROM license_activations WHERE license_id = ? AND status = 'active' FOR UPDATE");
                 $cntQ->bind_param("i", $licId);
                 $cntQ->execute();
                 $activeDevices = (int)($cntQ->get_result()->fetch_assoc()['cnt'] ?? 0);
@@ -192,10 +218,17 @@ if (!function_exists('activateLicenseForTenant')) {
                 if ($activeDevices >= $maxDev) {
                     throw new RuntimeException("Batas maksimal perangkat ($maxDev) untuk lisensi ini telah tercapai.");
                 }
-                $insDev = $conn->prepare("INSERT INTO license_activations (license_id, device_fingerprint, device_name, ip_address, activated_at, last_seen_at, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
-                $insDev->bind_param("isssss", $licId, $fp, $devName, $ip, $now, $now);
-                $insDev->execute();
-                $insDev->close();
+                if ($devRow) {
+                    $updDev = $conn->prepare("UPDATE license_activations SET status = 'active', last_seen_at = GREATEST(last_seen_at, ?), ip_address = ? WHERE id = ?");
+                    $updDev->bind_param("ssi", $now, $ip, $devRow['id']);
+                    $updDev->execute();
+                    $updDev->close();
+                } else {
+                    $insDev = $conn->prepare("INSERT INTO license_activations (license_id, device_fingerprint, device_name, ip_address, activated_at, last_seen_at, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
+                    $insDev->bind_param("isssss", $licId, $fp, $devName, $ip, $now, $now);
+                    $insDev->execute();
+                    $insDev->close();
+                }
             }
 
             // Sinkronkan fitur dari signed payload jika ada
@@ -238,7 +271,7 @@ if (!function_exists('getCurrentLicenseStatus')) {
             return ['status' => 'unlicensed', 'writable' => false, 'message' => 'Konteks tenant tidak valid.'];
         }
 
-        $stmt = @$conn->prepare("SELECT l.*, p.name AS plan_name, p.plan_code FROM licenses l LEFT JOIN plans p ON p.id = l.plan_id WHERE l.tenant_id = ? ORDER BY l.id DESC LIMIT 1");
+        $stmt = @$conn->prepare("SELECT l.*, p.name AS plan_name, p.plan_code FROM licenses l LEFT JOIN plans p ON p.id = l.plan_id WHERE l.tenant_id = ? AND COALESCE(l.is_archived, 0) = 0 ORDER BY (l.status IN ('active','grace')) DESC, l.id DESC LIMIT 1");
         if (!$stmt) {
             return ['status' => 'error', 'writable' => false, 'message' => 'Gagal memverifikasi tabel lisensi.'];
         }
@@ -256,11 +289,33 @@ if (!function_exists('getCurrentLicenseStatus')) {
             ];
         }
 
-        if ($lic['status'] === 'revoked' || $lic['status'] === 'suspended') {
+        if ((int)($lic['is_archived'] ?? 0) === 1 || $lic['status'] === 'revoked' || $lic['status'] === 'suspended') {
             return array_merge($lic, [
                 'writable' => false,
-                'message' => 'Lisensi berstatus ' . strtoupper($lic['status']) . '. Aplikasi dalam mode baca saja.'
+                'message' => 'Lisensi berstatus ' . strtoupper((string)$lic['status']) . '. Aplikasi dalam mode baca saja.'
             ]);
+        }
+
+        // Cek blocklist pencabutan lisensi secara runtime
+        $blkTableRt = @$conn->query("SHOW TABLES LIKE 'revoked_license_blocklist'");
+        if ($blkTableRt && $blkTableRt->num_rows > 0) {
+            $blkRt = $conn->prepare("SELECT id FROM revoked_license_blocklist WHERE license_uid = ? OR license_key = ? LIMIT 1");
+            if (!$blkRt || !$blkRt->bind_param("ss", $lic['license_uid'], $lic['license_key']) || !$blkRt->execute()) {
+                return array_merge($lic, [
+                    'status' => 'error',
+                    'writable' => false,
+                    'message' => 'Gagal memverifikasi status blokir lisensi.'
+                ]);
+            }
+            $isBlockedRt = $blkRt->get_result()->fetch_assoc();
+            $blkRt->close();
+            if ($isBlockedRt) {
+                return array_merge($lic, [
+                    'status' => 'revoked',
+                    'writable' => false,
+                    'message' => 'Lisensi ini telah dicabut dan masuk daftar blokir.'
+                ]);
+            }
         }
 
         // Re-verifikasi tanda tangan digital ECDSA-SHA256 pada runtime (cegah manipulasi DB)
@@ -283,6 +338,13 @@ if (!function_exists('getCurrentLicenseStatus')) {
             ]);
         }
 
+        if (isOnlineEdition() && (!isset($signedData['tenant_id']) || (int)$signedData['tenant_id'] <= 0)) {
+            return array_merge($lic, [
+                'status' => 'tampered',
+                'writable' => false,
+                'message' => 'Payload lisensi Online tidak memiliki identitas tenant yang valid.'
+            ]);
+        }
         if (isset($signedData['tenant_id']) && (int)$signedData['tenant_id'] > 0 && (int)$signedData['tenant_id'] !== $tid) {
             return array_merge($lic, [
                 'status' => 'tampered',
@@ -310,7 +372,7 @@ if (!function_exists('getCurrentLicenseStatus')) {
             ]);
         }
 
-        // Anti-Rollback Jam & Validasi Aktivasi Perangkat
+        // Anti-Rollback Jam & Validasi Aktivasi Perangkat Aktif saat ini
         $nowTs = time();
         $nowStr = date('Y-m-d H:i:s', $nowTs);
         $stmtAct = $conn->prepare("SELECT MAX(last_seen_at) AS max_seen FROM license_activations WHERE license_id = ?");
@@ -335,9 +397,30 @@ if (!function_exists('getCurrentLicenseStatus')) {
                 ]);
             }
         }
-        $updSeen = $conn->prepare("UPDATE license_activations SET last_seen_at = GREATEST(last_seen_at, ?) WHERE license_id = ? AND device_fingerprint = ? AND status = 'active'");
+
+        $stmtCurDev = $conn->prepare("SELECT id, status FROM license_activations WHERE license_id = ? AND device_fingerprint = ? LIMIT 1");
+        if (!$stmtCurDev) {
+            return array_merge($lic, [
+                'status' => 'error',
+                'writable' => false,
+                'message' => 'Gagal memverifikasi status aktivasi perangkat.'
+            ]);
+        }
+        $stmtCurDev->bind_param("is", $lic['id'], $fp);
+        $stmtCurDev->execute();
+        $curDevRow = $stmtCurDev->get_result()->fetch_assoc();
+        $stmtCurDev->close();
+        if (!$curDevRow || ($curDevRow['status'] ?? '') !== 'active') {
+            return array_merge($lic, [
+                'status' => 'device_not_activated',
+                'writable' => false,
+                'message' => 'Perangkat ini belum diaktivasi atau telah dinonaktifkan dari lisensi ini.'
+            ]);
+        }
+
+        $updSeen = $conn->prepare("UPDATE license_activations SET last_seen_at = GREATEST(last_seen_at, ?) WHERE id = ? AND status = 'active'");
         if ($updSeen) {
-            $updSeen->bind_param("sis", $nowStr, $lic['id'], $fp);
+            $updSeen->bind_param("si", $nowStr, $curDevRow['id']);
             $updSeen->execute();
             $updSeen->close();
         }
@@ -368,8 +451,15 @@ if (!function_exists('getCurrentLicenseStatus')) {
             ]);
         }
 
-        // Subscription date evaluation
-        $expTs = $expiresAtStr ? strtotime($expiresAtStr) : $today;
+        // Subscription date evaluation (wajib memiliki tanggal kedaluwarsa valid)
+        $expTs = $expiresAtStr ? strtotime($expiresAtStr) : false;
+        if ($expTs === false) {
+            return array_merge($lic, [
+                'status' => 'tampered',
+                'writable' => false,
+                'message' => 'Tanggal kedaluwarsa lisensi berlangganan tidak valid.'
+            ]);
+        }
         $graceEndTs = strtotime('+' . $graceDays . ' days', $expTs);
 
         if ($today <= $expTs) {

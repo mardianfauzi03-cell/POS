@@ -554,12 +554,15 @@ function logPrintAction($printerName, $printerType, $success, $error) {
             $createSQL = <<<SQL
             CREATE TABLE IF NOT EXISTS `print_logs` (
                 `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `tenant_id` INT NOT NULL,
+                `store_id` INT NOT NULL,
                 `username` VARCHAR(100) NOT NULL,
                 `printer_name` VARCHAR(255) NOT NULL,
                 `printer_type` VARCHAR(20) NOT NULL COMMENT 'small or large',
                 `success` TINYINT(1) DEFAULT 1,
                 `error_message` TEXT,
                 `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_pl_tenant_store` (`tenant_id`, `store_id`),
                 INDEX `idx_username` (`username`),
                 INDEX `idx_printer` (`printer_name`),
                 INDEX `idx_date` (`created_at`)
@@ -569,10 +572,19 @@ function logPrintAction($printerName, $printerType, $success, $error) {
             @$conn->query($createSQL);
         }
         
+        if (!function_exists('getCurrentTenantId')) {
+            @require_once __DIR__ . '/../helpers/tenant_helper.php';
+        }
+        $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+        $sid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+        if ($tid <= 0 || $sid <= 0) {
+            return;
+        }
+
         // Log the print action
         $stmt = $conn->prepare(
-            "INSERT INTO print_logs (username, printer_name, printer_type, success, error_message, created_at) 
-             VALUES (?, ?, ?, ?, ?, NOW())"
+            "INSERT INTO print_logs (tenant_id, store_id, username, printer_name, printer_type, success, error_message, created_at) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, NOW())"
         );
         
         if ($stmt) {
@@ -580,7 +592,7 @@ function logPrintAction($printerName, $printerType, $success, $error) {
             $success_int = $success ? 1 : 0;
             $errorMsg = $error ?: NULL;
             
-            $stmt->bind_param('sssis', $username, $printerName, $printerType, $success_int, $errorMsg);
+            $stmt->bind_param('iisssis', $tid, $sid, $username, $printerName, $printerType, $success_int, $errorMsg);
             $stmt->execute();
             $stmt->close();
         }

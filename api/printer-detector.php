@@ -17,11 +17,21 @@ ini_set('display_errors', '0');
 
 @session_start();
 require_once __DIR__ . '/../config/db.php';
-$__pdAuthed = !empty($_SESSION['loggedin']);
+require_once __DIR__ . '/../helpers/tenant_helper.php';
+$__pdAuthed = false;
+$__pdTenantId = 0;
+$__pdStoreId = 0;
+if (!empty($_SESSION['loggedin'])) {
+    $__pdTenantId = (int)getCurrentTenantId();
+    $__pdStoreId = (int)getCurrentStoreId();
+    if ($__pdTenantId > 0 && $__pdStoreId > 0) {
+        $__pdAuthed = true;
+    }
+}
 if (!$__pdAuthed) {
-    $__hdrTok = (string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? ''));
+    $__hdrTok = trim((string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? '')));
     if ($__hdrTok !== '') {
-        $__tokStmt = @$conn->prepare("SELECT print_api_token FROM pengaturan WHERE print_api_token = ? LIMIT 1");
+        $__tokStmt = @$conn->prepare("SELECT tenant_id, store_id, print_api_token FROM pengaturan WHERE print_api_token = ? AND tenant_id > 0 AND store_id > 0 LIMIT 1");
         if ($__tokStmt) {
             $__tokStmt->bind_param('s', $__hdrTok);
             $__tokStmt->execute();
@@ -29,6 +39,8 @@ if (!$__pdAuthed) {
             $__tokStmt->close();
             if ($__r && hash_equals((string)$__r['print_api_token'], $__hdrTok)) {
                 $__pdAuthed = true;
+                $__pdTenantId = (int)$__r['tenant_id'];
+                $__pdStoreId = (int)$__r['store_id'];
             }
         }
     }
