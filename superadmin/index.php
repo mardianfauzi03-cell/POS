@@ -300,12 +300,16 @@ while ($q && $r = $q->fetch_assoc()) {
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
-                                <div class="mb-0">
+                                <div class="mb-2">
                                     <label class="form-label small fw-semibold">Mode Aplikasi</label>
                                     <select name="deployment_type" class="form-select form-select-sm">
                                         <option value="offline">Offline (Lokal / LAN)</option>
                                         <option value="online">Online (Cloud / SaaS)</option>
                                     </select>
+                                </div>
+                                <div class="mb-0">
+                                    <label class="form-label small fw-semibold">Device ID <span class="text-muted fw-normal">(Opsional, <code>*</code> = bebas)</span></label>
+                                    <input type="text" name="device_fingerprint" class="form-control form-control-sm font-monospace" value="*" placeholder="*">
                                 </div>
                             </div>
                         </div>
