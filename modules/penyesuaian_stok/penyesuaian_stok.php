@@ -155,13 +155,11 @@ while ($row = $result->fetch_assoc()) {
     </style>
 </head>
 <body>
-    <div class="container-fluid">
-        <div class="row">
-            <!-- Sidebar -->
-            <?php include __DIR__ . '/../../templates/sidebar.php'; ?>
-            
-            <!-- Main Content -->
-            <main class="main-content">
+    <!-- Sidebar -->
+    <?php include __DIR__ . '/../../templates/sidebar.php'; ?>
+    
+    <!-- Main Content -->
+    <main class="main-content" id="main-content">
                 <div class="page-header mb-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">
@@ -415,8 +413,6 @@ while ($row = $result->fetch_assoc()) {
                     </div>
                 </div>
             </main>
-        </div>
-    </div>
 
     <script src="<?php echo BASE_URL; ?>assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/common.js"></script>
