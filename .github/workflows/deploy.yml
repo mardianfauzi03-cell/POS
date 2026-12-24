@@ -101,17 +101,48 @@ jobs:
               return 0
             fi
             echo "=== [$label] Mengunggah ${#files[@]} file ==="
+            local count=0
+            local failed_files=()
             for f in "${files[@]}"; do
-              echo "  -> Uploading: $f"
-              curl --silent --show-error --fail \
+              count=$((count + 1))
+              echo "  -> Uploading ($count/${#files[@]}): $f"
+              if curl --silent --show-error --fail \
                 --ftp-ssl -k --ftp-create-dirs \
                 --disable-epsv --ftp-skip-pasv-ip \
-                --connect-timeout 15 --max-time 30 \
-                --retry 2 --retry-delay 2 \
+                --connect-timeout 20 --max-time 45 \
+                --retry 4 --retry-delay 3 --retry-all-errors \
                 --user "${FTP_USERNAME}:${FTP_PASSWORD}" \
-                -T "$f" "ftp://${FTP_SERVER}/${f}"
-              echo "     [OK] $f"
+                -T "$f" "ftp://${FTP_SERVER}/${f}"; then
+                echo "     [OK] $f"
+              else
+                echo "     [RETRY] Koneksi terputus pada $f, menunggu 5 detik lalu coba ulang..."
+                sleep 5
+                if curl --silent --show-error --fail \
+                  --ftp-ssl -k --ftp-create-dirs \
+                  --disable-epsv --ftp-skip-pasv-ip \
+                  --connect-timeout 20 --max-time 45 \
+                  --retry 3 --retry-delay 3 --retry-all-errors \
+                  --user "${FTP_USERNAME}:${FTP_PASSWORD}" \
+                  -T "$f" "ftp://${FTP_SERVER}/${f}"; then
+                  echo "     [OK] $f"
+                else
+                  echo "     [FAIL] $f"
+                  failed_files+=("$f")
+                fi
+              fi
+
+              if [ $((count % 15)) -eq 0 ]; then
+                sleep 2
+              else
+                sleep 0.2
+              fi
             done
+
+            if [ "${#failed_files[@]}" -gt 0 ]; then
+              echo "=== [$label] File yang gagal diunggah (${#failed_files[@]}): ==="
+              printf '  - %s\n' "${failed_files[@]}"
+              return 1
+            fi
           }
 
           if [ "$STAGE" = "all" ] || [ "$STAGE" = "stage1_pengiriman" ]; then
