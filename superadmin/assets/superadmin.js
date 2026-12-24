@@ -170,7 +170,7 @@
                 <td>${statusBadge(it.status)}</td>
                 <td class="text-end">
                     <div class="dropdown">
-                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
                             Aksi
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">${renderLicenseActions(it)}</ul>
@@ -199,7 +199,7 @@
                         <div class="mt-1">${statusBadge(it.status)} ${modeBadge(it.deployment_type)}</div>
                     </div>
                     <div class="dropdown">
-                        <button class="btn btn-sm btn-light border px-2 py-1" type="button" data-bs-toggle="dropdown" aria-label="Menu Aksi">
+                        <button class="btn btn-sm btn-light border px-2 py-1" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-label="Menu Aksi">
                             <i class="fas fa-ellipsis-v"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">${renderLicenseActions(it)}</ul>

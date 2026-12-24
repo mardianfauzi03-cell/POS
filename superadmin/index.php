@@ -436,7 +436,7 @@ while ($q && $r = $q->fetch_assoc()) {
                 </div>
 
                 <!-- Desktop Table -->
-                <div class="table-responsive sa-desktop-table">
+                <div class="sa-table-wrap sa-desktop-table">
                     <table class="table sa-table table-hover align-middle mb-0">
                         <thead>
                             <tr>
@@ -483,7 +483,7 @@ while ($q && $r = $q->fetch_assoc()) {
             </div>
             <div class="sa-card-body">
                 <!-- Desktop Table -->
-                <div class="table-responsive sa-desktop-table">
+                <div class="sa-table-wrap sa-desktop-table">
                     <table class="table sa-table table-hover align-middle mb-0">
                         <thead>
                             <tr>
@@ -530,31 +530,36 @@ while ($q && $r = $q->fetch_assoc()) {
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end">
-                                    <div class="btn-group btn-group-sm">
-                                        <button type="button" class="btn btn-outline-primary" onclick="saOpenTenantDetail(<?php echo $tid; ?>)"><i class="fas fa-eye me-1"></i>Detail</button>
-                                        <button type="button" class="btn btn-outline-secondary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown"></button>
-                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                                            <li><a class="dropdown-item" href="tenant_features.php?tenant_id=<?php echo $tid; ?>"><i class="fas fa-sliders-h me-2 text-primary"></i>Atur Fitur</a></li>
-                                            <?php if (!$isArch): ?>
-                                                <li>
-                                                    <form method="POST">
-                                                        <?php echo csrfField(); ?>
-                                                        <input type="hidden" name="action" value="toggle_status">
-                                                        <input type="hidden" name="tenant_id" value="<?php echo $tid; ?>">
-                                                        <input type="hidden" name="new_status" value="<?php echo $t['status'] === 'active' ? 'suspended' : 'active'; ?>">
-                                                        <button type="submit" class="dropdown-item">
-                                                            <i class="fas fa-power-off me-2 text-<?php echo $t['status'] === 'active' ? 'warning' : 'success'; ?>"></i>
-                                                            <?php echo $t['status'] === 'active' ? 'Nonaktifkan Toko' : 'Aktifkan Kembali'; ?>
-                                                        </button>
-                                                    </form>
-                                                </li>
-                                                <li><button type="button" class="dropdown-item" onclick="saArchiveTenant(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-archive me-2 text-secondary"></i>Arsipkan Toko</button></li>
-                                            <?php else: ?>
-                                                <li><button type="button" class="dropdown-item text-success" onclick="saRestoreTenant(<?php echo $tid; ?>)"><i class="fas fa-undo me-2"></i>Pulihkan dari Arsip</button></li>
-                                            <?php endif; ?>
-                                            <li><hr class="dropdown-divider"></li>
-                                            <li><button type="button" class="dropdown-item text-danger" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-trash-alt me-2"></i>Hapus Permanen</button></li>
-                                        </ul>
+                                    <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="saOpenTenantDetail(<?php echo $tid; ?>)" title="Lihat Detail &amp; Cabang">
+                                            <i class="fas fa-eye me-1"></i>Detail
+                                        </button>
+                                        <a href="tenant_features.php?tenant_id=<?php echo $tid; ?>" class="btn btn-sm btn-outline-info text-dark" title="Atur Fitur Toko">
+                                            <i class="fas fa-sliders-h me-1"></i>Fitur
+                                        </a>
+                                        <?php if (!$isArch): ?>
+                                            <form method="POST" class="d-inline">
+                                                <?php echo csrfField(); ?>
+                                                <input type="hidden" name="action" value="toggle_status">
+                                                <input type="hidden" name="tenant_id" value="<?php echo $tid; ?>">
+                                                <input type="hidden" name="new_status" value="<?php echo $t['status'] === 'active' ? 'suspended' : 'active'; ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline-<?php echo $t['status'] === 'active' ? 'warning' : 'success'; ?>">
+                                                    <i class="fas fa-power-off me-1"></i><?php echo $t['status'] === 'active' ? 'Nonaktifkan' : 'Aktifkan'; ?>
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+                                        <div class="dropdown d-inline-block">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-label="Menu Lainnya"></button>
+                                            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                                <?php if (!$isArch): ?>
+                                                    <li><button type="button" class="dropdown-item" onclick="saArchiveTenant(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-archive me-2 text-secondary"></i>Arsipkan Toko</button></li>
+                                                <?php else: ?>
+                                                    <li><button type="button" class="dropdown-item text-success" onclick="saRestoreTenant(<?php echo $tid; ?>)"><i class="fas fa-undo me-2"></i>Pulihkan dari Arsip</button></li>
+                                                <?php endif; ?>
+                                                <li><hr class="dropdown-divider"></li>
+                                                <li><button type="button" class="dropdown-item text-danger" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-trash-alt me-2"></i>Hapus Permanen</button></li>
+                                            </ul>
+                                        </div>
                                     </div>
                                 </td>
                             </tr>
@@ -590,10 +595,24 @@ while ($q && $r = $q->fetch_assoc()) {
                             <div class="col-6">Terdaftar: <strong class="text-dark"><?php echo htmlspecialchars(substr((string)$t['created_at'], 0, 10)); ?></strong></div>
                             <div class="col-6">Lisensi: <strong class="text-dark"><?php echo strtoupper($t['license_status'] ?: '-'); ?></strong></div>
                         </div>
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-sa-primary flex-grow-1" onclick="saOpenTenantDetail(<?php echo $tid; ?>)"><i class="fas fa-eye me-1"></i>Detail &amp; Cabang</button>
-                            <a href="tenant_features.php?tenant_id=<?php echo $tid; ?>" class="btn btn-sm btn-outline-secondary"><i class="fas fa-sliders-h"></i></a>
-                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-trash-alt"></i></button>
+                        <div class="sa-mobile-actions-grid">
+                            <button type="button" class="btn btn-sm btn-sa-primary btn-full" onclick="saOpenTenantDetail(<?php echo $tid; ?>)"><i class="fas fa-eye me-1"></i>Detail &amp; Cabang</button>
+                            <a href="tenant_features.php?tenant_id=<?php echo $tid; ?>" class="btn btn-sm btn-outline-primary"><i class="fas fa-sliders-h me-1"></i>Atur Fitur</a>
+                            <?php if (!$isArch): ?>
+                                <form method="POST" class="d-grid">
+                                    <?php echo csrfField(); ?>
+                                    <input type="hidden" name="action" value="toggle_status">
+                                    <input type="hidden" name="tenant_id" value="<?php echo $tid; ?>">
+                                    <input type="hidden" name="new_status" value="<?php echo $t['status'] === 'active' ? 'suspended' : 'active'; ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-<?php echo $t['status'] === 'active' ? 'warning' : 'success'; ?>">
+                                        <i class="fas fa-power-off me-1"></i><?php echo $t['status'] === 'active' ? 'Nonaktifkan' : 'Aktifkan'; ?>
+                                    </button>
+                                </form>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="saArchiveTenant(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-archive me-1"></i>Arsipkan</button>
+                            <?php else: ?>
+                                <button type="button" class="btn btn-sm btn-outline-success" onclick="saRestoreTenant(<?php echo $tid; ?>)"><i class="fas fa-undo me-1"></i>Pulihkan</button>
+                            <?php endif; ?>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-trash-alt me-1"></i>Hapus</button>
                         </div>
                     </div>
                     <?php endforeach; ?>
