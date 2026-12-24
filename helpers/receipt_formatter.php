@@ -520,7 +520,10 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             } catch (Throwable $e) {}
             $creatorSel = $hasCreatorCol ? ", COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama" : ", 'Pengguna tidak diketahui' AS pembuat_nama";
             $creatorJoin = $hasCreatorCol ? "LEFT JOIN pengguna u ON p.dibuat_oleh = u.id" : "";
-            $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, s.nama AS supplier_name, p.status_pembayaran, p.notes, p.status, p.cancelled_at, p.cancelled_by_name, p.cancel_reason{$creatorSel} FROM pembelian p LEFT JOIN pemasok s ON p.pemasok_id = s.id {$creatorJoin} WHERE p.nomor_pembelian = ? LIMIT 1");
+            $escTid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+            $escSid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+            $scopeClause = ($escTid > 0 && $escSid > 0) ? " AND p.tenant_id = {$escTid} AND p.store_id = {$escSid}" : "";
+            $stmt = $conn->prepare("SELECT p.nomor_pembelian, p.tanggal_pembelian, s.nama AS supplier_name, p.status_pembayaran, p.notes, p.status, p.cancelled_at, p.cancelled_by_name, p.cancel_reason{$creatorSel} FROM pembelian p LEFT JOIN pemasok s ON p.pemasok_id = s.id AND s.tenant_id = p.tenant_id AND s.store_id = p.store_id {$creatorJoin} WHERE p.nomor_pembelian = ?{$scopeClause} LIMIT 1");
             if (!$stmt) {
                 return null;
             }
@@ -532,7 +535,7 @@ if (!function_exists('buildEscPosDocumentBinary')) {
                 return null;
             }
 
-            $itemsStmt = $conn->prepare("SELECT COALESCE(p.nama_produk, pr.nama) AS product_name, p.jumlah, COALESCE(p.jumlah_konversi, p.jumlah) AS jumlah_konversi, COALESCE(p.satuan_digunakan, '') AS satuan_digunakan, p.biaya, p.total_biaya FROM pembelian p LEFT JOIN produk pr ON p.produk_id = pr.id WHERE p.nomor_pembelian = ? ORDER BY p.id ASC");
+            $itemsStmt = $conn->prepare("SELECT COALESCE(p.nama_produk, pr.nama) AS product_name, p.jumlah, COALESCE(p.jumlah_konversi, p.jumlah) AS jumlah_konversi, COALESCE(p.satuan_digunakan, '') AS satuan_digunakan, p.biaya, p.total_biaya FROM pembelian p LEFT JOIN produk pr ON p.produk_id = pr.id AND pr.tenant_id = p.tenant_id AND pr.store_id = p.store_id WHERE p.nomor_pembelian = ?{$scopeClause} ORDER BY p.id ASC");
             if (!$itemsStmt) {
                 return null;
             }
@@ -587,7 +590,10 @@ if (!function_exists('buildEscPosDocumentBinary')) {
             if ($docRef === '') {
                 return null;
             }
-            $stmt = $conn->prepare("SELECT po.*, s.nama AS supplier_name, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama FROM po_barang po LEFT JOIN pemasok s ON po.supplier_id = s.id LEFT JOIN pengguna u ON po.dibuat_oleh = u.id WHERE po.id = ? OR po.nomor_po = ? LIMIT 1");
+            $escTid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+            $escSid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+            $poScopeClause = ($escTid > 0 && $escSid > 0) ? " AND po.tenant_id = {$escTid} AND po.store_id = {$escSid}" : "";
+            $stmt = $conn->prepare("SELECT po.*, s.nama AS supplier_name, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama FROM po_barang po LEFT JOIN pemasok s ON po.supplier_id = s.id AND s.tenant_id = po.tenant_id AND s.store_id = po.store_id LEFT JOIN pengguna u ON po.dibuat_oleh = u.id WHERE (po.id = ? OR po.nomor_po = ?){$poScopeClause} LIMIT 1");
             if (!$stmt) {
                 return null;
             }

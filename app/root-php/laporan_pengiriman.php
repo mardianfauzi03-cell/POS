@@ -36,7 +36,7 @@ if ($filter_type === 'all' || $filter_type === 'po') {
     $po_query = "SELECT p.*, pm.nama as nama_supplier, 
                         COUNT(pd.id) as jumlah_item
                  FROM po_barang p
-                 LEFT JOIN pemasok pm ON p.supplier_id = pm.id
+                 LEFT JOIN pemasok pm ON p.supplier_id = pm.id AND pm.tenant_id = p.tenant_id AND pm.store_id = p.store_id
                  LEFT JOIN po_barang_detail pd ON p.id = pd.po_id
                  WHERE p.tenant_id = ? AND p.store_id = ? AND DATE(p.tanggal_po) BETWEEN ? AND ?";
     

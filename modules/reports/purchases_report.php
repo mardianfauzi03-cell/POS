@@ -87,7 +87,7 @@ function format_rupiah_id($value) {
         <?php
         $start_date_escaped = $conn->real_escape_string($start_date);
         $end_date_escaped = $conn->real_escape_string($end_date);
-        $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, pembelian.biaya, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id AND pemasok.tenant_id = pembelian.tenant_id JOIN produk ON pembelian.produk_id = produk.id AND produk.tenant_id = pembelian.tenant_id WHERE pembelian.tenant_id = $repTid AND pembelian.store_id = $repSid AND COALESCE(pembelian.status, 'completed') != 'cancelled' AND DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date_escaped' AND '$end_date_escaped' ORDER BY pembelian.tanggal_pembelian DESC";
+        $sql = "SELECT pembelian.id, pemasok.nama AS supplier, produk.nama AS product, pembelian.jumlah, pembelian.biaya, (pembelian.jumlah * pembelian.biaya) AS total_cost, pembelian.tanggal_pembelian FROM pembelian LEFT JOIN pemasok ON pembelian.pemasok_id = pemasok.id AND pemasok.tenant_id = pembelian.tenant_id AND pemasok.store_id = pembelian.store_id JOIN produk ON pembelian.produk_id = produk.id AND produk.tenant_id = pembelian.tenant_id AND produk.store_id = pembelian.store_id WHERE pembelian.tenant_id = $repTid AND pembelian.store_id = $repSid AND COALESCE(pembelian.status, 'completed') != 'cancelled' AND DATE(pembelian.tanggal_pembelian) BETWEEN '$start_date_escaped' AND '$end_date_escaped' ORDER BY pembelian.tanggal_pembelian DESC";
         $result = $conn->query($sql);
         $purchase_rows = [];
         $mobile_purchase_items = [];

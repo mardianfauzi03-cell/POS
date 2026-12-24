@@ -55,7 +55,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 
         <?php
         $levels_list = [];
-        $lvl_q = $conn->query("SELECT * FROM level_pelanggan WHERE tenant_id = $repTid ORDER BY urutan ASC");
+        $lvl_q = $conn->query("SELECT * FROM level_pelanggan WHERE tenant_id = $repTid AND store_id = $repSid ORDER BY urutan ASC");
         if ($lvl_q) {
             while ($lrow = $lvl_q->fetch_assoc()) {
                 $levels_list[] = $lrow;

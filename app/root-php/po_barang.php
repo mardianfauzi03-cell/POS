@@ -112,7 +112,7 @@ $where_clause = !empty($po_where) ? ('WHERE ' . implode(' AND ', $po_where)) : '
 
 $po_query = "SELECT p.*, pm.nama as nama_supplier, COALESCE(pd.total_barang, 0) as total_barang
              FROM po_barang p
-             LEFT JOIN pemasok pm ON p.supplier_id = pm.id
+             LEFT JOIN pemasok pm ON p.supplier_id = pm.id AND pm.tenant_id = p.tenant_id AND pm.store_id = p.store_id
              LEFT JOIN (
                 SELECT d.po_id, SUM({$po_detail_qty_expr}) AS total_barang
                 FROM po_barang_detail d

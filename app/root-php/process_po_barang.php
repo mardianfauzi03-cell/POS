@@ -475,7 +475,7 @@ try {
                               pb.biaya_sopir, pb.biaya_kuli, pb.dp, pm.nama as nama_supplier,
                               COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
                        FROM po_barang pb
-                       LEFT JOIN pemasok pm ON pb.supplier_id = pm.id
+                       LEFT JOIN pemasok pm ON pb.supplier_id = pm.id AND pm.tenant_id = pb.tenant_id AND pm.store_id = pb.store_id
                        LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
                        WHERE pb.id = ?";
             $stmt = $conn->prepare($get_po);

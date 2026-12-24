@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])) {
     $id = (int)$_GET['id'];
     
-    // First check if supplier is used in purchases
+    // First check if supplier is used in purchases or PO
     $check_sql = "SELECT id FROM pembelian WHERE pemasok_id = ? AND tenant_id = ? AND store_id = ? LIMIT 1";
     $check_stmt = $conn->prepare($check_sql);
     $check_stmt->bind_param("iii", $id, $tenantId, $storeId);
@@ -58,6 +58,19 @@ if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])
     if ($check_stmt->get_result()->num_rows > 0) {
         header("Location: suppliers.php?error=used");
         exit;
+    }
+
+    $check_po_sql = "SELECT id FROM po_barang WHERE supplier_id = ? AND tenant_id = ? AND store_id = ? LIMIT 1";
+    $check_po_stmt = $conn->prepare($check_po_sql);
+    if ($check_po_stmt) {
+        $check_po_stmt->bind_param("iii", $id, $tenantId, $storeId);
+        $check_po_stmt->execute();
+        if ($check_po_stmt->get_result()->num_rows > 0) {
+            $check_po_stmt->close();
+            header("Location: suppliers.php?error=used");
+            exit;
+        }
+        $check_po_stmt->close();
     }
 
     // Get supplier name for logging BEFORE deleting
