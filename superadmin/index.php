@@ -310,6 +310,9 @@ while ($q && $r = $q->fetch_assoc()) {
                                 <div class="mb-0">
                                     <label class="form-label small fw-semibold">Device ID <span class="text-muted fw-normal">(Opsional, <code>*</code> = bebas)</span></label>
                                     <input type="text" name="device_fingerprint" class="form-control form-control-sm font-monospace" value="*" placeholder="*">
+                                    <small class="text-muted d-block mt-1" style="font-size:0.74rem;line-height:1.35;">
+                                        Biarkan <code>*</code> untuk <strong>Mode Online</strong> atau bebas perangkat. Untuk <strong>Mode Offline</strong> yang ingin dikunci ke 1 komputer/server saja, tempelkan <em>Device ID Instalasi</em> dari menu Kelola Lisensi toko pelanggan.
+                                    </small>
                                 </div>
                             </div>
                         </div>
