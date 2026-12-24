@@ -22,6 +22,16 @@ if (!defined('POS_LICENSE_GRACE_DAYS')) {
     define('POS_LICENSE_GRACE_DAYS', $grace);
 }
 
+if (!defined('POS_LICENSE_SERVER_URL')) {
+    $srvUrl = 'https://kasirposkita.my.id/api/license_status.php';
+    if (isset($appEnv) && is_array($appEnv) && isset($appEnv['LICENSE_SERVER_URL'])) {
+        $srvUrl = trim((string)$appEnv['LICENSE_SERVER_URL']);
+    } elseif (getenv('LICENSE_SERVER_URL') !== false) {
+        $srvUrl = trim((string)getenv('LICENSE_SERVER_URL'));
+    }
+    define('POS_LICENSE_SERVER_URL', $srvUrl);
+}
+
 if (!function_exists('isOnlineEdition')) {
     function isOnlineEdition(): bool {
         return POS_EDITION === 'online';

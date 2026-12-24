@@ -442,6 +442,14 @@ if (!function_exists('getCurrentLicenseStatus')) {
         }
 
         if ($licType === 'perpetual') {
+            $offlineRemote = syncOfflineLicenseStatusIfOnline($conn, $lic);
+            if ($offlineRemote === 'revoked' || $offlineRemote === 'suspended') {
+                return array_merge($lic, [
+                    'status' => $offlineRemote,
+                    'writable' => false,
+                    'message' => 'Lisensi berstatus ' . strtoupper($offlineRemote) . ' dari server pusat. Aplikasi dalam mode baca saja.'
+                ]);
+            }
             return array_merge($lic, [
                 'license_type' => 'perpetual',
                 'status' => 'active',
@@ -463,6 +471,14 @@ if (!function_exists('getCurrentLicenseStatus')) {
         $graceEndTs = strtotime('+' . $graceDays . ' days', $expTs);
 
         if ($today <= $expTs) {
+            $offlineRemote = syncOfflineLicenseStatusIfOnline($conn, $lic);
+            if ($offlineRemote === 'revoked' || $offlineRemote === 'suspended') {
+                return array_merge($lic, [
+                    'status' => $offlineRemote,
+                    'writable' => false,
+                    'message' => 'Lisensi berstatus ' . strtoupper($offlineRemote) . ' dari server pusat. Aplikasi dalam mode baca saja.'
+                ]);
+            }
             $daysLeft = (int)floor(($expTs - $today) / 86400);
             return array_merge($lic, [
                 'license_type' => 'subscription',
@@ -495,6 +511,155 @@ if (!function_exists('getCurrentLicenseStatus')) {
             'days_remaining' => 0,
             'message' => 'Masa langganan telah berakhir. Aplikasi berada dalam Mode Terbatas (Baca Saja).'
         ]);
+    }
+}
+
+if (!function_exists('applySignedRemoteLicenseStatusResponse')) {
+    /**
+     * Memverifikasi respons status lisensi bertanda tangan digital dari server pusat
+     * dan memperbarui status lokal jika lisensi dicabut / ditangguhkan.
+     */
+    function applySignedRemoteLicenseStatusResponse(mysqli $conn, array $lic, string $payloadJson, string $sigB64, ?string $publicKeyPem = null): ?string {
+        if ($payloadJson === '' || $sigB64 === '' || !verifySignedLicensePayload($payloadJson, $sigB64, $publicKeyPem)) {
+            return null;
+        }
+        $data = json_decode($payloadJson, true);
+        if (!is_array($data)) {
+            return null;
+        }
+        $uid = (string)($lic['license_uid'] ?? '');
+        $key = (string)($lic['license_key'] ?? '');
+        if (($data['license_uid'] ?? '') !== $uid || ($data['license_key'] ?? '') !== $key) {
+            return null;
+        }
+        $ts = isset($data['ts']) ? (int)$data['ts'] : 0;
+        if ($ts <= 0 || abs(time() - $ts) > 900) {
+            return null;
+        }
+
+        $remoteStatus = strtolower(trim((string)($data['remote_status'] ?? '')));
+        if (!in_array($remoteStatus, ['active', 'revoked', 'suspended'], true)) {
+            return null;
+        }
+
+        $licId = (int)($lic['id'] ?? 0);
+        $tid = (int)($lic['tenant_id'] ?? 0);
+        if ($remoteStatus === 'revoked' && $licId > 0) {
+            $up = $conn->prepare("UPDATE licenses SET status = 'revoked' WHERE id = ?");
+            if ($up) {
+                $up->bind_param('i', $licId);
+                $up->execute();
+                $up->close();
+            }
+            $blkTable = @$conn->query("SHOW TABLES LIKE 'revoked_license_blocklist'");
+            if ($blkTable && $blkTable->num_rows > 0) {
+                $chkB = $conn->prepare("SELECT id FROM revoked_license_blocklist WHERE license_uid = ? LIMIT 1");
+                if ($chkB) {
+                    $chkB->bind_param('s', $uid);
+                    $chkB->execute();
+                    $hasB = $chkB->get_result()->num_rows > 0;
+                    $chkB->close();
+                    if (!$hasB) {
+                        $insB = $conn->prepare("INSERT INTO revoked_license_blocklist (license_uid, license_key, tenant_id, reason) VALUES (?, ?, ?, 'Sinkronisasi pencabutan dari server pusat')");
+                        if ($insB) {
+                            $insB->bind_param('ssi', $uid, $key, $tid);
+                            @$insB->execute();
+                            $insB->close();
+                        }
+                    }
+                }
+            }
+            $hist = @$conn->prepare("INSERT INTO license_history (license_id, tenant_id, action, old_status, new_status, notes) VALUES (?, ?, 'remote_revoked_sync', ?, 'revoked', 'Sinkronisasi otomatis dari server pusat')");
+            if ($hist) {
+                $oldSt = (string)($lic['status'] ?? 'active');
+                $hist->bind_param('iis', $licId, $tid, $oldSt);
+                @$hist->execute();
+                $hist->close();
+            }
+        } elseif ($remoteStatus === 'suspended' && $licId > 0) {
+            $up = $conn->prepare("UPDATE licenses SET status = 'suspended' WHERE id = ?");
+            if ($up) {
+                $up->bind_param('i', $licId);
+                $up->execute();
+                $up->close();
+            }
+        }
+
+        return $remoteStatus;
+    }
+}
+
+if (!function_exists('syncOfflineLicenseStatusIfOnline')) {
+    /**
+     * Best-effort check-in berkala untuk Offline Edition (tidak memblokir saat internet mati).
+     */
+    function syncOfflineLicenseStatusIfOnline(mysqli $conn, array $lic, int $ttlSeconds = 21600): ?string {
+        if (!isOfflineEdition() || !defined('POS_LICENSE_SERVER_URL') || POS_LICENSE_SERVER_URL === '') {
+            return null;
+        }
+        $uid = (string)($lic['license_uid'] ?? '');
+        $key = (string)($lic['license_key'] ?? '');
+        if ($uid === '' || $key === '') {
+            return null;
+        }
+
+        $now = time();
+        if ($ttlSeconds > 0 && isset($_SESSION['__pos_lic_sync_uid'], $_SESSION['__pos_lic_sync_ts'])
+            && $_SESSION['__pos_lic_sync_uid'] === $uid
+            && ($now - (int)$_SESSION['__pos_lic_sync_ts']) < $ttlSeconds) {
+            return $_SESSION['__pos_lic_sync_status'] ?? null;
+        }
+
+        $body = json_encode(['license_uid' => $uid, 'license_key' => $key], JSON_UNESCAPED_SLASHES);
+        $rawResp = false;
+        $httpCode = 0;
+
+        if (function_exists('curl_init')) {
+            $ch = @curl_init(POS_LICENSE_SERVER_URL);
+            if ($ch) {
+                @curl_setopt_array($ch, [
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => $body,
+                    CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_CONNECTTIMEOUT => 2,
+                    CURLOPT_TIMEOUT => 3,
+                ]);
+                $rawResp = @curl_exec($ch);
+                $httpCode = (int)@curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                @curl_close($ch);
+            }
+        } else {
+            $ctx = stream_context_create([
+                'http' => [
+                    'method' => 'POST',
+                    'header' => "Content-Type: application/json\r\n",
+                    'content' => $body,
+                    'timeout' => 3,
+                    'ignore_errors' => true,
+                ]
+            ]);
+            $rawResp = @file_get_contents(POS_LICENSE_SERVER_URL, false, $ctx);
+            $httpCode = $rawResp !== false ? 200 : 0;
+        }
+
+        $_SESSION['__pos_lic_sync_uid'] = $uid;
+        $_SESSION['__pos_lic_sync_ts'] = $now;
+
+        if ($rawResp === false || $httpCode !== 200) {
+            return null;
+        }
+
+        $decoded = json_decode((string)$rawResp, true);
+        if (!is_array($decoded) || empty($decoded['success']) || empty($decoded['payload']) || empty($decoded['signature'])) {
+            return null;
+        }
+
+        $status = applySignedRemoteLicenseStatusResponse($conn, $lic, (string)$decoded['payload'], (string)$decoded['signature']);
+        if ($status !== null) {
+            $_SESSION['__pos_lic_sync_status'] = $status;
+        }
+        return $status;
     }
 }
 
