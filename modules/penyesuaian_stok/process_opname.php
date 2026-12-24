@@ -486,19 +486,48 @@ if ($action === 'get_scan_detail') {
             $detail = $res->fetch_assoc();
         }
     } else if (!empty($barcode)) {
-        // Cari di stok_opname_detail terlebih dahulu
-        $sql = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli
-                FROM stok_opname_detail sod
-                LEFT JOIN produk p ON sod.produk_id = p.id
-                WHERE sod.opname_id = ? AND (p.kode_bar = ? OR p.kode = ? OR p.nama = ? OR p.id = ?)
-                LIMIT 1";
-        $stmt = $conn->prepare($sql);
-        $p_id = intval($barcode);
-        $stmt->bind_param("isssi", $opname_id, $barcode, $barcode, $barcode, $p_id);
+        // Fast path: cari berdasarkan kode_bar / kode terlebih dahulu (memanfaatkan index)
+        $sqlFast = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli
+                    FROM stok_opname_detail sod
+                    INNER JOIN produk p ON sod.produk_id = p.id
+                    WHERE sod.opname_id = ? AND (p.kode_bar = ? OR p.kode = ?)
+                    LIMIT 1";
+        $stmt = $conn->prepare($sqlFast);
+        $stmt->bind_param("iss", $opname_id, $barcode, $barcode);
         $stmt->execute();
         $res = $stmt->get_result();
         if ($res->num_rows > 0) {
             $detail = $res->fetch_assoc();
+        }
+        $stmt->close();
+
+        // Fallback nama / ID (hanya jika ID valid 32-bit int)
+        if (!$detail) {
+            $isSmallInt = ctype_digit($barcode) && strlen($barcode) <= 10 && (int)$barcode > 0 && (int)$barcode <= 2147483647;
+            if ($isSmallInt) {
+                $p_id = (int)$barcode;
+                $sqlFb = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli
+                          FROM stok_opname_detail sod
+                          INNER JOIN produk p ON sod.produk_id = p.id
+                          WHERE sod.opname_id = ? AND (p.id = ? OR p.nama = ?)
+                          LIMIT 1";
+                $stmtFb = $conn->prepare($sqlFb);
+                $stmtFb->bind_param("iis", $opname_id, $p_id, $barcode);
+            } else {
+                $sqlFb = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli
+                          FROM stok_opname_detail sod
+                          INNER JOIN produk p ON sod.produk_id = p.id
+                          WHERE sod.opname_id = ? AND p.nama = ?
+                          LIMIT 1";
+                $stmtFb = $conn->prepare($sqlFb);
+                $stmtFb->bind_param("is", $opname_id, $barcode);
+            }
+            $stmtFb->execute();
+            $resFb = $stmtFb->get_result();
+            if ($resFb->num_rows > 0) {
+                $detail = $resFb->fetch_assoc();
+            }
+            $stmtFb->close();
         }
     }
 
@@ -545,15 +574,31 @@ if ($action === 'get_scan_detail') {
     if (!empty($barcode)) {
         $p_sql = "SELECT id, nama, kode, kode_bar, stok, satuan_default, harga_beli 
                   FROM produk 
-                  WHERE tenant_id = ? AND store_id = ? AND (kode_bar = ? OR kode = ? OR nama = ? OR id = ?)
+                  WHERE tenant_id = ? AND store_id = ? AND (kode_bar = ? OR kode = ?)
                   LIMIT 1";
         $p_stmt = $conn->prepare($p_sql);
-        $p_id = intval($barcode);
-        $p_stmt->bind_param("iisssi", $tenantId, $storeId, $barcode, $barcode, $barcode, $p_id);
+        $p_stmt->bind_param("iiss", $tenantId, $storeId, $barcode, $barcode);
         $p_stmt->execute();
         $p_res = $p_stmt->get_result();
-        if ($p_res->num_rows > 0) {
-            $prod = $p_res->fetch_assoc();
+        $prod = $p_res->num_rows > 0 ? $p_res->fetch_assoc() : null;
+        $p_stmt->close();
+
+        if (!$prod) {
+            $p_sql2 = "SELECT id, nama, kode, kode_bar, stok, satuan_default, harga_beli 
+                       FROM produk 
+                       WHERE tenant_id = ? AND store_id = ? AND nama = ?
+                       LIMIT 1";
+            $p_stmt2 = $conn->prepare($p_sql2);
+            $p_stmt2->bind_param("iis", $tenantId, $storeId, $barcode);
+            $p_stmt2->execute();
+            $p_res2 = $p_stmt2->get_result();
+            if ($p_res2->num_rows > 0) {
+                $prod = $p_res2->fetch_assoc();
+            }
+            $p_stmt2->close();
+        }
+
+        if ($prod) {
             if (ob_get_length()) ob_clean();
             echo json_encode([
                 'success' => true,

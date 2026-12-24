@@ -69,15 +69,21 @@ if (!$log_table_check || $log_table_check->num_rows === 0) {
 // Bersihkan keterangan dummy "Input langsung tabel" dari database agar kolom keterangan selalu bersih
 $conn->query("UPDATE stok_opname_detail SET keterangan = '' WHERE opname_id = {$opname_id} AND keterangan = 'Input langsung tabel'");
 
-// Get detail data
+// Get detail data (single grouped JOIN instead of 3,800+ correlated subqueries)
 $sql_detail = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli,
-                      (SELECT COUNT(*) FROM stok_opname_scan_log sl WHERE sl.opname_detail_id = sod.id) as log_count
+                      COALESCE(sl.log_count, 0) AS log_count
                FROM stok_opname_detail sod
                LEFT JOIN produk p ON sod.produk_id = p.id
+               LEFT JOIN (
+                   SELECT opname_detail_id, COUNT(*) AS log_count
+                   FROM stok_opname_scan_log
+                   WHERE opname_id = ?
+                   GROUP BY opname_detail_id
+               ) sl ON sl.opname_detail_id = sod.id
                WHERE sod.opname_id = ?
                ORDER BY p.nama";
 $stmt_detail = $conn->prepare($sql_detail);
-$stmt_detail->bind_param("i", $opname_id);
+$stmt_detail->bind_param("ii", $opname_id, $opname_id);
 $stmt_detail->execute();
 $result_detail = $stmt_detail->get_result();
 
@@ -695,6 +701,13 @@ while ($row = $result_detail->fetch_assoc()) {
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+                <div class="card-footer bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 no-print" id="opnamePaginationBar" style="display: none !important;">
+                    <small class="text-muted" id="opnamePageInfo">Menampilkan 0 dari 0 produk</small>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-secondary" id="btnOpnamePrev" onclick="changeOpnamePage(-1)">&laquo; Sebelumnya</button>
+                        <button type="button" class="btn btn-outline-secondary" id="btnOpnameNext" onclick="changeOpnamePage(1)">Berikutnya &raquo;</button>
+                    </div>
                 </div>
             </div>
 
@@ -1861,7 +1874,6 @@ while ($row = $result_detail->fetch_assoc()) {
                         const val = this.value.trim();
                         // Otomatis kosongkan input barcode seketika agar siap untuk scan selanjutnya
                         this.value = '';
-                        filterOpnameTable();
                         if (val) {
                             handleScannedBarcode(val);
                         }
@@ -1871,7 +1883,10 @@ while ($row = $result_detail->fetch_assoc()) {
                 // Live table filtering as user types
                 inputBarcode.addEventListener('input', function() {
                     clearTimeout(searchDebounceTimer);
-                    searchDebounceTimer = setTimeout(filterOpnameTable, 250);
+                    searchDebounceTimer = setTimeout(() => {
+                        opnameCurrentPage = 1;
+                        filterOpnameTable();
+                    }, 220);
                 });
 
                 // Auto-select text saat barcode input mendapat fokus
@@ -1913,8 +1928,14 @@ while ($row = $result_detail->fetch_assoc()) {
             // Status Filter Dropdown
             const filterSelect = document.getElementById('opnameFilterStatus');
             if (filterSelect) {
-                filterSelect.addEventListener('change', filterOpnameTable);
+                filterSelect.addEventListener('change', () => {
+                    opnameCurrentPage = 1;
+                    filterOpnameTable();
+                });
             }
+
+            // Terapkan pagination awal agar browser tidak merender ribuan baris sekaligus
+            filterOpnameTable();
         });
 
         // ==========================================
@@ -1926,9 +1947,8 @@ while ($row = $result_detail->fetch_assoc()) {
 
             // Otomatis bersihkan kolom input barcode agar langsung bersih dan siap untuk scan berikutnya
             const inputBarcode = document.getElementById('opnameBarcodeInput');
-            if (inputBarcode) {
+            if (inputBarcode && inputBarcode.value !== '') {
                 inputBarcode.value = '';
-                filterOpnameTable();
             }
 
             fetch(`process_opname.php?action=get_scan_detail&opname_id=${currentOpnameId}&barcode=${encodeURIComponent(barcode)}`)
@@ -2515,13 +2535,21 @@ while ($row = $result_detail->fetch_assoc()) {
         }
 
         // ==========================================
-        // TABLE FILTERING & SEARCH
+        // TABLE FILTERING, SEARCH & PAGINATION (50 baris/halaman agar tetap ringan untuk ribuan produk)
         // ==========================================
+        const OPNAME_PAGE_SIZE = 50;
+        let opnameCurrentPage = 1;
+
+        function changeOpnamePage(delta) {
+            opnameCurrentPage = Math.max(1, opnameCurrentPage + delta);
+            filterOpnameTable();
+        }
+
         function filterOpnameTable() {
             const query = (document.getElementById('opnameBarcodeInput')?.value || '').toLowerCase().trim();
             const filterStatus = document.getElementById('opnameFilterStatus')?.value || 'all';
             const rows = document.querySelectorAll('#opnameTableBody tr.product-row');
-            let visibleCount = 0;
+            const matchedRows = [];
 
             rows.forEach(row => {
                 const nama = row.getAttribute('data-nama') || '';
@@ -2530,10 +2558,8 @@ while ($row = $result_detail->fetch_assoc()) {
                 const stokFisik = row.getAttribute('data-stok-fisik');
                 const stokSistem = parseInt(row.getAttribute('data-stok-sistem')) || 0;
 
-                // Match text
                 const matchText = !query || nama.includes(query) || kode.includes(query) || barcode.includes(query);
 
-                // Match status
                 let matchStatus = true;
                 const isFilled = stokFisik !== '' && stokFisik !== null;
                 const fisikVal = isFilled ? parseInt(stokFisik) : null;
@@ -2548,16 +2574,46 @@ while ($row = $result_detail->fetch_assoc()) {
                 }
 
                 if (matchText && matchStatus) {
-                    row.style.display = '';
-                    visibleCount++;
-                } else {
+                    matchedRows.push(row);
+                } else if (row.style.display !== 'none') {
                     row.style.display = 'none';
+                }
+            });
+
+            const totalMatched = matchedRows.length;
+            const totalPages = Math.max(1, Math.ceil(totalMatched / OPNAME_PAGE_SIZE));
+            if (opnameCurrentPage > totalPages) opnameCurrentPage = totalPages;
+            const startIdx = (opnameCurrentPage - 1) * OPNAME_PAGE_SIZE;
+            const endIdx = startIdx + OPNAME_PAGE_SIZE;
+
+            matchedRows.forEach((row, idx) => {
+                const shouldShow = (idx >= startIdx && idx < endIdx);
+                const targetDisplay = shouldShow ? '' : 'none';
+                if (row.style.display !== targetDisplay) {
+                    row.style.display = targetDisplay;
                 }
             });
 
             const countBadge = document.getElementById('tableFilteredCount');
             if (countBadge) {
-                countBadge.textContent = `${visibleCount} produk ditampilkan`;
+                countBadge.textContent = `${totalMatched} produk cocok`;
+            }
+
+            const pagBar = document.getElementById('opnamePaginationBar');
+            const pageInfo = document.getElementById('opnamePageInfo');
+            const btnPrev = document.getElementById('btnOpnamePrev');
+            const btnNext = document.getElementById('btnOpnameNext');
+            if (pagBar) {
+                if (totalMatched > OPNAME_PAGE_SIZE) {
+                    pagBar.style.removeProperty('display');
+                    if (pageInfo) {
+                        pageInfo.textContent = `Menampilkan ${startIdx + 1}–${Math.min(endIdx, totalMatched)} dari ${totalMatched} produk (Hal ${opnameCurrentPage}/${totalPages})`;
+                    }
+                    if (btnPrev) btnPrev.disabled = (opnameCurrentPage <= 1);
+                    if (btnNext) btnNext.disabled = (opnameCurrentPage >= totalPages);
+                } else {
+                    pagBar.style.setProperty('display', 'none', 'important');
+                }
             }
         }
 
