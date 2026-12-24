@@ -398,6 +398,14 @@ function deleteExpense($conn) {
 }
 
 function addCategory($conn) {
+    require_once __DIR__ . '/../../helpers/tenant_helper.php';
+    $tenantId = (int)getCurrentTenantId();
+    $storeId = (int)getCurrentStoreId();
+    if ($tenantId <= 0 || $storeId <= 0) {
+        echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid']);
+        exit;
+    }
+
     $nama = isset($_POST['nama']) ? trim($_POST['nama']) : '';
     $deskripsi = isset($_POST['deskripsi']) ? trim($_POST['deskripsi']) : '';
 
@@ -406,15 +414,15 @@ function addCategory($conn) {
         exit;
     }
 
-    // Check if category already exists
-    $check_query = "SELECT id FROM kategori_pengeluaran WHERE nama = ?";
+    // Check if category already exists in active store
+    $check_query = "SELECT id FROM kategori_pengeluaran WHERE tenant_id = ? AND store_id = ? AND nama = ?";
     $stmt = $conn->prepare($check_query);
     if (!$stmt) {
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
         exit;
     }
 
-    $stmt->bind_param('s', $nama);
+    $stmt->bind_param('iis', $tenantId, $storeId, $nama);
     $stmt->execute();
     $rows = fetchAllAssoc($stmt);
 
@@ -426,14 +434,14 @@ function addCategory($conn) {
     $stmt->close();
 
     // Insert new category
-    $insert_query = "INSERT INTO kategori_pengeluaran (nama, deskripsi) VALUES (?, ?)";
+    $insert_query = "INSERT INTO kategori_pengeluaran (tenant_id, store_id, nama, deskripsi) VALUES (?, ?, ?, ?)";
     $stmt = $conn->prepare($insert_query);
     if (!$stmt) {
         echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
         exit;
     }
 
-    $stmt->bind_param('ss', $nama, $deskripsi);
+    $stmt->bind_param('iiss', $tenantId, $storeId, $nama, $deskripsi);
     
     if ($stmt->execute()) {
         echo json_encode(['success' => true, 'message' => 'Kategori berhasil ditambahkan', 'id' => $conn->insert_id]);

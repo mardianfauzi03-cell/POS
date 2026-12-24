@@ -12,6 +12,14 @@ require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/point_helper.php';
 
 enforceMenuAccess($conn, 'customers');
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(true);
+$storeId = (int)getCurrentStoreId();
+if ($storeId <= 0) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid.']);
+    exit;
+}
 ensurePointSchema($conn);
 
 header('Content-Type: application/json; charset=utf-8');
@@ -99,14 +107,14 @@ foreach ($rows as $row) {
         $custom_kode = trim($row['kode'] ?? ($row['Kode'] ?? ''));
         if (!empty($custom_kode)) {
             $custom_kode_esc = $conn->real_escape_string($custom_kode);
-            $chk_c = $conn->query("SELECT id FROM pelanggan WHERE kode = '$custom_kode_esc' LIMIT 1");
+            $chk_c = $conn->query("SELECT id FROM pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND kode = '$custom_kode_esc' LIMIT 1");
             if ($chk_c && $chk_c->num_rows == 0) {
                 $new_kode = $custom_kode;
             }
         }
 
-        $sql = "INSERT INTO pelanggan (kode, nama, telepon, surel, alamat, kota, poin, aktif) 
-                VALUES ('$new_kode', '$nama_esc', '$telepon_esc', '$surel_esc', '$alamat_esc', '$kota_esc', $poin, $aktif)";
+        $sql = "INSERT INTO pelanggan (tenant_id, store_id, kode, nama, telepon, surel, alamat, kota, poin, aktif) 
+                VALUES ({$tenantId}, {$storeId}, '$new_kode', '$nama_esc', '$telepon_esc', '$surel_esc', '$alamat_esc', '$kota_esc', $poin, $aktif)";
         if ($conn->query($sql)) {
             $imported++;
         } else {

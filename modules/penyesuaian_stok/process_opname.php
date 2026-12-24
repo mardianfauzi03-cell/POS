@@ -266,11 +266,14 @@ if ($action === 'approve') {
     }
 
     // Update status dan terima persetujuan
+    require_once __DIR__ . '/../../helpers/tenant_helper.php';
+    $tenantId = (int)getCurrentTenantId();
+    $storeId = (int)getCurrentStoreId();
     $sql_update = "UPDATE stok_opname 
                    SET status = 'selesai', tanggal_disetujui = NOW(), disetujui_oleh = ?
-                   WHERE id = ?";
+                   WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_update = $conn->prepare($sql_update);
-    $stmt_update->bind_param("ii", $pengguna_id, $opname_id);
+    $stmt_update->bind_param("iiii", $pengguna_id, $opname_id, $tenantId, $storeId);
     
     if ($stmt_update->execute()) {
         // Apply penyesuaian ke stok produk
@@ -300,12 +303,12 @@ if ($action === 'approve') {
             
             // Record penyesuaian history
             $sql_hist = "INSERT INTO stok_opname_penyesuaian 
-                         (opname_id, opname_detail_id, produk_id, jumlah_awal, jumlah_akhir, selisih, tipe)
-                         VALUES (?, ?, ?, ?, ?, ?, ?)";
+                         (tenant_id, store_id, opname_id, opname_detail_id, produk_id, jumlah_awal, jumlah_akhir, selisih, tipe)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt_hist = $conn->prepare($sql_hist);
             $jumlah_awal = $detail['stok_sistem'];
             $jumlah_akhir = $detail['stok_fisik'];
-            $stmt_hist->bind_param("iiiiiis", $opname_id, $detail['id'], $produk_id, 
+            $stmt_hist->bind_param("iiiiiiiis", $tenantId, $storeId, $opname_id, $detail['id'], $produk_id, 
                                    $jumlah_awal, $jumlah_akhir, $selisih, $tipe);
             $stmt_hist->execute();
             
@@ -659,10 +662,15 @@ if ($action === 'accumulate_stok') {
         }
 
         // Catat ke stok_opname_scan_log
-        $log_ins = "INSERT INTO stok_opname_scan_log (opname_id, opname_detail_id, produk_id, jumlah, mode, lokasi, keterangan, user_id, user_name)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        require_once __DIR__ . '/../../helpers/tenant_helper.php';
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        $log_ins = "INSERT INTO stok_opname_scan_log (tenant_id, store_id, opname_id, opname_detail_id, produk_id, jumlah, mode, lokasi, keterangan, user_id, user_name)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         $log_ins_stmt = $conn->prepare($log_ins);
-        $log_ins_stmt->bind_param("iiiisssis", 
+        $log_ins_stmt->bind_param("iiiiiisssis", 
+            $tenantId,
+            $storeId,
             $opname_id, 
             $opname_detail_id, 
             $target_produk_id, 

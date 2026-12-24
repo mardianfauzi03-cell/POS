@@ -14,9 +14,18 @@
  * @param int|null $tabel_id - ID record yang terkait (opsional)
  * @return bool - True jika berhasil, false jika gagal
  */
+require_once __DIR__ . '/tenant_helper.php';
+
 function logActivity($conn, $pengguna_id, $deskripsi, $tabel, $tabel_id = null) {
     try {
-        $sql = "INSERT INTO log_aktivitas (pengguna_id, deskripsi, tabel, tabel_id) VALUES (?, ?, ?, ?)";
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) {
+            error_log("Log Activity skipped: invalid tenant/store context (tenant_id=$tenantId, store_id=$storeId)");
+            return false;
+        }
+
+        $sql = "INSERT INTO log_aktivitas (tenant_id, store_id, pengguna_id, deskripsi, tabel, tabel_id) VALUES (?, ?, ?, ?, ?, ?)";
         $stmt = $conn->prepare($sql);
         
         if (!$stmt) {
@@ -24,8 +33,13 @@ function logActivity($conn, $pengguna_id, $deskripsi, $tabel, $tabel_id = null) 
             return false;
         }
         
-        $stmt->bind_param("issi", $pengguna_id, $deskripsi, $tabel, $tabel_id);
+        $uidInt = (int)$pengguna_id;
+        $tidInt = $tabel_id !== null ? (int)$tabel_id : null;
+        $stmt->bind_param("iiissi", $tenantId, $storeId, $uidInt, $deskripsi, $tabel, $tidInt);
         $result = $stmt->execute();
+        if (!$result) {
+            error_log("Log Activity Execute Error: " . $stmt->error);
+        }
         $stmt->close();
         
         return $result;

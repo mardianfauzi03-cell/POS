@@ -16,7 +16,9 @@ if (!function_exists('ensureMasterPosSchema')) {
         // 1. Tabel shift_kasir
         $conn->query("CREATE TABLE IF NOT EXISTS `shift_kasir` (
           `id` INT AUTO_INCREMENT PRIMARY KEY,
-          `shift_number` VARCHAR(50) NOT NULL UNIQUE,
+          `tenant_id` INT NOT NULL,
+          `store_id` INT NOT NULL,
+          `shift_number` VARCHAR(50) NOT NULL,
           `user_id` INT NOT NULL,
           `nama_kasir` VARCHAR(255) NOT NULL,
           `waktu_buka` DATETIME NOT NULL,
@@ -36,6 +38,8 @@ if (!function_exists('ensureMasterPosSchema')) {
           `catatan` TEXT NULL,
           `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY `uq_shift_tenant_store_number` (`tenant_id`, `store_id`, `shift_number`),
+          KEY `idx_shift_tenant_store` (`tenant_id`, `store_id`),
           KEY `idx_user_status` (`user_id`, `status`),
           KEY `idx_waktu_buka` (`waktu_buka`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -43,7 +47,9 @@ if (!function_exists('ensureMasterPosSchema')) {
         // 2. Tabel setoran_kas
         $conn->query("CREATE TABLE IF NOT EXISTS `setoran_kas` (
           `id` INT AUTO_INCREMENT PRIMARY KEY,
-          `nomor_setoran` VARCHAR(50) NOT NULL UNIQUE,
+          `tenant_id` INT NOT NULL,
+          `store_id` INT NOT NULL,
+          `nomor_setoran` VARCHAR(50) NOT NULL,
           `shift_id` INT NULL,
           `user_id` INT NOT NULL,
           `nama_kasir` VARCHAR(255) NOT NULL,
@@ -55,6 +61,8 @@ if (!function_exists('ensureMasterPosSchema')) {
           `status` ENUM('pending','confirmed','rejected') NOT NULL DEFAULT 'confirmed',
           `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY `uq_setoran_tenant_store_nomor` (`tenant_id`, `store_id`, `nomor_setoran`),
+          KEY `idx_setoran_tenant_store` (`tenant_id`, `store_id`),
           KEY `idx_shift_id` (`shift_id`),
           KEY `idx_tanggal_jam` (`tanggal_jam`),
           KEY `idx_user_id` (`user_id`)
@@ -63,6 +71,8 @@ if (!function_exists('ensureMasterPosSchema')) {
         // 3. Tabel riwayat_mutasi_stok
         $conn->query("CREATE TABLE IF NOT EXISTS `riwayat_mutasi_stok` (
           `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+          `tenant_id` INT NOT NULL,
+          `store_id` INT NOT NULL,
           `produk_id` INT NOT NULL,
           `tanggal` DATETIME NOT NULL,
           `jenis_transaksi` ENUM('pembelian','penjualan','retur_pembelian','retur_penjualan','stok_opname','penyesuaian_stok','lainnya') NOT NULL,
@@ -75,6 +85,7 @@ if (!function_exists('ensureMasterPosSchema')) {
           `nama_user` VARCHAR(255) NULL,
           `keterangan` TEXT NULL,
           `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          KEY `idx_mutasi_tenant_store` (`tenant_id`, `store_id`),
           KEY `idx_produk_tanggal` (`produk_id`, `tanggal`),
           KEY `idx_nomor_referensi` (`nomor_referensi`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");

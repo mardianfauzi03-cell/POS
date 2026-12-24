@@ -180,7 +180,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $kasir_id = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
         $kasir_name = (string)($_SESSION['username'] ?? 'Kasir');
         $tenantId = requireValidTenantContext(true);
-        $storeId = max(1, getCurrentStoreId());
+        $storeId = (int)getCurrentStoreId();
+        if ($storeId <= 0) {
+            respond_json(false, 'Konteks toko aktif tidak valid. Silakan pilih toko terlebih dahulu.');
+        }
 
         $globalTax = getGlobalTaxSettings($conn, true);
         $allowNegativeStock = ((int)($globalTax['allow_negative_stock'] ?? 0) === 1);
@@ -613,7 +616,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                         deductProductExpiryFefo($conn, $compId, $qtySoldBase);
 
-                        logStockMutation(
+                        $mutOk = logStockMutation(
                             $conn,
                             $compId,
                             'bundling',
@@ -626,6 +629,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                             $kasir_id,
                             $kasir_name
                         );
+                        if (!$mutOk) {
+                            throw new Exception("Gagal mencatat riwayat mutasi stok untuk komponen paket.");
+                        }
 
                         $receiptBundleComps[] = [
                             'nama' => $comp['component_nama'],
@@ -651,7 +657,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                     deductProductExpiryFefo($conn, $product_id, $qty_berkurang);
 
-                    logStockMutation(
+                    $mutOk = logStockMutation(
                         $conn,
                         $product_id,
                         'penjualan',
@@ -664,6 +670,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $kasir_id,
                         $kasir_name
                     );
+                    if (!$mutOk) {
+                        throw new Exception("Gagal mencatat riwayat mutasi stok penjualan.");
+                    }
                 }
 
                 $items[] = [
@@ -801,7 +810,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $points_awarded = 0;
             $total_customer_points = 0;
             if ($customer_name !== '' && strcasecmp($customer_name, 'umum') !== 0 && strcasecmp($customer_name, 'pelanggan umum') !== 0) {
-                $pointResult = awardCustomerPoints($conn, $customer_name, $total_rounded, $customer_phone);
+                $pointResult = awardCustomerPoints($conn, $customer_name, $total_rounded, $customer_phone, $customer_id);
                 $points_awarded = $pointResult['points_earned'];
                 $total_customer_points = $pointResult['total_points'];
                 if ($points_awarded > 0) {

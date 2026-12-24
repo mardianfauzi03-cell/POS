@@ -119,9 +119,16 @@ if (!function_exists('verifyAdminForCancellation')) {
 
 if (!function_exists('recordTransactionCancellation')) {
     function recordTransactionCancellation($conn, $txType, $docRef, $totalAmount, $reason, $adminId, $adminName, $reversalSummary = '') {
-        $stmt = $conn->prepare("INSERT INTO transaction_cancellations (transaction_type, document_ref, total_amount, cancel_reason, cancelled_by, cancelled_by_name, cancelled_at, reversal_summary) VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)");
+        require_once __DIR__ . '/tenant_helper.php';
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) {
+            error_log("recordTransactionCancellation skipped: invalid tenant/store context");
+            return;
+        }
+        $stmt = $conn->prepare("INSERT INTO transaction_cancellations (tenant_id, store_id, transaction_type, document_ref, total_amount, cancel_reason, cancelled_by, cancelled_by_name, cancelled_at, reversal_summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)");
         if ($stmt) {
-            $stmt->bind_param('ssdsiss', $txType, $docRef, $totalAmount, $reason, $adminId, $adminName, $reversalSummary);
+            $stmt->bind_param('iissdsiss', $tenantId, $storeId, $txType, $docRef, $totalAmount, $reason, $adminId, $adminName, $reversalSummary);
             $stmt->execute();
             $stmt->close();
         }

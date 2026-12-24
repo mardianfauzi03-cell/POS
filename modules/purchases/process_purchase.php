@@ -98,6 +98,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         error_log("[$request_id] Processing No SJ: $no_sj_input");
 
         ensure_purchase_unit_columns($conn);
+
+        $tenantId = requireValidTenantContext(true);
+        $storeId = (int)getCurrentStoreId();
+        if ($storeId <= 0) {
+            throw new Exception('Konteks toko aktif tidak valid. Silakan pilih toko terlebih dahulu.');
+        }
         
         // Set transaction isolation level to prevent race conditions
         $conn->query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE");
@@ -109,9 +115,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         
         // LANGSUNG GUNAKAN INPUT USER TANPA GENERATE
         $no_sj = $no_sj_input;
-        
-        $tenantId = requireValidTenantContext(true);
-        $storeId = getCurrentStoreId();
 
         // Validasi supplier_id milik tenant & toko aktif
         $supChk = $conn->prepare("SELECT id FROM pemasok WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
@@ -348,7 +351,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $username_tx = resolveCreatorDisplayName($_SESSION['username'] ?? '');
             $stk_res = $conn->query("SELECT stok FROM produk WHERE id = $product_id AND tenant_id = $tenantId AND store_id = $storeId");
             $new_bal = ($stk_res && $stk_row = $stk_res->fetch_assoc()) ? (float)$stk_row['stok'] : 0;
-            logStockMutation($conn, $product_id, 'pembelian', $no_sj, $jumlah_konversi, 0, $new_bal, $satuan_digunakan, "Pembelian SJ $no_sj: $nama_produk x $quantity $satuan_digunakan", $user_id_tx, $username_tx);
+            $mutOk = logStockMutation($conn, $product_id, 'pembelian', $no_sj, $jumlah_konversi, 0, $new_bal, $satuan_digunakan, "Pembelian SJ $no_sj: $nama_produk x $quantity $satuan_digunakan", $user_id_tx, $username_tx);
+            if (!$mutOk) {
+                throw new Exception("Gagal mencatat riwayat mutasi stok pembelian.");
+            }
 
             // Catat batch expiry jika diisi (tidak menimpa batch lama)
             if ($expired_date !== null) {

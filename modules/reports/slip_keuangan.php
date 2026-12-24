@@ -349,9 +349,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     // Generate nomor_slip: SLK + YYYYMMDD + 4 digits
     $date_prefix = date('Ymd');
-    $check = $conn->prepare("SELECT COUNT(*) AS count FROM slip_keuangan WHERE nomor_slip LIKE ?");
+    $check = $conn->prepare("SELECT COUNT(*) AS count FROM slip_keuangan WHERE tenant_id = ? AND store_id = ? AND nomor_slip LIKE ?");
     $pattern = 'SLK' . $date_prefix . '%';
-    $check->bind_param('s', $pattern);
+    $check->bind_param('iis', $repTid, $repSid, $pattern);
     $check->execute();
     $res = $check->get_result();
     $row = $res ? $res->fetch_assoc() : ['count' => 0];
@@ -359,9 +359,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $check->close();
     $nomor_slip = 'SLK' . $date_prefix . str_pad($count, 4, '0', STR_PAD_LEFT);
 
-    $stmt = $conn->prepare("INSERT INTO slip_keuangan (nomor_slip, tanggal_awal, tanggal_akhir, omzet, keuntungan, piutang, pembayaran_piutang, pengeluaran, uang_tunai, uang_non_tunai, total_pembeli, saldo_bersih, pengguna_id, split_cash_only, split_non_tunai_only, split_payment_cash, split_payment_non_tunai) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $conn->prepare("INSERT INTO slip_keuangan (tenant_id, store_id, nomor_slip, tanggal_awal, tanggal_akhir, omzet, keuntungan, piutang, pembayaran_piutang, pengeluaran, uang_tunai, uang_non_tunai, total_pembeli, saldo_bersih, pengguna_id, split_cash_only, split_non_tunai_only, split_payment_cash, split_payment_non_tunai) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     if ($stmt) {
-        $stmt->bind_param('sssdddddddiiddddd', $nomor_slip, $tanggal_awal, $tanggal_akhir, $omzet, $keuntungan_bersih, $piutang, $pembayaran_piutang, $pengeluaran, $uang_tunai, $uang_non_tunai, $total_pembeli, $saldo_bersih, $user_id, $split_cash_only, $split_non_tunai_only, $split_payment_cash, $split_payment_non_tunai);
+        $stmt->bind_param('iisssdddddddiiddddd', $repTid, $repSid, $nomor_slip, $tanggal_awal, $tanggal_akhir, $omzet, $keuntungan_bersih, $piutang, $pembayaran_piutang, $pengeluaran, $uang_tunai, $uang_non_tunai, $total_pembeli, $saldo_bersih, $user_id, $split_cash_only, $split_non_tunai_only, $split_payment_cash, $split_payment_non_tunai);
         $stmt->execute();
         $stmt->close();
 

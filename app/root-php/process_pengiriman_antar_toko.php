@@ -406,20 +406,20 @@ try {
         // Insert pengiriman detail dan kurangi stok
         if ($supports_extended_detail) {
             $insert_detail = "INSERT INTO pengiriman_antar_toko_detail
-                     (pengiriman_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_per_unit, subtotal)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                     (tenant_id, store_id, pengiriman_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_per_unit, subtotal)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         } else {
             $insert_detail = "INSERT INTO pengiriman_antar_toko_detail
-                     (pengiriman_id, produk_id, nama_produk, jumlah, satuan, harga_per_unit, subtotal)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)";
+                     (tenant_id, store_id, pengiriman_id, produk_id, nama_produk, jumlah, satuan, harga_per_unit, subtotal)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         }
         
         $update_stok = "UPDATE produk SET stok = stok - ? WHERE id = ? AND tenant_id = " . (int)$tenantId . " AND store_id = " . (int)$storeId;
         
         $has_stock_log_table = table_exists($conn, 'log_pengurangan_stok');
         $insert_log = "INSERT INTO log_pengurangan_stok 
-                  (produk_id, jumlah_dikurangi, alasan, referensi_id, referensi_tipe, keterangan) 
-                  VALUES (?, ?, 'Pengiriman_Antar_Toko', ?, 'pengiriman_antar_toko', ?)";
+                  (tenant_id, store_id, produk_id, jumlah_dikurangi, alasan, referensi_id, referensi_tipe, keterangan) 
+                  VALUES (?, ?, ?, ?, 'Pengiriman_Antar_Toko', ?, 'pengiriman_antar_toko', ?)";
         
         foreach ($items as $item) {
             $produk_id = intval($item['produk_id']);
@@ -484,9 +484,9 @@ try {
             // Insert detail pengiriman
             $stmt = prepare_or_throw($conn, $insert_detail, 'Simpan detail pengiriman');
             if ($supports_extended_detail) {
-                $stmt->bind_param("iisddsiddd", $pengiriman_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_per_unit, $subtotal);
+                $stmt->bind_param("iiiisddsiddd", $tenantId, $storeId, $pengiriman_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_per_unit, $subtotal);
             } else {
-                $stmt->bind_param("iisdsdd", $pengiriman_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_per_unit, $subtotal);
+                $stmt->bind_param("iiiisdsdd", $tenantId, $storeId, $pengiriman_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_per_unit, $subtotal);
             }
             if (!$stmt->execute()) {
                 throw new Exception("Error menyimpan detail pengiriman: " . $stmt->error);
@@ -502,7 +502,7 @@ try {
             $stok_sesudah = (float)$lockedProducts[$produk_id]['stok'];
 
             // Log mutasi stok resmi
-            logStockMutation(
+            $mutOk = logStockMutation(
                 $conn,
                 $produk_id,
                 'penyesuaian_stok',
@@ -515,12 +515,15 @@ try {
                 $user_id,
                 resolveCreatorDisplayName($_SESSION['username'] ?? '')
             );
+            if (!$mutOk) {
+                throw new Exception("Gagal mencatat riwayat mutasi stok pengiriman.");
+            }
             
             // Log pengurangan stok
             if ($has_stock_log_table) {
                 $keterangan_log = "Pengiriman #" . $nomor_pengiriman . " ke " . $toko_tujuan;
                 $stmt = prepare_or_throw($conn, $insert_log, 'Log pengurangan stok');
-                $stmt->bind_param("idis", $produk_id, $jumlah_konversi, $pengiriman_id, $keterangan_log);
+                $stmt->bind_param("iiidis", $tenantId, $storeId, $produk_id, $jumlah_konversi, $pengiriman_id, $keterangan_log);
                 $stmt->execute();
             }
         }

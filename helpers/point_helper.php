@@ -89,56 +89,77 @@ if (!function_exists('calculatePointsEarned')) {
 }
 
 if (!function_exists('awardCustomerPoints')) {
-    function awardCustomerPoints($conn, $customerName, $totalAmount, $customerPhone = '') {
+    function awardCustomerPoints($conn, $customerName, $totalAmount, $customerPhone = '', $customerIdHint = null) {
         if (!$conn || empty($customerName)) {
             return ['points_earned' => 0, 'total_points' => 0];
         }
 
-        $normalizedName = trim($customerName);
+        $normalizedName = trim((string)$customerName);
         if (strcasecmp($normalizedName, 'umum') === 0 || strcasecmp($normalizedName, 'pelanggan umum') === 0) {
+            return ['points_earned' => 0, 'total_points' => 0];
+        }
+
+        require_once __DIR__ . '/tenant_helper.php';
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) {
+            error_log("awardCustomerPoints rejected: invalid tenant/store context (tenant_id=$tenantId, store_id=$storeId)");
             return ['points_earned' => 0, 'total_points' => 0];
         }
 
         $settings = getPointSettings($conn);
         $pointsEarned = calculatePointsEarned($totalAmount, $settings);
+        $totalAmountFloat = (float)$totalAmount;
+        $phoneTrimmed = trim((string)$customerPhone);
 
-        $nameEsc = $conn->real_escape_string($normalizedName);
-        $phoneEsc = $conn->real_escape_string(trim($customerPhone));
+        $custRow = null;
+        $hintId = (int)$customerIdHint;
+        if ($hintId > 0) {
+            $chkId = $conn->prepare("SELECT id, poin, telepon FROM pelanggan WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            if ($chkId) {
+                $chkId->bind_param("iii", $hintId, $tenantId, $storeId);
+                $chkId->execute();
+                $resId = $chkId->get_result();
+                if ($resId && $resId->num_rows > 0) {
+                    $custRow = $resId->fetch_assoc();
+                }
+                $chkId->close();
+            }
+        }
 
-        // Cek apakah pelanggan sudah terdaftar
-        $checkCust = $conn->query("SELECT id, poin, telepon FROM pelanggan WHERE LOWER(TRIM(nama)) = LOWER(TRIM('$nameEsc')) LIMIT 1");
-        $customerId = null;
-        $currentPoints = 0;
+        if ($custRow === null) {
+            $chkName = $conn->prepare("SELECT id, poin, telepon FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND LOWER(TRIM(nama)) = LOWER(TRIM(?)) LIMIT 1");
+            if ($chkName) {
+                $chkName->bind_param("iis", $tenantId, $storeId, $normalizedName);
+                $chkName->execute();
+                $resName = $chkName->get_result();
+                if ($resName && $resName->num_rows > 0) {
+                    $custRow = $resName->fetch_assoc();
+                }
+                $chkName->close();
+            }
+        }
 
-        if ($checkCust && $checkCust->num_rows > 0) {
-            $custRow = $checkCust->fetch_assoc();
+        if ($custRow !== null) {
             $customerId = (int)$custRow['id'];
             $currentPoints = (int)($custRow['poin'] ?? 0);
-            
             $newPoints = $currentPoints + $pointsEarned;
-            $updateSql = "UPDATE pelanggan SET 
-                            poin = $newPoints,
-                            total_pembelian = total_pembelian + $totalAmount,
-                            total_transaksi = total_transaksi + 1,
-                            tanggal_transaksi_terakhir = NOW()";
-            if (!empty($phoneEsc) && empty($custRow['telepon'])) {
-                $updateSql .= ", telepon = '$phoneEsc'";
-            }
-            $updateSql .= " WHERE id = $customerId";
-            $conn->query($updateSql);
 
-            return [
-                'points_earned' => $pointsEarned,
-                'total_points' => $newPoints,
-                'customer_id' => $customerId
-            ];
-        } else {
-            // Pelanggan baru otomatis didaftarkan
-            $newPoints = $pointsEarned;
-            $insertSql = "INSERT INTO pelanggan (nama, telepon, poin, total_pembelian, total_transaksi, tanggal_transaksi_terakhir, aktif)
-                          VALUES ('$nameEsc', " . (!empty($phoneEsc) ? "'$phoneEsc'" : "NULL") . ", $newPoints, $totalAmount, 1, NOW(), 1)";
-            $conn->query($insertSql);
-            $customerId = $conn->insert_id;
+            if ($phoneTrimmed !== '' && empty($custRow['telepon'])) {
+                $upd = $conn->prepare("UPDATE pelanggan SET poin = ?, total_pembelian = total_pembelian + ?, total_transaksi = total_transaksi + 1, tanggal_transaksi_terakhir = NOW(), telepon = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                if ($upd) {
+                    $upd->bind_param("idsiii", $newPoints, $totalAmountFloat, $phoneTrimmed, $customerId, $tenantId, $storeId);
+                    $upd->execute();
+                    $upd->close();
+                }
+            } else {
+                $upd = $conn->prepare("UPDATE pelanggan SET poin = ?, total_pembelian = total_pembelian + ?, total_transaksi = total_transaksi + 1, tanggal_transaksi_terakhir = NOW() WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                if ($upd) {
+                    $upd->bind_param("idiii", $newPoints, $totalAmountFloat, $customerId, $tenantId, $storeId);
+                    $upd->execute();
+                    $upd->close();
+                }
+            }
 
             return [
                 'points_earned' => $pointsEarned,
@@ -146,5 +167,26 @@ if (!function_exists('awardCustomerPoints')) {
                 'customer_id' => $customerId
             ];
         }
+
+        // Pelanggan baru otomatis didaftarkan khusus untuk tenant & toko aktif
+        $newPoints = $pointsEarned;
+        $phoneOrNull = $phoneTrimmed !== '' ? $phoneTrimmed : null;
+        $ins = $conn->prepare("INSERT INTO pelanggan (tenant_id, store_id, nama, telepon, poin, total_pembelian, total_transaksi, tanggal_transaksi_terakhir, aktif) VALUES (?, ?, ?, ?, ?, ?, 1, NOW(), 1)");
+        $customerId = 0;
+        if ($ins) {
+            $ins->bind_param("iissid", $tenantId, $storeId, $normalizedName, $phoneOrNull, $newPoints, $totalAmountFloat);
+            if ($ins->execute()) {
+                $customerId = (int)$conn->insert_id;
+            } else {
+                error_log("awardCustomerPoints insert failed: " . $ins->error);
+            }
+            $ins->close();
+        }
+
+        return [
+            'points_earned' => $pointsEarned,
+            'total_points' => $newPoints,
+            'customer_id' => $customerId
+        ];
     }
 }

@@ -252,11 +252,11 @@ try {
             
             // Insert new details
             if ($supports_extended_detail) {
-                $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_satuan, subtotal)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                $insert_detail = "INSERT INTO po_barang_detail (tenant_id, store_id, po_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_satuan, subtotal)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             } else {
-                $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, satuan, harga_satuan, subtotal)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?)";
+                $insert_detail = "INSERT INTO po_barang_detail (tenant_id, store_id, po_id, produk_id, nama_produk, jumlah, satuan, harga_satuan, subtotal)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
             }
             
             foreach ($produk_ids as $idx => $produk_id) {
@@ -287,9 +287,9 @@ try {
                 
                 $stmt = $conn->prepare($insert_detail);
                 if ($supports_extended_detail) {
-                    $stmt->bind_param("iisddsiddd", $po_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_satuan, $subtotal);
+                    $stmt->bind_param("iiiisddsiddd", $tenantId, $storeId, $po_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_satuan, $subtotal);
                 } else {
-                    $stmt->bind_param("iisdsdd", $po_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_satuan, $subtotal);
+                    $stmt->bind_param("iiiisdsdd", $tenantId, $storeId, $po_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_satuan, $subtotal);
                 }
                 if (!$stmt->execute()) {
                     throw new Exception("Error menyimpan detail PO: " . $stmt->error);
@@ -412,11 +412,11 @@ try {
         
         // Insert PO detail
         if ($supports_extended_detail) {
-            $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_satuan, subtotal)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $insert_detail = "INSERT INTO po_barang_detail (tenant_id, store_id, po_id, produk_id, nama_produk, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_satuan, subtotal)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         } else {
-            $insert_detail = "INSERT INTO po_barang_detail (po_id, produk_id, nama_produk, jumlah, satuan, harga_satuan, subtotal)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)";
+            $insert_detail = "INSERT INTO po_barang_detail (tenant_id, store_id, po_id, produk_id, nama_produk, jumlah, satuan, harga_satuan, subtotal)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         }
         
         foreach ($items as $item) {
@@ -447,9 +447,9 @@ try {
             
             $stmt = $conn->prepare($insert_detail);
             if ($supports_extended_detail) {
-                $stmt->bind_param("iisddsiddd", $po_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_satuan, $subtotal);
+                $stmt->bind_param("iiiisddsiddd", $tenantId, $storeId, $po_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_satuan, $subtotal);
             } else {
-                $stmt->bind_param("iisdsdd", $po_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_satuan, $subtotal);
+                $stmt->bind_param("iiiisdsdd", $tenantId, $storeId, $po_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_satuan, $subtotal);
             }
             if (!$stmt->execute()) {
                 throw new Exception("Error menyimpan detail PO: " . $stmt->error);

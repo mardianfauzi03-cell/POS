@@ -6,6 +6,8 @@
  * - Safe reversal on purchase/sale cancellation.
  */
 
+require_once __DIR__ . '/tenant_helper.php';
+
 if (!function_exists('ensureExpiryBatchSchema')) {
     function ensureExpiryBatchSchema($conn) {
         static $done = null;
@@ -14,6 +16,8 @@ if (!function_exists('ensureExpiryBatchSchema')) {
         try {
             $conn->query("CREATE TABLE IF NOT EXISTS `produk_batch_expiry` (
                 `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `tenant_id` INT NOT NULL,
+                `store_id` INT NOT NULL,
                 `produk_id` INT NOT NULL,
                 `sumber_transaksi` VARCHAR(30) NOT NULL DEFAULT 'pembelian',
                 `referensi_nomor` VARCHAR(100) NULL DEFAULT NULL,
@@ -24,6 +28,7 @@ if (!function_exists('ensureExpiryBatchSchema')) {
                 `catatan` VARCHAR(255) NULL DEFAULT NULL,
                 `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_pbe_scope_prod_status_ed` (`tenant_id`, `store_id`, `produk_id`, `status`, `expired_date`),
                 INDEX `idx_pbe_prod_status_ed` (`produk_id`, `status`, `expired_date`),
                 INDEX `idx_pbe_ref` (`referensi_nomor`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -84,17 +89,37 @@ if (!function_exists('addProductExpiryBatch')) {
         if ($pid <= 0 || $normDate === null || $qty <= 0) {
             return false;
         }
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) {
+            error_log("addProductExpiryBatch rejected: invalid tenant/store context (tenant_id=$tenantId, store_id=$storeId)");
+            return false;
+        }
         if (!ensureExpiryBatchSchema($conn)) {
             return false;
         }
         try {
-            $stmt = $conn->prepare("INSERT INTO produk_batch_expiry (produk_id, sumber_transaksi, referensi_nomor, expired_date, qty_awal_base, qty_sisa_base, status, catatan) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)");
+            $chkProd = $conn->prepare("SELECT id FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            if (!$chkProd) return false;
+            $chkProd->bind_param('iii', $pid, $tenantId, $storeId);
+            $chkProd->execute();
+            $prodOk = $chkProd->get_result()->num_rows > 0;
+            $chkProd->close();
+            if (!$prodOk) {
+                error_log("addProductExpiryBatch rejected: product $pid not in tenant=$tenantId store=$storeId");
+                return false;
+            }
+
+            $stmt = $conn->prepare("INSERT INTO produk_batch_expiry (tenant_id, store_id, produk_id, sumber_transaksi, referensi_nomor, expired_date, qty_awal_base, qty_sisa_base, status, catatan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)");
             if (!$stmt) return false;
             $src = substr(trim((string)$source), 0, 30) ?: 'manual';
             $ref = trim((string)$refNo) !== '' ? substr(trim((string)$refNo), 0, 100) : null;
             $cat = trim((string)$notes) !== '' ? substr(trim((string)$notes), 0, 255) : null;
-            $stmt->bind_param('isssdds', $pid, $src, $ref, $normDate, $qty, $qty, $cat);
+            $stmt->bind_param('iiisssdds', $tenantId, $storeId, $pid, $src, $ref, $normDate, $qty, $qty, $cat);
             $ok = $stmt->execute();
+            if (!$ok) {
+                error_log('addProductExpiryBatch execute error: ' . $stmt->error);
+            }
             $stmt->close();
             return $ok;
         } catch (Throwable $e) {
@@ -109,12 +134,15 @@ if (!function_exists('deductProductExpiryFefo')) {
         $pid = (int)$produkId;
         $rem = (float)$qtyBase;
         if ($pid <= 0 || $rem <= 0) return true;
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) return true;
         if (!ensureExpiryBatchSchema($conn)) return true;
 
         try {
-            $stmt = $conn->prepare("SELECT id, qty_sisa_base FROM produk_batch_expiry WHERE produk_id = ? AND status = 'active' AND qty_sisa_base > 0 ORDER BY expired_date ASC, id ASC");
+            $stmt = $conn->prepare("SELECT id, qty_sisa_base FROM produk_batch_expiry WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND status = 'active' AND qty_sisa_base > 0 ORDER BY expired_date ASC, id ASC");
         if (!$stmt) return true;
-        $stmt->bind_param('i', $pid);
+        $stmt->bind_param('iii', $tenantId, $storeId, $pid);
         $stmt->execute();
         $res = $stmt->get_result();
         $batches = [];
@@ -125,7 +153,7 @@ if (!function_exists('deductProductExpiryFefo')) {
 
         if (empty($batches)) return true;
 
-        $upd = $conn->prepare("UPDATE produk_batch_expiry SET qty_sisa_base = ? WHERE id = ?");
+        $upd = $conn->prepare("UPDATE produk_batch_expiry SET qty_sisa_base = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
         if (!$upd) return true;
         foreach ($batches as $b) {
             if ($rem <= 0.0001) break;
@@ -133,7 +161,7 @@ if (!function_exists('deductProductExpiryFefo')) {
             $take = min($avail, $rem);
             $newSisa = max(0.0, round($avail - $take, 3));
             $bid = (int)$b['id'];
-            $upd->bind_param('di', $newSisa, $bid);
+            $upd->bind_param('diii', $newSisa, $bid, $tenantId, $storeId);
             $upd->execute();
             $rem = round($rem - $take, 3);
         }
@@ -151,12 +179,15 @@ if (!function_exists('restoreProductExpiryFefo')) {
         $pid = (int)$produkId;
         $rem = (float)$qtyBase;
         if ($pid <= 0 || $rem <= 0) return true;
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) return true;
         if (!ensureExpiryBatchSchema($conn)) return true;
 
         try {
-            $stmt = $conn->prepare("SELECT id, qty_awal_base, qty_sisa_base FROM produk_batch_expiry WHERE produk_id = ? AND status = 'active' AND qty_sisa_base < qty_awal_base ORDER BY expired_date DESC, id DESC");
+            $stmt = $conn->prepare("SELECT id, qty_awal_base, qty_sisa_base FROM produk_batch_expiry WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND status = 'active' AND qty_sisa_base < qty_awal_base ORDER BY expired_date DESC, id DESC");
         if (!$stmt) return true;
-        $stmt->bind_param('i', $pid);
+        $stmt->bind_param('iii', $tenantId, $storeId, $pid);
         $stmt->execute();
         $res = $stmt->get_result();
         $batches = [];
@@ -167,7 +198,7 @@ if (!function_exists('restoreProductExpiryFefo')) {
 
         if (empty($batches)) return true;
 
-        $upd = $conn->prepare("UPDATE produk_batch_expiry SET qty_sisa_base = ? WHERE id = ?");
+        $upd = $conn->prepare("UPDATE produk_batch_expiry SET qty_sisa_base = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
         if (!$upd) return true;
         foreach ($batches as $b) {
             if ($rem <= 0.0001) break;
@@ -178,7 +209,7 @@ if (!function_exists('restoreProductExpiryFefo')) {
             $give = min($room, $rem);
             $newSisa = round($sisa + $give, 3);
             $bid = (int)$b['id'];
-            $upd->bind_param('di', $newSisa, $bid);
+            $upd->bind_param('diii', $newSisa, $bid, $tenantId, $storeId);
             $upd->execute();
             $rem = round($rem - $give, 3);
         }
@@ -195,11 +226,14 @@ if (!function_exists('cancelPurchaseExpiryBatches')) {
     function cancelPurchaseExpiryBatches($conn, $nomorPembelian) {
         $ref = trim((string)$nomorPembelian);
         if ($ref === '') return true;
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) return true;
         if (!ensureExpiryBatchSchema($conn)) return true;
         try {
-            $stmt = $conn->prepare("UPDATE produk_batch_expiry SET status = 'cancelled', qty_sisa_base = 0 WHERE sumber_transaksi = 'pembelian' AND referensi_nomor = ?");
+            $stmt = $conn->prepare("UPDATE produk_batch_expiry SET status = 'cancelled', qty_sisa_base = 0 WHERE tenant_id = ? AND store_id = ? AND sumber_transaksi = 'pembelian' AND referensi_nomor = ?");
             if ($stmt) {
-                $stmt->bind_param('s', $ref);
+                $stmt->bind_param('iis', $tenantId, $storeId, $ref);
                 $stmt->execute();
                 $stmt->close();
             }
@@ -215,6 +249,9 @@ if (!function_exists('getBatchExpirySummariesForProducts')) {
         if (empty($productIds)) return [];
         $ids = array_values(array_unique(array_filter(array_map('intval', $productIds), fn($x) => $x > 0)));
         if (empty($ids)) return [];
+        $tenantId = (int)getCurrentTenantId();
+        $storeId = (int)getCurrentStoreId();
+        if ($tenantId <= 0 || $storeId <= 0) return [];
 
         try {
             $chk = $conn->query("SHOW TABLES LIKE 'produk_batch_expiry'");
@@ -223,7 +260,7 @@ if (!function_exists('getBatchExpirySummariesForProducts')) {
             $inList = implode(',', $ids);
             $sql = "SELECT id, produk_id, sumber_transaksi, referensi_nomor, expired_date, qty_awal_base, qty_sisa_base
                     FROM produk_batch_expiry
-                    WHERE produk_id IN ({$inList}) AND status = 'active' AND qty_sisa_base > 0
+                    WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND produk_id IN ({$inList}) AND status = 'active' AND qty_sisa_base > 0
                     ORDER BY produk_id ASC, expired_date ASC, id ASC";
             $res = $conn->query($sql);
             $map = [];

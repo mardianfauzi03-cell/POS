@@ -11,6 +11,14 @@ require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 
 enforceMenuAccess($conn, 'receivables');
+require_once dirname(__DIR__, 2) . '/helpers/tenant_helper.php';
+$tenantId = requireValidTenantContext(true);
+$storeId = (int)getCurrentStoreId();
+if ($storeId <= 0) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid.']);
+    exit;
+}
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -89,7 +97,7 @@ foreach ($rows as $row) {
             }
         }
         $new_plg_code = 'PLG' . str_pad($c_seq, 4, '0', STR_PAD_LEFT);
-        $conn->query("INSERT INTO pelanggan (kode, nama, aktif) VALUES ('$new_plg_code', '$nama_esc', 1)");
+        $conn->query("INSERT INTO pelanggan (tenant_id, store_id, kode, nama, aktif) VALUES ({$tenantId}, {$storeId}, '$new_plg_code', '$nama_esc', 1)");
         $pelanggan_id = $conn->insert_id;
     }
 
@@ -104,8 +112,8 @@ foreach ($rows as $row) {
     $catatan_esc = !empty($catatan) ? "'" . $conn->real_escape_string($catatan) . "'" : "NULL";
     $user_id_val = $user_id ? intval($user_id) : "NULL";
 
-    // Cek apakah nomor faktur sudah ada
-    $check_faktur = $conn->query("SELECT id FROM piutang WHERE nomor_faktur = '$faktur_esc' LIMIT 1");
+    // Cek apakah nomor faktur sudah ada di toko aktif
+    $check_faktur = $conn->query("SELECT id FROM piutang WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND nomor_faktur = '$faktur_esc' LIMIT 1");
     if ($check_faktur && $check_faktur->num_rows > 0) {
         // Update data piutang yang sudah ada
         $exist_id = $check_faktur->fetch_assoc()['id'];
@@ -118,15 +126,15 @@ foreach ($rows as $row) {
                     tanggal_jatuh_tempo = '$tempo_date',
                     status = '$status',
                     catatan = $catatan_esc
-                    WHERE id = $exist_id";
+                    WHERE id = $exist_id AND tenant_id = {$tenantId} AND store_id = {$storeId}";
         $conn->query($upd_sql);
         $updated++;
     } else {
         // Insert piutang baru
         $ins_sql = "INSERT INTO piutang (
-            nomor_faktur, pelanggan_id, nomor_struk, total_jumlah, jumlah_dibayar, sisa_jumlah, tanggal_jatuh_tempo, status, catatan, dibuat_oleh
+            tenant_id, store_id, nomor_faktur, pelanggan_id, nomor_struk, total_jumlah, jumlah_dibayar, sisa_jumlah, tanggal_jatuh_tempo, status, catatan, dibuat_oleh
         ) VALUES (
-            '$faktur_esc', $pelanggan_id, $struk_esc, $total_jumlah, $jumlah_dibayar, $sisa_jumlah, '$tempo_date', '$status', $catatan_esc, $user_id_val
+            {$tenantId}, {$storeId}, '$faktur_esc', $pelanggan_id, $struk_esc, $total_jumlah, $jumlah_dibayar, $sisa_jumlah, '$tempo_date', '$status', $catatan_esc, $user_id_val
         )";
         if ($conn->query($ins_sql)) {
             $imported++;
