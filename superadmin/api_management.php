@@ -241,23 +241,37 @@ try {
         case 'archive_tenant':
             $tid = (int)($_POST['tenant_id'] ?? 0);
             if ($tid <= 0) saRespond(false, 'Tenant tidak valid.', [], 400);
-            $st = $conn->prepare("UPDATE tenants SET is_archived = 1, status = 'suspended', archived_at = NOW() WHERE id = ?");
-            $st->bind_param("i", $tid);
-            $st->execute();
-            $st->close();
-            logPlatformAudit($conn, 'archive_tenant', $tid, 'tenants', (string)$tid);
-            saRespond(true, "Tenant #$tid berhasil diarsipkan dan dinonaktifkan.");
+            $conn->begin_transaction();
+            try {
+                $st = $conn->prepare("UPDATE tenants SET is_archived = 1, status = 'suspended', archived_at = NOW(), session_version = COALESCE(session_version, 1) + 1 WHERE id = ?");
+                $st->bind_param("i", $tid);
+                $st->execute();
+                $st->close();
+                $conn->commit();
+                logPlatformAudit($conn, 'archive_tenant', $tid, 'tenants', (string)$tid);
+                saRespond(true, "Tenant #$tid berhasil diarsipkan dan seluruh sesi penggunanya dibatalkan.");
+            } catch (Throwable $e) {
+                $conn->rollback();
+                saRespond(false, 'Gagal mengarsipkan tenant: ' . $e->getMessage(), [], 500);
+            }
             break;
 
         case 'restore_tenant':
             $tid = (int)($_POST['tenant_id'] ?? 0);
             if ($tid <= 0) saRespond(false, 'Tenant tidak valid.', [], 400);
-            $st = $conn->prepare("UPDATE tenants SET is_archived = 0, status = 'active', archived_at = NULL WHERE id = ?");
-            $st->bind_param("i", $tid);
-            $st->execute();
-            $st->close();
-            logPlatformAudit($conn, 'restore_tenant', $tid, 'tenants', (string)$tid);
-            saRespond(true, "Tenant #$tid berhasil dipulihkan dari arsip.");
+            $conn->begin_transaction();
+            try {
+                $st = $conn->prepare("UPDATE tenants SET is_archived = 0, status = 'active', archived_at = NULL, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?");
+                $st->bind_param("i", $tid);
+                $st->execute();
+                $st->close();
+                $conn->commit();
+                logPlatformAudit($conn, 'restore_tenant', $tid, 'tenants', (string)$tid);
+                saRespond(true, "Tenant #$tid berhasil dipulihkan dari arsip. Pengguna harus login ulang.");
+            } catch (Throwable $e) {
+                $conn->rollback();
+                saRespond(false, 'Gagal memulihkan tenant: ' . $e->getMessage(), [], 500);
+            }
             break;
 
         case 'delete_tenant_permanent':
@@ -284,6 +298,9 @@ try {
 
             $conn->begin_transaction();
             try {
+                // Catat audit sebelum data tenant dihapus agar jejak audit tetap tersimpan
+                logPlatformAudit($conn, 'delete_tenant_permanent', null, 'tenants', (string)$tid, ['business_name' => $tRow['business_name']]);
+
                 foreach (['level_pelanggan', 'pengaturan', 'user_menu_access', 'pengguna', 'tenant_features'] as $tbl) {
                     if (!saTableExists($conn, $tbl)) continue;
                     $del = $conn->prepare("DELETE FROM `$tbl` WHERE tenant_id = ?");

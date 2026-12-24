@@ -105,10 +105,22 @@ try {
 
 $stmt = null;
 try {
-    $sql = "SELECT p.*, t.status AS tenant_status FROM pengguna p LEFT JOIN tenants t ON t.id = p.tenant_id WHERE p.nama_pengguna = ? LIMIT 1";
+    $sql = "SELECT p.*, t.status AS tenant_status, COALESCE(t.is_archived, 0) AS tenant_archived, COALESCE(t.session_version, 1) AS tenant_session_version
+            FROM pengguna p
+            LEFT JOIN tenants t ON t.id = p.tenant_id
+            WHERE p.nama_pengguna = ? LIMIT 1";
     $stmt = $conn->prepare($sql);
 } catch (Throwable $e) {
     $stmt = null;
+}
+
+if (!$stmt) {
+    try {
+        $sql = "SELECT p.*, t.status AS tenant_status FROM pengguna p LEFT JOIN tenants t ON t.id = p.tenant_id WHERE p.nama_pengguna = ? LIMIT 1";
+        $stmt = $conn->prepare($sql);
+    } catch (Throwable $e) {
+        $stmt = null;
+    }
 }
 
 if (!$stmt) {
@@ -138,8 +150,8 @@ if ($result && $result->num_rows > 0) {
             header("Location: login.php");
             exit;
         }
-        if (isset($user['tenant_status']) && $user['tenant_status'] === 'suspended') {
-            $_SESSION['error'] = "Akun toko Anda sedang ditangguhkan. Hubungi Super Admin.";
+        if ((int)($user['tenant_archived'] ?? 0) === 1 || (isset($user['tenant_status']) && $user['tenant_status'] === 'suspended')) {
+            $_SESSION['error'] = "Akses toko Anda sedang dinonaktifkan atau diarsipkan oleh Super Admin. Hubungi pengelola aplikasi.";
             header("Location: login.php");
             exit;
         }
@@ -174,8 +186,8 @@ if ($result && $result->num_rows > 0) {
             exit;
         }
 
-        // Validasi bahwa toko benar-benar milik tenant pengguna dan berstatus aktif
-        $storeCheck = $conn->prepare("SELECT id, store_name FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1");
+        // Validasi bahwa toko benar-benar milik tenant pengguna dan berstatus aktif & tidak diarsipkan
+        $storeCheck = $conn->prepare("SELECT id, store_name FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 AND COALESCE(is_archived, 0) = 0 LIMIT 1");
         if (!$storeCheck) {
             $_SESSION['error'] = "Gagal memvalidasi toko pengguna.";
             header("Location: login.php");
@@ -206,6 +218,7 @@ if ($result && $result->num_rows > 0) {
         $_SESSION['default_store_id'] = $storeId;
         $_SESSION['active_store_id'] = $storeId;
         $_SESSION['active_store_name'] = (string)($storeRow['store_name'] ?? '');
+        $_SESSION['tenant_session_version'] = max(1, (int)($user['tenant_session_version'] ?? 1));
 
         logLogin($conn, (int)$user['id'], $user['nama_pengguna']);
 

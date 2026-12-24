@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tid = (int)($_POST['tenant_id'] ?? 0);
         $newStatus = ($_POST['new_status'] ?? 'active') === 'suspended' ? 'suspended' : 'active';
         if ($tid > 0) {
-            $st = $conn->prepare("UPDATE tenants SET status = ? WHERE id = ?");
+            $st = $conn->prepare("UPDATE tenants SET status = ?, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?");
             $st->bind_param("si", $newStatus, $tid);
             $st->execute();
             $st->close();

@@ -32,6 +32,9 @@ if (!function_exists('ensureSuperAdminManagementSchema')) {
             if (!saColumnExists($conn, 'tenants', 'archived_at')) {
                 @$conn->query("ALTER TABLE `tenants` ADD COLUMN `archived_at` DATETIME NULL DEFAULT NULL AFTER `is_archived`");
             }
+            if (!saColumnExists($conn, 'tenants', 'session_version')) {
+                @$conn->query("ALTER TABLE `tenants` ADD COLUMN `session_version` INT NOT NULL DEFAULT 1 AFTER `archived_at`");
+            }
         }
 
         if (saTableExists($conn, 'stores')) {

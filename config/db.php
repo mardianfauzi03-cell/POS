@@ -80,4 +80,7 @@ $conn->set_charset($charset);
 // Muat konfigurasi edisi & helper isolasi tenant
 require_once __DIR__ . '/edition.php';
 require_once dirname(__DIR__) . '/helpers/tenant_helper.php';
+if (function_exists('enforceAuthenticatedTenantSession')) {
+    enforceAuthenticatedTenantSession($conn);
+}
 ?>

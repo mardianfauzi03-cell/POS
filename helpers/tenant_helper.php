@@ -70,7 +70,7 @@ if (!function_exists('getTenantStores')) {
         $tid = $tenantId !== null && $tenantId > 0 ? $tenantId : getCurrentTenantId();
         if ($tid <= 0) return [];
         $stores = [];
-        $stmt = $conn->prepare("SELECT id, store_code, store_name, address, phone, is_pusat, is_active FROM stores WHERE tenant_id = ? AND is_active = 1 ORDER BY is_pusat DESC, id ASC");
+        $stmt = $conn->prepare("SELECT id, store_code, store_name, address, phone, is_pusat, is_active FROM stores WHERE tenant_id = ? AND is_active = 1 AND COALESCE(is_archived, 0) = 0 ORDER BY is_pusat DESC, id ASC");
         if ($stmt) {
             $stmt->bind_param("i", $tid);
             $stmt->execute();
@@ -88,7 +88,7 @@ if (!function_exists('switchActiveStore')) {
     function switchActiveStore(mysqli $conn, int $storeId): bool {
         $tid = getCurrentTenantId();
         if ($tid <= 0 || $storeId <= 0) return false;
-        $stmt = $conn->prepare("SELECT id, store_name FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1");
+        $stmt = $conn->prepare("SELECT id, store_name FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 AND COALESCE(is_archived, 0) = 0 LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param("ii", $storeId, $tid);
         $stmt->execute();
@@ -143,5 +143,175 @@ if (!function_exists('verifyRecordOwnership')) {
         $ok = $res && $res->num_rows > 0;
         $stmt->close();
         return $ok;
+    }
+}
+
+if (!function_exists('isTenantApiOrAjaxRequest')) {
+    function isTenantApiOrAjaxRequest(): bool {
+        if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+            return true;
+        }
+        $accept = strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? ''));
+        $ctype = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
+        if (strpos($accept, 'application/json') !== false || strpos($ctype, 'application/json') !== false) {
+            return true;
+        }
+        $script = str_replace('\\', '/', strtolower((string)($_SERVER['SCRIPT_NAME'] ?? '')));
+        if (strpos($script, '/api/') !== false) {
+            return true;
+        }
+        $base = basename($script);
+        foreach (['get_', 'process_', 'cancel_', 'delete_', 'update_', 'approve_', 'save_', 'search_', 'check_', 'generate_'] as $pfx) {
+            if (strpos($base, $pfx) === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+if (!function_exists('destroyCustomerSessionAndExit')) {
+    function destroyCustomerSessionAndExit(string $message, bool $isJson, int $httpCode = 401): void {
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            @setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+        }
+        @session_destroy();
+
+        if ($isJson) {
+            http_response_code($httpCode);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'force_logout' => true,
+                'message' => $message
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        @session_start();
+        @session_regenerate_id(true);
+        $_SESSION['error'] = $message;
+
+        require_once __DIR__ . '/layout_helper.php';
+        $loginUrl = rtrim((string)getAppBaseUrl(), '/') . '/auth/login.php';
+        header('Location: ' . $loginUrl);
+        exit;
+    }
+}
+
+if (!function_exists('enforceAuthenticatedTenantSession')) {
+    function enforceAuthenticatedTenantSession(mysqli $conn, bool $forceCheck = false): void {
+        if (!$forceCheck && php_sapi_name() === 'cli') {
+            return;
+        }
+        if (session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['loggedin']) || !empty($_SESSION['super_admin_loggedin'])) {
+            return;
+        }
+
+        $script = str_replace('\\', '/', strtolower((string)($_SERVER['SCRIPT_NAME'] ?? '')));
+        if (!$forceCheck && (strpos($script, '/superadmin/') !== false || strpos($script, '/auth/') !== false)) {
+            return;
+        }
+
+        $isJson = isTenantApiOrAjaxRequest();
+        $userId = (int)($_SESSION['user_id'] ?? 0);
+        $sessTid = (int)($_SESSION['tenant_id'] ?? 0);
+        $sessSid = (int)($_SESSION['active_store_id'] ?? ($_SESSION['default_store_id'] ?? 0));
+        $sessSv  = (int)($_SESSION['tenant_session_version'] ?? 0);
+
+        if ($userId <= 0 || $sessTid <= 0) {
+            destroyCustomerSessionAndExit('Sesi akun tidak valid. Silakan login kembali.', $isJson, 401);
+        }
+
+        $row = null;
+        try {
+            $sql = "SELECT u.id AS uid, u.is_active AS user_active, u.tenant_id AS user_tenant_id,
+                           t.id AS tid, t.status AS tenant_status, COALESCE(t.is_archived, 0) AS tenant_archived,
+                           COALESCE(t.session_version, 1) AS tenant_sv,
+                           s.id AS sid, s.is_active AS store_active, COALESCE(s.is_archived, 0) AS store_archived
+                    FROM pengguna u
+                    LEFT JOIN tenants t ON t.id = u.tenant_id
+                    LEFT JOIN stores s ON s.id = ? AND s.tenant_id = t.id
+                    WHERE u.id = ? AND u.tenant_id = ?
+                    LIMIT 1";
+            $st = @$conn->prepare($sql);
+            if ($st) {
+                $st->bind_param('iii', $sessSid, $userId, $sessTid);
+                $st->execute();
+                $row = $st->get_result()->fetch_assoc();
+                $st->close();
+            }
+        } catch (Throwable $e) {
+            // Fallback bila kolom is_archived / session_version belum dimigrasi
+            $sqlFb = "SELECT u.id AS uid, u.is_active AS user_active, u.tenant_id AS user_tenant_id,
+                             t.id AS tid, t.status AS tenant_status, 0 AS tenant_archived,
+                             1 AS tenant_sv,
+                             s.id AS sid, s.is_active AS store_active, 0 AS store_archived
+                      FROM pengguna u
+                      LEFT JOIN tenants t ON t.id = u.tenant_id
+                      LEFT JOIN stores s ON s.id = ? AND s.tenant_id = t.id
+                      WHERE u.id = ? AND u.tenant_id = ?
+                      LIMIT 1";
+            $st = @$conn->prepare($sqlFb);
+            if ($st) {
+                $st->bind_param('iii', $sessSid, $userId, $sessTid);
+                $st->execute();
+                $row = $st->get_result()->fetch_assoc();
+                $st->close();
+            }
+        }
+
+        if (!$row || (int)($row['user_active'] ?? 0) !== 1 || empty($row['tid'])) {
+            destroyCustomerSessionAndExit('Akun atau data toko tidak ditemukan/dinonaktifkan. Hubungi pengelola aplikasi.', $isJson, 401);
+        }
+
+        $tStatus = strtolower(trim((string)($row['tenant_status'] ?? '')));
+        $tArch   = (int)($row['tenant_archived'] ?? 0);
+        $tSv     = (int)($row['tenant_sv'] ?? 1);
+
+        if ($tStatus !== 'active' || $tArch === 1) {
+            destroyCustomerSessionAndExit('Akses toko Anda sedang dinonaktifkan atau diarsipkan oleh Super Admin. Hubungi pengelola aplikasi.', $isJson, 401);
+        }
+
+        if ($sessSv > 0 && $tSv > 0 && $sessSv !== $tSv) {
+            destroyCustomerSessionAndExit('Sesi Anda telah berakhir karena perubahan status toko oleh Super Admin. Silakan login kembali.', $isJson, 401);
+        }
+
+        // Validasi cabang aktif (stores)
+        $sValid = !empty($row['sid']) && (int)($row['store_active'] ?? 0) === 1 && (int)($row['store_archived'] ?? 0) === 0;
+        if (!$sValid) {
+            unset($_SESSION['active_store_id'], $_SESSION['active_store_name']);
+            if (function_exists('clearStoreSettingsCache')) {
+                clearStoreSettingsCache();
+            }
+
+            if ($isJson) {
+                http_response_code(403);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'success' => false,
+                    'store_disabled' => true,
+                    'message' => 'Cabang toko yang sedang aktif dinonaktifkan atau diarsipkan. Silakan pilih cabang lain atau login ulang.'
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+
+            // Cek apakah ada cabang aktif lain milik tenant
+            $otherStores = getTenantStores($conn, $sessTid);
+            $base = basename($script);
+            if (!empty($otherStores) && $base !== 'stores.php' && $base !== 'process_stores.php') {
+                $_SESSION['alert'] = [
+                    'type' => 'warning',
+                    'message' => 'Cabang toko sebelumnya dinonaktifkan atau diarsipkan. Silakan pilih cabang aktif lain.'
+                ];
+                require_once __DIR__ . '/layout_helper.php';
+                header('Location: ' . rtrim((string)getAppBaseUrl(), '/') . '/modules/settings/stores.php');
+                exit;
+            } elseif (empty($otherStores)) {
+                destroyCustomerSessionAndExit('Cabang toko Anda sedang dinonaktifkan atau diarsipkan. Hubungi pengelola aplikasi.', false, 401);
+            }
+        }
     }
 }
