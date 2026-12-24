@@ -207,8 +207,15 @@ if ($insert_stmt->execute()) {
     logActivity($conn, "Tambah penyesuaian stok - $nama_produk_add ($jumlah $tipe_penyesuaian)", "penyesuaian_stok", $new_id);
     
     // Log mutasi stok
-    $new_saldo_res = $conn->query("SELECT stok, COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = " . intval($produk_id));
-    $row_s = $new_saldo_res ? $new_saldo_res->fetch_assoc() : null;
+    $saldoStmt = $conn->prepare("SELECT stok, COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+    $row_s = null;
+    if ($saldoStmt) {
+        $pidInt = (int)$produk_id;
+        $saldoStmt->bind_param('iii', $pidInt, $tenantId, $storeId);
+        $saldoStmt->execute();
+        $row_s = $saldoStmt->get_result()->fetch_assoc();
+        $saldoStmt->close();
+    }
     $final_stk = $row_s ? (float)$row_s['stok'] : ($tipe_penyesuaian === 'tambah' ? $current_stok + $jumlah : $current_stok - $jumlah);
     $satuan_p = $row_s['satuan'] ?? 'pcs';
     $q_in = ($tipe_penyesuaian === 'tambah') ? (float)$jumlah : 0;

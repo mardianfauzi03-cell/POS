@@ -313,15 +313,16 @@ if ($action === 'approve') {
             $tipe = $selisih > 0 ? 'tambah' : 'kurang';
             $abs_selisih = abs($selisih);
             
-            // Update produk stok
+            // Update produk stok (wajib ter-scope tenant_id & store_id agar tidak menyentuh toko lain)
             if ($selisih > 0) {
-                $sql_stok = "UPDATE produk SET stok = stok + ? WHERE id = ?";
+                $sql_stok = "UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
             } else {
-                $sql_stok = "UPDATE produk SET stok = stok - ? WHERE id = ?";
+                $sql_stok = "UPDATE produk SET stok = stok - ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
             }
             $stmt_stok = $conn->prepare($sql_stok);
-            $stmt_stok->bind_param("ii", $abs_selisih, $produk_id);
+            $stmt_stok->bind_param("iiii", $abs_selisih, $produk_id, $tenantId, $storeId);
             $stmt_stok->execute();
+            $stmt_stok->close();
             
             // Record penyesuaian history
             $sql_hist = "INSERT INTO stok_opname_penyesuaian 
@@ -333,13 +334,23 @@ if ($action === 'approve') {
             $stmt_hist->bind_param("iiiiiiiis", $tenantId, $storeId, $opname_id, $detail['id'], $produk_id, 
                                    $jumlah_awal, $jumlah_akhir, $selisih, $tipe);
             $stmt_hist->execute();
+            $stmt_hist->close();
             
             // Log mutasi stok opname
             $q_in_op = ($selisih > 0) ? (float)$abs_selisih : 0;
             $q_out_op = ($selisih < 0) ? (float)$abs_selisih : 0;
-            $satuan_op_res = $conn->query("SELECT COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = " . intval($produk_id));
-            $satuan_op_row = $satuan_op_res ? $satuan_op_res->fetch_assoc() : null;
-            $satuan_op = $satuan_op_row['satuan'] ?? 'pcs';
+            $satStmt = $conn->prepare("SELECT COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            $satuan_op = 'pcs';
+            if ($satStmt) {
+                $pidInt = (int)$produk_id;
+                $satStmt->bind_param("iii", $pidInt, $tenantId, $storeId);
+                $satStmt->execute();
+                $satuan_op_row = $satStmt->get_result()->fetch_assoc();
+                if ($satuan_op_row && !empty($satuan_op_row['satuan'])) {
+                    $satuan_op = $satuan_op_row['satuan'];
+                }
+                $satStmt->close();
+            }
             logStockMutation($conn, $produk_id, 'stok_opname', 'OPN-' . $opname_id, $q_in_op, $q_out_op, (float)$jumlah_akhir, $satuan_op, "Hasil stok opname selisih: " . $selisih, $pengguna_id, $user_name);
         }
         
@@ -387,9 +398,9 @@ if ($action === 'delete') {
     }
 
     // Delete (cascade akan menghapus detail juga)
-    $sql_delete = "DELETE FROM stok_opname WHERE id = ?";
+    $sql_delete = "DELETE FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_delete = $conn->prepare($sql_delete);
-    $stmt_delete->bind_param("i", $id);
+    $stmt_delete->bind_param("iii", $id, $tenantId, $storeId);
     
     if ($stmt_delete->execute()) {
         if (ob_get_length()) ob_clean();
@@ -417,9 +428,9 @@ if ($action === 'remove_product') {
     }
 
     // Check opname status
-    $sql_check = "SELECT status FROM stok_opname WHERE id = ?";
+    $sql_check = "SELECT status FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_check = $conn->prepare($sql_check);
-    $stmt_check->bind_param("i", $opname_id);
+    $stmt_check->bind_param("iii", $opname_id, $tenantId, $storeId);
     $stmt_check->execute();
     $result_check = $stmt_check->get_result();
     
@@ -437,9 +448,9 @@ if ($action === 'remove_product') {
     }
 
     // Delete product detail
-    $sql_delete = "DELETE FROM stok_opname_detail WHERE opname_id = ? AND produk_id = ?";
+    $sql_delete = "DELETE FROM stok_opname_detail WHERE opname_id = ? AND produk_id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_delete = $conn->prepare($sql_delete);
-    $stmt_delete->bind_param("ii", $opname_id, $produk_id);
+    $stmt_delete->bind_param("iiii", $opname_id, $produk_id, $tenantId, $storeId);
     
     if ($stmt_delete->execute()) {
         if (ob_get_length()) ob_clean();
