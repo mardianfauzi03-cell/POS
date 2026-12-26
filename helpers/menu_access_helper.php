@@ -11,7 +11,7 @@ function getMenuAccessDefinitions() {
             'roles' => ['user', 'admin']
         ],
         'receivables' => [
-            'label' => 'Piutang',
+            'label' => 'Manajemen - Piutang',
             'roles' => ['user', 'admin']
         ],
         'products' => [
@@ -51,7 +51,7 @@ function getMenuAccessDefinitions() {
             'roles' => ['admin']
         ],
         'purchases' => [
-            'label' => 'Manajemen - Pembelian',
+            'label' => 'Pembelian',
             'roles' => ['admin']
         ],
         'discounts' => [

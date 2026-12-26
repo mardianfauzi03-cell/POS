@@ -48,6 +48,15 @@ $current_path = (string)($_SERVER['REQUEST_URI'] ?? '');
 $is_dashboard_active = ($current_page === 'index.php' && strpos($current_path, 'modules/') === false);
 
 // Status untuk membuka dropdown secara server-side (lebih stabil daripada JS saja)
+$is_purchases_active = (
+    $current_page === 'purchases.php' ||
+    (strpos($current_path, 'modules/purchases') !== false && $current_page !== 'suppliers.php')
+);
+
+$is_receivables_active = (
+    $current_page === 'piutang.php' || $current_page === 'detail_piutang.php'
+);
+
 $is_management_active = (
     $current_page === 'products.php' || strpos($current_path, 'modules/products') !== false ||
     $current_page === 'kategori.php' || $current_page === 'multisatuan.php' ||
@@ -56,7 +65,7 @@ $is_management_active = (
     $current_page === 'customer_levels.php' || strpos($current_path, 'modules/customer_levels') !== false ||
     $current_page === 'suppliers.php' ||
     $current_page === 'users.php' || strpos($current_path, 'modules/users') !== false ||
-    $current_page === 'purchases.php' || strpos($current_path, 'modules/purchases') !== false ||
+    $is_receivables_active ||
     $current_page === 'discounts.php' || strpos($current_path, 'modules/discounts') !== false
 );
 
@@ -82,10 +91,6 @@ $is_report_active = (
     strpos($current_path, 'tax_report') !== false ||
     strpos($current_path, 'bundle_report') !== false ||
     $current_page === 'transactions.php'
-);
-
-$is_receivables_active = (
-    $current_page === 'piutang.php' || $current_page === 'detail_piutang.php'
 );
 
 $is_administration_active = (
@@ -150,8 +155,8 @@ $asset_ver = '20261214c';
         <li><a href="<?php echo $base_url; ?>/modules/setoran/index.php" class="<?php echo (strpos($current_path, 'modules/setoran') !== false) ? 'active' : ''; ?>"><i class="fas fa-hand-holding-usd"></i> Setoran Kas</a></li>
         <?php endif; ?>
         
-        <?php if (sidebarCanAccess($menuAccessMap, 'receivables', $currentUserRole)): ?>
-        <li><a href="<?php echo $base_url; ?>/modules/receivables/piutang.php" class="<?php echo $is_receivables_active ? 'active' : ''; ?>"><i class="fas fa-file-invoice-dollar"></i> Piutang</a></li>
+        <?php if (sidebarCanAccess($menuAccessMap, 'purchases', $currentUserRole)): ?>
+        <li><a href="<?php echo $base_url; ?>/purchases.php" class="<?php echo $is_purchases_active ? 'active' : ''; ?>"><i class="fas fa-shopping-bag"></i> Pembelian</a></li>
         <?php endif; ?>
 
         <!-- Manajemen Menu - Tampilkan jika ada akses ke minimal satu submenu -->
@@ -165,7 +170,7 @@ $asset_ver = '20261214c';
                                sidebarCanAccess($menuAccessMap, 'customer_levels', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'suppliers', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'users', $currentUserRole) ||
-                               sidebarCanAccess($menuAccessMap, 'purchases', $currentUserRole) ||
+                               sidebarCanAccess($menuAccessMap, 'receivables', $currentUserRole) ||
                                sidebarCanAccess($menuAccessMap, 'discounts', $currentUserRole);
         ?>
         <?php if ($canAccessManagement): ?>
@@ -199,8 +204,8 @@ $asset_ver = '20261214c';
                 <?php if (sidebarCanAccess($menuAccessMap, 'users', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/users.php" class="<?php echo ($current_page === 'users.php' || strpos($current_path, 'modules/users') !== false) ? 'active' : ''; ?>">Pengguna</a></li>
                 <?php endif; ?>
-                <?php if (sidebarCanAccess($menuAccessMap, 'purchases', $currentUserRole)): ?>
-                <li><a href="<?php echo $base_url; ?>/purchases.php" class="<?php echo ($current_page === 'purchases.php') ? 'active' : ''; ?>">Pembelian</a></li>
+                <?php if (sidebarCanAccess($menuAccessMap, 'receivables', $currentUserRole)): ?>
+                <li><a href="<?php echo $base_url; ?>/modules/receivables/piutang.php" class="<?php echo $is_receivables_active ? 'active' : ''; ?>">Piutang</a></li>
                 <?php endif; ?>
                 <?php if (sidebarCanAccess($menuAccessMap, 'discounts', $currentUserRole)): ?>
                 <li><a href="<?php echo $base_url; ?>/discounts.php" class="<?php echo ($current_page === 'discounts.php' || strpos($current_path, 'modules/discounts') !== false) ? 'active' : ''; ?>"><i class="fas fa-tags me-1"></i> Pengaturan Diskon</a></li>
