@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'pengiriman_antar_toko'
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
@@ -294,6 +295,89 @@ function get_app_setting($key, $default = '') {
             padding: 8px 12px;
             border-bottom: 1px solid #f0f0f0;
         }
+        @media (max-width: 767.98px) {
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartTopBar,
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartSection,
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryExtrasWrap,
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartBottomBar {
+                display: none !important;
+            }
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCatalogView {
+                display: block !important;
+            }
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCatalogBottomBar {
+                display: flex !important;
+            }
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCatalogView,
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCatalogBottomBar {
+                display: none !important;
+            }
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCartTopBar {
+                display: flex !important;
+                justify-content: space-between;
+                align-items: center;
+            }
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCartBottomBar {
+                display: flex !important;
+                gap: 8px;
+                padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+            }
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCartBottomBar .btn {
+                flex: 1 1 auto;
+                min-height: 42px;
+                font-weight: 600;
+            }
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliverySubmitBtn {
+                flex: 2 1 auto;
+            }
+            #form-content .pos-txn-bottom-spacer {
+                height: calc(82px + env(safe-area-inset-bottom, 0px));
+            }
+            #mobileDeliveryCatalogGrid {
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 8px;
+                max-height: none;
+            }
+            .mobile-deliv-prod-card {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                text-align: left;
+                background: #fff;
+                border: 1px solid #e2e8f0;
+                border-radius: 10px;
+                padding: 10px 12px;
+                overflow: hidden;
+            }
+            .mobile-deliv-prod-card > div:first-child {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+            .mobile-deliv-unit-list {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+            .mobile-deliv-unit-card {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                border: 1.5px solid #cbd5e1;
+                border-radius: 10px;
+                padding: 10px 12px;
+                cursor: pointer;
+                background: #fff;
+            }
+            .mobile-deliv-unit-card.is-selected {
+                border-color: #198754;
+                background: #ecfdf5;
+            }
+        }
+        }
 
         .ui-autocomplete .ui-menu-item:hover,
         .ui-autocomplete .ui-menu-item.ui-state-hover {
@@ -343,13 +427,14 @@ function get_app_setting($key, $default = '') {
             <!-- Tab Content -->
             <div class="tab-content">
                 <!-- Form Tab -->
-                <div class="tab-pane fade show active" id="form-content" role="tabpanel" aria-labelledby="form-tab">
+                <div class="tab-pane fade show active" id="form-content" role="tabpanel" aria-labelledby="form-tab" data-mobile-delivery-view="catalog">
                     <div class="card shadow-sm border-0 pos-txn-outer-card">
                         <div class="card-header bg-success text-white">
                             <h5 class="mb-0"><i class="fas fa-truck-loading me-1"></i> Form Pengiriman Antar Toko Baru</h5>
                         </div>
                         <div class="card-body">
                             <form id="pengiriman-form" method="POST" action="process_pengiriman_antar_toko.php">
+                                <?php echo csrfField(); ?>
                                 <!-- Notifikasi Draft Belum Diselesaikan -->
                                 <div class="pos-txn-draft-banner" id="deliveryDraftBanner" style="display: none;">
                                     <div>
@@ -363,79 +448,91 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                 </div>
                                 <input type="hidden" name="items_json" id="pengiriman_items_json" value="[]">
-                                <!-- Header Info Toko Asal, Tujuan, Tanggal -->
-                                <div class="row g-2 mb-3">
-                                    <div class="col-6 col-md-4">
-                                        <label for="toko_asal" class="form-label mb-1"><strong>Toko Asal</strong> <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_asal" name="toko_asal" value="<?php echo htmlspecialchars($nama_toko, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Toko asal..." required>
-                                        <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
-                                    </div>
-                                    <div class="col-6 col-md-4">
-                                        <label for="toko_tujuan" class="form-label mb-1"><strong>Toko Tujuan</strong> <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_tujuan" name="toko_tujuan" placeholder="Toko tujuan..." required>
-                                        <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
-                                    </div>
-                                    <div class="col-12 col-md-4">
-                                        <label for="tanggal_pengiriman" class="form-label mb-1"><strong>Tanggal Pengiriman</strong> <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control form-control-sm" id="tanggal_pengiriman" name="tanggal_pengiriman" value="<?php echo date('Y-m-d'); ?>" required>
+
+                                <!-- Mobile Cart Top Bar -->
+                                <div id="mobileDeliveryCartTopBar" class="d-md-none mb-2">
+                                    <button type="button" class="btn btn-sm btn-outline-success" id="btnBackToDeliveryCatalog">
+                                        <i class="fas fa-arrow-left me-1"></i>Kembali ke Katalog
+                                    </button>
+                                    <span class="badge bg-success rounded-pill px-3 py-2" id="mobileDeliveryCartHeaderCount">0 Item</span>
+                                </div>
+
+                                <!-- Header Info Toko Asal, Tujuan, Tanggal & Metode Harga -->
+                                <div id="deliveryHeaderInfoWrap" class="mb-3">
+                                    <button type="button" class="pos-txn-collapse-btn d-md-none mb-2" data-bs-toggle="collapse" data-bs-target="#deliveryHeaderCollapse" aria-expanded="true" id="btnToggleDeliveryHeader">
+                                        <span><i class="fas fa-store me-1 text-success"></i>Informasi Pengiriman &amp; Metode Harga</span>
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                    <div class="collapse show d-md-block" id="deliveryHeaderCollapse">
+                                        <div class="row g-2 mb-3">
+                                            <div class="col-6 col-md-4">
+                                                <label for="toko_asal" class="form-label mb-1"><strong>Toko Asal</strong> <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_asal" name="toko_asal" value="<?php echo htmlspecialchars($nama_toko, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Toko asal..." required>
+                                                <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                            </div>
+                                            <div class="col-6 col-md-4">
+                                                <label for="toko_tujuan" class="form-label mb-1"><strong>Toko Tujuan</strong> <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_tujuan" name="toko_tujuan" placeholder="Toko tujuan..." required>
+                                                <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                            </div>
+                                            <div class="col-12 col-md-4">
+                                                <label for="tanggal_pengiriman" class="form-label mb-1"><strong>Tanggal Pengiriman</strong> <span class="text-danger">*</span></label>
+                                                <input type="date" class="form-control form-control-sm" id="tanggal_pengiriman" name="tanggal_pengiriman" value="<?php echo date('Y-m-d'); ?>" required>
+                                            </div>
+                                        </div>
+
+                                        <!-- Pilihan Metode Harga Pengiriman -->
+                                        <div class="card mb-2 border border-success border-opacity-25 bg-light bg-opacity-50">
+                                            <div class="card-body py-2 px-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+                                                <div>
+                                                    <strong class="text-dark"><i class="fas fa-tags text-success me-1"></i> Metode Harga Pengiriman <span class="text-danger">*</span></strong>
+                                                    <div class="small text-muted">Berlaku untuk seluruh item dalam dokumen pengiriman ini</div>
+                                                </div>
+                                                <div class="btn-group" role="group" aria-label="Metode Harga Pengiriman">
+                                                    <input type="radio" class="btn-check" name="metode_harga" id="metode_harga_modal" value="harga_modal" autocomplete="off" checked>
+                                                    <label class="btn btn-outline-success btn-sm fw-semibold px-3" for="metode_harga_modal">
+                                                        <i class="fas fa-coins me-1"></i> Harga Modal
+                                                    </label>
+                                                    <input type="radio" class="btn-check" name="metode_harga" id="metode_harga_jual" value="harga_jual" autocomplete="off">
+                                                    <label class="btn btn-outline-primary btn-sm fw-semibold px-3" for="metode_harga_jual">
+                                                        <i class="fas fa-tag me-1"></i> Harga Jual
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
-                                <!-- Pilihan Metode Harga Pengiriman -->
-                                <div class="card mb-3 border border-success border-opacity-25 bg-light bg-opacity-50">
-                                    <div class="card-body py-2 px-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
-                                        <div>
-                                            <strong class="text-dark"><i class="fas fa-tags text-success me-1"></i> Metode Harga Pengiriman <span class="text-danger">*</span></strong>
-                                            <div class="small text-muted">Berlaku untuk seluruh item dalam dokumen pengiriman ini</div>
+                                <!-- Mobile Catalog View -->
+                                <div id="mobileDeliveryCatalogView" class="d-md-none mb-3">
+                                    <div class="pos-txn-sticky-bar">
+                                        <div class="pos-txn-search-row">
+                                            <div class="pos-txn-search-box">
+                                                <i class="fas fa-search text-muted"></i>
+                                                <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari nama / kode / barcode..." autocomplete="off">
+                                            </div>
+                                            <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanDeliveryProduct" title="Scan Barcode Kamera">
+                                                <i class="fas fa-barcode"></i>
+                                            </button>
                                         </div>
-                                        <div class="btn-group" role="group" aria-label="Metode Harga Pengiriman">
-                                            <input type="radio" class="btn-check" name="metode_harga" id="metode_harga_modal" value="harga_modal" autocomplete="off" checked>
-                                            <label class="btn btn-outline-success btn-sm fw-semibold px-3" for="metode_harga_modal">
-                                                <i class="fas fa-coins me-1"></i> Harga Modal
-                                            </label>
-                                            <input type="radio" class="btn-check" name="metode_harga" id="metode_harga_jual" value="harga_jual" autocomplete="off">
-                                            <label class="btn btn-outline-primary btn-sm fw-semibold px-3" for="metode_harga_jual">
-                                                <i class="fas fa-tag me-1"></i> Harga Jual
-                                            </label>
+                                    </div>
+                                    <div class="pos-txn-catalog-wrap mt-2" id="mobileDeliveryCatalogWrap">
+                                        <div class="pos-txn-catalog-header">
+                                            <span class="small fw-bold text-dark"><i class="fas fa-boxes text-success me-1"></i>Katalog Produk (<span id="mobileDeliveryCatalogCount">0</span>)</span>
+                                            <span class="small text-muted">Tap produk untuk pilih satuan</span>
                                         </div>
+                                        <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
                                     </div>
                                 </div>
 
-                                <!-- Card Entry Produk -->
-                                <div class="card mb-3 border pos-txn-flat-card">
+                                <!-- Card Entry Produk (Desktop Only) -->
+                                <div class="card mb-3 border pos-txn-flat-card d-none d-md-block" id="deliveryDesktopItemCard">
                                     <div class="card-header bg-light">
                                         <strong><i class="fas fa-box-open me-1"></i> Detail Item Pengiriman</strong>
                                     </div>
                                     <div class="card-body">
-                                        <!-- Mobile Pencarian Produk dipindahkan ke dalam Detail Item (di bawah info Toko & Tanggal) -->
-                                        <div class="pos-txn-mobile-only">
-                                            <div class="pos-txn-sticky-bar">
-                                                <div class="pos-txn-search-row">
-                                                    <div class="pos-txn-search-box">
-                                                        <i class="fas fa-search text-muted"></i>
-                                                        <input type="text" id="mobileDeliveryCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
-                                                    </div>
-                                                    <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanDeliveryProduct" title="Scan Barcode Kamera">
-                                                        <i class="fas fa-barcode"></i>
-                                                    </button>
-                                                    <button type="button" class="pos-txn-tool-btn" onclick="focusMobileDeliveryEl('mobileDeliveryCartSection')" title="Lihat Keranjang">
-                                                        <i class="fas fa-pallet text-success"></i>
-                                                    </button>
-                                                </div>
-                                                <div class="pos-txn-catalog-wrap" id="mobileDeliveryCatalogWrap" style="display: none;">
-                                                    <div class="pos-txn-catalog-header">
-                                                        <span class="small fw-bold text-dark"><i class="fas fa-list text-success me-1"></i>Hasil Pencarian (<span id="mobileDeliveryCatalogCount">0</span>)</span>
-                                                        <a href="#mobileDeliveryCartSection" class="badge bg-success text-decoration-none">Keranjang: <span id="mobileDeliveryChipCount">0</span></a>
-                                                    </div>
-                                                    <div class="pos-txn-catalog-grid" id="mobileDeliveryCatalogGrid"></div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="pos-txn-selected-pill theme-green d-md-none" id="mobileSelectedDeliveryBanner" style="display: none;">
-                                            <span id="mobileSelectedDeliveryText"></span>
-                                        </div>
                                         <div class="row g-2">
-                                            <div class="col-md-4 d-none d-md-block">
+                                            <div class="col-md-4">
                                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                                     <label class="form-label mb-0"><strong>Produk</strong></label>
                                                     <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-barcode-scan" id="btnScanDeliveryProduct" title="Scan Barcode Kamera">
@@ -527,6 +624,14 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                 </div>
 
+                                <div id="mobileDeliveryExtrasWrap">
+                                <div class="d-md-none mb-2">
+                                    <button type="button" class="pos-txn-collapse-btn" data-bs-toggle="collapse" data-bs-target="#mobileDeliveryExtrasCollapse" aria-expanded="false">
+                                        <span><i class="fas fa-shipping-fast me-1 text-success"></i>Ongkos Kirim dan Keterangan (Opsional)</span>
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                </div>
+                                <div class="collapse d-md-block" id="mobileDeliveryExtrasCollapse">
                                 <div class="row g-2 mb-3">
                                     <div class="col-12 col-md-6">
                                         <label for="ongkos_kirim" class="form-label mb-1"><strong><i class="fas fa-shipping-fast text-success me-1"></i> Ongkos Kirim (Rp)</strong></label>
@@ -575,8 +680,9 @@ function get_app_setting($key, $default = '') {
                                         </div>
                                     </div>
                                 </div>
+                                </div>
 
-                                <div class="row">
+                                <div class="row d-none d-md-flex">
                                     <div class="col-md-12 d-flex flex-wrap gap-2">
                                         <button type="submit" class="btn btn-success px-4" id="simpan-pengiriman-btn">
                                             <i class="fas fa-save me-1"></i> Simpan Pengiriman (Stok akan dikurangi)
@@ -593,16 +699,68 @@ function get_app_setting($key, $default = '') {
                         </div>
                     </div>
                     <div class="pos-txn-bottom-spacer d-md-none"></div>
-                    <div class="pos-txn-bottom-bar theme-green d-md-none" id="mobileDeliveryBottomBar">
-                        <div class="pos-txn-bottom-pill" onclick="focusMobileDeliveryEl('deliveryCartTable')">
-                            <strong id="mobileDeliveryBottomCount">0</strong>
-                            <span>Item</span>
+                    <!-- Sticky Bottom Bar Mobile: Mode Katalog -->
+                    <div class="pos-txn-bottom-bar theme-green d-md-none" id="mobileDeliveryCatalogBottomBar">
+                        <div>
+                            <div class="small text-muted">Keranjang (<strong id="mobileDeliveryBottomCount">0</strong> Item)</div>
+                            <div class="fw-bold text-success" id="mobileDeliveryBottomTotal">Rp 0</div>
                         </div>
-                        <button type="button" class="pos-txn-bottom-action" onclick="document.getElementById('simpan-pengiriman-btn')?.click()">
-                            <span><i class="fas fa-save text-success me-1"></i>Simpan Kirim</span>
-                            <span class="text-success" id="mobileDeliveryBottomTotal">Rp 0</span>
+                        <button type="button" class="btn btn-success btn-sm px-3 py-2 fw-semibold ms-auto" id="btnOpenMobileDeliveryCart">
+                            <i class="fas fa-pallet me-1"></i>Lihat Keranjang
                         </button>
                     </div>
+                    <!-- Sticky Bottom Bar Mobile: Mode Keranjang -->
+                    <div class="pos-txn-bottom-bar theme-green d-md-none" id="mobileDeliveryCartBottomBar">
+                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="discardDeliveryDraft()">
+                            <i class="fas fa-trash-alt me-1"></i>Reset
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnMobileDeliveryCloseCart">Tutup</button>
+                        <button type="button" class="btn btn-success btn-sm" id="mobileDeliverySubmitBtn" onclick="document.getElementById('simpan-pengiriman-btn')?.click()">
+                            <i class="fas fa-save me-1"></i>Simpan Pengiriman
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Modal Pemilihan Multisatuan Pengiriman (Mobile) -->
+                <div class="modal fade" id="mobileDeliveryUnitModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                        <div class="modal-content">
+                            <div class="modal-header bg-success text-white py-2 px-3">
+                                <div>
+                                    <h6 class="modal-title mb-0 fw-bold" id="mobileDeliveryUnitModalTitle">Pilih Satuan Kirim</h6>
+                                    <small class="opacity-75" id="mobileDeliveryUnitModalCode">-</small>
+                                </div>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div id="mobileDeliveryUnitErrorBox" class="alert alert-danger py-2 small mb-2" style="display: none;"></div>
+                                <div class="mb-2 small fw-semibold text-success" id="mobileDeliveryUnitStockInfo">-</div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold mb-2">Pilih Satuan:</label>
+                                    <div id="mobileDeliveryUnitList" class="mobile-deliv-unit-list"></div>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold mb-1">Jumlah Kirim</label>
+                                        <input type="number" class="form-control" id="mobileDeliveryUnitQty" min="0.001" step="any" inputmode="decimal" value="1">
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold mb-1" id="mobileDeliveryUnitPriceLabel">Harga / Satuan</label>
+                                        <input type="number" class="form-control" id="mobileDeliveryUnitPrice" min="0" step="any" inputmode="decimal" value="0">
+                                    </div>
+                                </div>
+                                <div class="mt-2 p-2 rounded bg-light border small d-flex justify-content-between align-items-center">
+                                    <span class="text-muted">Subtotal Item:</span>
+                                    <strong class="text-success fs-6" id="mobileDeliveryUnitSubtotal">Rp 0</strong>
+                                </div>
+                            </div>
+                            <div class="modal-footer d-flex gap-2">
+                                <button type="button" class="btn btn-secondary flex-fill" data-bs-dismiss="modal">BATAL</button>
+                                <button type="button" class="btn btn-success flex-fill fw-bold" id="btnConfirmMobileDeliveryUnit">OK</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 </div>
 
                 <!-- List Tab -->

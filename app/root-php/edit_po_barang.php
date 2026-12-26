@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
@@ -39,11 +40,11 @@ $detail_query = "SELECT pd.*,
                         p.kode as kode_produk,
                         pd.satuan as satuan_display
                  FROM po_barang_detail pd 
-                 JOIN produk p ON pd.produk_id = p.id
-                 WHERE pd.po_id = ?
+                 JOIN produk p ON pd.produk_id = p.id AND p.tenant_id = pd.tenant_id AND p.store_id = pd.store_id
+                 WHERE pd.po_id = ? AND pd.tenant_id = ? AND pd.store_id = ?
                  ORDER BY pd.id";
 $detail_stmt = $conn->prepare($detail_query);
-$detail_stmt->bind_param("i", $po_id);
+$detail_stmt->bind_param("iii", $po_id, $tenantId, $storeId);
 $detail_stmt->execute();
 $detail_result = $detail_stmt->get_result();
 $detail_items = [];
@@ -169,6 +170,7 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
             <div class="card">
                 <div class="card-body">
                     <form id="po-form" method="POST" action="process_po_barang.php">
+                        <?php echo csrfField(); ?>
                         <input type="hidden" name="action" value="update">
                         <input type="hidden" name="po_id" value="<?php echo $po_id; ?>">
 

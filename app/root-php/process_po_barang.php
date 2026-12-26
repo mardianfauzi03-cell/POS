@@ -10,6 +10,7 @@ require_once dirname(__DIR__, 2) . '/helpers/log_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
@@ -19,25 +20,37 @@ $reqAction = $_POST['action'] ?? ($_GET['action'] ?? '');
 $tenantId = requireValidTenantContext($reqAction === 'cancel');
 $storeId = getCurrentStoreId();
 
-function ensure_po_detail_columns($conn) {
-    $table_check = $conn->query("SHOW TABLES LIKE 'po_barang_detail'");
-    if (!$table_check || $table_check->num_rows === 0) {
-        return;
-    }
-
-    $column_defs = [
-        'satuan_id' => "ALTER TABLE po_barang_detail ADD COLUMN satuan_id INT NULL AFTER satuan",
-        'konversi_satuan' => "ALTER TABLE po_barang_detail ADD COLUMN konversi_satuan DECIMAL(10,3) NOT NULL DEFAULT 1.000 AFTER satuan_id",
-        'jumlah_konversi' => "ALTER TABLE po_barang_detail ADD COLUMN jumlah_konversi DECIMAL(15,3) NOT NULL DEFAULT 0.000 AFTER jumlah",
-        'nama_produk' => "ALTER TABLE po_barang_detail ADD COLUMN nama_produk VARCHAR(255) NULL AFTER produk_id"
-    ];
-
-    foreach ($column_defs as $column => $alter_sql) {
-        $col_check = $conn->query("SHOW COLUMNS FROM po_barang_detail LIKE '{$column}'");
-        if ($col_check && $col_check->num_rows === 0) {
-            $conn->query($alter_sql);
+function po_resolve_validated_unit(mysqli $conn, int $tenantId, int $storeId, int $productId, int $psId, int $satuanId, string $fallbackSatuan, float $fallbackKonv): array {
+    if ($psId > 0) {
+        $st = $conn->prepare("SELECT ps.satuan_id, s.nama_satuan, COALESCE(ps.konversi_override, s.konversi) AS konv FROM produk_satuan ps JOIN satuan s ON s.id = ps.satuan_id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id WHERE ps.id = ? AND ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param("iiii", $psId, $productId, $tenantId, $storeId);
+            $st->execute();
+            $r = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$r) {
+                throw new Exception("Satuan produk tidak valid untuk produk ID {$productId}.");
+            }
+            $k = (float)($r['konv'] ?? 1);
+            return ['satuan_id' => (int)$r['satuan_id'], 'satuan' => (string)$r['nama_satuan'], 'konversi' => ($k > 0 ? $k : 1.0)];
         }
     }
+    if ($satuanId > 0) {
+        $st = $conn->prepare("SELECT s.id, s.nama_satuan, COALESCE(ps.konversi_override, s.konversi) AS konv FROM satuan s LEFT JOIN produk_satuan ps ON ps.satuan_id = s.id AND ps.produk_id = ? AND ps.tenant_id = s.tenant_id AND ps.store_id = s.store_id WHERE s.id = ? AND s.tenant_id = ? AND s.store_id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param("iiii", $productId, $satuanId, $tenantId, $storeId);
+            $st->execute();
+            $r = $st->get_result()->fetch_assoc();
+            $st->close();
+            if ($r) {
+                $k = (float)($r['konv'] ?? 1);
+                return ['satuan_id' => (int)$r['id'], 'satuan' => (string)$r['nama_satuan'], 'konversi' => ($k > 0 ? $k : 1.0)];
+            }
+            $satuanId = 0;
+        }
+    }
+    $k = $fallbackKonv > 0 ? $fallbackKonv : 1.0;
+    return ['satuan_id' => null, 'satuan' => ($fallbackSatuan !== '' ? $fallbackSatuan : 'unit'), 'konversi' => $k];
 }
 
 function po_detail_supports_extended_columns($conn) {
@@ -76,9 +89,13 @@ function get_current_user_id($conn) {
 $action = $_GET['action'] ?? $_POST['action'] ?? null;
 
 try {
-    ensure_po_detail_columns($conn);
     $supports_extended_detail = po_detail_supports_extended_columns($conn);
     $user_id = get_current_user_id($conn);
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== 'cancel') {
+        $isAjaxReq = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+        verifyCsrfOrDie($isAjaxReq);
+    }
 
     if ($action === 'delete') {
         // Hapus PO (hanya boleh jika masih Draft)
@@ -275,15 +292,28 @@ try {
                 $nama_produk = $prod_data['nama'];
                 
                 $jumlah = floatval($jumlah_arr[$idx] ?? 0);
-                $satuan = $satuan_arr[$idx] ?? 'unit';
-                $satuan_id = isset($satuan_id_arr[$idx]) && $satuan_id_arr[$idx] !== '' ? intval($satuan_id_arr[$idx]) : null;
-                $konversi_satuan = floatval($konversi_arr[$idx] ?? 1);
-                if ($konversi_satuan <= 0) {
-                    $konversi_satuan = 1;
+                if ($jumlah <= 0) {
+                    throw new Exception("Jumlah PO untuk {$nama_produk} harus lebih dari 0.");
                 }
-                $jumlah_konversi = floatval($jumlah_konversi_arr[$idx] ?? ($jumlah * $konversi_satuan));
+                $uResolved = po_resolve_validated_unit(
+                    $conn,
+                    $tenantId,
+                    $storeId,
+                    $produk_id,
+                    intval($_POST['produk_satuan_id'][$idx] ?? 0),
+                    intval($satuan_id_arr[$idx] ?? 0),
+                    trim((string)($satuan_arr[$idx] ?? 'unit')),
+                    floatval($konversi_arr[$idx] ?? 1)
+                );
+                $satuan = $uResolved['satuan'];
+                $satuan_id = $uResolved['satuan_id'];
+                $konversi_satuan = $uResolved['konversi'];
+                $jumlah_konversi = round($jumlah * $konversi_satuan, 3);
                 $harga_satuan = floatval($harga_satuan_arr[$idx] ?? 0);
-                $subtotal = $jumlah * $harga_satuan;
+                if ($harga_satuan < 0) {
+                    throw new Exception("Harga satuan PO untuk {$nama_produk} tidak boleh negatif.");
+                }
+                $subtotal = round($jumlah * $harga_satuan, 2);
                 
                 $stmt = $conn->prepare($insert_detail);
                 if ($supports_extended_detail) {
@@ -434,16 +464,29 @@ try {
             }
             $nama_produk = $prod_data['nama'];
             
-            $jumlah = floatval($item['jumlah']);
-            $satuan = $item['satuan'] ?? 'unit';
-            $satuan_id = isset($item['satuan_id']) && $item['satuan_id'] !== '' ? intval($item['satuan_id']) : null;
-            $konversi_satuan = floatval($item['konversi_satuan'] ?? 1);
-            if ($konversi_satuan <= 0) {
-                $konversi_satuan = 1;
+            $jumlah = floatval($item['jumlah'] ?? 0);
+            if ($jumlah <= 0) {
+                throw new Exception("Jumlah PO untuk {$nama_produk} harus lebih dari 0.");
             }
-            $jumlah_konversi = floatval($item['jumlah_konversi'] ?? ($jumlah * $konversi_satuan));
-            $harga_satuan = floatval($item['harga_satuan']);
-            $subtotal = floatval($item['subtotal']);
+            $uResolved = po_resolve_validated_unit(
+                $conn,
+                $tenantId,
+                $storeId,
+                $produk_id,
+                intval($item['produk_satuan_id'] ?? ($item['ps_id'] ?? 0)),
+                intval($item['satuan_id'] ?? 0),
+                trim((string)($item['satuan'] ?? 'unit')),
+                floatval($item['konversi_satuan'] ?? 1)
+            );
+            $satuan = $uResolved['satuan'];
+            $satuan_id = $uResolved['satuan_id'];
+            $konversi_satuan = $uResolved['konversi'];
+            $jumlah_konversi = round($jumlah * $konversi_satuan, 3);
+            $harga_satuan = floatval($item['harga_satuan'] ?? 0);
+            if ($harga_satuan < 0) {
+                throw new Exception("Harga satuan PO untuk {$nama_produk} tidak boleh negatif.");
+            }
+            $subtotal = round($jumlah * $harga_satuan, 2);
             
             $stmt = $conn->prepare($insert_detail);
             if ($supports_extended_detail) {
@@ -477,9 +520,9 @@ try {
                        FROM po_barang pb
                        LEFT JOIN pemasok pm ON pb.supplier_id = pm.id AND pm.tenant_id = pb.tenant_id AND pm.store_id = pb.store_id
                        LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
-                       WHERE pb.id = ?";
+                       WHERE pb.id = ? AND pb.tenant_id = ? AND pb.store_id = ?";
             $stmt = $conn->prepare($get_po);
-            $stmt->bind_param("i", $po_id);
+            $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
             $stmt->execute();
             $result = $stmt->get_result();
             $po_data = $result->fetch_assoc();

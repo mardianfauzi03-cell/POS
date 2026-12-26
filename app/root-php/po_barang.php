@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan user jika memiliki akses ke menu 'po_barang'
 enforceMenuAccess($conn, 'po_barang');
@@ -268,6 +269,88 @@ if ($po_result) {
                 display: none !important;
             }
         }
+        @media (max-width: 767.98px) {
+            #form-content[data-mobile-po-view="catalog"] #mobilePoCartTopBar,
+            #form-content[data-mobile-po-view="catalog"] #mobilePoCartSection,
+            #form-content[data-mobile-po-view="catalog"] #mobilePoExtrasWrap,
+            #form-content[data-mobile-po-view="catalog"] #mobilePoCartBottomBar {
+                display: none !important;
+            }
+            #form-content[data-mobile-po-view="catalog"] #mobilePoCatalogView {
+                display: block !important;
+            }
+            #form-content[data-mobile-po-view="catalog"] #mobilePoCatalogBottomBar {
+                display: flex !important;
+            }
+            #form-content[data-mobile-po-view="cart"] #mobilePoCatalogView,
+            #form-content[data-mobile-po-view="cart"] #mobilePoCatalogBottomBar {
+                display: none !important;
+            }
+            #form-content[data-mobile-po-view="cart"] #mobilePoCartTopBar {
+                display: flex !important;
+                justify-content: space-between;
+                align-items: center;
+            }
+            #form-content[data-mobile-po-view="cart"] #mobilePoCartBottomBar {
+                display: flex !important;
+                gap: 8px;
+                padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+            }
+            #form-content[data-mobile-po-view="cart"] #mobilePoCartBottomBar .btn {
+                flex: 1 1 auto;
+                min-height: 42px;
+                font-weight: 600;
+            }
+            #form-content[data-mobile-po-view="cart"] #mobilePoSubmitBtn {
+                flex: 2 1 auto;
+            }
+            #form-content .pos-txn-bottom-spacer {
+                height: calc(82px + env(safe-area-inset-bottom, 0px));
+            }
+            #mobilePoCatalogGrid {
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 8px;
+                max-height: none;
+            }
+            .mobile-po-prod-card {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                text-align: left;
+                background: #fff;
+                border: 1px solid #e2e8f0;
+                border-radius: 10px;
+                padding: 10px 12px;
+                overflow: hidden;
+            }
+            .mobile-po-prod-card > div:first-child {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+            .mobile-po-unit-list {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+            .mobile-po-unit-card {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                border: 1.5px solid #cbd5e1;
+                border-radius: 10px;
+                padding: 10px 12px;
+                cursor: pointer;
+                background: #fff;
+            }
+            .mobile-po-unit-card.is-selected {
+                border-color: #0d6efd;
+                background: #eff6ff;
+            }
+        }
     </style>
 </head>
 <body>
@@ -307,13 +390,14 @@ if ($po_result) {
             <!-- Tab Content -->
             <div class="tab-content">
                 <!-- Form Tab -->
-                <div class="tab-pane fade show active" id="form-content" role="tabpanel" aria-labelledby="form-tab">
+                <div class="tab-pane fade show active" id="form-content" role="tabpanel" aria-labelledby="form-tab" data-mobile-po-view="catalog">
                     <div class="card shadow-sm border-0 pos-txn-outer-card">
                         <div class="card-header bg-primary text-white">
                             <h5 class="mb-0"><i class="fas fa-file-invoice"></i> Form Purchase Order (PO) Baru</h5>
                         </div>
                         <div class="card-body">
                             <form id="po-form" method="POST" action="process_po_barang.php">
+                                <?php echo csrfField(); ?>
                                 <!-- Notifikasi Draft PO Belum Diselesaikan -->
                                 <div class="pos-txn-draft-banner" id="poDraftBanner" style="display: none;">
                                     <div>
@@ -327,60 +411,72 @@ if ($po_result) {
                                     </div>
                                 </div>
                                 <input type="hidden" name="items_json" id="po_items_json" value="[]">
-                                <!-- Header Info -->
-                                <div class="row g-2 mb-3">
-                                    <div class="col-6 col-md-6">
-                                        <label for="supplier_id" class="form-label mb-1"><strong>Supplier</strong> <span class="text-danger">*</span></label>
-                                        <select class="form-select form-select-sm" id="supplier_id" name="supplier_id" required>
-                                            <option value="">-- Pilih Supplier --</option>
-                                            <?php foreach ($suppliers as $supplier): ?>
-                                                <option value="<?php echo $supplier['id']; ?>">
-                                                    <?php echo htmlspecialchars($supplier['nama']); ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-6 col-md-6">
-                                        <label for="tanggal_po" class="form-label mb-1"><strong>Tanggal PO</strong> <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control form-control-sm" id="tanggal_po" name="tanggal_po" value="<?php echo date('Y-m-d'); ?>" required>
+
+                                <!-- Mobile Cart Top Bar -->
+                                <div id="mobilePoCartTopBar" class="d-md-none mb-2">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnBackToPoCatalog">
+                                        <i class="fas fa-arrow-left me-1"></i>Kembali ke Katalog
+                                    </button>
+                                    <span class="badge bg-primary rounded-pill px-3 py-2" id="mobilePoCartHeaderCount">0 Item</span>
+                                </div>
+
+                                <!-- Header Info (Collapsible di Mobile, Normal di Desktop) -->
+                                <div id="poHeaderInfoWrap" class="mb-3">
+                                    <button type="button" class="pos-txn-collapse-btn d-md-none mb-2" data-bs-toggle="collapse" data-bs-target="#poHeaderCollapse" aria-expanded="true" id="btnTogglePoHeader">
+                                        <span><i class="fas fa-file-alt me-1 text-primary"></i>Informasi PO (Supplier &amp; Tanggal)</span>
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                    <div class="collapse show d-md-block" id="poHeaderCollapse">
+                                        <div class="row g-2">
+                                            <div class="col-6 col-md-6">
+                                                <label for="supplier_id" class="form-label mb-1"><strong>Supplier</strong> <span class="text-danger">*</span></label>
+                                                <select class="form-select form-select-sm" id="supplier_id" name="supplier_id" required>
+                                                    <option value="">-- Pilih Supplier --</option>
+                                                    <?php foreach ($suppliers as $supplier): ?>
+                                                        <option value="<?php echo $supplier['id']; ?>">
+                                                            <?php echo htmlspecialchars($supplier['nama']); ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </div>
+                                            <div class="col-6 col-md-6">
+                                                <label for="tanggal_po" class="form-label mb-1"><strong>Tanggal PO</strong> <span class="text-danger">*</span></label>
+                                                <input type="date" class="form-control form-control-sm" id="tanggal_po" name="tanggal_po" value="<?php echo date('Y-m-d'); ?>" required>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
-                                <!-- Card Tambah Produk ke PO -->
-                                <div class="card mb-3 border pos-txn-flat-card">
+                                <!-- Mobile Catalog View -->
+                                <div id="mobilePoCatalogView" class="d-md-none mb-3">
+                                    <div class="pos-txn-sticky-bar">
+                                        <div class="pos-txn-search-row">
+                                            <div class="pos-txn-search-box">
+                                                <i class="fas fa-search text-muted"></i>
+                                                <input type="text" id="mobilePoCatalogSearch" placeholder="Cari nama / kode / barcode..." autocomplete="off">
+                                            </div>
+                                            <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanPoProduct" title="Scan Barcode Kamera">
+                                                <i class="fas fa-barcode"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="pos-txn-catalog-wrap mt-2" id="mobilePoCatalogWrap">
+                                        <div class="pos-txn-catalog-header">
+                                            <span class="small fw-bold text-dark"><i class="fas fa-boxes text-primary me-1"></i>Katalog Produk (<span id="mobilePoCatalogCount">0</span>)</span>
+                                            <span class="small text-muted">Tap produk untuk pilih satuan</span>
+                                        </div>
+                                        <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
+                                    </div>
+                                </div>
+
+                                <!-- Card Tambah Produk ke PO (Desktop Only) -->
+                                <div class="card mb-3 border pos-txn-flat-card d-none d-md-block" id="poDesktopItemCard">
                                     <div class="card-header bg-light">
                                         <strong><i class="fas fa-box-open me-1"></i> Detail Item PO</strong>
                                     </div>
                                     <div class="card-body">
-                                        <!-- Mobile Pencarian Produk dipindahkan ke dalam Detail Item (di bawah info Supplier & Tanggal) -->
-                                        <div class="pos-txn-mobile-only">
-                                            <div class="pos-txn-sticky-bar">
-                                                <div class="pos-txn-search-row">
-                                                    <div class="pos-txn-search-box">
-                                                        <i class="fas fa-search text-muted"></i>
-                                                        <input type="text" id="mobilePoCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
-                                                    </div>
-                                                    <button type="button" class="pos-txn-tool-btn btn-scan" id="btnMobileScanPoProduct" title="Scan Barcode Kamera">
-                                                        <i class="fas fa-barcode"></i>
-                                                    </button>
-                                                    <button type="button" class="pos-txn-tool-btn" onclick="focusMobilePoEl('mobilePoCartSection')" title="Lihat Keranjang PO">
-                                                        <i class="fas fa-shopping-basket text-primary"></i>
-                                                    </button>
-                                                </div>
-                                                <div class="pos-txn-catalog-wrap" id="mobilePoCatalogWrap" style="display: none;">
-                                                    <div class="pos-txn-catalog-header">
-                                                        <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePoCatalogCount">0</span>)</span>
-                                                        <a href="#mobilePoCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePoChipCount">0</span></a>
-                                                    </div>
-                                                    <div class="pos-txn-catalog-grid" id="mobilePoCatalogGrid"></div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPoBanner" style="display: none;">
-                                            <span id="mobileSelectedPoText"></span>
-                                        </div>
                                         <div class="row g-2">
-                                            <div class="col-md-4 d-none d-md-block">
+                                            <div class="col-md-4">
                                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                                     <label class="form-label mb-0"><strong>Produk</strong></label>
                                                     <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-barcode-scan" id="btnScanPoProduct" title="Scan Barcode Kamera">
@@ -466,9 +562,10 @@ if ($po_result) {
                                     </div>
                                 </div>
 
+                                <div id="mobilePoExtrasWrap">
                                 <div class="d-md-none mb-2">
                                     <button type="button" class="pos-txn-collapse-btn" data-bs-toggle="collapse" data-bs-target="#mobilePoExtrasCollapse" aria-expanded="false">
-                                        <span><i class="fas fa-sliders-h me-1 text-primary"></i>Catatan & Biaya (Sopir, Kuli, DP)</span>
+                                        <span><i class="fas fa-sliders-h me-1 text-primary"></i>Biaya dan Keterangan (Sopir, Kuli, DP)</span>
                                         <i class="fas fa-chevron-down"></i>
                                     </button>
                                 </div>
@@ -503,8 +600,9 @@ if ($po_result) {
                                         </div>
                                     </div>
                                 </div>
+                                </div>
 
-                                <div class="row">
+                                <div class="row d-none d-md-flex">
                                     <div class="col-md-12 d-flex flex-wrap gap-2">
                                         <button type="submit" class="btn btn-primary px-4" id="simpan-po-btn">
                                             <i class="fas fa-save me-1"></i> Simpan PO
@@ -521,15 +619,65 @@ if ($po_result) {
                         </div>
                     </div>
                     <div class="pos-txn-bottom-spacer d-md-none"></div>
-                    <div class="pos-txn-bottom-bar d-md-none" id="mobilePoBottomBar">
-                        <div class="pos-txn-bottom-pill" onclick="focusMobilePoEl('poCartTable')">
-                            <strong id="mobilePoBottomCount">0</strong>
-                            <span>Item</span>
+                    <!-- Sticky Bottom Bar Mobile: Mode Katalog -->
+                    <div class="pos-txn-bottom-bar d-md-none" id="mobilePoCatalogBottomBar">
+                        <div>
+                            <div class="small text-muted">Keranjang PO (<strong id="mobilePoBottomCount">0</strong> Item)</div>
+                            <div class="fw-bold text-primary" id="mobilePoBottomTotal">Rp 0</div>
                         </div>
-                        <button type="button" class="pos-txn-bottom-action" onclick="document.getElementById('simpan-po-btn')?.click()">
-                            <span><i class="fas fa-save text-primary me-1"></i>Simpan PO</span>
-                            <span class="text-primary" id="mobilePoBottomTotal">Rp 0</span>
+                        <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-semibold ms-auto" id="btnOpenMobilePoCart">
+                            <i class="fas fa-shopping-basket me-1"></i>Lihat Keranjang
                         </button>
+                    </div>
+                    <!-- Sticky Bottom Bar Mobile: Mode Keranjang -->
+                    <div class="pos-txn-bottom-bar d-md-none" id="mobilePoCartBottomBar">
+                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="discardPoDraft()">
+                            <i class="fas fa-trash-alt me-1"></i>Reset
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnMobilePoCloseCart">Tutup</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="mobilePoSubmitBtn" onclick="document.getElementById('simpan-po-btn')?.click()">
+                            <i class="fas fa-save me-1"></i>Simpan PO
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Modal Pemilihan Multisatuan PO (Mobile) -->
+                <div class="modal fade" id="mobilePoUnitModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                        <div class="modal-content">
+                            <div class="modal-header bg-primary text-white py-2 px-3">
+                                <div>
+                                    <h6 class="modal-title mb-0 fw-bold" id="mobilePoUnitModalTitle">Pilih Satuan PO</h6>
+                                    <small class="opacity-75" id="mobilePoUnitModalCode">-</small>
+                                </div>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div id="mobilePoUnitErrorBox" class="alert alert-danger py-2 small mb-2" style="display: none;"></div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold mb-2">Pilih Satuan:</label>
+                                    <div id="mobilePoUnitList" class="mobile-po-unit-list"></div>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold mb-1">Jumlah</label>
+                                        <input type="number" class="form-control" id="mobilePoUnitQty" min="0.001" step="any" inputmode="decimal" value="1">
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold mb-1">Harga Satuan PO</label>
+                                        <input type="number" class="form-control" id="mobilePoUnitPrice" min="0" step="any" inputmode="decimal" value="0">
+                                    </div>
+                                </div>
+                                <div class="mt-2 p-2 rounded bg-light border small d-flex justify-content-between align-items-center">
+                                    <span class="text-muted">Subtotal Item:</span>
+                                    <strong class="text-primary fs-6" id="mobilePoUnitSubtotal">Rp 0</strong>
+                                </div>
+                            </div>
+                            <div class="modal-footer d-flex gap-2">
+                                <button type="button" class="btn btn-secondary flex-fill" data-bs-dismiss="modal">BATAL</button>
+                                <button type="button" class="btn btn-primary flex-fill fw-bold" id="btnConfirmMobilePoUnit">OK</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

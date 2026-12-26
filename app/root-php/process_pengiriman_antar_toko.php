@@ -11,31 +11,12 @@ require_once dirname(__DIR__, 2) . '/helpers/cancel_transaction_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 
 // Check menu access untuk pengiriman_antar_toko
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
 enforceWritableLicense($conn, true);
-
-function ensure_pengiriman_detail_columns($conn) {
-    $table_check = $conn->query("SHOW TABLES LIKE 'pengiriman_antar_toko_detail'");
-    if (!$table_check || $table_check->num_rows === 0) {
-        return;
-    }
-
-    $column_defs = [
-        'satuan_id' => "ALTER TABLE pengiriman_antar_toko_detail ADD COLUMN satuan_id INT NULL AFTER satuan",
-        'konversi_satuan' => "ALTER TABLE pengiriman_antar_toko_detail ADD COLUMN konversi_satuan DECIMAL(10,3) NOT NULL DEFAULT 1.000 AFTER satuan_id",
-        'jumlah_konversi' => "ALTER TABLE pengiriman_antar_toko_detail ADD COLUMN jumlah_konversi DECIMAL(15,3) NOT NULL DEFAULT 0.000 AFTER jumlah",
-        'nama_produk' => "ALTER TABLE pengiriman_antar_toko_detail ADD COLUMN nama_produk VARCHAR(255) NULL AFTER produk_id"
-    ];
-
-    foreach ($column_defs as $column => $alter_sql) {
-        $col_check = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko_detail LIKE '{$column}'");
-        if ($col_check && $col_check->num_rows === 0) {
-            $conn->query($alter_sql);
-        }
-    }
-}
 
 function pengiriman_detail_supports_extended_columns($conn) {
     $required = ['satuan_id', 'konversi_satuan', 'jumlah_konversi'];
@@ -88,34 +69,29 @@ enforceMenuAccess($conn, 'pengiriman_antar_toko');
 
 $action = $_GET['action'] ?? $_POST['action'] ?? null;
 
-function ensure_delivery_price_shipping_columns($conn) {
+function delivery_has_price_shipping_columns($conn) {
     static $checked = null;
     if ($checked !== null) return $checked;
     try {
-        $cols = [
-            'metode_harga' => "ALTER TABLE pengiriman_antar_toko ADD COLUMN metode_harga VARCHAR(20) NOT NULL DEFAULT 'harga_modal' AFTER total_jumlah",
-            'ongkos_kirim' => "ALTER TABLE pengiriman_antar_toko ADD COLUMN ongkos_kirim DECIMAL(15,2) NOT NULL DEFAULT 0.00 AFTER metode_harga"
-        ];
-        foreach ($cols as $col => $sql) {
-            $r = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko LIKE '{$col}'");
-            if ($r && $r->num_rows === 0) {
-                $conn->query($sql);
-            }
-        }
-        $checked = true;
-        return true;
+        $r1 = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko LIKE 'metode_harga'");
+        $r2 = $conn->query("SHOW COLUMNS FROM pengiriman_antar_toko LIKE 'ongkos_kirim'");
+        $checked = ($r1 && $r1->num_rows > 0 && $r2 && $r2->num_rows > 0);
+        return $checked;
     } catch (Throwable $e) {
-        error_log('ensure_delivery_price_shipping_columns error: ' . $e->getMessage());
         $checked = false;
         return false;
     }
 }
 
 try {
-    ensure_pengiriman_detail_columns($conn);
-    $has_price_shipping_cols = ensure_delivery_price_shipping_columns($conn);
+    $has_price_shipping_cols = delivery_has_price_shipping_columns($conn);
     $supports_extended_detail = pengiriman_detail_supports_extended_columns($conn);
     $user_id = get_current_user_id($conn);
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== 'cancel') {
+        $isAjaxReq = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+        verifyCsrfOrDie($isAjaxReq);
+    }
 
     if ($action === 'delete') {
         // Hapus pengiriman (batalkan pengiriman yang belum diterima)
@@ -253,8 +229,8 @@ try {
     } 
     else if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Buat pengiriman baru
-        $toko_asal = $_POST['toko_asal'] ?? '';
-        $toko_tujuan = $_POST['toko_tujuan'] ?? '';
+        $toko_asal = trim((string)($_POST['toko_asal'] ?? ''));
+        $toko_tujuan = trim((string)($_POST['toko_tujuan'] ?? ''));
         $tanggal_pengiriman = $_POST['tanggal_pengiriman'] ?? date('Y-m-d');
         $keterangan = $_POST['keterangan'] ?? '';
         $items_raw = $_POST['items_json'] ?? '[]';
@@ -264,8 +240,34 @@ try {
             throw new Exception("Toko asal dan toko tujuan wajib diisi");
         }
         
-        if ($toko_asal === $toko_tujuan) {
+        if (strcasecmp($toko_asal, $toko_tujuan) === 0) {
             throw new Exception("Toko asal dan toko tujuan harus berbeda");
+        }
+
+        // Validasi toko asal & tujuan terhadap tenant/store aktif
+        $tenantIdPre = requireValidTenantContext(false);
+        $storeIdPre = getCurrentStoreId();
+        $tenantStores = function_exists('getTenantStores') ? getTenantStores($conn, $tenantIdPre) : [];
+        if (!empty($tenantStores)) {
+            $activeStoreName = '';
+            $validStoreNames = [];
+            foreach ($tenantStores as $ts) {
+                if ((int)($ts['is_active'] ?? 1) === 1 && (int)($ts['is_archived'] ?? 0) === 0) {
+                    $sName = trim((string)($ts['store_name'] ?? ''));
+                    if ($sName !== '') $validStoreNames[] = mb_strtolower($sName);
+                    if ((int)$ts['id'] === (int)$storeIdPre) {
+                        $activeStoreName = $sName;
+                    }
+                }
+            }
+            if ($activeStoreName !== '' && mb_strtolower($toko_asal) !== mb_strtolower($activeStoreName)) {
+                throw new Exception("Toko asal harus sesuai dengan toko aktif Anda ({$activeStoreName}).");
+            }
+            if (function_exists('isOnlineEdition') && isOnlineEdition() && count($validStoreNames) > 1) {
+                if (!in_array(mb_strtolower($toko_tujuan), $validStoreNames, true)) {
+                    throw new Exception("Toko tujuan tidak ditemukan atau tidak aktif pada tenant Anda.");
+                }
+            }
         }
         
         if (is_array($items_raw)) {
