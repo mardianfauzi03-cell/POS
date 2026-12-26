@@ -580,5 +580,24 @@ if (!empty($pengiriman_data)) {
             });
         }
     </script>
+    <script src="assets/js/pos-table-pagination.js?v=20261226"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.POSTablePagination) {
+                window.POSTablePagination.init({
+                    tableSelector: '#tab-po .table-report tbody',
+                    mobileSelector: '#tab-po .mobile-crud-list',
+                    label: 'PO',
+                    perPage: 25
+                });
+                window.POSTablePagination.init({
+                    tableSelector: '#tab-pengiriman .table-report tbody',
+                    mobileSelector: '#tab-pengiriman .mobile-crud-list',
+                    label: 'pengiriman',
+                    perPage: 25
+                });
+            }
+        });
+    </script>
 </body>
 </html>

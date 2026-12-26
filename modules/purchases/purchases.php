@@ -1974,5 +1974,17 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     <script src="../../assets/vendor/html2canvas/html2canvas.min.js"></script>
     <script src="../../assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="../../assets/js/barcode-scanner.js?v=20261214"></script>
+    <script src="../../assets/js/pos-table-pagination.js?v=20261226"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.POSTablePagination) {
+                window.POSTablePagination.init({
+                    tableSelector: '#purchaseMainTable tbody',
+                    label: 'pembelian',
+                    perPage: 25
+                });
+            }
+        });
+    </script>
 </body>
 </html>

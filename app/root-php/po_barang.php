@@ -1158,5 +1158,18 @@ if ($po_result) {
     <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219b"></script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="assets/js/barcode-scanner.js?v=20261214"></script>
+    <script src="assets/js/pos-table-pagination.js?v=20261226"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.POSTablePagination) {
+                window.POSTablePagination.init({
+                    tableSelector: '#poMainTable tbody',
+                    mobileSelector: '.mobile-crud-list',
+                    label: 'PO',
+                    perPage: 25
+                });
+            }
+        });
+    </script>
 </body>
 </html>

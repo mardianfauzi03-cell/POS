@@ -388,5 +388,17 @@ function format_rupiah_id($value) {
     <!-- Print Service Client for server-side printer support -->
     <script src="../../assets/js/print-service-client.js"></script>
     <script src="../../assets/js/modules/reports/sales-report.js"></script>
+    <script src="../../assets/js/pos-table-pagination.js?v=20261226"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.POSTablePagination) {
+                window.POSTablePagination.init({
+                    tableSelector: '.table-scroll-container table tbody',
+                    label: 'penjualan',
+                    perPage: 25
+                });
+            }
+        });
+    </script>
 </body>
 </html>

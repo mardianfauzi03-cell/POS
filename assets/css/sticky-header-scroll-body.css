@@ -29,7 +29,111 @@
     background: #f8f9fa;
 }
 
+/* Shared Table Pagination Bar */
+.pos-page-hidden {
+    display: none !important;
+}
+
+.pos-pagination-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #475569;
+}
+
+.pos-pagination-info {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.pos-per-page-select {
+    width: auto;
+    min-width: 88px;
+    font-size: 12.5px;
+    padding: 3px 26px 3px 8px;
+    border-radius: 6px;
+}
+
+.pos-pagination-btns {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.pos-pg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.pos-pg-btn:hover:not(:disabled):not(.active) {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+.pos-pg-btn.active {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #ffffff;
+    box-shadow: 0 2px 5px rgba(13, 110, 253, 0.25);
+}
+
+.pos-pg-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.pos-pg-ellipsis {
+    padding: 0 5px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.pos-pagination-bar-mobile {
+    display: none;
+}
+
+@media (max-width: 1024px) {
+    .pos-pagination-bar-mobile {
+        display: flex !important;
+    }
+}
+
 @media print {
+    .pos-page-hidden {
+        display: table-row !important;
+    }
+
+    .mobile-crud-card.pos-page-hidden {
+        display: block !important;
+    }
+
+    .pos-pagination-bar {
+        display: none !important;
+    }
+
     .table-scroll-container {
         max-height: none !important;
         overflow: visible !important;
