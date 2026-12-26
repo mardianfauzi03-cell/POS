@@ -1,14 +1,25 @@
-/* Shared sticky header + scroll body table helpers for report pages */
+/* Shared sticky header + scroll body table helpers for report & management pages */
 .table-scroll-container {
+    width: 100%;
+    max-width: 100%;
     max-height: calc(100vh - 320px);
-    overflow: auto;
+    overflow-x: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid #dee2e6;
     border-radius: 6px;
     background: #fff;
 }
 
 .table-scroll-container table {
+    width: max-content;
+    min-width: 100%;
     margin-bottom: 0;
+}
+
+.table-scroll-container th,
+.table-scroll-container td {
+    white-space: nowrap;
 }
 
 .table-scroll-container thead th {
@@ -16,4 +27,21 @@
     top: 0;
     z-index: 2;
     background: #f8f9fa;
+}
+
+@media print {
+    .table-scroll-container {
+        max-height: none !important;
+        overflow: visible !important;
+        border: none !important;
+    }
+
+    .table-scroll-container table {
+        width: 100% !important;
+    }
+
+    .table-scroll-container th,
+    .table-scroll-container td {
+        white-space: normal !important;
+    }
 }

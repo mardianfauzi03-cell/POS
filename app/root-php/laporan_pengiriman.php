@@ -135,6 +135,7 @@ if (!empty($pengiriman_data)) {
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css" rel="stylesheet">
+    <link href="assets/css/sticky-header-scroll-body.css" rel="stylesheet">
     <link href="assets/css/modules/mobile-crud-list.css" rel="stylesheet">
     <link href="assets/css/modules/mobile-pos-txn.css" rel="stylesheet">
     <style>
@@ -362,7 +363,7 @@ if (!empty($pengiriman_data)) {
 
                     <div class="card desktop-table-hide-mobile">
                         <div class="card-body p-0">
-                            <div class="table-responsive">
+                            <div class="table-responsive table-scroll-container">
                             <table class="table table-hover table-report mb-0">
                                 <thead class="table-light">
                                     <tr>
@@ -464,7 +465,7 @@ if (!empty($pengiriman_data)) {
 
                     <div class="card desktop-table-hide-mobile">
                         <div class="card-body p-0">
-                            <div class="table-responsive">
+                            <div class="table-responsive table-scroll-container">
                             <table class="table table-hover table-report mb-0">
                                 <thead class="table-light">
                                     <tr>
