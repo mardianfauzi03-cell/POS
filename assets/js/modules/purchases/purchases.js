@@ -686,7 +686,13 @@ async function updateProductFields() {
     currentProductBaseCost = cost;
     currentProductBaseSell = sell;
 
-    await loadProductUnits(productId);
+    const unitRes = await loadProductUnits(productId);
+    if (!unitRes || !unitRes.ok) {
+        if (window.innerWidth >= 768) {
+            alert((unitRes && unitRes.error) ? unitRes.error : 'Gagal memuat satuan produk dari server.');
+        }
+        return;
+    }
     applySelectedUnitPricing();
 
     updatePricePerKgInfo(productName, parseFloat(document.getElementById('productCost').value) || cost);
@@ -707,30 +713,30 @@ async function loadProductUnits(productId) {
     }
 
     try {
-        const resp = await fetch(`../../api/get_produk_detail.php?id=${encodeURIComponent(productId)}`);
+        const resp = await fetch(`../../api/get_produk_detail.php?id=${encodeURIComponent(productId)}`, { cache: 'no-store' });
+        if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+        }
         const data = await resp.json();
+        if (data && data.error) {
+            throw new Error(data.error);
+        }
         const unitList = Array.isArray(data.satuan_list) ? data.satuan_list : [];
+        if (unitList.length === 0) {
+            throw new Error('Produk belum memiliki konfigurasi satuan.');
+        }
 
-        currentProductUnitList = unitList.length > 0 ? unitList : [{
-            produk_satuan_id: null,
-            satuan_id: null,
-            nama_satuan: data.satuan || 'pcs',
-            konversi: parseFloat(data.berat_kg || 1) || 1,
-            is_default: true
-        }];
-
+        currentProductUnitList = unitList;
         purchaseUnitCache[productId] = currentProductUnitList;
         populateProductUnitOptions(currentProductUnitList);
+        return { ok: true, units: currentProductUnitList, detail: data };
     } catch (err) {
         console.error('Gagal memuat satuan produk:', err);
-        currentProductUnitList = [{
-            produk_satuan_id: null,
-            satuan_id: null,
-            nama_satuan: 'pcs',
-            konversi: 1,
-            is_default: true
-        }];
-        populateProductUnitOptions(currentProductUnitList);
+        currentProductUnitList = [];
+        if (unitSelect) {
+            unitSelect.innerHTML = '<option value="">Gagal memuat satuan</option>';
+        }
+        return { ok: false, error: err && err.message ? err.message : 'Gagal memuat satuan produk dari server.' };
     }
 }
 
@@ -838,8 +844,10 @@ function addToCart() {
 
     // Get values
     const productId = productSelect.value;
-    const productName = productSelect.options[productSelect.selectedIndex].text;
-    const qty = parseInt(qtyInput.value) || 0;
+    const selectedProdOpt = productSelect.options[productSelect.selectedIndex];
+    const productName = selectedProdOpt.text;
+    const productCode = selectedProdOpt.getAttribute('data-kode') || selectedProdOpt.getAttribute('data-barcode') || '';
+    const qty = parseFloat(qtyInput.value) || 0;
     const price = parseFloat(costInput.value) || 0;
     const sell_price = parseFloat(sellInput.value) || 0;
     const selectedUnitOption = unitSelect ? unitSelect.options[unitSelect.selectedIndex] : null;
@@ -915,6 +923,7 @@ function addToCart() {
         // Add new product
         cart.push({
             id: String(productId),
+            kode: productCode,
             name: productName,
             price: price,
             sell_price: sell_price,
@@ -1028,8 +1037,8 @@ function updateCartDisplay() {
                     </div>
                 </td>
                 <td data-label="Jumlah" style="text-align: center;">
-                    <input type="number" class="form-control form-control-sm qty-input" min="1" step="1"
-                        value="${item.qty}" inputmode="numeric"
+                    <input type="number" class="form-control form-control-sm qty-input" min="0.001" step="any"
+                        value="${item.qty}" inputmode="decimal"
                         onchange="updateQtyDirect(${index}, this.value)">
                 </td>
                 <td data-label="Harga Beli" style="text-align: right;">
@@ -1053,7 +1062,11 @@ function updateCartDisplay() {
         cartBody.innerHTML += row;
 
         if (mobileList) {
-            const unitText = item.satuan ? escapeHtml(item.satuan) : 'pcs';
+            const unitText = item.satuan ? escapeHtml(item.satuan) : '-';
+            const konvVal = parseFloat(item.konversi || 1) || 1;
+            const qtyKonvVal = parseFloat(item.qty_konversi || (item.qty * konvVal)) || 0;
+            const codeBadge = item.kode ? `<div class="cart-card-sub text-muted">Kode: ${escapeHtml(item.kode)}</div>` : '';
+            const konvBadge = `<div class="cart-card-sub text-muted">Konversi: 1 ${unitText} = ${formatInputNumber(konvVal)} dasar (${formatInputNumber(qtyKonvVal)} dasar)</div>`;
             const taxText = Number(item.tax_rate || 0) > 0
                 ? `<div class="cart-card-sub text-success">Pajak ${item.tax_rate}%: +Rp ${formatNumber(lineTax)}</div>`
                 : '';
@@ -1065,6 +1078,8 @@ function updateCartDisplay() {
                     <div class="cart-card-top">
                         <div class="cart-card-info">
                             <div class="cart-card-title">${escapeHtml(item.name)}</div>
+                            ${codeBadge}
+                            ${konvBadge}
                             ${taxText}
                             ${mobileChangeNote}
                         </div>
@@ -1078,7 +1093,7 @@ function updateCartDisplay() {
                     <div class="cart-fields-grid cols-2-2">
                         <label class="cart-grid-field is-qty">
                             <span>Jumlah</span>
-                            <input type="number" min="1" step="1" inputmode="numeric" value="${item.qty}" onchange="updateQtyDirect(${index}, this.value)">
+                            <input type="number" min="0.001" step="any" inputmode="decimal" value="${item.qty}" onchange="updateQtyDirect(${index}, this.value)">
                         </label>
                         <div class="cart-grid-field">
                             <span>Satuan</span>
@@ -1086,11 +1101,11 @@ function updateCartDisplay() {
                         </div>
                         <label class="cart-grid-field">
                             <span>Harga Beli</span>
-                            <input type="number" min="1" step="0.01" inputmode="decimal" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
+                            <input type="number" min="0.01" step="0.01" inputmode="decimal" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
                         </label>
                         <label class="cart-grid-field">
                             <span>Harga Jual</span>
-                            <input type="number" min="1" step="0.01" inputmode="decimal" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
+                            <input type="number" min="0.01" step="0.01" inputmode="decimal" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
                         </label>
                         <label class="cart-grid-field" style="grid-column: 1 / -1;">
                             <span>Tgl Expiry (Opsional)</span>
@@ -1131,12 +1146,17 @@ function updateCartSummary(totalQty, totalPrice, totalTax = 0) {
     }
 
     const mobileCartBadge = document.getElementById('mobilePurchaseCartBadge');
+    const mobileCartHeaderCount = document.getElementById('mobileCartHeaderCount');
     const mobileTotalCost = document.getElementById('mobilePurchaseTotalCost');
     const mobileChipCount = document.getElementById('mobilePurchaseChipCount');
     const mobileInlineTotal = document.getElementById('mobilePurchaseInlineTotal');
     const mobileTaxTotal = document.getElementById('mobilePurchaseTaxTotal');
+    const btnSubmit = document.getElementById('btnSubmitPurchase');
     if (mobileCartBadge) {
-        mobileCartBadge.textContent = `${cart.length} item`;
+        mobileCartBadge.textContent = `${cart.length} Item`;
+    }
+    if (mobileCartHeaderCount) {
+        mobileCartHeaderCount.textContent = `${cart.length} Item`;
     }
     if (mobileTotalCost) {
         mobileTotalCost.textContent = `Rp ${formatNumber(totalPrice)}`;
@@ -1149,6 +1169,9 @@ function updateCartSummary(totalQty, totalPrice, totalTax = 0) {
     }
     if (mobileChipCount) {
         mobileChipCount.textContent = String(cart.length);
+    }
+    if (btnSubmit && !isSubmitting) {
+        btnSubmit.disabled = (cart.length === 0);
     }
 }
 
@@ -1181,13 +1204,13 @@ function updateExpiryDirect(index, value) {
 function updateQtyDirect(index, value) {
     if (index < 0 || index >= cart.length) return;
 
-    const newQty = parseInt(value, 10);
+    const newQty = parseFloat(value);
     if (isNaN(newQty) || newQty <= 0) {
         cart[index].qty = 1;
     } else {
-        cart[index].qty = newQty;
+        cart[index].qty = Math.round(newQty * 1000) / 1000;
     }
-    cart[index].qty_konversi = cart[index].qty * (parseFloat(cart[index].konversi || 1) || 1);
+    cart[index].qty_konversi = Math.round(cart[index].qty * (parseFloat(cart[index].konversi || 1) || 1) * 1000) / 1000;
 
     updateCartDisplay();
     saveCartToStorage();
@@ -1271,13 +1294,24 @@ function submitPurchase() {
     const dp = document.getElementById('dp')?.value || '0';
 
     // Validation
+    const openMobileHeaderIfNeeded = function () {
+        const hdrCol = document.getElementById('purchaseHeaderCollapse');
+        if (hdrCol && !hdrCol.classList.contains('show') && window.bootstrap) {
+            bootstrap.Collapse.getOrCreateInstance(hdrCol, { toggle: false }).show();
+        }
+    };
+
     if (!noSJ) {
+        openMobileHeaderIfNeeded();
         alert('Masukkan No SJ!');
+        document.getElementById('noSJ')?.focus();
         return;
     }
 
     if (!supplierId) {
+        openMobileHeaderIfNeeded();
         alert('Pilih supplier!');
+        document.getElementById('supplierId')?.focus();
         return;
     }
 
@@ -1799,23 +1833,20 @@ function focusMobilePurchaseEl(elId) {
     }
 }
 
+function setMobilePurchaseView(viewName) {
+    const modalEl = document.getElementById('addPurchaseModal');
+    if (!modalEl) return;
+    const target = viewName === 'cart' ? 'cart' : 'catalog';
+    modalEl.setAttribute('data-mobile-view', target);
+    const body = modalEl.querySelector('.modal-body');
+    if (body) body.scrollTop = 0;
+}
+
 function renderMobilePurchaseCatalog() {
     const wrap = document.getElementById('mobilePurchaseCatalogWrap');
     const grid = document.getElementById('mobilePurchaseCatalogGrid');
-    const selectEl = document.getElementById('productSelect');
     const countBadge = document.getElementById('mobilePurchaseCatalogCount');
-    if (!grid || !selectEl) return;
-
-    const searchEl = document.getElementById('mobilePurchaseCatalogSearch');
-    const query = (searchEl?.value || '').trim();
-    const selectedId = String(selectEl.value || '');
-
-    if (!query) {
-        if (wrap) wrap.style.display = 'none';
-        if (countBadge) countBadge.textContent = '0';
-        grid.innerHTML = '';
-        return;
-    }
+    if (!grid) return;
 
     if (wrap) wrap.style.display = 'block';
 
@@ -1826,23 +1857,26 @@ function renderMobilePurchaseCatalog() {
 
     if (items.length === 0) {
         grid.innerHTML = window._purchaseCatalogLoadingRef
-            ? '<div class="text-center text-muted small py-3"><i class="fas fa-spinner fa-spin me-1"></i> Mencari produk...</div>'
-            : '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
+            ? '<div class="text-center text-muted small py-4"><i class="fas fa-spinner fa-spin me-1"></i> Memuat katalog produk...</div>'
+            : '<div class="text-center text-muted small py-4">Produk tidak ditemukan</div>';
         return;
     }
 
     let html = items.map(item => {
         const id = String(item.id);
         const name = item.nama || '-';
+        const code = item.kode_bar || item.kode || '';
         const cost = parseFloat(item.harga_modal_sebelum_pajak || item.harga_beli || '0') || 0;
         const unit = item.satuan_default || 'pcs';
-        const isSelected = id === selectedId;
         return `
-            <button type="button" class="pos-txn-prod-card ${isSelected ? 'is-selected' : ''}" data-prod-id="${escapeHtml(id)}">
-                <div class="pos-txn-prod-name">${escapeHtml(name)}</div>
-                <div class="pos-txn-prod-meta">
-                    <span class="pos-txn-prod-price">Rp ${formatNumber(cost)}</span>
-                    <span class="pos-txn-prod-stock">${escapeHtml(unit)}</span>
+            <button type="button" class="mobile-purchase-prod-card" data-prod-id="${escapeHtml(id)}">
+                <div class="min-width-0">
+                    <div class="fw-semibold text-dark text-truncate">${escapeHtml(name)}</div>
+                    <div class="small text-muted">${code ? escapeHtml(code) + ' • ' : ''}Satuan: <strong>${escapeHtml(unit)}</strong></div>
+                </div>
+                <div class="text-end flex-shrink-0">
+                    <div class="fw-bold text-primary small">${cost > 0 ? 'Rp ' + formatNumber(cost) : 'Modal belum diisi'}</div>
+                    <span class="badge bg-light text-secondary border mt-1"><i class="fas fa-plus me-1"></i>Pilih</span>
                 </div>
             </button>
         `;
@@ -1857,12 +1891,284 @@ function renderMobilePurchaseCatalog() {
     grid.innerHTML = html;
 }
 
+let activeMobileUnitState = null;
+
+async function openMobilePurchaseUnitModal(prodItem) {
+    const unitModalEl = document.getElementById('mobilePurchaseUnitModal');
+    const titleEl = document.getElementById('mobilePurchaseUnitModalLabel');
+    const codeEl = document.getElementById('mobileUnitProductCode');
+    const errEl = document.getElementById('mobileUnitErrorBox');
+    const listEl = document.getElementById('mobileUnitOptionsList');
+    const qtyEl = document.getElementById('mobileUnitQty');
+    const costEl = document.getElementById('mobileUnitCost');
+    const sellEl = document.getElementById('mobileUnitSell');
+    const expEl = document.getElementById('mobileUnitExpiry');
+    const refEl = document.getElementById('mobileUnitBaseRef');
+    const taxEl = document.getElementById('mobileUnitTaxPreview');
+    const applyDefEl = document.getElementById('mobileUnitApplyDefaultSell');
+    const okBtn = document.getElementById('btnConfirmMobileUnit');
+    if (!unitModalEl || !listEl) return;
+
+    const prodId = String(prodItem.id);
+    const prodName = prodItem.nama || '-';
+    const prodCode = prodItem.kode_bar || prodItem.kode || '-';
+    const rawCost = (Number(prodItem.harga_modal_sebelum_pajak || 0) > 0 && prodItem.pajak_pembelian_mode !== 'exempt')
+        ? Number(prodItem.harga_modal_sebelum_pajak)
+        : (Number(prodItem.harga_beli || 0) || 0);
+    const rawSell = Number(prodItem.harga_jual || 0) || 0;
+
+    if (typeof window.upsertPurchaseSelectOption === 'function') {
+        window.upsertPurchaseSelectOption(prodItem);
+    }
+    const selectEl = document.getElementById('productSelect');
+    if (selectEl) selectEl.value = prodId;
+
+    currentProductBaseCost = rawCost;
+    currentProductBaseSell = rawSell;
+
+    if (titleEl) titleEl.textContent = prodName;
+    if (codeEl) codeEl.textContent = prodCode !== '-' ? `Kode/Barcode: ${prodCode}` : 'Pilih satuan pembelian';
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    if (qtyEl) qtyEl.value = '1';
+    if (costEl) costEl.value = '0';
+    if (sellEl) sellEl.value = '0';
+    if (expEl) expEl.value = '';
+    if (applyDefEl) applyDefEl.checked = false;
+    if (okBtn) okBtn.disabled = true;
+    listEl.innerHTML = '<div class="text-center text-muted small py-3"><i class="fas fa-spinner fa-spin me-1"></i> Memuat satuan produk...</div>';
+
+    if (window.bootstrap) {
+        bootstrap.Modal.getOrCreateInstance(unitModalEl).show();
+    }
+
+    const res = await loadProductUnits(prodId);
+    if (!res || !res.ok || !Array.isArray(res.units) || res.units.length === 0) {
+        listEl.innerHTML = '';
+        if (errEl) {
+            errEl.textContent = (res && res.error) ? res.error : 'Gagal memuat satuan produk dari server. Tidak dapat menambahkan ke keranjang.';
+            errEl.style.display = 'block';
+        }
+        if (okBtn) okBtn.disabled = true;
+        return;
+    }
+
+    const detail = res.detail || {};
+    const detailBaseCost = Number(detail.harga_modal ?? rawCost) || rawCost;
+    const detailBaseSell = Number(detail.harga ?? rawSell) || rawSell;
+    currentProductBaseCost = detailBaseCost > 0 ? detailBaseCost : rawCost;
+    currentProductBaseSell = detailBaseSell > 0 ? detailBaseSell : rawSell;
+
+    // Urutkan dari satuan terkecil ke terbesar berdasarkan faktor konversi
+    const sortedUnits = [...res.units].sort((a, b) => (parseFloat(a.konversi || 1) || 1) - (parseFloat(b.konversi || 1) || 1));
+    const smallestUnit = sortedUnits[0];
+    const smallestName = smallestUnit ? smallestUnit.nama_satuan : 'pcs';
+
+    let selectedIdx = sortedUnits.findIndex(u => !!u.is_default);
+    if (selectedIdx < 0) selectedIdx = 0;
+
+    activeMobileUnitState = {
+        prodId,
+        prodName,
+        prodCode: prodCode === '-' ? '' : prodCode,
+        units: sortedUnits,
+        selectedIdx,
+        smallestName
+    };
+
+    const updateUnitModalPreview = () => {
+        if (!activeMobileUnitState) return;
+        const pol = resolveSelectedProductPurchaseTax();
+        const prev = calcPurchaseTaxPreview(costEl ? costEl.value : 0, pol.rate, pol.isIncl);
+        if (taxEl) {
+            taxEl.textContent = prev.rate > 0
+                ? `Pajak Modal ${prev.rate}% (${prev.isIncl ? 'Inklusif' : 'Eksklusif'}): +Rp ${formatNumber(prev.tax)} → Modal Efektif: Rp ${formatNumber(prev.post)}`
+                : 'Pajak modal: 0%';
+        }
+        if (applyDefEl && applyDefEl.checked && sellEl && prev.post > 0) {
+            sellEl.value = formatInputNumber(prev.post);
+        }
+    };
+
+    const selectUnitIdx = (idx) => {
+        if (!activeMobileUnitState) return;
+        activeMobileUnitState.selectedIdx = idx;
+        const u = activeMobileUnitState.units[idx];
+        const konv = parseFloat(u.konversi || 1) || 1;
+        const unitSell = parseFloat(u.harga_jual || 0) || 0;
+        const calcCost = currentProductBaseCost * konv;
+        const calcSell = unitSell > 0 ? unitSell : (currentProductBaseSell * konv);
+
+        if (costEl) costEl.value = formatInputNumber(calcCost);
+        if (sellEl) sellEl.value = formatInputNumber(calcSell);
+        if (refEl) {
+            refEl.textContent = `Referensi modal satuan terkecil (${smallestName}): Rp ${formatNumber(currentProductBaseCost)} | Faktor: 1 ${u.nama_satuan} = ${formatInputNumber(konv)} ${smallestName}`;
+        }
+
+        listEl.querySelectorAll('.mobile-unit-option-card').forEach((card, cIdx) => {
+            card.classList.toggle('is-selected', cIdx === idx);
+        });
+        updateUnitModalPreview();
+    };
+
+    listEl.innerHTML = sortedUnits.map((u, idx) => {
+        const konv = parseFloat(u.konversi || 1) || 1;
+        const estCost = currentProductBaseCost * konv;
+        const konvLabel = idx === 0 && konv === 1
+            ? 'Satuan terkecil (dasar)'
+            : `1 ${escapeHtml(u.nama_satuan)} = ${formatInputNumber(konv)} ${escapeHtml(smallestName)}`;
+        return `
+            <div class="mobile-unit-option-card ${idx === selectedIdx ? 'is-selected' : ''}" data-unit-idx="${idx}">
+                <div>
+                    <div class="fw-bold text-dark">${escapeHtml(u.nama_satuan)} ${u.is_default ? '<span class="badge bg-primary-subtle text-primary ms-1" style="font-size:10px;">Default</span>' : ''}</div>
+                    <div class="small text-muted">${konvLabel}</div>
+                </div>
+                <div class="text-end">
+                    <div class="fw-bold text-primary small">Rp ${formatNumber(estCost)}</div>
+                    <div class="text-muted" style="font-size:11px;">per ${escapeHtml(u.nama_satuan)}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    listEl.querySelectorAll('.mobile-unit-option-card').forEach(card => {
+        card.addEventListener('click', function () {
+            const idx = parseInt(this.getAttribute('data-unit-idx'), 10);
+            if (!isNaN(idx)) selectUnitIdx(idx);
+        });
+    });
+
+    if (costEl) costEl.oninput = updateUnitModalPreview;
+    if (applyDefEl) applyDefEl.onchange = updateUnitModalPreview;
+
+    selectUnitIdx(selectedIdx);
+    if (okBtn) okBtn.disabled = false;
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     const searchEl = document.getElementById('mobilePurchaseCatalogSearch');
     const gridEl = document.getElementById('mobilePurchaseCatalogGrid');
-    const selectEl = document.getElementById('productSelect');
     const modalEl = document.getElementById('addPurchaseModal');
+    const btnOpenCart = document.getElementById('btnOpenMobilePurchaseCart');
+    const btnBackCatalog = document.getElementById('btnBackToPurchaseCatalog');
+    const btnConfirmUnit = document.getElementById('btnConfirmMobileUnit');
     let mobSearchTimer = null;
+
+    if (btnOpenCart) {
+        btnOpenCart.addEventListener('click', function () {
+            setMobilePurchaseView('cart');
+        });
+    }
+
+    if (btnBackCatalog) {
+        btnBackCatalog.addEventListener('click', function () {
+            setMobilePurchaseView('catalog');
+        });
+    }
+
+    if (btnConfirmUnit) {
+        btnConfirmUnit.addEventListener('click', function () {
+            if (!activeMobileUnitState) return;
+            const u = activeMobileUnitState.units[activeMobileUnitState.selectedIdx];
+            const errEl = document.getElementById('mobileUnitErrorBox');
+            const qtyEl = document.getElementById('mobileUnitQty');
+            const costEl = document.getElementById('mobileUnitCost');
+            const sellEl = document.getElementById('mobileUnitSell');
+            const expEl = document.getElementById('mobileUnitExpiry');
+            const applyDefEl = document.getElementById('mobileUnitApplyDefaultSell');
+
+            const qty = parseFloat(qtyEl ? qtyEl.value : '0') || 0;
+            const price = parseFloat(costEl ? costEl.value : '0') || 0;
+            const sellPrice = parseFloat(sellEl ? sellEl.value : '0') || 0;
+            const expiry = (expEl ? expEl.value : '').trim();
+
+            if (!u || !u.nama_satuan) {
+                if (errEl) { errEl.textContent = 'Satuan belum dipilih.'; errEl.style.display = 'block'; }
+                return;
+            }
+            if (qty <= 0) {
+                if (errEl) { errEl.textContent = 'Jumlah pembelian harus lebih dari 0.'; errEl.style.display = 'block'; }
+                if (qtyEl) qtyEl.focus();
+                return;
+            }
+            if (price <= 0) {
+                if (errEl) { errEl.textContent = 'Harga modal per satuan harus lebih dari 0.'; errEl.style.display = 'block'; }
+                if (costEl) costEl.focus();
+                return;
+            }
+            if (sellPrice <= 0) {
+                if (errEl) { errEl.textContent = 'Harga jual harus lebih dari 0.'; errEl.style.display = 'block'; }
+                if (sellEl) sellEl.focus();
+                return;
+            }
+
+            const konversi = parseFloat(u.konversi || 1) || 1;
+            const satuan = u.nama_satuan;
+            const satuan_id = u.satuan_id ? parseInt(u.satuan_id, 10) : null;
+            const ps_id = u.produk_satuan_id ? parseInt(u.produk_satuan_id, 10) : 0;
+            const applyDefaultSell = !!(applyDefEl && applyDefEl.checked);
+            const taxPol = resolveSelectedProductPurchaseTax();
+            const taxPreview = calcPurchaseTaxPreview(price, taxPol.rate, taxPol.isIncl);
+
+            const existingIndex = cart.findIndex(item =>
+                item.id === String(activeMobileUnitState.prodId) &&
+                String(item.satuan || '') === String(satuan) &&
+                String(item.expired_date || '') === expiry
+            );
+
+            if (existingIndex !== -1) {
+                if (typeof cart[existingIndex].original_price === 'undefined') cart[existingIndex].original_price = cart[existingIndex].price;
+                if (typeof cart[existingIndex].original_sell_price === 'undefined') cart[existingIndex].original_sell_price = cart[existingIndex].sell_price;
+                cart[existingIndex].qty = Math.round((cart[existingIndex].qty + qty) * 1000) / 1000;
+                cart[existingIndex].price = price;
+                cart[existingIndex].sell_price = sellPrice;
+                cart[existingIndex].konversi = konversi;
+                cart[existingIndex].qty_konversi = Math.round(cart[existingIndex].qty * konversi * 1000) / 1000;
+                cart[existingIndex].satuan = satuan;
+                cart[existingIndex].satuan_id = satuan_id;
+                cart[existingIndex].ps_id = ps_id;
+                cart[existingIndex].ms_price = sellPrice;
+                cart[existingIndex].tax_rate = taxPreview.rate;
+                cart[existingIndex].tax_is_incl = taxPol.isIncl ? 1 : 0;
+                cart[existingIndex].tax_per_unit = taxPreview.tax;
+                cart[existingIndex].post_tax_price = taxPreview.post;
+                cart[existingIndex].apply_default_sell = applyDefaultSell;
+                cart[existingIndex].sell_changed = hasPriceChanged(sellPrice, cart[existingIndex].original_sell_price) || applyDefaultSell;
+            } else {
+                cart.push({
+                    id: String(activeMobileUnitState.prodId),
+                    kode: activeMobileUnitState.prodCode,
+                    name: activeMobileUnitState.prodName,
+                    price: price,
+                    sell_price: sellPrice,
+                    qty: qty,
+                    satuan: satuan,
+                    satuan_id: satuan_id,
+                    ps_id: ps_id,
+                    konversi: konversi,
+                    qty_konversi: Math.round(qty * konversi * 1000) / 1000,
+                    ms_price: sellPrice,
+                    original_price: price,
+                    original_sell_price: sellPrice,
+                    tax_rate: taxPreview.rate,
+                    tax_is_incl: taxPol.isIncl ? 1 : 0,
+                    tax_per_unit: taxPreview.tax,
+                    post_tax_price: taxPreview.post,
+                    apply_default_sell: applyDefaultSell,
+                    sell_changed: applyDefaultSell,
+                    expired_date: expiry
+                });
+            }
+
+            updateCartDisplay();
+            saveCartToStorage();
+
+            const unitModalEl = document.getElementById('mobilePurchaseUnitModal');
+            if (unitModalEl && window.bootstrap) {
+                bootstrap.Modal.getOrCreateInstance(unitModalEl).hide();
+            }
+            setMobilePurchaseView('catalog');
+        });
+    }
 
     if (searchEl) {
         searchEl.addEventListener('input', function () {
@@ -1870,42 +2176,15 @@ document.addEventListener('DOMContentLoaded', function () {
             if (pSearch) pSearch.value = searchEl.value;
             const q = searchEl.value.trim();
             clearTimeout(mobSearchTimer);
-            if (!q) {
-                renderMobilePurchaseCatalog();
-                return;
-            }
             mobSearchTimer = setTimeout(() => {
                 if (typeof window.fetchPurchaseCatalogPage === 'function') {
                     window.fetchPurchaseCatalogPage({ reset: true, q: q });
                 }
-            }, 300);
+            }, 250);
         });
     }
-    if (selectEl) {
-        const updateSelectedBanner = () => {
-            const bannerWrap = document.getElementById('mobileSelectedPurchaseBanner');
-            const bannerText = document.getElementById('mobileSelectedPurchaseText');
-            if (!bannerText) return;
-            const opt = selectEl.options[selectEl.selectedIndex];
-            if (selectEl.value && opt) {
-                bannerText.innerHTML = `<i class="fas fa-check-circle me-1"></i>${escapeHtml(opt.getAttribute('data-name') || opt.textContent || '')}`;
-                if (bannerWrap) bannerWrap.style.display = 'flex';
-            } else {
-                bannerText.innerHTML = '';
-                if (bannerWrap) bannerWrap.style.display = 'none';
-            }
-        };
-        selectEl.addEventListener('change', function () {
-            updateSelectedBanner();
-            renderMobilePurchaseCatalog();
-        });
-        // Observe new products added dynamically via #modalTambahProdukPurchase
-        if (typeof MutationObserver !== 'undefined') {
-            const obs = new MutationObserver(() => renderMobilePurchaseCatalog());
-            obs.observe(selectEl, { childList: true });
-        }
-    }
-    if (gridEl && selectEl) {
+
+    if (gridEl) {
         gridEl.addEventListener('click', function (e) {
             const loadMoreBtn = e.target.closest('#btnPurchaseLoadMoreMobile');
             if (loadMoreBtn) {
@@ -1915,39 +2194,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 return;
             }
-            const card = e.target.closest('.pos-txn-prod-card');
+            const card = e.target.closest('.mobile-purchase-prod-card');
             if (!card) return;
             const prodId = card.getAttribute('data-prod-id');
             if (!prodId) return;
-
-            selectEl.value = prodId;
-            const opt = selectEl.options[selectEl.selectedIndex];
-            const searchInput = document.getElementById('productSearchInput');
-            if (searchInput && opt) {
-                searchInput.value = opt.getAttribute('data-name') || opt.textContent || '';
-            }
-            const sugg = document.getElementById('productSuggestions');
-            if (sugg) sugg.style.display = 'none';
-
-            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-
-            const qtyInput = document.getElementById('productQty');
-            if (qtyInput) {
-                qtyInput.value = '';
-            }
-            if (searchEl) {
-                searchEl.value = '';
-            }
-            renderMobilePurchaseCatalog();
-
-            const addBtn = document.getElementById('addToCartBtn');
-            if (addBtn) {
-                addBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const items = window._purchaseCatalogItemsRef || [];
+            const prodItem = items.find(x => String(x.id) === String(prodId));
+            if (prodItem) {
+                openMobilePurchaseUnitModal(prodItem);
             }
         });
     }
+
     if (modalEl) {
-        modalEl.addEventListener('shown.bs.modal', renderMobilePurchaseCatalog);
+        modalEl.addEventListener('shown.bs.modal', function () {
+            if (window.innerWidth <= 767.98) {
+                setMobilePurchaseView('catalog');
+                if (typeof window.fetchPurchaseCatalogPage === 'function' && (!window._purchaseCatalogItemsRef || window._purchaseCatalogItemsRef.length === 0)) {
+                    window.fetchPurchaseCatalogPage({ reset: true, q: (searchEl?.value || '').trim() });
+                } else {
+                    renderMobilePurchaseCatalog();
+                }
+            }
+        });
     }
-    renderMobilePurchaseCatalog();
 });

@@ -160,4 +160,116 @@
     .purchase-actions {
         flex-direction: column;
     }
+
+    /* Mobile Purchase Flow: Catalog -> Unit Modal -> Cart */
+    #addPurchaseModal .modal-body {
+        padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    #addPurchaseModal .modal-footer#purchaseModalFooter {
+        position: sticky;
+        bottom: 0;
+        z-index: 1055;
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px !important;
+        box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.08);
+    }
+
+    /* View: Catalog */
+    #addPurchaseModal[data-mobile-view="catalog"] #mobilePurchaseCartTopBar,
+    #addPurchaseModal[data-mobile-view="catalog"] #purchaseHeaderInfoWrap,
+    #addPurchaseModal[data-mobile-view="catalog"] #mobilePurchaseCartSection,
+    #addPurchaseModal[data-mobile-view="catalog"] #purchasePaymentSection,
+    #addPurchaseModal[data-mobile-view="catalog"] #mobileCartStickyActions {
+        display: none !important;
+    }
+
+    #addPurchaseModal[data-mobile-view="catalog"] #mobilePurchaseCatalogView {
+        display: block !important;
+    }
+
+    #addPurchaseModal[data-mobile-view="catalog"] #mobileCatalogStickyBar {
+        display: flex !important;
+    }
+
+    /* View: Cart */
+    #addPurchaseModal[data-mobile-view="cart"] #mobilePurchaseCatalogView,
+    #addPurchaseModal[data-mobile-view="cart"] #mobileCatalogStickyBar {
+        display: none !important;
+    }
+
+    #addPurchaseModal[data-mobile-view="cart"] #mobilePurchaseCartTopBar {
+        display: flex !important;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    #addPurchaseModal[data-mobile-view="cart"] #mobileCartStickyActions {
+        display: flex !important;
+        width: 100%;
+        gap: 8px;
+    }
+
+    #addPurchaseModal[data-mobile-view="cart"] #mobileCartStickyActions .btn {
+        flex: 1 1 auto;
+        min-height: 42px;
+        font-weight: 600;
+    }
+
+    #addPurchaseModal[data-mobile-view="cart"] #btnSubmitPurchase {
+        flex: 2 1 auto;
+    }
+
+    /* Mobile Catalog Card List */
+    #mobilePurchaseCatalogGrid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        max-height: none;
+    }
+
+    .mobile-purchase-prod-card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        text-align: left;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 12px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .mobile-purchase-prod-card:active {
+        background: #f1f5f9;
+        border-color: #93c5fd;
+    }
+
+    .mobile-unit-options-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .mobile-unit-option-card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 10px 12px;
+        cursor: pointer;
+        background: #ffffff;
+        transition: all 0.15s ease;
+    }
+
+    .mobile-unit-option-card.is-selected {
+        border-color: #0d6efd;
+        background: #eff6ff;
+        box-shadow: 0 2px 6px rgba(13, 110, 253, 0.15);
+    }
 }

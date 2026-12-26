@@ -506,26 +506,65 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 </button>
                             </div>
                         </div>
-                        <!-- Header Info -->
-                        <div class="row g-2 mb-3">
-                            <div class="col-7 col-md-4" id="purchaseNoSjGroup">
-                                <label class="form-label mb-1"><strong>No SJ</strong> <span class="text-danger">*</span></label>
-                                <input type="text" class="form-control form-control-sm" id="noSJ" name="no_sj" placeholder="SJ-..." required>
-                                <small class="text-info d-none d-md-block">✓ Nomor digunakan apa adanya. Pastikan UNIK!</small>
-                                <div class="form-check mt-1">
-                                    <input class="form-check-input" type="checkbox" id="autoNoSJ" checked>
-                                    <label class="form-check-label small" for="autoNoSJ">Otomatis</label>
+                        <!-- Mobile Catalog View (hanya tampil di HP saat view = catalog) -->
+                        <div id="mobilePurchaseCatalogView" class="d-md-none">
+                            <div class="pos-txn-sticky-bar">
+                                <div class="pos-txn-search-row">
+                                    <div class="pos-txn-search-box">
+                                        <i class="fas fa-search text-muted"></i>
+                                        <input type="text" id="mobilePurchaseCatalogSearch" placeholder="Cari nama produk / kode / barcode..." autocomplete="off">
+                                    </div>
+                                    <button type="button" class="pos-txn-tool-btn btn-scan" onclick="document.getElementById('btnScanPurchaseProduct')?.click()" title="Scan Barcode Kamera">
+                                        <i class="fas fa-barcode"></i>
+                                    </button>
+                                    <button type="button" class="pos-txn-tool-btn" data-bs-toggle="modal" data-bs-target="#modalTambahProdukPurchase" title="Tambah Produk Baru">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
                                 </div>
                             </div>
-                            <div class="col-5 col-md-4" id="purchaseDateGroup">
-                                <label class="form-label mb-1"><strong>Tanggal</strong></label>
-                                <input type="datetime-local" class="form-control form-control-sm" id="purchaseDate" name="purchase_date" value="<?php echo date('Y-m-d\TH:i:s'); ?>" step="1" required>
+                            <div class="pos-txn-catalog-wrap mt-2" id="mobilePurchaseCatalogWrap">
+                                <div class="pos-txn-catalog-header">
+                                    <span class="small fw-bold text-dark"><i class="fas fa-boxes text-primary me-1"></i>Katalog Produk (<span id="mobilePurchaseCatalogCount">0</span>)</span>
+                                    <span class="small text-muted">Tap produk untuk pilih satuan</span>
+                                </div>
+                                <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
                             </div>
-                            <div class="col-12 col-md-4">
-                                <label class="form-label mb-1"><strong>Supplier</strong></label>
-                                <div class="input-group input-group-sm">
-                                    <select class="form-control" id="supplierId" name="supplier_id" required>
-                                        <option value="">-- Pilih Supplier --</option>
+                        </div>
+
+                        <!-- Mobile Cart Top Bar (hanya tampil di HP saat view = cart) -->
+                        <div id="mobilePurchaseCartTopBar" class="d-md-none mb-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btnBackToPurchaseCatalog">
+                                <i class="fas fa-arrow-left me-1"></i>Kembali ke Katalog
+                            </button>
+                            <span class="badge bg-primary rounded-pill px-3 py-2" id="mobileCartHeaderCount">0 Item</span>
+                        </div>
+
+                        <!-- Informasi Pembelian (Collapsible di Mobile Cart View, Normal di Desktop) -->
+                        <div id="purchaseHeaderInfoWrap" class="mb-3">
+                            <button type="button" class="pos-txn-collapse-btn d-md-none mb-2" data-bs-toggle="collapse" data-bs-target="#purchaseHeaderCollapse" aria-expanded="true" id="btnTogglePurchaseHeaderInfo">
+                                <span><i class="fas fa-file-invoice me-1 text-primary"></i>Informasi Pembelian (No SJ, Tanggal, Supplier)</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="collapse show d-md-block" id="purchaseHeaderCollapse">
+                                <div class="row g-2" id="purchaseHeaderInfo">
+                                    <div class="col-7 col-md-4" id="purchaseNoSjGroup">
+                                        <label class="form-label mb-1"><strong>No SJ</strong> <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control form-control-sm" id="noSJ" name="no_sj" placeholder="SJ-..." required>
+                                        <small class="text-info d-none d-md-block">✓ Nomor digunakan apa adanya. Pastikan UNIK!</small>
+                                        <div class="form-check mt-1">
+                                            <input class="form-check-input" type="checkbox" id="autoNoSJ" checked>
+                                            <label class="form-check-label small" for="autoNoSJ">Otomatis</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-5 col-md-4" id="purchaseDateGroup">
+                                        <label class="form-label mb-1"><strong>Tanggal</strong></label>
+                                        <input type="datetime-local" class="form-control form-control-sm" id="purchaseDate" name="purchase_date" value="<?php echo date('Y-m-d\TH:i:s'); ?>" step="1" required>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label mb-1"><strong>Supplier</strong> <span class="text-danger">*</span></label>
+                                        <div class="input-group input-group-sm">
+                                            <select class="form-control" id="supplierId" name="supplier_id" required>
+                                                <option value="">-- Pilih Supplier --</option>
                                                 <?php
                                                 // Use aktif filter only if column exists, otherwise select all suppliers
                                                 $colCheck = $conn->query("SHOW COLUMNS FROM pemasok LIKE 'aktif'");
@@ -541,49 +580,24 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                                     }
                                                 }
                                                 ?>
-                                    </select>
-                                    <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addSupplierModal" title="Tambah Supplier Baru">
-                                        <i class="fas fa-plus"></i>
-                                    </button>
+                                            </select>
+                                            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addSupplierModal" title="Tambah Supplier Baru">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Product Selection -->
-                        <div class="card mb-3 pos-txn-flat-card">
+                        <!-- Product Selection (Desktop Form - Hidden on Mobile Flow) -->
+                        <div class="card mb-3 pos-txn-flat-card d-none d-md-block" id="purchaseDesktopItemCard">
                             <div class="card-header bg-light d-flex justify-content-between align-items-center">
                                 <strong>Detail Item Dibeli</strong>
                             </div>
                             <div class="card-body">
-                                <!-- Mobile Pencarian Produk dipindahkan ke dalam Detail Item (di bawah info No SJ/Supplier) -->
-                                <div class="pos-txn-mobile-only">
-                                    <div class="pos-txn-sticky-bar">
-                                        <div class="pos-txn-search-row">
-                                            <div class="pos-txn-search-box">
-                                                <i class="fas fa-search text-muted"></i>
-                                                <input type="text" id="mobilePurchaseCatalogSearch" placeholder="Cari produk / scan barcode..." autocomplete="off">
-                                            </div>
-                                            <button type="button" class="pos-txn-tool-btn btn-scan" onclick="document.getElementById('btnScanPurchaseProduct')?.click()" title="Scan Barcode Kamera">
-                                                <i class="fas fa-barcode"></i>
-                                            </button>
-                                            <button type="button" class="pos-txn-tool-btn" data-bs-toggle="modal" data-bs-target="#modalTambahProdukPurchase" title="Tambah Produk Baru">
-                                                <i class="fas fa-plus"></i>
-                                            </button>
-                                        </div>
-                                        <div class="pos-txn-catalog-wrap" id="mobilePurchaseCatalogWrap" style="display: none;">
-                                            <div class="pos-txn-catalog-header">
-                                                <span class="small fw-bold text-dark"><i class="fas fa-list text-primary me-1"></i>Hasil Pencarian (<span id="mobilePurchaseCatalogCount">0</span>)</span>
-                                                <a href="#mobilePurchaseCartSection" class="badge bg-primary text-decoration-none">Keranjang: <span id="mobilePurchaseChipCount">0</span></a>
-                                            </div>
-                                            <div class="pos-txn-catalog-grid" id="mobilePurchaseCatalogGrid"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="pos-txn-selected-pill d-md-none" id="mobileSelectedPurchaseBanner" style="display: none;">
-                                    <span id="mobileSelectedPurchaseText"></span>
-                                </div>
                                 <div class="row g-2">
-                                    <div class="col-md-3 d-none d-md-block">
+                                    <div class="col-md-3">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <label class="form-label mb-0"><strong>Produk</strong></label>
                                             <div class="d-flex gap-1">
@@ -605,7 +619,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">Jumlah</label>
-                                        <input type="number" class="form-control" id="productQty" placeholder="0" value="" min="1">
+                                        <input type="number" class="form-control" id="productQty" placeholder="0" value="" min="0.001" step="any">
                                     </div>
                                     <div class="col-6 col-md-2">
                                         <label class="form-label mb-1">Satuan</label>
@@ -704,6 +718,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         </div>
 
                         <!-- Payment Info -->
+                        <div id="purchasePaymentSection">
                         <div class="row g-2 mt-2">
                             <div class="col-md-6">
                                 <label class="form-label mb-1">Status Pembayaran</label>
@@ -715,7 +730,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                             </div>
                             <div class="col-12 d-md-none mt-2">
                                 <button type="button" class="pos-txn-collapse-btn" data-bs-toggle="collapse" data-bs-target="#mobilePurchaseExtrasCollapse" aria-expanded="false">
-                                    <span><i class="fas fa-sliders-h me-1 text-primary"></i>Catatan & Biaya Tambahan (Opsional)</span>
+                                    <span><i class="fas fa-sliders-h me-1 text-primary"></i>Detail Tambahan (Catatan, Biaya Sopir, Kuli, DP)</span>
                                     <i class="fas fa-chevron-down"></i>
                                 </button>
                             </div>
@@ -741,25 +756,82 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 </div>
                             </div>
                         </div>
+                        </div>
                     </form>
                 </div>
-                <div class="modal-footer flex-wrap gap-2">
-                    <div class="d-flex d-md-none w-100 justify-content-between align-items-center bg-light border rounded-3 px-3 py-2">
+                <div class="modal-footer flex-wrap gap-2" id="purchaseModalFooter">
+                    <!-- Sticky Bottom Bar Mobile: Mode Katalog (Hanya Indikator Keranjang & Lihat Item) -->
+                    <div class="d-flex d-md-none w-100 justify-content-between align-items-center bg-light border rounded-3 px-3 py-2" id="mobileCatalogStickyBar">
                         <div>
-                            <div class="small text-muted">Keranjang: <strong id="mobilePurchaseCartBadge">0 item</strong></div>
+                            <div class="small text-muted">Keranjang Pembelian (<strong id="mobilePurchaseCartBadge">0 Item</strong>)</div>
                             <div class="fw-bold text-primary" id="mobilePurchaseTotalCost">Rp 0</div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="focusMobilePurchaseEl('mobilePurchaseCartSection')">
+                        <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-semibold" id="btnOpenMobilePurchaseCart">
                             <i class="fas fa-shopping-cart me-1"></i>Lihat Item
                         </button>
                     </div>
-                    <button type="button" class="btn btn-outline-danger" id="btnResetPurchaseDraft" onclick="discardPurchaseDraft()">
-                        <i class="fas fa-trash-alt me-1"></i> Reset
-                    </button>
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
-                    <button type="button" class="btn btn-primary" id="btnSubmitPurchase" onclick="submitPurchase()">
-                        <i class="fas fa-save"></i> Simpan Pembelian
-                    </button>
+                    <!-- Tombol Aksi (Desktop normal; Mobile hanya tampil saat Mode Keranjang) -->
+                    <div class="purchase-footer-actions d-flex flex-wrap gap-2 ms-auto" id="mobileCartStickyActions">
+                        <button type="button" class="btn btn-outline-danger" id="btnResetPurchaseDraft" onclick="discardPurchaseDraft()">
+                            <i class="fas fa-trash-alt me-1"></i> Reset
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="btnClosePurchaseModal" data-bs-dismiss="modal">Tutup</button>
+                        <button type="button" class="btn btn-primary" id="btnSubmitPurchase" onclick="submitPurchase()">
+                            <i class="fas fa-save"></i> Simpan Pembelian
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Pemilihan Multisatuan (Khusus Mobile Flow) -->
+    <div class="modal fade" id="mobilePurchaseUnitModal" tabindex="-1" aria-labelledby="mobilePurchaseUnitModalLabel" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white py-2 px-3">
+                    <div>
+                        <h6 class="modal-title mb-0 fw-bold" id="mobilePurchaseUnitModalLabel">Pilih Satuan Produk</h6>
+                        <small class="opacity-75" id="mobileUnitProductCode">-</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="mobileUnitErrorBox" class="alert alert-danger py-2 small mb-2" style="display: none;"></div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold mb-2">Pilih Satuan Pembelian:</label>
+                        <div id="mobileUnitOptionsList" class="mobile-unit-options-list"></div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold mb-1">Jumlah</label>
+                            <input type="number" class="form-control" id="mobileUnitQty" min="0.001" step="any" inputmode="decimal" value="1">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold mb-1">Harga Modal / Satuan</label>
+                            <input type="number" class="form-control" id="mobileUnitCost" min="0" step="0.01" inputmode="decimal" value="0">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold mb-1">Harga Jual / Satuan</label>
+                            <input type="number" class="form-control" id="mobileUnitSell" min="0" step="0.01" inputmode="decimal" value="0">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">Tgl Kedaluwarsa</label>
+                            <input type="date" class="form-control" id="mobileUnitExpiry">
+                        </div>
+                    </div>
+                    <div class="mt-2 p-2 rounded bg-light border small" id="mobileUnitRefBox">
+                        <div class="text-muted" id="mobileUnitBaseRef">-</div>
+                        <div class="text-success fw-semibold mt-1" id="mobileUnitTaxPreview"></div>
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="checkbox" id="mobileUnitApplyDefaultSell">
+                            <label class="form-check-label small" for="mobileUnitApplyDefaultSell">Pakai Modal+Pajak sbg Saran Harga Jual</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer d-flex gap-2">
+                    <button type="button" class="btn btn-secondary flex-fill" data-bs-dismiss="modal">BATAL</button>
+                    <button type="button" class="btn btn-primary flex-fill fw-bold" id="btnConfirmMobileUnit">OK</button>
                 </div>
             </div>
         </div>

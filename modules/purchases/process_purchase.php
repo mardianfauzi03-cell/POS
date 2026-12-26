@@ -34,28 +34,6 @@ if ($role !== 'admin') {
     }
 }
 
-function ensure_purchase_unit_columns($conn) {
-    $table_check = $conn->query("SHOW TABLES LIKE 'pembelian'");
-    if (!$table_check || $table_check->num_rows === 0) {
-        return;
-    }
-
-    $column_defs = [
-        'satuan_digunakan' => "ALTER TABLE pembelian ADD COLUMN satuan_digunakan VARCHAR(50) NULL AFTER jumlah",
-        'satuan_id' => "ALTER TABLE pembelian ADD COLUMN satuan_id INT NULL AFTER satuan_digunakan",
-        'konversi_satuan' => "ALTER TABLE pembelian ADD COLUMN konversi_satuan DECIMAL(10,3) NOT NULL DEFAULT 1.000 AFTER satuan_id",
-        'jumlah_konversi' => "ALTER TABLE pembelian ADD COLUMN jumlah_konversi DECIMAL(15,3) NOT NULL DEFAULT 0.000 AFTER jumlah",
-        'nama_produk' => "ALTER TABLE pembelian ADD COLUMN nama_produk VARCHAR(255) NULL AFTER produk_id"
-    ];
-
-    foreach ($column_defs as $column => $alter_sql) {
-        $col_check = $conn->query("SHOW COLUMNS FROM pembelian LIKE '{$column}'");
-        if ($col_check && $col_check->num_rows === 0) {
-            $conn->query($alter_sql);
-        }
-    }
-}
-
 // User sudah divalidasi di awal file, lanjutkan proses
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
@@ -96,8 +74,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
         
         error_log("[$request_id] Processing No SJ: $no_sj_input");
-
-        ensure_purchase_unit_columns($conn);
 
         $tenantId = requireValidTenantContext(true);
         $storeId = (int)getCurrentStoreId();
@@ -200,28 +176,66 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
             $satuan_digunakan = trim((string)($item['satuan'] ?? ''));
             $satuan_id = isset($item['satuan_id']) && $item['satuan_id'] !== '' ? (int)$item['satuan_id'] : 0;
-            if ($satuan_id > 0) {
-                $chkSat = $conn->prepare("SELECT id FROM satuan WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
-                if ($chkSat) {
-                    $chkSat->bind_param('iii', $satuan_id, $tenantId, $storeId);
-                    $chkSat->execute();
-                    if (!$chkSat->get_result()->fetch_assoc()) {
-                        $satuan_id = 0;
+            $ps_id = isset($item['ps_id']) ? (int)$item['ps_id'] : 0;
+            $konversi_satuan = isset($item['konversi']) ? (float)$item['konversi'] : 1;
+
+            // Validasi kepemilikan produk_satuan / satuan dari DB (bukan hanya dari browser)
+            $unitValidatedFromDb = false;
+            if ($ps_id > 0) {
+                $chkPs = $conn->prepare("
+                    SELECT ps.id, ps.satuan_id, s.nama_satuan, COALESCE(ps.konversi_override, s.konversi) AS konversi_aktif
+                    FROM produk_satuan ps
+                    JOIN satuan s ON s.id = ps.satuan_id AND s.tenant_id = ps.tenant_id AND s.store_id = ps.store_id
+                    WHERE ps.id = ? AND ps.produk_id = ? AND ps.tenant_id = ? AND ps.store_id = ?
+                    LIMIT 1
+                ");
+                if ($chkPs) {
+                    $chkPs->bind_param('iiii', $ps_id, $product_id, $tenantId, $storeId);
+                    $chkPs->execute();
+                    $psRow = $chkPs->get_result()->fetch_assoc();
+                    $chkPs->close();
+                    if (!$psRow) {
+                        throw new Exception("Satuan produk tidak valid untuk {$nama_produk}.");
                     }
-                    $chkSat->close();
+                    $satuan_id = (int)$psRow['satuan_id'];
+                    $satuan_digunakan = (string)$psRow['nama_satuan'];
+                    $konversi_satuan = (float)($psRow['konversi_aktif'] ?? 1);
+                    $unitValidatedFromDb = true;
                 }
             }
-            $konversi_satuan = isset($item['konversi']) ? (float)$item['konversi'] : 1;
+
+            if (!$unitValidatedFromDb && $satuan_id > 0) {
+                $chkSat = $conn->prepare("
+                    SELECT s.id, s.nama_satuan, COALESCE(ps.konversi_override, s.konversi) AS konversi_aktif
+                    FROM satuan s
+                    LEFT JOIN produk_satuan ps ON ps.satuan_id = s.id AND ps.produk_id = ? AND ps.tenant_id = s.tenant_id AND ps.store_id = s.store_id
+                    WHERE s.id = ? AND s.tenant_id = ? AND s.store_id = ?
+                    LIMIT 1
+                ");
+                if ($chkSat) {
+                    $chkSat->bind_param('iiii', $product_id, $satuan_id, $tenantId, $storeId);
+                    $chkSat->execute();
+                    $satRow = $chkSat->get_result()->fetch_assoc();
+                    $chkSat->close();
+                    if (!$satRow) {
+                        $satuan_id = 0;
+                    } else {
+                        $satuan_digunakan = (string)$satRow['nama_satuan'];
+                        $konversi_satuan = (float)($satRow['konversi_aktif'] ?? 1);
+                        $unitValidatedFromDb = true;
+                    }
+                }
+            }
+
             if ($konversi_satuan <= 0) {
                 $konversi_satuan = 1;
             }
-            $jumlah_konversi = isset($item['qty_konversi']) ? (float)$item['qty_konversi'] : ($quantity * $konversi_satuan);
+            $jumlah_konversi = round($quantity * $konversi_satuan, 3);
             $cost = isset($item['price']) ? (float)$item['price'] : (float)($item['cost'] ?? 0);
             $sell = isset($item['sell_price']) ? (float)$item['sell_price'] : (float)($item['sell'] ?? 0);
             $origSell = isset($item['original_sell_price']) ? (float)$item['original_sell_price'] : $sell;
             $sellExplicitlyModified = !empty($item['sell_changed']) || !empty($item['apply_default_sell']) || (abs($sell - $origSell) > 0.01);
             $ms_price = isset($item['ms_price']) ? (float)$item['ms_price'] : 0;
-            $ps_id = isset($item['ps_id']) ? (int)$item['ps_id'] : 0;
 
             // Server-side authoritative purchase tax calculation
             $buyPolicy = resolveProductPurchaseTaxPolicy($conn, $prod_data, $globalTax);
