@@ -17,6 +17,61 @@
     display: block;
 }
 
+/* Shared filter pills (Desktop + Mobile) */
+.mobile-crud-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.mobile-crud-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    min-height: 36px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.18s ease;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.mobile-crud-pill:hover {
+    background: #eef2ff;
+    color: #4338ca;
+    border-color: #a5b4fc;
+}
+
+.mobile-crud-pill.active {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow: 0 3px 8px rgba(102, 126, 234, 0.32);
+}
+
+.mobile-crud-pill .pill-count {
+    background: rgba(148, 163, 184, 0.22);
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.mobile-crud-pill.active .pill-count {
+    background: rgba(255, 255, 255, 0.26);
+    color: #ffffff;
+}
+
 @media screen and (min-width: 768px) {
     .mobile-only-view {
         display: none !important;
