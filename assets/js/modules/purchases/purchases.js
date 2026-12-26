@@ -2166,6 +2166,15 @@ document.addEventListener('DOMContentLoaded', function () {
             if (unitModalEl && window.bootstrap) {
                 bootstrap.Modal.getOrCreateInstance(unitModalEl).hide();
             }
+
+            // Bersihkan kolom pencarian & kembalikan katalog ke tampilan awal yang bersih
+            const mobSearch = document.getElementById('mobilePurchaseCatalogSearch');
+            const deskSearch = document.getElementById('productSearchInput');
+            if (mobSearch) mobSearch.value = '';
+            if (deskSearch) deskSearch.value = '';
+            if (typeof window.fetchPurchaseCatalogPage === 'function') {
+                window.fetchPurchaseCatalogPage({ reset: true, q: '' });
+            }
             setMobilePurchaseView('catalog');
         });
     }
