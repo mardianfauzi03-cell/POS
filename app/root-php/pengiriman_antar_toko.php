@@ -299,6 +299,12 @@ function get_app_setting($key, $default = '') {
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartTopBar,
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartSection,
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryExtrasWrap,
+            #form-content .pos-txn-bottom-bar {
+                background: #ffffff !important;
+                border: 1px solid #e2e8f0 !important;
+                box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.12) !important;
+                color: #1e293b !important;
+            }
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartBottomBar {
                 display: none !important;
             }
@@ -526,11 +532,11 @@ function get_app_setting($key, $default = '') {
                                 </div>
 
                                 <!-- Card Entry Produk (Desktop Only) -->
-                                <div class="card mb-3 border pos-txn-flat-card d-none d-md-block" id="deliveryDesktopItemCard">
+                                <div class="card mb-3 border pos-txn-flat-card d-none d-md-block" id="deliveryDesktopItemCard" style="position: relative; z-index: 25; overflow: visible;">
                                     <div class="card-header bg-light">
                                         <strong><i class="fas fa-box-open me-1"></i> Detail Item Pengiriman</strong>
                                     </div>
-                                    <div class="card-body">
+                                    <div class="card-body" style="overflow: visible;">
                                         <div class="row g-2">
                                             <div class="col-md-4">
                                                 <div class="d-flex justify-content-between align-items-center mb-1">
@@ -541,7 +547,7 @@ function get_app_setting($key, $default = '') {
                                                 </div>
                                                 <div class="position-relative">
                                                     <input type="text" class="form-control" id="entryDeliverySearchInput" placeholder="Ketik nama / kode produk..." autocomplete="off">
-                                                    <div id="entryDeliverySuggestions" class="list-group position-absolute w-100 shadow-sm" style="display: none; z-index: 1050; max-height: 250px; overflow-y: auto; top: 100%; left: 0;"></div>
+                                                    <div id="entryDeliverySuggestions" class="list-group position-absolute w-100 shadow" style="display: none; z-index: 1060; max-height: 260px; overflow-y: auto; top: 100%; left: 0; background: #ffffff; border: 1px solid #cbd5e1;"></div>
                                                 </div>
                                                 <select class="form-select d-none" id="entryDeliveryProductSelect">
                                                     <option value="">-- Pilih Produk --</option>

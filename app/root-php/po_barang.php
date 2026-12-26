@@ -270,6 +270,57 @@ if ($po_result) {
             }
         }
         @media (max-width: 767.98px) {
+            #form-content .pos-txn-bottom-bar {
+                background: #ffffff !important;
+                border: 1px solid #e2e8f0 !important;
+                box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.12) !important;
+                color: #1e293b !important;
+            }
+            #mobilePoCartList .cart-fields-grid.cols-qty-price {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 10px !important;
+                align-items: end !important;
+            }
+            #mobilePoCartList .pos-qty-stepper {
+                display: inline-flex !important;
+                flex-direction: row !important;
+                align-items: center !important;
+                width: 100% !important;
+                height: 38px !important;
+                border: 1px solid #cbd5e1 !important;
+                border-radius: 8px !important;
+                overflow: hidden !important;
+                background: #ffffff !important;
+            }
+            #mobilePoCartList .pos-qty-stepper .pos-qty-btn {
+                width: 34px !important;
+                height: 100% !important;
+                border: none !important;
+                background: #eef2ff !important;
+                color: #1e40af !important;
+                font-weight: 700 !important;
+                font-size: 16px !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                flex-shrink: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            #mobilePoCartList .pos-qty-stepper input.cart-qty-input {
+                flex: 1 1 auto !important;
+                min-width: 0 !important;
+                width: auto !important;
+                height: 100% !important;
+                border: none !important;
+                background: #ffffff !important;
+                text-align: center !important;
+                font-weight: 700 !important;
+                padding: 0 4px !important;
+                margin: 0 !important;
+                box-shadow: none !important;
+            }
             #form-content[data-mobile-po-view="catalog"] #mobilePoCartTopBar,
             #form-content[data-mobile-po-view="catalog"] #mobilePoCartSection,
             #form-content[data-mobile-po-view="catalog"] #mobilePoExtrasWrap,
@@ -470,11 +521,11 @@ if ($po_result) {
                                 </div>
 
                                 <!-- Card Tambah Produk ke PO (Desktop Only) -->
-                                <div class="card mb-3 border pos-txn-flat-card d-none d-md-block" id="poDesktopItemCard">
+                                <div class="card mb-3 border pos-txn-flat-card d-none d-md-block" id="poDesktopItemCard" style="position: relative; z-index: 25; overflow: visible;">
                                     <div class="card-header bg-light">
                                         <strong><i class="fas fa-box-open me-1"></i> Detail Item PO</strong>
                                     </div>
-                                    <div class="card-body">
+                                    <div class="card-body" style="overflow: visible;">
                                         <div class="row g-2">
                                             <div class="col-md-4">
                                                 <div class="d-flex justify-content-between align-items-center mb-1">
