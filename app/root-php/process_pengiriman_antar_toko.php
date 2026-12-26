@@ -120,18 +120,18 @@ try {
         
         $conn->begin_transaction();
         
-        // Hapus detail pengiriman
-        $delete_detail = "DELETE FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ?";
+        // Hapus detail pengiriman (scoped to tenant & store)
+        $delete_detail = "DELETE FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ? AND tenant_id = ? AND store_id = ?";
         $stmt = prepare_or_throw($conn, $delete_detail, 'Hapus detail pengiriman');
-        $stmt->bind_param("i", $pengiriman_id);
+        $stmt->bind_param("iii", $pengiriman_id, $tenantId, $storeId);
         if (!$stmt->execute()) {
             throw new Exception("Error menghapus detail pengiriman: " . $stmt->error);
         }
         
-        // Hapus pengiriman
-        $delete_pengiriman = "DELETE FROM pengiriman_antar_toko WHERE id = ?";
+        // Hapus pengiriman (scoped to tenant & active source store)
+        $delete_pengiriman = "DELETE FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND (store_id = ? OR source_store_id = ?)";
         $stmt = prepare_or_throw($conn, $delete_pengiriman, 'Hapus data pengiriman');
-        $stmt->bind_param("i", $pengiriman_id);
+        $stmt->bind_param("iiii", $pengiriman_id, $tenantId, $storeId, $storeId);
         if (!$stmt->execute()) {
             throw new Exception("Error menghapus pengiriman: " . $stmt->error);
         }

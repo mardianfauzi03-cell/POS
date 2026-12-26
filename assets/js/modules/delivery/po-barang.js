@@ -222,6 +222,7 @@ async function fetchPoCatalogPage(opts) {
     }
 
     poCatalogState.isLoading = true;
+    poCatalogState.error = '';
     const reqSeq = ++poCatalogState.seq;
     poSearchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
@@ -236,7 +237,22 @@ async function fetchPoCatalogPage(opts) {
         const fetchOpts = { cache: 'no-store' };
         if (poSearchController) fetchOpts.signal = poSearchController.signal;
         const res = await fetch('api/get_produk_list.php?' + params.toString(), fetchOpts);
-        const data = await res.json();
+        if (reqSeq !== poCatalogState.seq) return poCatalogState.items;
+        if (res.status === 401) {
+            poCatalogState.error = 'Sesi login berakhir. Silakan muat ulang halaman dan login kembali.';
+            return poCatalogState.items;
+        }
+        if (!res.ok) {
+            poCatalogState.error = `Gagal memuat produk (HTTP ${res.status}).`;
+            return poCatalogState.items;
+        }
+        let data = null;
+        try {
+            data = await res.json();
+        } catch (jsonErr) {
+            poCatalogState.error = 'Respons server tidak valid (bukan JSON).';
+            return poCatalogState.items;
+        }
         if (reqSeq !== poCatalogState.seq) return poCatalogState.items;
         if (data && data.success && Array.isArray(data.items)) {
             const seen = new Set(poCatalogState.items.map(x => String(x.id)));
@@ -250,9 +266,14 @@ async function fetchPoCatalogPage(opts) {
             poCatalogState.offset = typeof data.next_offset === 'number' ? data.next_offset : poCatalogState.items.length;
             poCatalogState.total = typeof data.total === 'number' ? data.total : poCatalogState.items.length;
             poCatalogState.hasMore = !!data.has_more;
+        } else {
+            poCatalogState.error = (data && data.error) ? String(data.error) : 'Gagal memuat daftar produk.';
         }
     } catch (err) {
         if (err && err.name === 'AbortError') return poCatalogState.items;
+        if (reqSeq === poCatalogState.seq) {
+            poCatalogState.error = 'Koneksi ke server gagal saat memuat produk.';
+        }
     } finally {
         if (reqSeq === poCatalogState.seq) {
             poCatalogState.isLoading = false;
@@ -975,12 +996,7 @@ $(function () {
         });
     });
 
-    // Mobile catalog bindings for PO Barang (hanya 'input' agar blur tidak menghancurkan DOM pada ketukan pertama)
-    $(document).on('input', '#mobilePoCatalogSearch', function () {
-        $('#entryPoSearchInput').val($(this).val());
-        renderMobilePoCatalog();
-    });
-
+    // Mobile catalog bindings for PO Barang
     $(document).on('click', '#mobilePoCatalogGrid .mobile-po-prod-card', function () {
         const prodId = $(this).data('id');
         if (!prodId || !Array.isArray(globalProdukList)) return;
@@ -1105,7 +1121,9 @@ function focusMobilePoEl(id) {
 
 let poMobileSearchTimer = null;
 $(document).on('input', '#mobilePoCatalogSearch', function () {
-    const q = $(this).val().trim();
+    const rawVal = $(this).val();
+    $('#entryPoSearchInput').val(rawVal);
+    const q = rawVal.trim();
     clearTimeout(poMobileSearchTimer);
     poMobileSearchTimer = setTimeout(function () {
         fetchPoCatalogPage({ reset: true, q: q });
@@ -1327,9 +1345,14 @@ function renderMobilePoCatalog() {
     if (countEl) countEl.textContent = String(poCatalogState.total || items.length);
 
     if (items.length === 0) {
-        grid.innerHTML = poCatalogState.isLoading
-            ? '<div class="text-center text-muted small py-3"><i class="fas fa-spinner fa-spin me-1"></i> Memuat katalog produk...</div>'
-            : '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
+        if (poCatalogState.isLoading) {
+            grid.innerHTML = '<div class="text-center text-muted small py-3"><i class="fas fa-spinner fa-spin me-1"></i> Memuat katalog produk...</div>';
+        } else if (poCatalogState.error) {
+            const safeErr = String(poCatalogState.error).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+            grid.innerHTML = `<div class="alert alert-danger py-2 px-3 small mb-0"><i class="fas fa-exclamation-triangle me-1"></i> ${safeErr}</div>`;
+        } else {
+            grid.innerHTML = '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
+        }
         return;
     }
 

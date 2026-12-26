@@ -64,9 +64,13 @@ try {
     }
     $selectSql = implode(', ', $selectParts);
 
-    $tenantId = (int)getCurrentTenantId();
     $tenantId = (int)requireValidTenantContext(true);
     $storeId = (int)getCurrentStoreId();
+    if ($storeId <= 0) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'items' => [], 'error' => 'Konteks toko aktif tidak valid.']);
+        exit;
+    }
     if (!$isPaged) {
         $whereLegacy = 'WHERE p.tenant_id = ' . $tenantId . ' AND p.store_id = ' . $storeId . ($hasActiveCol ? ' AND COALESCE(p.is_active, 1) = 1' : '');
         $query = "SELECT {$selectSql} FROM produk p {$whereLegacy} ORDER BY p.nama ASC, p.id ASC";
@@ -215,6 +219,7 @@ try {
         'query_time_ms' => round((microtime(true) - $t0) * 1000, 2)
     ], JSON_UNESCAPED_UNICODE);
 } catch (Exception $e) {
+    error_log('api/get_produk_list.php error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'items' => [], 'error' => 'Gagal memuat daftar produk dari server.']);
 }
