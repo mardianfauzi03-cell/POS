@@ -18,18 +18,31 @@ ini_set('display_errors', '0');
 @session_start();
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../helpers/tenant_helper.php';
+require_once __DIR__ . '/../helpers/menu_access_helper.php';
 $__pdAuthed = false;
 $__pdTenantId = 0;
 $__pdStoreId = 0;
 if (!empty($_SESSION['loggedin'])) {
-    $__pdTenantId = (int)getCurrentTenantId();
+    $__pdTenantId = requireValidTenantContext(true);
     $__pdStoreId = (int)getCurrentStoreId();
     if ($__pdTenantId > 0 && $__pdStoreId > 0) {
-        $__pdAuthed = true;
+        $__pdRole = strtolower((string)($_SESSION['role'] ?? ''));
+        $__pdUid = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+        if ($__pdRole === 'admin') {
+            $__pdAuthed = true;
+        } else {
+            ensureUserMenuAccessTable($conn);
+            $__pdMap = getUserAllowedMenuMap($conn, $__pdUid, $__pdRole);
+            if (!canUserAccessMenu($__pdMap, 'settings', $__pdRole)) {
+                http_response_code(403);
+                die(json_encode(['success' => false, 'error' => 'Akses pengaturan printer ditolak']));
+            }
+            $__pdAuthed = true;
+        }
     }
 }
 if (!$__pdAuthed) {
-    $__hdrTok = trim((string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? '')));
+    $__hdrTok = trim((string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_POST['print_token'] ?? '')));
     if ($__hdrTok !== '') {
         $__tokStmt = @$conn->prepare("SELECT tenant_id, store_id, print_api_token FROM pengaturan WHERE print_api_token = ? AND tenant_id > 0 AND store_id > 0 LIMIT 1");
         if ($__tokStmt) {

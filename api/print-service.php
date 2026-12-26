@@ -63,9 +63,15 @@ function send_json($payload, $status = 200) {
     exit;
 }
 
-// Validate session
+// Validate session + tenant/store context
 if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
     send_json(['success' => false, 'error' => 'Unauthorized access'], 401);
+}
+require_once __DIR__ . '/../helpers/tenant_helper.php';
+$__psTenantId = requireValidTenantContext(true);
+$__psStoreId = (int)getCurrentStoreId();
+if ($__psTenantId <= 0 || $__psStoreId <= 0) {
+    send_json(['success' => false, 'error' => 'Konteks toko aktif tidak valid'], 403);
 }
 
 // Get request data
@@ -232,7 +238,9 @@ function resolveWindowsPrinterName($requestedName) {
  */
 function generatePrintableHTML($content, $printerType) {
     $paperWidth = ($printerType === 'small') ? '58mm' : '210mm';
-    $htmlContent = htmlspecialchars($content, ENT_QUOTES, 'UTF-8');
+    // Sanitasi tag script & event handler berbahaya tanpa merusak markup struk HTML
+    $safeContent = preg_replace('#<script\b[^>]*>.*?</script>#is', '', (string)$content);
+    $safeContent = preg_replace('/\bon[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', (string)$safeContent);
     
     return "<!DOCTYPE html>
 <html lang=\"id\">
@@ -248,7 +256,7 @@ function generatePrintableHTML($content, $printerType) {
     </style>
 </head>
 <body>
-    <div class=\"receipt\">" . $content . "</div>
+    <div class=\"receipt\">" . $safeContent . "</div>
 </body>
 </html>";
 }

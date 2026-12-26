@@ -6,6 +6,7 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once dirname(__DIR__, 2) . '/config/db.php';
 require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
 
 if (function_exists('isOnlineEdition') && isOnlineEdition() && empty($_SESSION['is_super_admin'])) {
     http_response_code(403);
@@ -263,6 +264,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'backup') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['backupFile'])) {
+    verifyCsrfOrDie(false);
     $file = $_FILES['backupFile'];
 
     if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {

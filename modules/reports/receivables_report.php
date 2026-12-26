@@ -37,7 +37,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
             </button>
             <h2>Laporan Piutang</h2>
             <div class="top-info">
-                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>!</span>
             </div>
         </nav>
         <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
@@ -70,7 +70,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                             <button type="submit" class="btn btn-primary flex-fill" onclick="event.stopPropagation();">
                                 <i class="fas fa-search"></i> Filter
                             </button>
-                            <a href="<?php echo basename($_SERVER['PHP_SELF']); ?>" class="btn btn-secondary flex-fill" onclick="event.stopPropagation();">
+                            <a href="<?php echo htmlspecialchars(basename($_SERVER['PHP_SELF']), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-secondary flex-fill" onclick="event.stopPropagation();">
                                 <i class="fas fa-redo"></i> Reset
                             </a>
                         </div>
@@ -80,8 +80,8 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
         </div>
         
         <?php
-        $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : '';
-        $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : '';
+        $start_date = (isset($_GET['start_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['start_date'])) ? $_GET['start_date'] : '';
+        $end_date = (isset($_GET['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['end_date'])) ? $_GET['end_date'] : '';
         $has_date_filter = $start_date !== '' && $end_date !== '';
         $show_report = true;
         ?>
@@ -96,7 +96,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
                     p.tanggal_jatuh_tempo, p.dibuat_pada 
                     FROM piutang p
-                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id
+                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id AND pel.store_id = p.store_id
                     WHERE p.tenant_id = $repTid AND p.store_id = $repSid AND p.status != 'paid' AND DATE(p.tanggal_jatuh_tempo) BETWEEN '$start_date' AND '$end_date'
                     ORDER BY p.tanggal_jatuh_tempo DESC";
         } else {
@@ -104,7 +104,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
                     p.total_jumlah, p.jumlah_dibayar, p.sisa_jumlah, p.status,
                     p.tanggal_jatuh_tempo, p.dibuat_pada 
                     FROM piutang p
-                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id
+                    LEFT JOIN pelanggan pel ON p.pelanggan_id = pel.id AND pel.tenant_id = p.tenant_id AND pel.store_id = p.store_id
                     WHERE p.tenant_id = $repTid AND p.store_id = $repSid AND p.status != 'paid'
                     ORDER BY p.tanggal_jatuh_tempo DESC";
         }

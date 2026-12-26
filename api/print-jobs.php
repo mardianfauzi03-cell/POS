@@ -54,7 +54,7 @@ set_exception_handler(function ($e) {
 require_once __DIR__ . '/../helpers/tenant_helper.php';
 require_once __DIR__ . '/../helpers/store_helper.php';
 $isSessionAuthed = (!empty($_SESSION['loggedin']));
-$headerToken = trim((string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_REQUEST['print_token'] ?? '')));
+$headerToken = trim((string)($_SERVER['HTTP_X_POS_PRINT_TOKEN'] ?? ($_POST['print_token'] ?? '')));
 $isTokenAuthed = false;
 $settings = [];
 $tenantId = 0;
@@ -78,8 +78,6 @@ if ($isSessionAuthed) {
             $settings = $tokRow;
             $tenantId = (int)$tokRow['tenant_id'];
             $storeId = (int)$tokRow['store_id'];
-            $_SESSION['tenant_id'] = $tenantId;
-            $_SESSION['active_store_id'] = $storeId;
             $isTokenAuthed = true;
         }
     }
@@ -219,6 +217,20 @@ function dispatchRawEscPosLan($ip, $port, $rawBinary) {
     $port = max(1, min(65535, (int)$port));
     if ($ip === '') {
         return ['ok' => false, 'error' => 'IP Printer LAN/Wi-Fi belum diatur'];
+    }
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        return ['ok' => false, 'error' => 'Format IP Printer LAN/Wi-Fi tidak valid'];
+    }
+    // Blokir loopback, link-local (169.254.x.x / fe80::), dan unspecified address untuk mencegah SSRF
+    if (
+        $ip === '0.0.0.0' ||
+        $ip === '::' ||
+        $ip === '::1' ||
+        strpos($ip, '127.') === 0 ||
+        strpos($ip, '169.254.') === 0 ||
+        stripos($ip, 'fe80:') === 0
+    ) {
+        return ['ok' => false, 'error' => 'Alamat IP loopback/link-local tidak diizinkan untuk printer LAN'];
     }
     $errno = 0;
     $errstr = '';

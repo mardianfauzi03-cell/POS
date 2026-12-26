@@ -36,8 +36,17 @@ if (!function_exists('queryPaginatedMultisatuan')) {
             : "COALESCE(s.konversi, 1)";
         $ovSelect = $hasKonvOverride ? "ps.konversi_override" : "NULL AS konversi_override";
 
-        $tenantId = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
-        $storeId = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        if (!function_exists('getCurrentTenantId')) {
+            @require_once __DIR__ . '/../../helpers/tenant_helper.php';
+        }
+        $tenantId = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+        $storeId = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+        if ($tenantId <= 0 || $storeId <= 0) {
+            return [
+                'items' => [],
+                'pagination' => ['page' => 1, 'per_page' => $perPage, 'total' => 0, 'total_all' => 0, 'total_pages' => 1, 'from' => 0, 'to' => 0]
+            ];
+        }
         $conds = ["ps.tenant_id = ?", "ps.store_id = ?", "p.tenant_id = ?", "p.store_id = ?", "s.tenant_id = ?", "s.store_id = ?"];
         $types = 'iiiiii';
         $args = [$tenantId, $storeId, $tenantId, $storeId, $tenantId, $storeId];
@@ -86,7 +95,7 @@ if (!function_exists('queryPaginatedMultisatuan')) {
         if ($q !== '' || $satuanFilter > 0) {
             $allSql = "SELECT COUNT(*) AS cnt
                        FROM produk_satuan ps
-                       JOIN produk p ON ps.produk_id = p.id
+                       JOIN produk p ON ps.produk_id = p.id AND p.tenant_id = ps.tenant_id AND p.store_id = ps.store_id
                        WHERE ps.tenant_id = " . (int)$tenantId . " AND ps.store_id = " . (int)$storeId
                     . ($hasActiveCol ? " AND COALESCE(p.is_active, 1) = 1" : "");
             $allRes = $conn->query($allSql);

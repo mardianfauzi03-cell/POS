@@ -177,7 +177,7 @@ if ($action === 'exchange_pairing') {
             $pendingSid
         );
 
-        $storeSettings = ($pendingTid > 0 && $pendingSid > 0) ? getStoreSettings($conn, false, $pendingTid, $pendingSid) : [];
+        $storeSettings = ($pendingTid > 0 && $pendingSid > 0) ? getStoreSettings($conn, $pendingTid, $pendingSid) : [];
         ap_send([
             'success' => true,
             'message' => 'Pairing berhasil! Perangkat Android kini terhubung ke POS.',

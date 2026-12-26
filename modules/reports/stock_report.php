@@ -46,7 +46,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
             </button>
             <h2>Laporan Stok</h2>
             <div class="top-info">
-                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>!</span>
             </div>
         </nav>
         <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>

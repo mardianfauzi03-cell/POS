@@ -88,11 +88,11 @@ try {
         $stmt = $conn->prepare("
             SELECT td.nomor_struk, td.tanggal_transaksi, td.jumlah, td.subtotal, td.pajak_nominal, td.keuntungan, td.nama_pelanggan, td.nama_kasir
             FROM transaksi_detail td
-            WHERE td.produk_id = ? AND td.is_bundle = 1
+            WHERE td.produk_id = ? AND td.tenant_id = ? AND td.store_id = ? AND td.is_bundle = 1
             ORDER BY td.tanggal_transaksi DESC
             LIMIT 100
         ");
-        $stmt->bind_param('i', $id);
+        $stmt->bind_param('iii', $id, $tenantId, $storeId);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {

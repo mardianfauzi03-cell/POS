@@ -104,18 +104,18 @@ try {
         
         $conn->begin_transaction();
         
-        // Hapus detail PO terlebih dahulu
-        $delete_detail = "DELETE FROM po_barang_detail WHERE po_id = ?";
+        // Hapus detail PO terlebih dahulu (scoped tenant & store)
+        $delete_detail = "DELETE FROM po_barang_detail WHERE po_id = ? AND tenant_id = ? AND store_id = ?";
         $stmt = $conn->prepare($delete_detail);
-        $stmt->bind_param("i", $po_id);
+        $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
         if (!$stmt->execute()) {
             throw new Exception("Error menghapus detail PO: " . $stmt->error);
         }
         
-        // Hapus PO
-        $delete_po = "DELETE FROM po_barang WHERE id = ?";
+        // Hapus PO (scoped tenant & store)
+        $delete_po = "DELETE FROM po_barang WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt = $conn->prepare($delete_po);
-        $stmt->bind_param("i", $po_id);
+        $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
         if (!$stmt->execute()) {
             throw new Exception("Error menghapus PO: " . $stmt->error);
         }

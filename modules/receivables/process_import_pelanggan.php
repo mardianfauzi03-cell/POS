@@ -37,10 +37,13 @@ $imported = 0;
 $updated = 0;
 $skipped = 0;
 
-// Cari counter nomor kode pelanggan PLGxxxx
+// Cari counter nomor kode pelanggan PLGxxxx (scoped tenant & store)
 $last_number = 0;
-$res_code = $conn->query("SELECT kode FROM pelanggan WHERE kode LIKE 'PLG%' ORDER BY id DESC LIMIT 50");
-if ($res_code) {
+$stCode = $conn->prepare("SELECT kode FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND kode LIKE 'PLG%' ORDER BY id DESC LIMIT 50");
+if ($stCode) {
+    $stCode->bind_param('ii', $tenantId, $storeId);
+    $stCode->execute();
+    $res_code = $stCode->get_result();
     while ($r = $res_code->fetch_assoc()) {
         if (preg_match('/PLG(\d{4})/', $r['kode'], $m)) {
             $num = intval($m[1]);
@@ -49,6 +52,7 @@ if ($res_code) {
             }
         }
     }
+    $stCode->close();
 }
 
 foreach ($rows as $row) {
@@ -74,19 +78,30 @@ foreach ($rows as $row) {
     $alamat_esc = $conn->real_escape_string($alamat);
     $kota_esc = $conn->real_escape_string($kota);
 
-    // Cek apakah pelanggan sudah ada (berdasarkan nama atau telepon)
-    $check = null;
+    // Cek apakah pelanggan sudah ada di toko aktif (berdasarkan nama atau telepon)
+    $existing = null;
     if (!empty($telepon)) {
-        $check = $conn->query("SELECT id, kode, poin FROM pelanggan WHERE telepon = '$telepon_esc' OR LOWER(nama) = LOWER('$nama_esc') LIMIT 1");
+        $stChk = $conn->prepare("SELECT id, kode, poin FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND (telepon = ? OR LOWER(nama) = LOWER(?)) LIMIT 1");
+        if ($stChk) {
+            $stChk->bind_param('iiss', $tenantId, $storeId, $telepon, $nama);
+            $stChk->execute();
+            $existing = $stChk->get_result()->fetch_assoc();
+            $stChk->close();
+        }
     } else {
-        $check = $conn->query("SELECT id, kode, poin FROM pelanggan WHERE LOWER(nama) = LOWER('$nama_esc') LIMIT 1");
+        $stChk = $conn->prepare("SELECT id, kode, poin FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama) = LOWER(?) LIMIT 1");
+        if ($stChk) {
+            $stChk->bind_param('iis', $tenantId, $storeId, $nama);
+            $stChk->execute();
+            $existing = $stChk->get_result()->fetch_assoc();
+            $stChk->close();
+        }
     }
 
-    if ($check && $check->num_rows > 0) {
-        $existing = $check->fetch_assoc();
-        $existingId = $existing['id'];
+    if ($existing) {
+        $existingId = (int)$existing['id'];
         
-        // Update data pelanggan yang ada
+        // Update data pelanggan yang ada dalam toko aktif saja
         $sql = "UPDATE pelanggan SET 
                 nama = '$nama_esc',
                 telepon = " . (!empty($telepon) ? "'$telepon_esc'" : "telepon") . ",
@@ -95,7 +110,7 @@ foreach ($rows as $row) {
                 kota = " . (!empty($kota) ? "'$kota_esc'" : "kota") . ",
                 poin = " . ($poin > 0 ? "poin + $poin" : "poin") . ",
                 aktif = $aktif
-                WHERE id = $existingId";
+                WHERE id = $existingId AND tenant_id = {$tenantId} AND store_id = {$storeId}";
         $conn->query($sql);
         $updated++;
     } else {

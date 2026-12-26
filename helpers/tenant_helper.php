@@ -225,7 +225,7 @@ if (!function_exists('enforceAuthenticatedTenantSession')) {
         $isJson = isTenantApiOrAjaxRequest();
         $userId = (int)($_SESSION['user_id'] ?? 0);
         $sessTid = (int)($_SESSION['tenant_id'] ?? 0);
-        $sessSid = (int)($_SESSION['active_store_id'] ?? ($_SESSION['default_store_id'] ?? 0));
+        $sessSid = getCurrentStoreId();
         $sessSv  = (int)($_SESSION['tenant_session_version'] ?? 0);
 
         if ($userId <= 0 || $sessTid <= 0) {

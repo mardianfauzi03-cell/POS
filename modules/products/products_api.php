@@ -10,8 +10,17 @@ if (!function_exists('queryPaginatedProducts')) {
         $statusFilter = trim((string)($params['status_filter'] ?? ''));
         $sort = trim((string)($params['sort'] ?? 'terbaru'));
 
-        $tenantId = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
-        $storeId = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        if (!function_exists('getCurrentTenantId')) {
+            @require_once __DIR__ . '/../../helpers/tenant_helper.php';
+        }
+        $tenantId = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+        $storeId = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
+        if ($tenantId <= 0 || $storeId <= 0) {
+            return [
+                'items' => [],
+                'pagination' => ['page' => 1, 'per_page' => $perPage, 'total' => 0, 'total_all' => 0, 'total_pages' => 1, 'from' => 0, 'to' => 0]
+            ];
+        }
         $whereParts = ["p.tenant_id = ?", "p.store_id = ?"];
         $types = 'ii';
         $bindVals = [$tenantId, $storeId];
@@ -52,7 +61,7 @@ if (!function_exists('queryPaginatedProducts')) {
         $orderBy = $orderMap[$sort] ?? 'p.id DESC';
 
         // 1. Total filtered count
-        $countJoin = $needsKategoriJoinForCount ? 'LEFT JOIN kategori k ON p.kategori_id = k.id' : '';
+        $countJoin = $needsKategoriJoinForCount ? 'LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id' : '';
         $countSql = "SELECT COUNT(*) AS cnt FROM produk p $countJoin $whereSql";
         $total = 0;
         if ($types !== '') {
@@ -84,7 +93,7 @@ if (!function_exists('queryPaginatedProducts')) {
                            p.harga_beli, p.harga_jual, p.stok, p.is_active,
                            k.nama AS kategori_nama
                     FROM produk p
-                    LEFT JOIN kategori k ON p.kategori_id = k.id
+                    LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id
                     $whereSql
                     ORDER BY $orderBy
                     LIMIT ? OFFSET ?";

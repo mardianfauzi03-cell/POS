@@ -44,7 +44,7 @@ function format_rupiah_id($value) {
             </button>
             <h2>Laporan Penjualan</h2>
             <div class="top-info d-none d-md-block">
-                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>!</span>
             </div>
         </nav>
         <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>
@@ -99,8 +99,8 @@ function format_rupiah_id($value) {
         </div>
 
         <?php
-        $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : date('Y-m-d');
-        $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : date('Y-m-d');
+        $start_date = (isset($_GET['start_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['start_date'])) ? $_GET['start_date'] : date('Y-m-d');
+        $end_date = (isset($_GET['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['end_date'])) ? $_GET['end_date'] : date('Y-m-d');
         $search = isset($_GET['search']) ? $_GET['search'] : '';
         $show_report = true;
 

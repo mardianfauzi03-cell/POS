@@ -6,6 +6,7 @@ if (!isset($_SESSION['loggedin'])) {
 }
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/csrf_helper.php';
 
 // Enforce menu access - izinkan jika memiliki akses ke menu 'settings'
 enforceMenuAccess($conn, 'settings');
@@ -118,6 +119,7 @@ if (isset($_GET['success'])) {
             </div>
             <div class="modal-body pt-2">
                 <form method="post" action="process_backup.php" enctype="multipart/form-data" id="restoreForm">
+                    <?php echo csrfField(); ?>
                     <div class="mb-3">
                         <label for="backupFile" class="form-label small">Pilih File Backup</label>
                         <input class="form-control form-control-sm" type="file" id="backupFile" name="backupFile" accept=".sql" required>

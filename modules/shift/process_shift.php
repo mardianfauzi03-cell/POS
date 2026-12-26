@@ -9,10 +9,15 @@ if (!isset($_SESSION['loggedin'])) {
 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 require_once __DIR__ . '/../../helpers/shift_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 
-$user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+enforceMenuAccess($conn, 'shift');
+$tenantId = requireValidTenantContext(true);
+$storeId = getCurrentStoreId();
+
+$user_id = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
 $username = $_SESSION['username'] ?? 'Kasir';
 $role = strtolower($_SESSION['role'] ?? 'user');
 
@@ -44,6 +49,11 @@ if ($action === 'get_summary') {
         echo json_encode(['success' => false, 'message' => 'Data shift tidak ditemukan']);
         exit;
     }
+    if ($role !== 'admin' && (int)($summary['shift']['user_id'] ?? 0) !== $user_id) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak berhak melihat shift kasir lain.']);
+        exit;
+    }
 
     echo json_encode(['success' => true, 'data' => $summary]);
     exit;
@@ -59,6 +69,19 @@ if ($action === 'close_shift') {
     if ($shift_id <= 0) {
         echo json_encode(['success' => false, 'message' => 'Tidak ada shift aktif untuk ditutup']);
         exit;
+    }
+
+    if ($role !== 'admin') {
+        $chkOwn = $conn->prepare("SELECT user_id FROM shift_kasir WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        $chkOwn->bind_param("iii", $shift_id, $tenantId, $storeId);
+        $chkOwn->execute();
+        $ownRow = $chkOwn->get_result()->fetch_assoc();
+        $chkOwn->close();
+        if (!$ownRow || (int)$ownRow['user_id'] !== $user_id) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak berhak menutup shift kasir lain.']);
+            exit;
+        }
     }
 
     $kas_aktual = isset($_POST['kas_aktual']) ? floatval($_POST['kas_aktual']) : 0;

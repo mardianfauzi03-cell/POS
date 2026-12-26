@@ -31,7 +31,11 @@ if ($action === 'create_setoran') {
 
     // Ambil shift aktif kasir jika ada
     $tenantId = requireValidTenantContext(true);
-    $storeId = max(1, getCurrentStoreId());
+    $storeId = (int)getCurrentStoreId();
+    if ($storeId <= 0) {
+        echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid.']);
+        exit;
+    }
     $active_shift = getActiveShift($conn, $user_id);
     $shift_id = $active_shift ? (int)$active_shift['id'] : null;
 

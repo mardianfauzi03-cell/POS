@@ -45,7 +45,12 @@ if (mb_strlen($reason, 'UTF-8') < 3) {
 $adminId = $auth['user_id'];
 $adminName = $auth['display_name'];
 $tenantId = requireValidTenantContext(true);
-$storeId = max(1, getCurrentStoreId());
+$storeId = (int)getCurrentStoreId();
+if ($storeId <= 0) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid.']);
+    exit;
+}
 
 $conn->begin_transaction();
 try {

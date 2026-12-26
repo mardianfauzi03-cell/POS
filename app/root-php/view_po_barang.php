@@ -25,7 +25,7 @@ if (!$po_id) {
 // Get PO data with creator identity (scoped to active store)
 $query = "SELECT pb.*, COALESCE(NULLIF(u.nama_pengguna, ''), 'Pengguna tidak diketahui') AS pembuat_nama
           FROM po_barang pb
-          LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id
+          LEFT JOIN pengguna u ON pb.dibuat_oleh = u.id AND u.tenant_id = pb.tenant_id
           WHERE pb.id = ? AND pb.tenant_id = ? AND pb.store_id = ?";
 $stmt = $conn->prepare($query);
 $stmt->bind_param("iii", $po_id, $tenantId, $storeId);

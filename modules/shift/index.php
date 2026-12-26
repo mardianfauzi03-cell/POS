@@ -23,26 +23,36 @@ $role = strtolower($_SESSION['role'] ?? 'user');
 $active_shift = getActiveShift($conn, $user_id);
 $active_summary = $active_shift ? calculateShiftSummary($conn, $active_shift['id']) : null;
 
-// Filter for shift history
-$filter_date_start = $_GET['start_date'] ?? date('Y-m-01');
-$filter_date_end = $_GET['end_date'] ?? date('Y-m-d');
-$filter_kasir = $_GET['kasir'] ?? '';
-$filter_status = $_GET['status'] ?? '';
+// Filter for shift history (validated YYYY-MM-DD + prepared statement)
+$filter_date_start = (isset($_GET['start_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['start_date'])) ? $_GET['start_date'] : date('Y-m-01');
+$filter_date_end = (isset($_GET['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['end_date'])) ? $_GET['end_date'] : date('Y-m-d');
+$filter_kasir = trim((string)($_GET['kasir'] ?? ''));
+$filter_status = trim((string)($_GET['status'] ?? ''));
 
-$where_clauses = ["tenant_id = {$tenantId}", "store_id = {$storeId}", "DATE(waktu_buka) BETWEEN '$filter_date_start' AND '$filter_date_end'"];
+$where_clauses = ["tenant_id = ?", "store_id = ?", "DATE(waktu_buka) BETWEEN ? AND ?"];
+$shTypes = "iiss";
+$shParams = [$tenantId, $storeId, $filter_date_start, $filter_date_end];
 if ($role !== 'admin') {
-    // Kasir biasa hanya melihat shift miliknya
-    $where_clauses[] = "user_id = " . intval($user_id);
-} elseif (!empty($filter_kasir)) {
-    $where_clauses[] = "nama_kasir LIKE '%" . $conn->real_escape_string($filter_kasir) . "%'";
+    $where_clauses[] = "user_id = ?";
+    $shTypes .= "i";
+    $shParams[] = (int)$user_id;
+} elseif ($filter_kasir !== '') {
+    $where_clauses[] = "nama_kasir LIKE ?";
+    $shTypes .= "s";
+    $shParams[] = '%' . $filter_kasir . '%';
 }
-if (!empty($filter_status)) {
-    $where_clauses[] = "status = '" . $conn->real_escape_string($filter_status) . "'";
+if ($filter_status !== '') {
+    $where_clauses[] = "status = ?";
+    $shTypes .= "s";
+    $shParams[] = $filter_status;
 }
 
 $where_sql = implode(' AND ', $where_clauses);
 $history_query = "SELECT * FROM shift_kasir WHERE $where_sql ORDER BY waktu_buka DESC LIMIT 100";
-$history_result = $conn->query($history_query);
+$stmtHist = $conn->prepare($history_query);
+$stmtHist->bind_param($shTypes, ...$shParams);
+$stmtHist->execute();
+$history_result = $stmtHist->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="id">

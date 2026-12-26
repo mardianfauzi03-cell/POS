@@ -4,6 +4,11 @@
  * Membuat tabel log_aktivitas dan penyesuaian_stok
  */
 
+if (php_sapi_name() !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 

@@ -129,7 +129,11 @@ function addExpense($conn, $user_id) {
 
     // Check existing number (scoped to tenant & store)
     $tenantId = requireValidTenantContext(true);
-    $storeId = max(1, getCurrentStoreId());
+    $storeId = (int)getCurrentStoreId();
+    if ($storeId <= 0) {
+        echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid']);
+        exit;
+    }
     $check_query = "SELECT COUNT(*) as count FROM pengeluaran WHERE tenant_id = ? AND store_id = ? AND nomor_pengeluaran LIKE ?";
     $stmt = $conn->prepare($check_query);
     if (!$stmt) {
@@ -155,8 +159,12 @@ function addExpense($conn, $user_id) {
 
         $file_ext = strtolower(pathinfo($_FILES['receiptFile']['name'], PATHINFO_EXTENSION));
         $allowed = ['jpg', 'jpeg', 'png', 'pdf'];
-        if (!in_array($file_ext, $allowed, true)) {
-            echo json_encode(['success' => false, 'message' => 'Format bukti tidak didukung. Gunakan JPG, PNG, atau PDF.']);
+        $allowedMimes = ['image/jpeg', 'image/png', 'application/pdf'];
+        $finfo = function_exists('finfo_open') ? @finfo_open(FILEINFO_MIME_TYPE) : false;
+        $detMime = $finfo ? @finfo_file($finfo, $_FILES['receiptFile']['tmp_name']) : '';
+        if ($finfo) @finfo_close($finfo);
+        if (!in_array($file_ext, $allowed, true) || ($detMime !== '' && !in_array($detMime, $allowedMimes, true))) {
+            echo json_encode(['success' => false, 'message' => 'Format bukti tidak didukung. Gunakan JPG, PNG, atau PDF yang valid.']);
             exit;
         }
         if ($_FILES['receiptFile']['size'] > 5242880) {
@@ -452,25 +460,28 @@ function addCategory($conn) {
 }
 
 function getCategories($conn) {
-    $query = "SELECT id, nama, deskripsi FROM kategori_pengeluaran WHERE is_active = 1 ORDER BY nama ASC";
-    $result = $conn->query($query);
-
-    if (!$result) {
-        echo json_encode(['success' => false, 'message' => 'Database error: ' . $conn->error]);
+    require_once __DIR__ . '/../../helpers/tenant_helper.php';
+    $tenantId = requireValidTenantContext(true);
+    $storeId = (int)getCurrentStoreId();
+    if ($storeId <= 0) {
+        echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid']);
         exit;
     }
+    $stmt = $conn->prepare("SELECT id, nama, deskripsi FROM kategori_pengeluaran WHERE tenant_id = ? AND store_id = ? AND is_active = 1 ORDER BY nama ASC");
+    if (!$stmt) {
+        echo json_encode(['success' => false, 'message' => 'Database error']);
+        exit;
+    }
+    $stmt->bind_param('ii', $tenantId, $storeId);
+    $stmt->execute();
+    $result = $stmt->get_result();
 
     $categories = [];
     while ($row = $result->fetch_assoc()) {
         $categories[] = $row;
     }
+    $stmt->close();
 
-    // If no categories, return empty array
-    if (count($categories) == 0) {
-        // Make sure table has default categories
-        echo json_encode(['success' => true, 'data' => []]);
-    } else {
-        echo json_encode(['success' => true, 'data' => $categories]);
-    }
+    echo json_encode(['success' => true, 'data' => $categories]);
 }
 ?>

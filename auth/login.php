@@ -402,7 +402,7 @@ $nama_toko = htmlspecialchars($displayLoginTitle);
                 <?php if (isset($_SESSION['error'])): ?>
                     <div class="alert alert-danger" role="alert">
                         <i class="fas fa-exclamation-circle"></i>
-                        <?php echo $_SESSION['error']; ?>
+                        <?php echo htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); ?>
                         <?php unset($_SESSION['error']); ?>
                     </div>
                 <?php endif; ?>
@@ -410,7 +410,7 @@ $nama_toko = htmlspecialchars($displayLoginTitle);
                 <?php if (isset($_SESSION['success'])): ?>
                     <div class="alert alert-success" role="alert">
                         <i class="fas fa-check-circle"></i>
-                        <?php echo $_SESSION['success']; ?>
+                        <?php echo htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); ?>
                         <?php unset($_SESSION['success']); ?>
                     </div>
                 <?php endif; ?>

@@ -99,9 +99,9 @@ if ($statusFilter === '1' || $statusFilter === '0') {
 
 $bundles = [];
 $bSql = "SELECT p.*, k.nama AS kategori_nama,
-                COALESCE((SELECT SUM(td.jumlah) FROM transaksi_detail td WHERE td.produk_id = p.id AND td.is_bundle = 1), 0) AS total_terjual
+                COALESCE((SELECT SUM(td.jumlah) FROM transaksi_detail td WHERE td.produk_id = p.id AND td.tenant_id = p.tenant_id AND td.store_id = p.store_id AND td.is_bundle = 1), 0) AS total_terjual
          FROM produk p
-         LEFT JOIN kategori k ON k.id = p.kategori_id
+         LEFT JOIN kategori k ON k.id = p.kategori_id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id
          {$where}
          ORDER BY p.id DESC";
 $bStmt = $conn->prepare($bSql);
