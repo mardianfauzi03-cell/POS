@@ -135,7 +135,7 @@ if (!empty($pengiriman_data)) {
     <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/common.css" rel="stylesheet">
-    <link href="assets/css/sticky-header-scroll-body.css" rel="stylesheet">
+    <link href="assets/css/sticky-header-scroll-body.css?v=20261226" rel="stylesheet">
     <link href="assets/css/modules/mobile-crud-list.css" rel="stylesheet">
     <link href="assets/css/modules/mobile-pos-txn.css" rel="stylesheet">
     <style>

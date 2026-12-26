@@ -28,7 +28,7 @@ function format_rupiah_id($value) {
     <link href="../../assets/css/print-reports.css" rel="stylesheet">
     <link href="../../assets/css/modules/reports/purchases-report.css?v=<?php echo time(); ?>" rel="stylesheet">
     <link href="../../assets/css/modules/reports/common-reports.css?v=<?php echo time(); ?>" rel="stylesheet">
-    <link href="../../assets/css/sticky-header-scroll-body.css" rel="stylesheet">
+    <link href="../../assets/css/sticky-header-scroll-body.css?v=20261226" rel="stylesheet">
     <link href="../../assets/css/modules/reports/mobile-report-list.css?v=<?php echo time(); ?>" rel="stylesheet">
 </head>
 <body>
