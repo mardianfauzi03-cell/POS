@@ -37,11 +37,18 @@ $skipped = 0;
 $user_id = $_SESSION['user_id'] ?? null;
 $today = date('Ymd');
 
-// Counter untuk generate nomor faktur PIUYYYYMMDDxxxx
+// Counter untuk generate nomor faktur PIUYYYYMMDDxxxx (scoped tenant & store)
 $last_seq = 0;
-$last_faktur_row = $conn->query("SELECT nomor_faktur FROM piutang WHERE nomor_faktur LIKE 'PIU{$today}%' ORDER BY nomor_faktur DESC LIMIT 1");
-if ($last_faktur_row && $lf = $last_faktur_row->fetch_assoc()) {
-    $last_seq = intval(substr($lf['nomor_faktur'], -4));
+$stFak = $conn->prepare("SELECT nomor_faktur FROM piutang WHERE tenant_id = ? AND store_id = ? AND nomor_faktur LIKE ? ORDER BY nomor_faktur DESC LIMIT 1");
+if ($stFak) {
+    $piuPfx = "PIU{$today}%";
+    $stFak->bind_param('iis', $tenantId, $storeId, $piuPfx);
+    $stFak->execute();
+    $lf = $stFak->get_result()->fetch_assoc();
+    if ($lf) {
+        $last_seq = intval(substr($lf['nomor_faktur'], -4));
+    }
+    $stFak->close();
 }
 
 foreach ($rows as $row) {
@@ -81,15 +88,20 @@ foreach ($rows as $row) {
         $status = 'unpaid';
     }
 
-    // 1. Dapatkan atau buat pelanggan
+    // 1. Dapatkan atau buat pelanggan dalam tenant & toko aktif
     $nama_esc = $conn->real_escape_string($nama_pelanggan);
-    $check_pel = $conn->query("SELECT id FROM pelanggan WHERE LOWER(nama) = LOWER('$nama_esc') LIMIT 1");
     $pelanggan_id = null;
-    if ($check_pel && $check_pel->num_rows > 0) {
-        $pelanggan_id = $check_pel->fetch_assoc()['id'];
-    } else {
+    $stPel = $conn->prepare("SELECT id FROM pelanggan WHERE tenant_id = ? AND store_id = ? AND LOWER(nama) = LOWER(?) LIMIT 1");
+    if ($stPel) {
+        $stPel->bind_param('iis', $tenantId, $storeId, $nama_pelanggan);
+        $stPel->execute();
+        $pr = $stPel->get_result()->fetch_assoc();
+        if ($pr) $pelanggan_id = (int)$pr['id'];
+        $stPel->close();
+    }
+    if (!$pelanggan_id) {
         // Buat pelanggan baru otomatis
-        $res_code = $conn->query("SELECT kode FROM pelanggan WHERE kode LIKE 'PLG%' ORDER BY id DESC LIMIT 1");
+        $res_code = $conn->query("SELECT kode FROM pelanggan WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND kode LIKE 'PLG%' ORDER BY id DESC LIMIT 1");
         $c_seq = 1;
         if ($res_code && $rc = $res_code->fetch_assoc()) {
             if (preg_match('/PLG(\d{4})/', $rc['kode'], $m)) {

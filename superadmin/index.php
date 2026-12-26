@@ -559,12 +559,12 @@ while ($q && $r = $q->fetch_assoc()) {
                                             <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-label="Menu Lainnya"></button>
                                             <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                                                 <?php if (!$isArch): ?>
-                                                    <li><button type="button" class="dropdown-item" onclick="saArchiveTenant(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-archive me-2 text-secondary"></i>Arsipkan Toko</button></li>
+                                                    <li><button type="button" class="dropdown-item" data-name="<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES, 'UTF-8'); ?>" onclick="saArchiveTenant(<?php echo $tid; ?>, this.dataset.name)"><i class="fas fa-archive me-2 text-secondary"></i>Arsipkan Toko</button></li>
                                                 <?php else: ?>
                                                     <li><button type="button" class="dropdown-item text-success" onclick="saRestoreTenant(<?php echo $tid; ?>)"><i class="fas fa-undo me-2"></i>Pulihkan dari Arsip</button></li>
                                                 <?php endif; ?>
                                                 <li><hr class="dropdown-divider"></li>
-                                                <li><button type="button" class="dropdown-item text-danger" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-trash-alt me-2"></i>Hapus Permanen</button></li>
+                                                <li><button type="button" class="dropdown-item text-danger" data-name="<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES, 'UTF-8'); ?>" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, this.dataset.name)"><i class="fas fa-trash-alt me-2"></i>Hapus Permanen</button></li>
                                             </ul>
                                         </div>
                                     </div>
@@ -615,11 +615,11 @@ while ($q && $r = $q->fetch_assoc()) {
                                         <i class="fas fa-power-off me-1"></i><?php echo $t['status'] === 'active' ? 'Nonaktifkan' : 'Aktifkan'; ?>
                                     </button>
                                 </form>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="saArchiveTenant(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-archive me-1"></i>Arsipkan</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-name="<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES, 'UTF-8'); ?>" onclick="saArchiveTenant(<?php echo $tid; ?>, this.dataset.name)"><i class="fas fa-archive me-1"></i>Arsipkan</button>
                             <?php else: ?>
                                 <button type="button" class="btn btn-sm btn-outline-success" onclick="saRestoreTenant(<?php echo $tid; ?>)"><i class="fas fa-undo me-1"></i>Pulihkan</button>
                             <?php endif; ?>
-                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, '<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES); ?>')"><i class="fas fa-trash-alt me-1"></i>Hapus</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" data-name="<?php echo htmlspecialchars($t['business_name'], ENT_QUOTES, 'UTF-8'); ?>" onclick="saDeleteTenantPermanent(<?php echo $tid; ?>, this.dataset.name)"><i class="fas fa-trash-alt me-1"></i>Hapus</button>
                         </div>
                     </div>
                     <?php endforeach; ?>

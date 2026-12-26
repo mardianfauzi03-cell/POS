@@ -208,9 +208,9 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             </div>
 
             <?php
-            // Build query - always show today's data by default
-            $start_date = isset($_GET['start_date']) && $_GET['start_date'] !== '' ? $_GET['start_date'] : date('Y-m-d');
-            $end_date = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : date('Y-m-d');
+            // Build query - always show today's data by default (validated YYYY-MM-DD)
+            $start_date = (isset($_GET['start_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['start_date'])) ? $_GET['start_date'] : date('Y-m-d');
+            $end_date = (isset($_GET['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['end_date'])) ? $_GET['end_date'] : date('Y-m-d');
             $nomor_struk = isset($_GET['nomor_struk']) ? $_GET['nomor_struk'] : '';
             $show_report = true;
             $diskon_total_expr = $has_diskon_column ? 'SUM(COALESCE(diskon, 0))' : '0';

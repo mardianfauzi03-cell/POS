@@ -21,7 +21,15 @@ ensureTaxBundlePrintSchema($conn);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tenantId = requireValidTenantContext(false);
-    $storeId = max(1, getCurrentStoreId());
+    $storeId = (int)getCurrentStoreId();
+    if ($storeId <= 0) {
+        $_SESSION['alert'] = [
+            'type' => 'danger',
+            'message' => 'Konteks toko aktif tidak valid. Silakan pilih toko yang benar.'
+        ];
+        header('Location: ../../modules/settings/settings.php');
+        exit;
+    }
 
     // Pastikan baris pengaturan untuk (tenant_id, store_id) aktif ada
     $activeSettingsId = 0;
@@ -509,16 +517,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Handle upload logo baru
     if (isset($_FILES['logo_toko']) && $_FILES['logo_toko']['error'] === UPLOAD_ERR_OK) {
-        $allowed_exts = ['png', 'jpg', 'jpeg', 'webp', 'svg'];
+        $allowed_exts = ['png', 'jpg', 'jpeg', 'webp'];
+        $allowed_mimes = ['image/png', 'image/jpeg', 'image/webp'];
         $file_name = $_FILES['logo_toko']['name'];
         $file_tmp = $_FILES['logo_toko']['tmp_name'];
         $file_size = $_FILES['logo_toko']['size'];
         $ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
 
-        if (!in_array($ext, $allowed_exts)) {
+        $detectedMime = '';
+        if (function_exists('finfo_open')) {
+            $fi = finfo_open(FILEINFO_MIME_TYPE);
+            if ($fi) {
+                $detectedMime = (string)finfo_file($fi, $file_tmp);
+                finfo_close($fi);
+            }
+        }
+        $imgInfo = @getimagesize($file_tmp);
+
+        if (!in_array($ext, $allowed_exts, true) || ($detectedMime !== '' && !in_array($detectedMime, $allowed_mimes, true)) || $imgInfo === false) {
             $_SESSION['alert'] = [
                 'type' => 'danger',
-                'message' => 'Format file logo tidak didukung! Harap unggah file PNG, JPG, JPEG, WebP, atau SVG.'
+                'message' => 'Format file logo tidak valid! Harap unggah file gambar PNG, JPG, JPEG, atau WebP yang sah.'
             ];
             header('Location: ../../modules/settings/settings.php');
             exit;

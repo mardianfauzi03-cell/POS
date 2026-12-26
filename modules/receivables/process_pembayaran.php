@@ -26,7 +26,10 @@ if ($piutang_id <= 0 || $jumlah_pembayaran <= 0) {
 }
 
 $tenantId = requireValidTenantContext(false);
-$storeId = max(1, getCurrentStoreId());
+$storeId = (int)getCurrentStoreId();
+if ($storeId <= 0) {
+    die('Konteks toko aktif tidak valid.');
+}
 
 // Get current piutang data with prepared statement (scoped to tenant & store)
 $piutang = null;

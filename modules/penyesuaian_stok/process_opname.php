@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/stock_mutation_helper.php';
 require_once __DIR__ . '/../../helpers/license_helper.php';
 
@@ -16,6 +17,7 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
     exit;
 }
 
+enforceMenuAccess($conn, 'stock_adjustment');
 enforceWritableLicense($conn, true);
 
 function ensure_stok_opname_tables($conn) {

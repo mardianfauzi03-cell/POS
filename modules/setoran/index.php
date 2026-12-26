@@ -7,57 +7,85 @@ if (!isset($_SESSION['loggedin'])) {
 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 require_once __DIR__ . '/../../helpers/shift_helper.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
 
 enforceMenuAccess($conn, 'setoran');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
 
-$user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+$user_id = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
 $username = $_SESSION['username'] ?? 'Kasir';
 $role = strtolower($_SESSION['role'] ?? 'user');
 
 $active_shift = getActiveShift($conn, $user_id);
 
-// Filters
-$start_date = $_GET['start_date'] ?? date('Y-m-d');
-$end_date = $_GET['end_date'] ?? date('Y-m-d');
-$filter_kasir = $_GET['kasir'] ?? '';
-$filter_status = $_GET['status'] ?? '';
+// Filters (validated YYYY-MM-DD + prepared statements)
+$start_date = (isset($_GET['start_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['start_date'])) ? $_GET['start_date'] : date('Y-m-d');
+$end_date = (isset($_GET['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['end_date'])) ? $_GET['end_date'] : date('Y-m-d');
+$filter_kasir = trim((string)($_GET['kasir'] ?? ''));
+$filter_status = trim((string)($_GET['status'] ?? ''));
 
-$where_clauses = ["DATE(s.tanggal_jam) BETWEEN '$start_date' AND '$end_date'"];
+$where_clauses = ["s.tenant_id = ?", "s.store_id = ?", "DATE(s.tanggal_jam) BETWEEN ? AND ?"];
+$types = "iiss";
+$params = [$tenantId, $storeId, $start_date, $end_date];
+
 if ($role !== 'admin') {
-    $where_clauses[] = "s.user_id = " . intval($user_id);
-} elseif (!empty($filter_kasir)) {
-    $where_clauses[] = "s.nama_kasir LIKE '%" . $conn->real_escape_string($filter_kasir) . "%'";
+    $where_clauses[] = "s.user_id = ?";
+    $types .= "i";
+    $params[] = $user_id;
+} elseif ($filter_kasir !== '') {
+    $where_clauses[] = "s.nama_kasir LIKE ?";
+    $types .= "s";
+    $params[] = '%' . $filter_kasir . '%';
 }
-if (!empty($filter_status)) {
-    $where_clauses[] = "s.status = '" . $conn->real_escape_string($filter_status) . "'";
+if ($filter_status !== '') {
+    $where_clauses[] = "s.status = ?";
+    $types .= "s";
+    $params[] = $filter_status;
 }
 
 $where_sql = implode(' AND ', $where_clauses);
 
-// Query Setoran
+// Query Setoran (scoped tenant & store)
 $query = "SELECT s.*, sk.shift_number 
           FROM setoran_kas s 
-          LEFT JOIN shift_kasir sk ON s.shift_id = sk.id 
+          LEFT JOIN shift_kasir sk ON s.shift_id = sk.id AND sk.tenant_id = s.tenant_id AND sk.store_id = s.store_id
           WHERE $where_sql 
           ORDER BY s.tanggal_jam DESC";
-$result = $conn->query($query);
+$stmtList = $conn->prepare($query);
+$stmtList->bind_param($types, ...$params);
+$stmtList->execute();
+$result = $stmtList->get_result();
 
-// Summary Rekap
-// Total setoran hari ini (all kasir if admin, personal if user)
-$today_where = ($role === 'admin') ? "DATE(tanggal_jam) = CURDATE() AND status = 'confirmed'" : "DATE(tanggal_jam) = CURDATE() AND user_id = $user_id AND status = 'confirmed'";
-$q_rekap_today = "SELECT COALESCE(SUM(nominal), 0) as total_today, COUNT(*) as count_today FROM setoran_kas WHERE $today_where";
-$res_today = $conn->query($q_rekap_today);
-$row_today = ($res_today && $r = $res_today->fetch_assoc()) ? $r : ['total_today' => 0, 'count_today' => 0];
+// Summary Rekap (scoped tenant & store)
+$row_today = ['total_today' => 0, 'count_today' => 0];
+if ($role === 'admin') {
+    $stToday = $conn->prepare("SELECT COALESCE(SUM(nominal), 0) as total_today, COUNT(*) as count_today FROM setoran_kas WHERE tenant_id = ? AND store_id = ? AND DATE(tanggal_jam) = CURDATE() AND status = 'confirmed'");
+    $stToday->bind_param("ii", $tenantId, $storeId);
+} else {
+    $stToday = $conn->prepare("SELECT COALESCE(SUM(nominal), 0) as total_today, COUNT(*) as count_today FROM setoran_kas WHERE tenant_id = ? AND store_id = ? AND DATE(tanggal_jam) = CURDATE() AND user_id = ? AND status = 'confirmed'");
+    $stToday->bind_param("iii", $tenantId, $storeId, $user_id);
+}
+if ($stToday) {
+    $stToday->execute();
+    $rt = $stToday->get_result()->fetch_assoc();
+    if ($rt) $row_today = $rt;
+    $stToday->close();
+}
 
-// Total setoran shift aktif
+// Total setoran shift aktif (scoped tenant & store)
 $total_shift_aktif = 0;
 if ($active_shift) {
-    $q_shift = "SELECT COALESCE(SUM(nominal), 0) as total_shift FROM setoran_kas WHERE shift_id = " . intval($active_shift['id']) . " AND status = 'confirmed'";
-    $res_shift = $conn->query($q_shift);
-    if ($res_shift && $r = $res_shift->fetch_assoc()) {
-        $total_shift_aktif = (float)$r['total_shift'];
+    $ashId = (int)$active_shift['id'];
+    $stShift = $conn->prepare("SELECT COALESCE(SUM(nominal), 0) as total_shift FROM setoran_kas WHERE tenant_id = ? AND store_id = ? AND shift_id = ? AND status = 'confirmed'");
+    if ($stShift) {
+        $stShift->bind_param("iii", $tenantId, $storeId, $ashId);
+        $stShift->execute();
+        $rs = $stShift->get_result()->fetch_assoc();
+        if ($rs) $total_shift_aktif = (float)$rs['total_shift'];
+        $stShift->close();
     }
 }
 ?>

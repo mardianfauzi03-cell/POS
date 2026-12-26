@@ -6,10 +6,16 @@ if (!isset($_SESSION['loggedin'])) {
 }
 
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
 
+enforceMenuAccess($conn, 'setoran');
+$tenantId = requireValidTenantContext(false);
+$storeId = getCurrentStoreId();
+
 $settings = getStoreSettings($conn);
-$nama_toko = !empty($settings['nama_toko']) ? $settings['nama_toko'] : 'POS Toko Beras';
+$nama_toko = !empty($settings['nama_toko']) ? $settings['nama_toko'] : 'Kasir POS';
 $alamat_toko = !empty($settings['alamat_toko']) ? $settings['alamat_toko'] : '';
 
 $setoran_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
@@ -19,9 +25,9 @@ if ($setoran_id <= 0) {
 
 $stmt = $conn->prepare("SELECT s.*, sk.shift_number 
     FROM setoran_kas s 
-    LEFT JOIN shift_kasir sk ON s.shift_id = sk.id 
-    WHERE s.id = ?");
-$stmt->bind_param("i", $setoran_id);
+    LEFT JOIN shift_kasir sk ON s.shift_id = sk.id AND sk.tenant_id = s.tenant_id AND sk.store_id = s.store_id
+    WHERE s.id = ? AND s.tenant_id = ? AND s.store_id = ?");
+$stmt->bind_param("iii", $setoran_id, $tenantId, $storeId);
 $stmt->execute();
 $setoran = $stmt->get_result()->fetch_assoc();
 $stmt->close();

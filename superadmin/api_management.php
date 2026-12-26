@@ -309,7 +309,10 @@ try {
                     $del->close();
                 }
                 // Hapus role_permissions sebelum roles
-                $conn->query("DELETE rp FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.tenant_id = " . $tid);
+                $delRp = $conn->prepare("DELETE rp FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.tenant_id = ?");
+                $delRp->bind_param("i", $tid);
+                $delRp->execute();
+                $delRp->close();
                 $delR = $conn->prepare("DELETE FROM roles WHERE tenant_id = ?");
                 $delR->bind_param("i", $tid);
                 $delR->execute();
@@ -326,7 +329,6 @@ try {
                 $delT->close();
 
                 $conn->commit();
-                logPlatformAudit($conn, 'delete_tenant_permanent', null, 'tenants', (string)$tid, ['business_name' => $tRow['business_name']]);
                 saRespond(true, "Tenant '{$tRow['business_name']}' (tanpa data operasional) berhasil dihapus permanen.");
             } catch (Throwable $e) {
                 $conn->rollback();

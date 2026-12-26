@@ -271,7 +271,7 @@ if (!function_exists('getCurrentLicenseStatus')) {
             return ['status' => 'unlicensed', 'writable' => false, 'message' => 'Konteks tenant tidak valid.'];
         }
 
-        $stmt = @$conn->prepare("SELECT l.*, p.name AS plan_name, p.plan_code FROM licenses l LEFT JOIN plans p ON p.id = l.plan_id WHERE l.tenant_id = ? AND COALESCE(l.is_archived, 0) = 0 ORDER BY (l.status IN ('active','grace')) DESC, l.id DESC LIMIT 1");
+        $stmt = @$conn->prepare("SELECT l.*, p.name AS plan_name, p.plan_code FROM licenses l LEFT JOIN plans p ON p.id = l.plan_id WHERE l.tenant_id = ? AND COALESCE(l.is_archived, 0) = 0 ORDER BY l.id DESC LIMIT 1");
         if (!$stmt) {
             return ['status' => 'error', 'writable' => false, 'message' => 'Gagal memverifikasi tabel lisensi.'];
         }
@@ -491,6 +491,14 @@ if (!function_exists('getCurrentLicenseStatus')) {
         }
 
         if ($today <= $graceEndTs) {
+            $offlineRemote = syncOfflineLicenseStatusIfOnline($conn, $lic);
+            if ($offlineRemote === 'revoked' || $offlineRemote === 'suspended') {
+                return array_merge($lic, [
+                    'status' => $offlineRemote,
+                    'writable' => false,
+                    'message' => 'Lisensi berstatus ' . strtoupper($offlineRemote) . ' dari server pusat. Aplikasi dalam mode baca saja.'
+                ]);
+            }
             $graceLeft = (int)floor(($graceEndTs - $today) / 86400);
             return array_merge($lic, [
                 'license_type' => 'subscription',

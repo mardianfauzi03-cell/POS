@@ -52,7 +52,7 @@ function recordFailedLoginAttempt(mysqli $conn, string $ip, string $username): v
 
 function clearLoginAttempts(mysqli $conn, string $ip, string $username): void {
     ensureLoginAttemptsTable($conn);
-    $stmt = $conn->prepare("DELETE FROM login_attempts WHERE ip_address = ? OR username = ?");
+    $stmt = $conn->prepare("DELETE FROM login_attempts WHERE ip_address = ? AND username = ?");
     if ($stmt) {
         $stmt->bind_param("ss", $ip, $username);
         $stmt->execute();

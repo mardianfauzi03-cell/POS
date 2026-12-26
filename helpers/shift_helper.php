@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/schema_helper.php';
+require_once __DIR__ . '/tenant_helper.php';
 require_once __DIR__ . '/log_helper.php';
 
 if (!function_exists('getActiveShift')) {
@@ -17,8 +18,9 @@ if (!function_exists('getActiveShift')) {
         }
         if (!$user_id) return null;
 
-        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
-        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $tid = (int)getCurrentTenantId();
+        $sid = (int)getCurrentStoreId();
+        if ($tid <= 0 || $sid <= 0) return null;
         $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE user_id = ? AND tenant_id = ? AND store_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1");
         if (!$stmt) return null;
         $stmt->bind_param("iii", $user_id, $tid, $sid);
@@ -33,17 +35,19 @@ if (!function_exists('getActiveShift')) {
 if (!function_exists('generateShiftNumber')) {
     function generateShiftNumber($conn) {
         ensureMasterPosSchema($conn);
-        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
-        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $tid = (int)getCurrentTenantId();
+        $sid = (int)getCurrentStoreId();
         $date_prefix = 'SHF' . date('Ymd');
-        $stmt = $conn->prepare("SELECT COUNT(*) as count FROM shift_kasir WHERE tenant_id = ? AND store_id = ? AND DATE(waktu_buka) = CURDATE()");
         $count = 0;
-        if ($stmt) {
-            $stmt->bind_param("ii", $tid, $sid);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $count = ($res && $row = $res->fetch_assoc()) ? (int)$row['count'] : 0;
-            $stmt->close();
+        if ($tid > 0 && $sid > 0) {
+            $stmt = $conn->prepare("SELECT COUNT(*) as count FROM shift_kasir WHERE tenant_id = ? AND store_id = ? AND DATE(waktu_buka) = CURDATE()");
+            if ($stmt) {
+                $stmt->bind_param("ii", $tid, $sid);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                $count = ($res && $row = $res->fetch_assoc()) ? (int)$row['count'] : 0;
+                $stmt->close();
+            }
         }
         return $date_prefix . '-' . str_pad($count + 1, 3, '0', STR_PAD_LEFT);
     }
@@ -52,6 +56,12 @@ if (!function_exists('generateShiftNumber')) {
 if (!function_exists('openShift')) {
     function openShift($conn, $user_id, $nama_kasir, $modal_awal, $catatan = '') {
         ensureMasterPosSchema($conn);
+
+        $tid = (int)getCurrentTenantId();
+        $sid = (int)getCurrentStoreId();
+        if ($tid <= 0 || $sid <= 0) {
+            return ['success' => false, 'message' => 'Konteks tenant atau toko aktif tidak valid.'];
+        }
 
         // Validasi: 1 kasir tidak boleh memiliki 2 shift aktif bersamaan
         $existing = getActiveShift($conn, $user_id);
@@ -66,8 +76,6 @@ if (!function_exists('openShift')) {
         $modal_awal = max(0, (float)$modal_awal);
         $catatan = trim((string)$catatan);
 
-        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
-        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
         $stmt = $conn->prepare("INSERT INTO shift_kasir 
             (tenant_id, store_id, shift_number, user_id, nama_kasir, waktu_buka, modal_awal, kas_seharusnya, status, catatan) 
             VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, 'open', ?)");
@@ -81,7 +89,7 @@ if (!function_exists('openShift')) {
             $stmt->close();
 
             // Log aktivitas
-            logActivity($conn, $user_id, 'Buka Shift', "Buka shift $shift_number dengan modal awal Rp " . number_format($modal_awal, 0, ',', '.'));
+            logActivity($conn, $user_id, "Buka shift $shift_number dengan modal awal Rp " . number_format($modal_awal, 0, ',', '.'), 'shift_kasir', $shift_id);
 
             return [
                 'success' => true,
@@ -101,8 +109,11 @@ if (!function_exists('calculateShiftSummary')) {
     function calculateShiftSummary($conn, $shift_id) {
         ensureMasterPosSchema($conn);
         $shift_id = (int)$shift_id;
-        $tid = function_exists('getCurrentTenantId') ? getCurrentTenantId() : 1;
-        $sid = function_exists('getCurrentStoreId') ? getCurrentStoreId() : 1;
+        $tid = (int)getCurrentTenantId();
+        $sid = (int)getCurrentStoreId();
+        if ($shift_id <= 0 || $tid <= 0 || $sid <= 0) {
+            return null;
+        }
         $stmt = $conn->prepare("SELECT * FROM shift_kasir WHERE id = ? AND tenant_id = ? AND store_id = ?");
         $stmt->bind_param("iii", $shift_id, $tid, $sid);
         $stmt->execute();
@@ -115,44 +126,77 @@ if (!function_exists('calculateShiftSummary')) {
 
         $modal_awal = (float)$shift['modal_awal'];
 
-        // 1. Total Penjualan Tunai
-        // a. Metode cash murni (total transaksi)
-        $q_cash = "SELECT COALESCE(SUM(total), 0) as total_cash FROM penjualan WHERE shift_id = $shift_id AND metode_pembayaran = 'cash'";
-        $res_cash = $conn->query($q_cash);
-        $total_cash_pure = ($res_cash && $r = $res_cash->fetch_assoc()) ? (float)$r['total_cash'] : 0;
+        // 1. Total Penjualan Tunai (scoped tenant & store)
+        $total_cash_pure = 0.0;
+        $stCash = $conn->prepare("SELECT COALESCE(SUM(total), 0) as total_cash FROM penjualan WHERE shift_id = ? AND tenant_id = ? AND store_id = ? AND metode_pembayaran = 'cash' AND COALESCE(status, 'completed') != 'cancelled'");
+        if ($stCash) {
+            $stCash->bind_param("iii", $shift_id, $tid, $sid);
+            $stCash->execute();
+            $r = $stCash->get_result()->fetch_assoc();
+            $total_cash_pure = (float)($r['total_cash'] ?? 0);
+            $stCash->close();
+        }
 
-        // b. Split payment tunai
-        $q_split = "SELECT COALESCE(SUM(uang_tunai), 0) as total_split_cash, COALESCE(SUM(uang_non_tunai), 0) as total_split_nontunai FROM penjualan WHERE shift_id = $shift_id AND metode_pembayaran = 'split'";
-        $res_split = $conn->query($q_split);
-        $total_split_cash = 0;
-        $total_split_nontunai = 0;
-        if ($res_split && $r = $res_split->fetch_assoc()) {
-            $total_split_cash = (float)$r['total_split_cash'];
-            $total_split_nontunai = (float)$r['total_split_nontunai'];
+        $total_split_cash = 0.0;
+        $total_split_nontunai = 0.0;
+        $stSplit = $conn->prepare("SELECT COALESCE(SUM(uang_tunai), 0) as total_split_cash, COALESCE(SUM(uang_non_tunai), 0) as total_split_nontunai FROM penjualan WHERE shift_id = ? AND tenant_id = ? AND store_id = ? AND metode_pembayaran = 'split' AND COALESCE(status, 'completed') != 'cancelled'");
+        if ($stSplit) {
+            $stSplit->bind_param("iii", $shift_id, $tid, $sid);
+            $stSplit->execute();
+            $r = $stSplit->get_result()->fetch_assoc();
+            if ($r) {
+                $total_split_cash = (float)$r['total_split_cash'];
+                $total_split_nontunai = (float)$r['total_split_nontunai'];
+            }
+            $stSplit->close();
         }
 
         $total_penjualan_tunai = $total_cash_pure + $total_split_cash;
 
         // 2. Total Penjualan Non-Tunai (Transfer / Debit / QRIS)
-        $q_nontunai = "SELECT COALESCE(SUM(total), 0) as total_nontunai FROM penjualan WHERE shift_id = $shift_id AND metode_pembayaran IN ('transfer','debit','credit')";
-        $res_nontunai = $conn->query($q_nontunai);
-        $total_nontunai_pure = ($res_nontunai && $r = $res_nontunai->fetch_assoc()) ? (float)$r['total_nontunai'] : 0;
+        $total_nontunai_pure = 0.0;
+        $stNt = $conn->prepare("SELECT COALESCE(SUM(total), 0) as total_nontunai FROM penjualan WHERE shift_id = ? AND tenant_id = ? AND store_id = ? AND metode_pembayaran IN ('transfer','debit','credit') AND COALESCE(status, 'completed') != 'cancelled'");
+        if ($stNt) {
+            $stNt->bind_param("iii", $shift_id, $tid, $sid);
+            $stNt->execute();
+            $r = $stNt->get_result()->fetch_assoc();
+            $total_nontunai_pure = (float)($r['total_nontunai'] ?? 0);
+            $stNt->close();
+        }
         $total_penjualan_transfer = $total_nontunai_pure + $total_split_nontunai;
 
         // 3. Total Penjualan Piutang
-        $q_piutang = "SELECT COALESCE(SUM(total), 0) as total_piutang FROM penjualan WHERE shift_id = $shift_id AND metode_pembayaran = 'piutang'";
-        $res_piutang = $conn->query($q_piutang);
-        $total_penjualan_piutang = ($res_piutang && $r = $res_piutang->fetch_assoc()) ? (float)$r['total_piutang'] : 0;
+        $total_penjualan_piutang = 0.0;
+        $stPiu = $conn->prepare("SELECT COALESCE(SUM(total), 0) as total_piutang FROM penjualan WHERE shift_id = ? AND tenant_id = ? AND store_id = ? AND metode_pembayaran = 'piutang' AND COALESCE(status, 'completed') != 'cancelled'");
+        if ($stPiu) {
+            $stPiu->bind_param("iii", $shift_id, $tid, $sid);
+            $stPiu->execute();
+            $r = $stPiu->get_result()->fetch_assoc();
+            $total_penjualan_piutang = (float)($r['total_piutang'] ?? 0);
+            $stPiu->close();
+        }
 
         // 4. Total Pengeluaran Tunai
-        $q_exp = "SELECT COALESCE(SUM(jumlah), 0) as total_exp FROM pengeluaran WHERE shift_id = $shift_id AND (metode_pembayaran = 'cash' OR metode_pembayaran IS NULL)";
-        $res_exp = $conn->query($q_exp);
-        $total_pengeluaran_tunai = ($res_exp && $r = $res_exp->fetch_assoc()) ? (float)$r['total_exp'] : 0;
+        $total_pengeluaran_tunai = 0.0;
+        $stExp = $conn->prepare("SELECT COALESCE(SUM(jumlah), 0) as total_exp FROM pengeluaran WHERE shift_id = ? AND tenant_id = ? AND store_id = ? AND (metode_pembayaran = 'cash' OR metode_pembayaran IS NULL)");
+        if ($stExp) {
+            $stExp->bind_param("iii", $shift_id, $tid, $sid);
+            $stExp->execute();
+            $r = $stExp->get_result()->fetch_assoc();
+            $total_pengeluaran_tunai = (float)($r['total_exp'] ?? 0);
+            $stExp->close();
+        }
 
         // 5. Total Setoran Tunai
-        $q_setor = "SELECT COALESCE(SUM(nominal), 0) as total_setoran FROM setoran_kas WHERE shift_id = $shift_id AND status = 'confirmed'";
-        $res_setor = $conn->query($q_setor);
-        $total_setoran_tunai = ($res_setor && $r = $res_setor->fetch_assoc()) ? (float)$r['total_setoran'] : 0;
+        $total_setoran_tunai = 0.0;
+        $stSet = $conn->prepare("SELECT COALESCE(SUM(nominal), 0) as total_setoran FROM setoran_kas WHERE shift_id = ? AND tenant_id = ? AND store_id = ? AND status = 'confirmed'");
+        if ($stSet) {
+            $stSet->bind_param("iii", $shift_id, $tid, $sid);
+            $stSet->execute();
+            $r = $stSet->get_result()->fetch_assoc();
+            $total_setoran_tunai = (float)($r['total_setoran'] ?? 0);
+            $stSet->close();
+        }
 
         // 6. Total Penerimaan Kas Lainnya
         $total_penerimaan_lain = (float)($shift['total_penerimaan_lain'] ?? 0);
@@ -177,64 +221,98 @@ if (!function_exists('calculateShiftSummary')) {
 
 if (!function_exists('closeShift')) {
     function closeShift($conn, $shift_id, $kas_aktual, $catatan = '') {
-        $summary = calculateShiftSummary($conn, $shift_id);
-        if (!$summary) {
-            return ['success' => false, 'message' => 'Data shift tidak ditemukan.'];
+        $shift_id = (int)$shift_id;
+        $tid = (int)getCurrentTenantId();
+        $sid = (int)getCurrentStoreId();
+        if ($shift_id <= 0 || $tid <= 0 || $sid <= 0) {
+            return ['success' => false, 'message' => 'Konteks shift atau toko aktif tidak valid.'];
         }
 
-        $kas_aktual = max(0, (float)$kas_aktual);
-        $kas_seharusnya = (float)$summary['kas_seharusnya'];
-        $selisih = $kas_aktual - $kas_seharusnya;
-        $catatan = trim((string)$catatan);
+        $conn->begin_transaction();
+        try {
+            // Lock shift row in active tenant & store
+            $lk = $conn->prepare("SELECT id, status FROM shift_kasir WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1 FOR UPDATE");
+            $lk->bind_param("iii", $shift_id, $tid, $sid);
+            $lk->execute();
+            $lkRow = $lk->get_result()->fetch_assoc();
+            $lk->close();
+            if (!$lkRow) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Data shift tidak ditemukan pada toko aktif.'];
+            }
+            if ($lkRow['status'] === 'closed') {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Shift ini sudah ditutup sebelumnya.'];
+            }
 
-        $stmt = $conn->prepare("UPDATE shift_kasir SET 
-            waktu_tutup = NOW(),
-            total_penjualan_tunai = ?,
-            total_penjualan_transfer = ?,
-            total_penjualan_piutang = ?,
-            total_pengeluaran_tunai = ?,
-            total_setoran_tunai = ?,
-            kas_seharusnya = ?,
-            kas_aktual = ?,
-            selisih = ?,
-            status = 'closed',
-            catatan = IF(? != '', CONCAT(COALESCE(catatan, ''), ' | Tutup: ', ?), catatan)
-            WHERE id = ?");
+            $summary = calculateShiftSummary($conn, $shift_id);
+            if (!$summary) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Data shift tidak ditemukan.'];
+            }
 
-        if (!$stmt) {
-            return ['success' => false, 'message' => 'Gagal query tutup shift: ' . $conn->error];
-        }
+            $kas_aktual = max(0, (float)$kas_aktual);
+            $kas_seharusnya = (float)$summary['kas_seharusnya'];
+            $selisih = $kas_aktual - $kas_seharusnya;
+            $catatan = trim((string)$catatan);
 
-        $stmt->bind_param("ddddddddsii", 
-            $summary['total_penjualan_tunai'],
-            $summary['total_penjualan_transfer'],
-            $summary['total_penjualan_piutang'],
-            $summary['total_pengeluaran_tunai'],
-            $summary['total_setoran_tunai'],
-            $kas_seharusnya,
-            $kas_aktual,
-            $selisih,
-            $catatan,
-            $catatan,
-            $shift_id
-        );
+            $stmt = $conn->prepare("UPDATE shift_kasir SET 
+                waktu_tutup = NOW(),
+                total_penjualan_tunai = ?,
+                total_penjualan_transfer = ?,
+                total_penjualan_piutang = ?,
+                total_pengeluaran_tunai = ?,
+                total_setoran_tunai = ?,
+                kas_seharusnya = ?,
+                kas_aktual = ?,
+                selisih = ?,
+                status = 'closed',
+                catatan = IF(? != '', CONCAT(COALESCE(catatan, ''), ' | Tutup: ', ?), catatan)
+                WHERE id = ? AND tenant_id = ? AND store_id = ?");
 
-        if ($stmt->execute()) {
-            $stmt->close();
-            $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
-            logActivity($conn, $user_id, 'Tutup Shift', "Tutup shift #$shift_id: Kas seharusnya Rp " . number_format($kas_seharusnya,0,',','.') . ", Kas aktual Rp " . number_format($kas_aktual,0,',','.') . ", Selisih Rp " . number_format($selisih,0,',','.'));
+            if (!$stmt) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Gagal query tutup shift: ' . $conn->error];
+            }
 
-            return [
-                'success' => true,
-                'message' => 'Shift berhasil ditutup.',
-                'summary' => $summary,
-                'kas_aktual' => $kas_aktual,
-                'selisih' => $selisih
-            ];
-        } else {
-            $err = $stmt->error;
-            $stmt->close();
-            return ['success' => false, 'message' => 'Gagal menyimpan tutup shift: ' . $err];
+            $stmt->bind_param("ddddddddssiii", 
+                $summary['total_penjualan_tunai'],
+                $summary['total_penjualan_transfer'],
+                $summary['total_penjualan_piutang'],
+                $summary['total_pengeluaran_tunai'],
+                $summary['total_setoran_tunai'],
+                $kas_seharusnya,
+                $kas_aktual,
+                $selisih,
+                $catatan,
+                $catatan,
+                $shift_id,
+                $tid,
+                $sid
+            );
+
+            if ($stmt->execute()) {
+                $stmt->close();
+                $conn->commit();
+                $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
+                logActivity($conn, $user_id, "Tutup shift #$shift_id: Kas seharusnya Rp " . number_format($kas_seharusnya,0,',','.') . ", Kas aktual Rp " . number_format($kas_aktual,0,',','.') . ", Selisih Rp " . number_format($selisih,0,',','.'), 'shift_kasir', $shift_id);
+
+                return [
+                    'success' => true,
+                    'message' => 'Shift berhasil ditutup.',
+                    'summary' => $summary,
+                    'kas_aktual' => $kas_aktual,
+                    'selisih' => $selisih
+                ];
+            } else {
+                $err = $stmt->error;
+                $stmt->close();
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Gagal menyimpan tutup shift: ' . $err];
+            }
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Gagal menyimpan tutup shift.'];
         }
     }
 }

@@ -77,7 +77,7 @@ if ($action === 'delete') {
     
     if ($delete_stmt->execute()) {
         // Log activity
-        logActivity($conn, "Hapus penyesuaian stok - $nama_produk ($jumlah $tipe)", "penyesuaian_stok", $id);
+        logActivity($conn, $pengguna_id, "Hapus penyesuaian stok - $nama_produk ($jumlah $tipe)", "penyesuaian_stok", $id);
         if (ob_get_length()) { ob_clean(); }
         echo json_encode(['success' => true, 'message' => 'Penyesuaian berhasil dihapus']);
     } else {

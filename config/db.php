@@ -4,6 +4,12 @@
  * Menggunakan MySQLi dengan dukungan .env, charset utf8mb4, timeout, dan error handling aman.
  */
 
+if (php_sapi_name() !== 'cli' && !headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+}
+
 // Helper function to read .env file
 if (!function_exists('loadPosEnv')) {
     function loadPosEnv($path) {

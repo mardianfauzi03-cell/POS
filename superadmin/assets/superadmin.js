@@ -154,7 +154,7 @@
                 <td>
                     <div class="sa-key-chip">
                         <span>${esc(it.license_key)}</span>
-                        <button type="button" class="btn btn-sm p-0 border-0 text-muted" title="Salin Key" onclick="saCopyKey('${esc(it.license_key)}', this)"><i class="far fa-copy"></i></button>
+                        <button type="button" class="btn btn-sm p-0 border-0 text-muted" title="Salin Key" data-key="${esc(it.license_key)}" onclick="saCopyKey(this.dataset.key, this)"><i class="far fa-copy"></i></button>
                     </div>
                 </td>
                 <td>
@@ -208,7 +208,7 @@
                 <div class="mb-2">
                     <div class="sa-key-chip w-100 justify-content-between">
                         <span>${esc(it.license_key)}</span>
-                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="saCopyKey('${esc(it.license_key)}', this)"><i class="far fa-copy me-1"></i>Salin</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-key="${esc(it.license_key)}" onclick="saCopyKey(this.dataset.key, this)"><i class="far fa-copy me-1"></i>Salin</button>
                     </div>
                 </div>
                 <div class="row g-1 small text-muted">
@@ -358,7 +358,7 @@
                             ${!isArch ? `<button type="button" class="btn btn-sm btn-outline-${isAct ? 'warning' : 'success'}" onclick="saToggleStore(${t.id}, ${s.id}, ${isAct ? 0 : 1})">${isAct ? 'Nonaktifkan' : 'Aktifkan'}</button>` : ''}
                             ${!isArch ? `<button type="button" class="btn btn-sm btn-outline-secondary" onclick="saArchiveStore(${t.id}, ${s.id})">Arsipkan</button>`
                                       : `<button type="button" class="btn btn-sm btn-outline-success" onclick="saRestoreStore(${t.id}, ${s.id})">Pulihkan</button>`}
-                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="saDeleteStore(${t.id}, ${s.id}, '${esc(s.store_name)}', ${ops.total})">Hapus</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" data-name="${esc(s.store_name)}" onclick="saDeleteStore(${t.id}, ${s.id}, this.dataset.name, ${ops.total})">Hapus</button>
                         </div>
                     </div>
                 </div>`;

@@ -1,10 +1,17 @@
 <?php
 session_start();
+if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
+    header('Location: ../../auth/login.php');
+    exit;
+}
 require_once __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
 require_once __DIR__ . '/../../helpers/image_upload_helper.php';
 require_once __DIR__ . '/../../helpers/tenant_helper.php';
+
+enforceMenuAccess($conn, 'products');
 
 ensureTaxBundlePrintSchema($conn);
 ensureProductPhotoColumn($conn);
