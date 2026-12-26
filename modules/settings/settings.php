@@ -70,16 +70,16 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     <a href="stores.php" class="btn btn-outline-primary btn-sm"><i class="fas fa-store me-1"></i> Cabang / Toko</a>
                     <a href="license.php" class="btn btn-outline-success btn-sm"><i class="fas fa-key me-1"></i> Lisensi</a>
                 <?php endif; ?>
-                <span class="d-none d-md-inline">Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+                <span class="d-none d-md-inline">Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>!</span>
             </div>
         </nav>
 
         <!-- Alert Messages -->
         <?php if (isset($_SESSION['alert'])): ?>
             <div class="container mt-4">
-                <div class="alert alert-<?php echo $_SESSION['alert']['type']; ?> alert-dismissible fade show" role="alert">
-                    <i class="fas fa-<?php echo $_SESSION['alert']['type'] === 'success' ? 'check-circle' : 'exclamation-circle'; ?>"></i>
-                    <?php echo $_SESSION['alert']['message']; ?>
+                <div class="alert alert-<?php echo htmlspecialchars($_SESSION['alert']['type'] ?? 'info', ENT_QUOTES, 'UTF-8'); ?> alert-dismissible fade show" role="alert">
+                    <i class="fas fa-<?php echo ($_SESSION['alert']['type'] ?? '') === 'success' ? 'check-circle' : 'exclamation-circle'; ?>"></i>
+                    <?php echo htmlspecialchars($_SESSION['alert']['message'] ?? '', ENT_QUOTES, 'UTF-8'); ?>
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
             </div>

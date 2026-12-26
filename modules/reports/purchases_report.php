@@ -44,7 +44,7 @@ function format_rupiah_id($value) {
             </button>
             <h2>Laporan Pembelian</h2>
             <div class="top-info">
-                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>!</span>
             </div>
         </nav>
         <?php include dirname(__DIR__, 2) . '/templates/report_nav.php'; ?>

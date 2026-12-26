@@ -39,7 +39,7 @@ enforceMenuAccess($conn, 'users');
             </button>
             <h2>Kelola Pengguna</h2>
             <div class="top-info">
-                <span>Selamat datang, <?php echo $_SESSION['username']; ?>!</span>
+                <span>Selamat datang, <?php echo htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>!</span>
             </div>
         </nav>
 
