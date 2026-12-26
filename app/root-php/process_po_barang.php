@@ -259,10 +259,10 @@ try {
                 throw new Exception("Error mengupdate PO: " . $stmt->error);
             }
             
-            // Delete existing detail (scoped tenant & store)
-            $delete_detail = "DELETE FROM po_barang_detail WHERE po_id = ? AND tenant_id = ? AND store_id = ?";
+            // Delete existing detail
+            $delete_detail = "DELETE FROM po_barang_detail WHERE po_id = ?";
             $stmt = $conn->prepare($delete_detail);
-            $stmt->bind_param("iii", $po_id, $tenantId, $storeId);
+            $stmt->bind_param("i", $po_id);
             if (!$stmt->execute()) {
                 throw new Exception("Error menghapus detail lama: " . $stmt->error);
             }

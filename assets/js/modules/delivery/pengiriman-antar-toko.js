@@ -58,65 +58,111 @@ let activeDeliveryPriceMethod = 'harga_modal';
 
 function saveDeliveryDraftStorage() {
     try {
-        const ongkos = getDeliveryOngkosKirim();
-        const metode = getSelectedDeliveryPriceMethod();
-        if ((!Array.isArray(deliveryCart) || deliveryCart.length === 0) && ongkos <= 0 && metode === 'harga_modal') {
-            localStorage.removeItem(DELIVERY_DRAFT_STORAGE_KEY);
+        if (!Array.isArray(deliveryCart) || deliveryCart.length === 0) {
+            const ongkos = getDeliveryOngkosKirim();
+            const metode = getSelectedDeliveryPriceMethod();
+            if ((!Array.isArray(deliveryCart) || deliveryCart.length === 0) && ongkos <= 0 && metode === 'harga_modal') {
+                localStorage.removeItem(DELIVERY_DRAFT_STORAGE_KEY);
+                updateDeliveryDraftBanner();
+                return;
+            }
+            const payload = {
+                cart: deliveryCart,
+                toko_asal: ($('#toko_asal').val() || ''),
+                toko_tujuan: ($('#toko_tujuan').val() || ''),
+                tanggal_pengiriman: ($('#tanggal_pengiriman').val() || ''),
+                metode_harga: metode,
+                ongkos_kirim: ongkos,
+                keterangan: ($('#keterangan').val() || ''),
+                updatedAt: new Date().toISOString()
+            };
+            localStorage.setItem(DELIVERY_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+            const ongkos = getDeliveryOngkosKirim();
+            const metode = getSelectedDeliveryPriceMethod();
+            if ((!Array.isArray(deliveryCart) || deliveryCart.length === 0) && ongkos <= 0 && metode === 'harga_modal') {
+                localStorage.removeItem(DELIVERY_DRAFT_STORAGE_KEY);
+                updateDeliveryDraftBanner();
+            } catch (e) {
+                console.warn('Gagal menyimpan draft pengiriman:', e);
+                return;
+            }
+            const payload = {
+                cart: deliveryCart,
+                toko_asal: ($('#toko_asal').val() || ''),
+                toko_tujuan: ($('#toko_tujuan').val() || ''),
+                tanggal_pengiriman: ($('#tanggal_pengiriman').val() || ''),
+                metode_harga: metode,
+                ongkos_kirim: ongkos,
+                keterangan: ($('#keterangan').val() || ''),
+                updatedAt: new Date().toISOString()
+            };
+            localStorage.setItem(DELIVERY_DRAFT_STORAGE_KEY, JSON.stringify(payload));
             updateDeliveryDraftBanner();
-            return;
+        } catch (e) {
+            console.warn('Gagal menyimpan draft pengiriman:', e);
         }
-        const payload = {
-            cart: deliveryCart,
-            toko_asal: ($('#toko_asal').val() || ''),
-            toko_tujuan: ($('#toko_tujuan').val() || ''),
-            tanggal_pengiriman: ($('#tanggal_pengiriman').val() || ''),
-            metode_harga: metode,
-            ongkos_kirim: ongkos,
-            keterangan: ($('#keterangan').val() || ''),
-            updatedAt: new Date().toISOString()
-        };
-        localStorage.setItem(DELIVERY_DRAFT_STORAGE_KEY, JSON.stringify(payload));
-        updateDeliveryDraftBanner();
-    } catch (e) {
-        console.warn('Gagal menyimpan draft pengiriman:', e);
     }
-}
 
 function loadDeliveryDraftStorage() {
-    try {
-        const raw = localStorage.getItem(DELIVERY_DRAFT_STORAGE_KEY);
-        if (!raw) {
-            updateDeliveryDraftBanner();
-            return;
-        }
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-            if (parsed.metode_harga === 'harga_jual' || parsed.metode_harga === 'harga_modal') {
-                $('input[name="metode_harga"][value="' + parsed.metode_harga + '"]').prop('checked', true);
-                activeDeliveryPriceMethod = parsed.metode_harga;
+        try {
+            const raw = localStorage.getItem(DELIVERY_DRAFT_STORAGE_KEY);
+            if (!raw) {
+                updateDeliveryDraftBanner();
+                return;
             }
-            if (parsed.ongkos_kirim !== undefined && parsed.ongkos_kirim !== null) {
-                const okVal = Math.max(0, parseNumber(parsed.ongkos_kirim, 0));
-                $('#ongkos_kirim').val(okVal);
-            }
-            if (typeof parsed.toko_asal === 'string' && parsed.toko_asal !== '') $('#toko_asal').val(parsed.toko_asal);
-            if (typeof parsed.toko_tujuan === 'string' && parsed.toko_tujuan !== '') $('#toko_tujuan').val(parsed.toko_tujuan);
-            if (typeof parsed.tanggal_pengiriman === 'string' && parsed.tanggal_pengiriman !== '') $('#tanggal_pengiriman').val(parsed.tanggal_pengiriman);
-            if (typeof parsed.keterangan === 'string' && parsed.keterangan !== '') $('#keterangan').val(parsed.keterangan);
-            if (Array.isArray(parsed.cart) && parsed.cart.length > 0) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.cart) && parsed.cart.length > 0) {
                 deliveryCart = parsed.cart;
                 window.deliveryCart = deliveryCart;
-                renderDeliveryCart();
-            } else {
-                calculateDeliveryTotal();
+                if (parsed) {
+                    if (parsed.metode_harga === 'harga_jual' || parsed.metode_harga === 'harga_modal') {
+                        $('input[name="metode_harga"][value="' + parsed.metode_harga + '"]').prop('checked', true);
+                        activeDeliveryPriceMethod = parsed.metode_harga;
+                    }
+                    if (parsed.ongkos_kirim !== undefined && parsed.ongkos_kirim !== null) {
+                        const okVal = Math.max(0, parseNumber(parsed.ongkos_kirim, 0));
+                        $('#ongkos_kirim').val(okVal);
+                    }
+                    if (typeof parsed.toko_asal === 'string' && parsed.toko_asal !== '') $('#toko_asal').val(parsed.toko_asal);
+                    if (typeof parsed.toko_tujuan === 'string' && parsed.toko_tujuan !== '') $('#toko_tujuan').val(parsed.toko_tujuan);
+                    if (typeof parsed.tanggal_pengiriman === 'string' && parsed.tanggal_pengiriman !== '') $('#tanggal_pengiriman').val(parsed.tanggal_pengiriman);
+                    if (typeof parsed.keterangan === 'string' && parsed.keterangan !== '') $('#keterangan').val(parsed.keterangan);
+                    if (parsed && typeof parsed === 'object') {
+                        if (parsed.metode_harga === 'harga_jual' || parsed.metode_harga === 'harga_modal') {
+                            $('input[name="metode_harga"][value="' + parsed.metode_harga + '"]').prop('checked', true);
+                            activeDeliveryPriceMethod = parsed.metode_harga;
+                        }
+                        if (parsed.ongkos_kirim !== undefined && parsed.ongkos_kirim !== null) {
+                            const okVal = Math.max(0, parseNumber(parsed.ongkos_kirim, 0));
+                            $('#ongkos_kirim').val(okVal);
+                        }
+                        if (typeof parsed.toko_asal === 'string' && parsed.toko_asal !== '') $('#toko_asal').val(parsed.toko_asal);
+                        if (typeof parsed.toko_tujuan === 'string' && parsed.toko_tujuan !== '') $('#toko_tujuan').val(parsed.toko_tujuan);
+                        if (typeof parsed.tanggal_pengiriman === 'string' && parsed.tanggal_pengiriman !== '') $('#tanggal_pengiriman').val(parsed.tanggal_pengiriman);
+                        if (typeof parsed.keterangan === 'string' && parsed.keterangan !== '') $('#keterangan').val(parsed.keterangan);
+                        if (Array.isArray(parsed.cart) && parsed.cart.length > 0) {
+                            deliveryCart = parsed.cart;
+                            window.deliveryCart = deliveryCart;
+                            renderDeliveryCart();
+                            if (Array.isArray(parsed.cart) && parsed.cart.length > 0) {
+                                deliveryCart = parsed.cart;
+                                window.deliveryCart = deliveryCart;
+                                renderDeliveryCart();
+                            } else {
+                                calculateDeliveryTotal();
+                            }
+                        } else {
+                            calculateDeliveryTotal();
+                        }
+                        updateDeliveryDraftBanner();
+                    } catch (e) {
+                    }
+                    updateDeliveryDraftBanner();
+                } catch (e) {
+                    console.warn('Gagal memulihkan draft pengiriman:', e);
+                    updateDeliveryDraftBanner();
+                }
             }
-        }
-        updateDeliveryDraftBanner();
-    } catch (e) {
-        console.warn('Gagal memulihkan draft pengiriman:', e);
-        updateDeliveryDraftBanner();
-    }
-}
 
             function clearDeliveryDraftStorage() {
                 try {
@@ -250,7 +296,6 @@ function loadDeliveryDraftStorage() {
                 }
 
                 deliveryCatalogState.isLoading = true;
-                deliveryCatalogState.error = '';
                 const reqSeq = ++deliveryCatalogState.seq;
                 deliverySearchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
@@ -265,25 +310,9 @@ function loadDeliveryDraftStorage() {
                     const fetchOpts = { cache: 'no-store' };
                     if (deliverySearchController) fetchOpts.signal = deliverySearchController.signal;
                     const res = await fetch('api/get_produk_list.php?' + params.toString(), fetchOpts);
-                    if (res.status === 401) {
-                        if (reqSeq === deliveryCatalogState.seq) deliveryCatalogState.error = 'Sesi login berakhir. Silakan login ulang.';
-                        return deliveryCatalogState.items;
-                    }
-                    let data = null;
-                    try {
-                        data = await res.json();
-                    } catch (parseErr) {
-                        if (reqSeq === deliveryCatalogState.seq) deliveryCatalogState.error = 'Respons server tidak valid (JSON error).';
-                        return deliveryCatalogState.items;
-                    }
-                    if (!res.ok || !data || data.success === false) {
-                        if (reqSeq === deliveryCatalogState.seq) {
-                            deliveryCatalogState.error = (data && data.error) ? String(data.error) : `Gagal memuat produk (HTTP ${res.status}).`;
-                        }
-                        return deliveryCatalogState.items;
-                    }
+                    const data = await res.json();
                     if (reqSeq !== deliveryCatalogState.seq) return deliveryCatalogState.items;
-                    if (Array.isArray(data.items)) {
+                    if (data && data.success && Array.isArray(data.items)) {
                         const seen = new Set(deliveryCatalogState.items.map(x => String(x.id)));
                         data.items.forEach(p => {
                             upsertDeliveryCatalogCache(p);
@@ -298,9 +327,6 @@ function loadDeliveryDraftStorage() {
                     }
                 } catch (err) {
                     if (err && err.name === 'AbortError') return deliveryCatalogState.items;
-                    if (reqSeq === deliveryCatalogState.seq) {
-                        deliveryCatalogState.error = 'Gagal terhubung ke server saat memuat daftar produk.';
-                    }
                 } finally {
                     if (reqSeq === deliveryCatalogState.seq) {
                         deliveryCatalogState.isLoading = false;
@@ -475,6 +501,9 @@ function loadDeliveryDraftStorage() {
             });
 
             const TOKO_HISTORY_STORAGE_KEY = 'pos_pengiriman_toko_history_' + getDeliveryDraftUserScope();
+            const TOKO_HISTORY_STORAGE_KEY = 'pos_pengiriman_toko_history_' + getDeliveryDraftUserScope();
+
+            const TOKO_HISTORY_STORAGE_KEY = 'pos_pengiriman_toko_history';
 
             function loadRememberedTokoList() {
                 if (typeof tokoList === 'undefined' || !Array.isArray(tokoList)) return [];
@@ -582,10 +611,6 @@ function loadDeliveryDraftStorage() {
                 function drawSuggestionsHtml() {
                     const matches = deliveryCatalogState.items || [];
                     if (matches.length === 0) {
-                        if (deliveryCatalogState.error) {
-                            $suggestions.html(`<div class="list-group-item text-danger py-2 small"><i class="fas fa-exclamation-circle me-1"></i>${$('<div>').text(deliveryCatalogState.error).html()}</div>`).show();
-                            return;
-                        }
                         const msg = deliveryCatalogState.isLoading
                             ? '<i class="fas fa-spinner fa-spin me-1"></i> Mencari produk...'
                             : 'Produk tidak ditemukan';
@@ -738,11 +763,15 @@ function loadDeliveryDraftStorage() {
                         $unitSelect.empty();
                         $unitSelect.data('produk-id', produkId);
 
-                        const unitList = Array.isArray(data.satuan_list) ? data.satuan_list : [];
-                        if (unitList.length === 0) {
-                            alert('Gagal memuat konfigurasi satuan produk dari server.');
-                            return;
-                        }
+                        const unitList = Array.isArray(data.satuan_list) && data.satuan_list.length > 0
+                            ? data.satuan_list
+                            : [{
+                                produk_satuan_id: null,
+                                satuan_id: null,
+                                nama_satuan: data.satuan || 'pcs',
+                                konversi: parseNumber(data.berat_kg, 1),
+                                is_default: true
+                            }];
 
                         unitList.forEach(function (unit) {
                             const konversi = parseNumber(unit.konversi, 1);
@@ -757,11 +786,15 @@ function loadDeliveryDraftStorage() {
                                 .attr('data-konversi', konversi);
                     .attr('data-konversi', konversi)
                             .attr('data-harga-jual', unitSell);
-                        const unitList = Array.isArray(data.satuan_list) ? data.satuan_list : [];
-                        if (unitList.length === 0) {
-                            alert('Gagal memuat konfigurasi satuan produk dari server.');
-                            return;
-                        }
+                        const unitList = Array.isArray(data.satuan_list) && data.satuan_list.length > 0
+                            ? data.satuan_list
+                            : [{
+                                produk_satuan_id: null,
+                                satuan_id: null,
+                                nama_satuan: data.satuan || 'pcs',
+                                konversi: parseNumber(data.berat_kg, 1),
+                                is_default: true
+                            }];
 
                         unitList.forEach(function (unit) {
                             const konversi = parseNumber(unit.konversi, 1);
@@ -1039,12 +1072,23 @@ function loadDeliveryDraftStorage() {
                         $('#mobileDeliveryBottomCount').text('0');
                         $('#mobileDeliveryChipCount').text('0');
                         $('#mobileDeliveryBottomTotal').text('Rp 0');
-                        $('#mobileDeliveryCartHeaderCount').text('0 Item');
-                        $('#mobileDeliverySubmitBtn').prop('disabled', true);
                         syncPengirimanItemsJson();
                         saveDeliveryDraftStorage();
                         return;
                     }
+                    $('#deliveryCartCount').text('0 item');
+                    $('#total_jumlah').val('0');
+                    $('#totalQtySummary').text('0');
+                    $('#totalCostSummary').text('Rp 0');
+                    $('#mobileDeliveryBottomCount').text('0');
+                    $('#mobileDeliveryChipCount').text('0');
+                    $('#mobileDeliveryBottomTotal').text('Rp 0');
+                    $('#mobileDeliveryCartHeaderCount').text('0 Item');
+                    $('#mobileDeliverySubmitBtn').prop('disabled', true);
+                    syncPengirimanItemsJson();
+                    saveDeliveryDraftStorage();
+                    return;
+                }
 
                 $('#deliveryCartCount').text(deliveryCart.length + ' item');
                 $('#mobileDeliveryCartHeaderCount').text(deliveryCart.length + ' Item');
@@ -1709,60 +1753,63 @@ function loadDeliveryDraftStorage() {
                 }, 250);
             });
 
+            let deliveryMobileSearchTimer = null;
+            $(document).on('input', '#mobileDeliveryCatalogSearch', function () {
+                const q = $(this).val().trim();
+                clearTimeout(deliveryMobileSearchTimer);
+                if (!q) {
+                    renderMobileDeliveryCatalog();
+                    return;
+                }
+                deliveryMobileSearchTimer = setTimeout(function () {
+                    fetchDeliveryCatalogPage({ reset: true, q: q });
+                }, 300);
+            });
+
             $(document).on('click', '#btnDeliveryLoadMoreMobile', function (e) {
                 e.preventDefault();
                 fetchDeliveryCatalogPage({ reset: false });
             });
 
-            function renderMobileDeliveryCatalog() {
-                const wrap = document.getElementById('mobileDeliveryCatalogWrap');
-                const grid = document.getElementById('mobileDeliveryCatalogGrid');
-                const countEl = document.getElementById('mobileDeliveryCatalogCount');
-                if (!grid) return;
+            if (!q) {
+                if (wrap) wrap.style.display = 'none';
+                if (countEl) countEl.textContent = '0';
+                grid.innerHTML = '';
+                return;
+            }
 
-                if (wrap) wrap.style.display = 'block';
+            if (wrap) wrap.style.display = 'block';
 
-                const items = deliveryCatalogState.items || [];
-                if (countEl) countEl.textContent = String(deliveryCatalogState.total || items.length);
+            if (items.length === 0) {
+                grid.innerHTML = deliveryCatalogState.isLoading
+                    ? '<div class="text-center text-muted small py-3"><i class="fas fa-spinner fa-spin me-1"></i> Memuat katalog produk...</div>'
+                    : '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
+                return;
+            }
 
-                if (items.length === 0) {
-                    if (deliveryCatalogState.error) {
-                        const escErr = $('<div>').text(deliveryCatalogState.error).html();
-                        grid.innerHTML = `<div class="alert alert-danger py-2 small mb-0">${escErr}</div>`;
-                        return;
-                    }
-                    grid.innerHTML = deliveryCatalogState.isLoading
-                        ? '<div class="text-center text-muted small py-3"><i class="fas fa-spinner fa-spin me-1"></i> Memuat katalog produk...</div>'
-                        : '<div class="text-center text-muted small py-3">Produk tidak ditemukan</div>';
-                    return;
-                }
+            const metode = getSelectedDeliveryPriceMethod();
+            const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+            let html = items.map(p => {
+                const stok = parseNumber(p.stok, 0);
+                const lowClass = stok <= 0 ? 'text-danger' : 'text-success';
+                const refPrice = metode === 'harga_jual' ? parseNumber(p.harga_jual, 0) : parseNumber(p.harga_modal, 0);
+                const code = p.kode_bar || p.kode || '';
+                return `
+            <button type="button" class="mobile-deliv-prod-card" data-id="${esc(p.id)}">
+                <div>
+                    <div class="fw-semibold text-dark text-truncate">${esc(p.nama)}</div>
+                    <div class="small text-muted">${code ? esc(code) + ' • ' : ''}<span class="${lowClass} fw-semibold">Stok: ${formatNumber(stok)}</span></div>
+                </div>
+                <div class="text-end flex-shrink-0">
+                    <div class="fw-bold text-success small">${refPrice > 0 ? 'Rp ' + formatCurrency(refPrice) : '-'}</div>
+                    <span class="badge bg-light text-secondary border mt-1"><i class="fas fa-plus me-1"></i>Pilih</span>
+                </div>
+            </button>
+        `;
+            }).join('');
 
-                const metode = getSelectedDeliveryPriceMethod();
-                const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
-                let html = items.map(p => {
-                    const stok = parseNumber(p.stok, 0);
-                    const lowClass = stok <= 0 ? 'text-danger' : 'text-success';
-                    const refPrice = metode === 'harga_jual' ? parseNumber(p.harga_jual, 0) : parseNumber(p.harga_modal, 0);
-                    const code = p.kode_bar || p.kode || '';
-                    return `
-                        <button type="button" class="mobile-deliv-prod-card" data-id="${esc(p.id)}">
-                            <div>
-                                <div class="fw-semibold text-dark text-truncate">${esc(p.nama)}</div>
-                                <div class="small text-muted">${code ? esc(code) + ' • ' : ''}<span class="${lowClass} fw-semibold">Stok: ${formatNumber(stok)}</span></div>
-                            </div>
-                            <div class="text-end flex-shrink-0">
-                                <div class="fw-bold text-success small">${refPrice > 0 ? 'Rp ' + formatCurrency(refPrice) : '-'}</div>
-                                <span class="badge bg-light text-secondary border mt-1"><i class="fas fa-plus me-1"></i>Pilih</span>
-                            </div>
-                        </button>
-                    `;
-                }).join('');
-
-                if (deliveryCatalogState.isLoading) {
-                    html += '<div class="text-center text-muted small py-2"><i class="fas fa-spinner fa-spin me-1"></i> Memuat...</div>';
-                } else if (deliveryCatalogState.hasMore) {
-                    html += `<button type="button" class="btn btn-sm btn-outline-success w-100 mt-1" id="btnDeliveryLoadMoreMobile">Muat lebih banyak (${items.length}/${deliveryCatalogState.total})</button>`;
-                }
-
-                grid.innerHTML = html;
+            if (deliveryCatalogState.isLoading) {
+                html += '<div class="text-center text-muted small py-2"><i class="fas fa-spinner fa-spin me-1"></i> Memuat...</div>';
+            } else if (deliveryCatalogState.hasMore) {
+                html += `<button type="button" class="btn btn-sm btn-outline-success w-100 mt-1" id="btnDeliveryLoadMoreMobile">Muat lebih banyak (${items.length}/${deliveryCatalogState.total})</button>`;
             }

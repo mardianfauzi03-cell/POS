@@ -975,9 +975,10 @@ $(function () {
         });
     });
 
-    // Mobile catalog bindings for PO Barang (sync desktop input; fetch di-debounce di bawah)
+    // Mobile catalog bindings for PO Barang (hanya 'input' agar blur tidak menghancurkan DOM pada ketukan pertama)
     $(document).on('input', '#mobilePoCatalogSearch', function () {
         $('#entryPoSearchInput').val($(this).val());
+        renderMobilePoCatalog();
     });
 
     $(document).on('click', '#mobilePoCatalogGrid .mobile-po-prod-card', function () {
