@@ -304,54 +304,20 @@ function get_app_setting($key, $default = '') {
             }
             #mobileDeliveryCartList .cart-fields-grid.cols-qty-price {
                 display: grid !important;
-                grid-template-columns: 1.2fr 1fr !important;
+                grid-template-columns: 1fr 1.25fr !important;
                 gap: 8px !important;
                 align-items: end !important;
             }
-            #mobileDeliveryCartList .pos-qty-stepper {
-                display: inline-flex !important;
-                flex-direction: row !important;
-                align-items: center !important;
-                width: 100% !important;
+            #mobileDeliveryCartList .cart-grid-field input.delivery-cart-qty-input {
                 height: 36px !important;
                 border: 1px solid #cbd5e1 !important;
                 border-radius: 8px !important;
-                overflow: hidden !important;
-                background: #ffffff !important;
-            }
-            #mobileDeliveryCartList .pos-qty-stepper .pos-qty-btn {
-                width: 28px !important;
-                height: 100% !important;
-                border: none !important;
-                background: #ecfdf5 !important;
-                color: #15803d !important;
-                font-weight: 700 !important;
-                font-size: 14px !important;
-                display: inline-flex !important;
-                align-items: center !important;
-                justify-content: center !important;
-                flex-shrink: 0 !important;
-                padding: 0 !important;
-                margin: 0 !important;
-                cursor: pointer !important;
-            }
-            #mobileDeliveryCartList .pos-qty-stepper .pos-qty-btn:active {
-                background: #d1fae5 !important;
-            }
-            #mobileDeliveryCartList .pos-qty-stepper input.delivery-cart-qty-input {
-                flex: 1 1 auto !important;
-                min-width: 44px !important;
-                width: 100% !important;
-                height: 100% !important;
-                border: none !important;
                 background: #ffffff !important;
                 text-align: center !important;
                 font-weight: 700 !important;
                 font-size: 14px !important;
-                padding: 0 4px !important;
-                margin: 0 !important;
-                box-shadow: none !important;
-                border-radius: 0 !important;
+                padding: 0 8px !important;
+                width: 100% !important;
             }
             #mobileDeliveryCartList .cart-grid-field input.delivery-cart-price-input {
                 height: 36px !important;

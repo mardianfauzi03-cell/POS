@@ -32,6 +32,67 @@ function formatQty(value) {
     return formatNumber(value);
 }
 
+function showDeliveryStockAlert(stokSatuan, unitName, requestedQty, rawStok) {
+    const plainMsg = `Stok tidak mencukupi! Tersedia ${formatNumber(stokSatuan)} ${unitName} (${formatNumber(rawStok)} satuan dasar), dimasukkan ${formatNumber(requestedQty)} ${unitName}.`;
+    const overlayId = 'deliveryStockAlertOverlay';
+    const existing = document.getElementById(overlayId);
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = overlayId;
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:1095;background:rgba(15,23,42,0.55);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    overlay.innerHTML = `
+        <div style="width:100%;max-width:360px;background:#ffffff;border-radius:16px;box-shadow:0 20px 40px rgba(15,23,42,0.25);overflow:hidden;border:1px solid #e2e8f0;">
+            <div style="padding:20px 20px 14px;text-align:center;">
+                <div style="width:52px;height:52px;margin:0 auto 12px;border-radius:50%;background:#fef2f2;color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:22px;">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+                <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:4px;">Stok Tidak Mencukupi</div>
+                <div style="font-size:13px;color:#64748b;">Jumlah kirim melebihi stok yang tersedia di toko asal.</div>
+                <div style="margin-top:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;text-align:left;font-size:13px;">
+                    <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <span style="color:#64748b;">Stok Tersedia</span>
+                        <strong style="color:#15803d;">${escapeHtml(formatNumber(stokSatuan))} ${escapeHtml(unitName)}</strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px;">
+                        <span style="color:#94a3b8;">Stok Dasar</span>
+                        <span style="color:#475569;">${escapeHtml(formatNumber(rawStok))} satuan dasar</span>
+                    </div>
+                    <div style="border-top:1px dashed #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;">
+                        <span style="color:#64748b;">Jumlah Dimasukkan</span>
+                        <strong style="color:#dc2626;">${escapeHtml(formatNumber(requestedQty))} ${escapeHtml(unitName)}</strong>
+                    </div>
+                </div>
+            </div>
+            <div style="padding:0 20px 18px;">
+                <button type="button" id="btnCloseDeliveryStockAlert" class="btn btn-success w-100 fw-bold" style="border-radius:10px;height:40px;">Mengerti</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    const closeAlert = () => {
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        document.removeEventListener('keydown', onEsc);
+    };
+    const onEsc = (ev) => {
+        if (ev.key === 'Escape') closeAlert();
+    };
+    document.addEventListener('keydown', onEsc);
+    overlay.addEventListener('click', (ev) => {
+        if (ev.target === overlay) closeAlert();
+    });
+    const okBtn = document.getElementById('btnCloseDeliveryStockAlert');
+    if (okBtn) {
+        okBtn.addEventListener('click', closeAlert);
+        setTimeout(() => okBtn.focus(), 30);
+    }
+    return plainMsg;
+}
+
 function escapeHtml(str) {
     return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c];
@@ -447,7 +508,22 @@ $(document).ready(function () {
         addEntryToCart();
     });
 
-    // Enter key shortcuts
+    // Enter key shortcuts & immediate stock validation on desktop qty input
+    $('#entryDeliveryQty').on('input', function () {
+        const $unitOpt = $('#entryDeliveryUnit option:selected');
+        if (!$unitOpt.length || !$unitOpt.val()) return;
+        const qty = parseNumber($(this).val(), 0);
+        if (qty <= 0) return;
+        const konversi = parseNumber($unitOpt.data('konversi'), 1);
+        const rawStok = parseNumber($('#entryDeliveryUnit').data('raw-stok'), 0);
+        if ((qty * konversi) > rawStok) {
+            const stokSatuan = konversi > 0 ? (rawStok / konversi) : rawStok;
+            showDeliveryStockAlert(stokSatuan, $unitOpt.val(), qty, rawStok);
+            const clamped = stokSatuan > 0 ? Number(stokSatuan.toFixed(3)) : 0;
+            $(this).val(clamped > 0 ? String(clamped) : '');
+        }
+    });
+
     $('#entryDeliverySearchInput, #entryDeliveryQty, #entryDeliveryPrice').on('keypress', function (e) {
         if (e.which === 13) {
             e.preventDefault();
@@ -958,7 +1034,7 @@ function addEntryToCart() {
     // Check stok tersedia
     const totalQtyNeeded = qty * konversi;
     if (totalQtyNeeded > rawStok) {
-        alert(`❌ Stok produk tidak mencukupi! Tersedia ${formatNumber(stokSatuan)} ${unitName} (${formatNumber(rawStok)} satuan dasar), tetapi akan dikirim ${formatNumber(qty)} ${unitName}.`);
+        showDeliveryStockAlert(stokSatuan, unitName, qty, rawStok);
         return;
     }
 
@@ -1120,14 +1196,10 @@ function renderDeliveryCart() {
                         </div>
                     </div>
                     <div class="cart-fields-grid cols-qty-price">
-                        <div class="cart-grid-field is-qty">
+                        <label class="cart-grid-field is-qty">
                             <span>Jumlah</span>
-                            <div class="pos-qty-stepper">
-                                <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, -1)" aria-label="Kurangi jumlah">&minus;</button>
-                                <input type="number" class="delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01" inputmode="decimal">
-                                <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, 1)" aria-label="Tambah jumlah">+</button>
-                            </div>
-                        </div>
+                            <input type="number" class="delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01" inputmode="decimal">
+                        </label>
                         <label class="cart-grid-field">
                             <span>Harga / ${esc(item.satuan)}</span>
                             <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_per_unit, 0))}" min="0" step="any">
@@ -1140,17 +1212,21 @@ function renderDeliveryCart() {
     });
 
     // Attach row events
-    $('.delivery-cart-qty-input').off('change').on('change', function () {
+    $('.delivery-cart-qty-input').off('input change').on('input change', function (e) {
         const idx = parseInt($(this).data('index'), 10);
-        const newQty = parseNumber($(this).val(), 0);
-        if (newQty > 0 && deliveryCart[idx]) {
-            if ((newQty * (deliveryCart[idx].konversi_satuan || 1)) > deliveryCart[idx].raw_stok) {
-                alert(`❌ Jumlah kirim melebihi stok tersedia (${formatNumber(deliveryCart[idx].stok_satuan)} ${deliveryCart[idx].satuan})!`);
-                $(this).val(deliveryCart[idx].jumlah);
-                return;
-            }
+        const rawVal = $(this).val();
+        if (rawVal === '' && e.type === 'input') return;
+        const newQty = parseNumber(rawVal, 0);
+        if (!deliveryCart[idx]) return;
+        const konv = deliveryCart[idx].konversi_satuan || 1;
+        if (newQty > 0 && (newQty * konv) > deliveryCart[idx].raw_stok) {
+            showDeliveryStockAlert(deliveryCart[idx].stok_satuan, deliveryCart[idx].satuan, newQty, deliveryCart[idx].raw_stok);
+            $(this).val(deliveryCart[idx].jumlah);
+            return;
+        }
+        if (e.type === 'change' && newQty > 0) {
             deliveryCart[idx].jumlah = newQty;
-            deliveryCart[idx].jumlah_konversi = newQty * (deliveryCart[idx].konversi_satuan || 1);
+            deliveryCart[idx].jumlah_konversi = newQty * konv;
             deliveryCart[idx].subtotal = newQty * deliveryCart[idx].harga_per_unit;
             renderDeliveryCart();
         }
@@ -1656,6 +1732,24 @@ $(document).on('click', '#mobileDeliveryUnitList .mobile-deliv-unit-card', funct
 });
 
 $(document).on('input', '#mobileDeliveryUnitQty, #mobileDeliveryUnitPrice', function () {
+    if (this.id === 'mobileDeliveryUnitQty' && activeMobileDeliveryModalState) {
+        const state = activeMobileDeliveryModalState;
+        const u = state.units[state.selectedIndex];
+        if (u) {
+            const qty = parseNumber($(this).val(), 0);
+            const konv = parseNumber(u.konversi, 1);
+            const stokSat = konv > 0 ? (state.rawStok / konv) : state.rawStok;
+            const $errBox = $('#mobileDeliveryUnitErrorBox');
+            if (qty > 0 && (qty * konv) > state.rawStok) {
+                const msg = showDeliveryStockAlert(stokSat, u.nama_satuan, qty, state.rawStok);
+                $errBox.text(msg).show();
+                const clamped = stokSat > 0 ? Number(stokSat.toFixed(3)) : 0;
+                $(this).val(clamped > 0 ? String(clamped) : '0');
+            } else {
+                $errBox.hide().text('');
+            }
+        }
+    }
     updateMobileDeliveryModalSubtotal();
 });
 
@@ -1684,7 +1778,8 @@ $(document).on('click', '#btnConfirmMobileDeliveryUnit', function () {
     const jumlahKonversi = qty * konv;
 
     if (jumlahKonversi > state.rawStok) {
-        $errBox.text(`Jumlah kirim melebihi stok tersedia (${formatQty(stokSat)} ${u.nama_satuan}).`).show();
+        const msg = showDeliveryStockAlert(stokSat, u.nama_satuan, qty, state.rawStok);
+        $errBox.text(msg).show();
         return;
     }
 
