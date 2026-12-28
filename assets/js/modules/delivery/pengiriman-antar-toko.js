@@ -1872,11 +1872,13 @@ function renderMobileDeliveryCatalog() {
         const codeText = String(p.kode_bar || p.kode || '').trim();
         return `
             <button type="button" class="pos-txn-prod-card ${isSel ? 'is-selected' : ''}" data-id="${esc(p.id)}">
-                <div class="pos-txn-prod-name">${esc(p.nama)}</div>
-                ${codeText ? `<div class="small text-muted" style="font-size:11px;">${esc(codeText)}</div>` : ''}
-                <div class="pos-txn-prod-meta">
-                    <span class="pos-txn-prod-price">${dispPrice > 0 ? 'Rp ' + formatCurrency(dispPrice) : priceLabel}</span>
-                    <span class="pos-txn-prod-stock ${lowClass}">Stok ${formatQty(stok)}</span>
+                <div class="pos-txn-prod-row">
+                    <div class="pos-txn-prod-name">${esc(p.nama)}</div>
+                    <span class="pos-txn-prod-price flex-shrink-0">${dispPrice > 0 ? 'Rp ' + formatCurrency(dispPrice) : priceLabel}</span>
+                </div>
+                <div class="pos-txn-prod-row" style="align-items:center;">
+                    <span class="small text-muted text-truncate" style="font-size:11px;">${esc(codeText || '-')}</span>
+                    <span class="pos-txn-prod-stock ${lowClass} flex-shrink-0">Stok ${formatQty(stok)}</span>
                 </div>
             </button>
         `;

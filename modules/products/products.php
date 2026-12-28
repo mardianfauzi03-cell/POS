@@ -226,7 +226,14 @@ if (!function_exists('getProductInitials')) {
                                     <tr id="row-<?php echo $id; ?>">
                                         <td><?php echo htmlspecialchars($row["kode"]); ?></td>
                                         <td><?php echo htmlspecialchars($row["kode_bar"] ?? '-'); ?></td>
-                                        <td><?php echo htmlspecialchars($row["nama"]); ?></td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <?php if (!empty($row['foto'])): ?>
+                                                    <img src="../../<?php echo htmlspecialchars($row['foto']); ?>" alt="Foto" style="width:34px; height:34px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; flex-shrink:0;">
+                                                <?php endif; ?>
+                                                <span><?php echo htmlspecialchars($row["nama"]); ?></span>
+                                            </div>
+                                        </td>
                                         <td><?php echo htmlspecialchars($row["kategori_nama"] ?? '-'); ?></td>
                                     <td><?php echo htmlspecialchars($row["satuan_default"] ?? '-'); ?></td>
                                     <td>Rp <?php echo number_format($row["harga_beli"], 0, ',', '.'); ?></td>
@@ -556,13 +563,13 @@ if (!function_exists('getProductInitials')) {
             <div class="row g-2 mt-1">
                 <div class="col-md-4">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Beli <span class="text-danger">*</span></label>
-                    <input type="number" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambah" placeholder="0" step="0.01" required oninput="updateTambahProductTaxPreview()">
+                    <input type="number" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambah" placeholder="0" step="any" required oninput="updateTambahProductTaxPreview()">
                     <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Jual <span class="text-danger">*</span></label>
                     <div class="input-group input-group-sm">
-                        <input type="number" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambah" placeholder="0" step="0.01" required>
+                        <input type="number" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambah" placeholder="0" step="any" required>
                         <button type="button" class="btn btn-outline-success" onclick="applyTambahDefaultSellFromTax()" title="Gunakan Modal + Pajak">Modal+Pjk</button>
                     </div>
                     <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
@@ -743,7 +750,7 @@ if (!function_exists('getProductInitials')) {
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-success" onclick="return prepareFormSubmit()"><i class="fas fa-save"></i> Simpan Produk</button>
+                        <button type="submit" class="btn btn-success" onclick="return (typeof prepareFormSubmit === 'function' ? prepareFormSubmit() : true)"><i class="fas fa-save"></i> Simpan Produk</button>
           </div>
           </form>
         </div>

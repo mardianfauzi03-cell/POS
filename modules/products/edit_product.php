@@ -203,14 +203,14 @@ foreach ($satuan_list as $row_ps) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Harga Beli <span class="text-danger">*</span></label>
-                            <input type="number" step="0.01" class="form-control form-control-sm" id="hargaBeliEdit" name="harga_beli" value="<?php echo rtrim(rtrim(number_format(((float)($product['harga_modal_sebelum_pajak'] ?? 0) > 0 && (($product['pajak_pembelian_mode'] ?? 'inherit') !== 'exempt') ? (float)$product['harga_modal_sebelum_pajak'] : (float)$product['harga_beli']), 2, '.', ''), '0'), '.'); ?>" required onchange="updatePricePerKgDisplayEdit(); updateProductTaxPreviewEdit();">
+                            <input type="number" step="any" class="form-control form-control-sm" id="hargaBeliEdit" name="harga_beli" value="<?php echo rtrim(rtrim(number_format(((float)($product['harga_modal_sebelum_pajak'] ?? 0) > 0 && (($product['pajak_pembelian_mode'] ?? 'inherit') !== 'exempt') ? (float)$product['harga_modal_sebelum_pajak'] : (float)$product['harga_beli']), 2, '.', ''), '0'), '.'); ?>" required onchange="updatePricePerKgDisplayEdit(); updateProductTaxPreviewEdit();">
                             <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg (sesuai status pajak modal)</small>
                             <small id="hargaPerKgInfoEdit" class="text-info d-block mt-1" style="font-style: italic; display: none;"></small>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Harga Jual <span class="text-danger">*</span></label>
                             <div class="input-group input-group-sm">
-                                <input type="number" step="0.01" class="form-control form-control-sm" id="hargaJualEdit" name="harga_jual" value="<?php echo rtrim(rtrim(number_format($product['harga_jual'], 2, '.', ''), '0'), '.'); ?>" required>
+                                <input type="number" step="any" class="form-control form-control-sm" id="hargaJualEdit" name="harga_jual" value="<?php echo rtrim(rtrim(number_format($product['harga_jual'], 2, '.', ''), '0'), '.'); ?>" required>
                                 <button type="button" class="btn btn-outline-success" id="btnApplyDefaultSellEdit" onclick="applyDefaultSellFromTaxEdit()" title="Gunakan Modal + Pajak sebagai Harga Jual">Modal+Pjk</button>
                             </div>
                             <small class="text-muted" style="font-size: 0.75rem;">per pcs/kg (dapat diedit bebas)</small>
@@ -468,8 +468,20 @@ foreach ($satuan_list as $row_ps) {
 
                         <div class="col-12 d-flex justify-content-end gap-2 mt-2">
                             <a href="products.php" class="btn btn-secondary btn-sm fw-semibold"><i class="fas fa-arrow-left me-1"></i> Kembali</a>
-                            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i> Simpan Produk</button>
+                            <button type="submit" class="btn btn-primary btn-sm" id="btnSimpanEditProduk"><i class="fas fa-save me-1"></i> Simpan Produk</button>
                         </div>
+                        <script>
+                        (function() {
+                            const editForm = document.querySelector('form[action="update_product.php"]');
+                            const editBtn = document.getElementById('btnSimpanEditProduk');
+                            if (editForm && editBtn) {
+                                editForm.addEventListener('submit', function() {
+                                    editBtn.disabled = true;
+                                    editBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyimpan...';
+                                });
+                            }
+                        })();
+                        </script>
                     </form>
                 </div>
             </div>

@@ -375,6 +375,22 @@ function get_app_setting($key, $default = '') {
                 gap: 8px;
                 max-height: none;
             }
+            #mobileDeliveryCatalogGrid .pos-txn-prod-card {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 4px !important;
+                width: 100% !important;
+                text-align: left !important;
+                padding: 10px 12px !important;
+            }
+            #mobileDeliveryCatalogGrid .pos-txn-prod-row {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: 8px;
+                width: 100%;
+            }
             .mobile-deliv-prod-card {
                 display: flex;
                 justify-content: space-between;
