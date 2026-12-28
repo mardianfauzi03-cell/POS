@@ -32,6 +32,12 @@ function formatQty(value) {
     return formatNumber(value);
 }
 
+function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c];
+    });
+}
+
 const DELIVERY_DRAFT_STORAGE_KEY = 'pos_draft_pengiriman_' + getDeliveryDraftUserScope();
 
 function updateDeliveryDraftBanner() {
