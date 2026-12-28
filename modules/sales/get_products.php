@@ -339,7 +339,7 @@ if ($mode === 'search') {
         $bundleComps = [];
         if (!empty($bundleIds)) {
             $inB = implode(',', $bundleIds);
-            $bcRes = @$conn->query("SELECT bc.*, cp.stok AS component_stok FROM bundle_components bc JOIN produk cp ON cp.id = bc.component_product_id AND cp.tenant_id = bc.tenant_id AND cp.store_id = bc.store_id WHERE bc.bundle_product_id IN ({$inB}) AND bc.tenant_id = {$tenantId} AND bc.store_id = {$storeId}");
+            $bcRes = @$conn->query("SELECT bc.*, cp.stok AS component_stok, COALESCE(cp.is_active, 1) AS component_is_active, COALESCE(cp.is_bundle, 0) AS component_is_bundle FROM bundle_components bc JOIN produk cp ON cp.id = bc.component_product_id AND cp.tenant_id = bc.tenant_id AND cp.store_id = bc.store_id WHERE bc.bundle_product_id IN ({$inB}) AND bc.tenant_id = {$tenantId} AND bc.store_id = {$storeId}");
             if ($bcRes) {
                 while ($bc = $bcRes->fetch_assoc()) {
                     $bid = (int)$bc['bundle_product_id'];
