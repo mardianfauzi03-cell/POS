@@ -981,7 +981,7 @@ if (!function_exists('buildEscPosReceiptBinary')) {
         $single .= $sep;
 
         foreach ($receiptData['items'] as $it) {
-            $title = $it['is_bundle'] ? ('[PAKET] ' . $it['nama_produk']) : $it['nama_produk'];
+            $title = $it['nama_produk'];
             $single .= $boldOn . wordwrap(escposNormalizeIndonesianText($title), $cols, "\n", true) . "\n" . $boldOff;
             $left = $it['qty'] . ' ' . escposNormalizeIndonesianText($it['satuan']) . ' x ' . number_format($it['harga_jual'], 0, ',', '.');
             $right = 'Rp ' . number_format($it['subtotal'], 0, ',', '.');

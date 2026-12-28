@@ -479,11 +479,8 @@ if (isset($_GET['get_receipt'])) {
                     <div class="receipt-item-block" style="margin-bottom: 1.2mm;">
                         <div class="item-name receipt-item-name" style="font-family: <?php echo $productFF; ?>; font-weight: <?php echo $productFW; ?>; font-size: <?php echo $productFS; ?>px; margin-bottom: 0.5mm; word-break: break-word;"><?php 
                             echo htmlspecialchars($item['name']);
-                            if (!empty($item['satuan'])) {
+                            if (empty($item['is_bundle']) && !empty($item['satuan'])) {
                                 echo ' (' . htmlspecialchars($item['satuan']) . ')';
-                            }
-                            if (!empty($item['is_bundle'])) {
-                                echo ' [PAKET]';
                             }
                         ?></div>
                         <?php if (!empty($item['is_bundle']) && !empty($item['bundle_components'])): ?>
