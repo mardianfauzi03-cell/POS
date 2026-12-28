@@ -16,6 +16,8 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../helpers/feature_migration_helper.php';
 require_once __DIR__ . '/../helpers/layout_helper.php';
 require_once __DIR__ . '/../helpers/android_printer_helper.php';
+require_once __DIR__ . '/../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../helpers/csrf_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 
@@ -207,6 +209,10 @@ if (in_array($action, $sessionOnlyActions, true)) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             ap_send(['success' => false, 'error' => 'Method not allowed'], 405);
         }
+        verifyCsrfOrDie(true);
+        if (!hasSettingsPermission($conn, 'settings_printer_connect')) {
+            ap_send(['success' => false, 'error' => 'Forbidden: Anda tidak memiliki izin menghubungkan perangkat HP Android.'], 403);
+        }
         if (!androidPrinterCheckRateLimit($conn, 'pairing_created', 20, 300)) {
             ap_send(['success' => false, 'error' => 'Terlalu sering membuat kode pairing. Tunggu sebentar.'], 429);
         }
@@ -264,6 +270,9 @@ if (in_array($action, $sessionOnlyActions, true)) {
     }
 
     if ($action === 'pairing_status') {
+        if (!hasSettingsPermission($conn, 'settings_printer_connect') && !hasSettingsPermission($conn, 'settings_printer_view')) {
+            ap_send(['success' => false, 'error' => 'Forbidden: Anda tidak memiliki izin melihat status pairing.'], 403);
+        }
         $pairingId = (int)($_REQUEST['pairing_id'] ?? ($rawInput['pairing_id'] ?? 0));
         if ($pairingId <= 0) {
             ap_send(['success' => false, 'error' => 'pairing_id wajib diisi'], 400);
@@ -284,6 +293,9 @@ if (in_array($action, $sessionOnlyActions, true)) {
     }
 
     if ($action === 'list_devices') {
+        if (!hasSettingsPermission($conn, 'settings_printer_view') && !hasSettingsPermission($conn, 'settings_printer_connect') && !hasSettingsPermission($conn, 'settings_printer_test') && !hasSettingsPermission($conn, 'settings_printer_config')) {
+            ap_send(['success' => false, 'error' => 'Forbidden: Anda tidak memiliki izin melihat daftar perangkat printer Android.'], 403);
+        }
         ap_expireStaleLeases($conn, $sessionTenantId, $sessionStoreId, null);
         $terminalKey = androidPrinterSanitizeTerminalKey($_REQUEST['terminal_key'] ?? ($rawInput['terminal_key'] ?? ''));
         $requestedUid = androidPrinterSanitizeDeviceUid($_REQUEST['device_uid'] ?? ($rawInput['device_uid'] ?? ''));
@@ -316,6 +328,10 @@ if (in_array($action, $sessionOnlyActions, true)) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             ap_send(['success' => false, 'error' => 'Method not allowed'], 405);
         }
+        verifyCsrfOrDie(true);
+        if (!hasSettingsPermission($conn, 'settings_printer_connect')) {
+            ap_send(['success' => false, 'error' => 'Forbidden: Anda tidak memiliki izin memilih atau mengikat perangkat Android.'], 403);
+        }
         $deviceUid = androidPrinterSanitizeDeviceUid($rawInput['device_uid'] ?? '');
         $terminalKey = androidPrinterSanitizeTerminalKey($rawInput['terminal_key'] ?? '');
         if ($deviceUid === '' || $terminalKey === '') {
@@ -345,6 +361,10 @@ if (in_array($action, $sessionOnlyActions, true)) {
     if ($action === 'disconnect_device') {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             ap_send(['success' => false, 'error' => 'Method not allowed'], 405);
+        }
+        verifyCsrfOrDie(true);
+        if (!hasSettingsPermission($conn, 'settings_printer_disconnect')) {
+            ap_send(['success' => false, 'error' => 'Forbidden: Anda tidak memiliki izin memutuskan koneksi perangkat Android.'], 403);
         }
         $deviceUid = androidPrinterSanitizeDeviceUid($rawInput['device_uid'] ?? '');
         if ($deviceUid === '') {

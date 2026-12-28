@@ -16,10 +16,12 @@ enforceMenuAccess($conn, 'settings');
 require_once dirname(__DIR__, 2) . '/config/printers/transaction_layout.php';
 require_once dirname(__DIR__, 2) . '/helpers/printer_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/feature_migration_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfOrDie(false);
     $tenantId = requireValidTenantContext(false);
     $storeId = (int)getCurrentStoreId();
     if ($storeId <= 0) {
@@ -56,6 +58,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // BAGIAN: Handle Pengaturan Pajak (Pembelian/Modal & Penjualan) & Kebijakan Stok
     if (isset($_POST['save_tax_settings'])) {
+        if (!hasSettingsPermission($conn, 'settings_view')) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Anda tidak memiliki izin mengubah pengaturan pajak & stok.'];
+            header('Location: ../../modules/settings/settings.php');
+            exit;
+        }
         $pajak_pembelian_aktif = isset($_POST['pajak_pembelian_aktif']) ? 1 : 0;
         $pajak_pembelian_persen = max(0, min(100, (float)($_POST['pajak_pembelian_persen'] ?? 0)));
         $pajak_pembelian_inklusif = ((int)($_POST['pajak_pembelian_inklusif'] ?? 0) === 1) ? 1 : 0;
@@ -169,6 +176,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                          isset($_POST['qty_font_size']) || isset($_POST['qty_font_weight']) || isset($_POST['qty_font_family']);
     
     if ($is_printer_layout && !isset($_POST['nama_toko'])) {
+        if (!hasSettingsPermission($conn, 'settings_printer_layout')) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Anda tidak memiliki izin mengubah layout printer.'];
+            header('Location: ../../modules/settings/settings.php?tab=aplikasi');
+            exit;
+        }
         // Ensure migration columns exist
         require_once dirname(__DIR__, 2) . '/app/root-php/migrate_add_printer_layout.php';
         
@@ -299,6 +311,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $is_toko_settings = isset($_POST['nama_toko']);
     
     if ($is_printer_only && !$is_toko_settings) {
+        if (!hasSettingsPermission($conn, 'settings_printer_config')) {
+            $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Anda tidak memiliki izin mengubah konfigurasi printer.'];
+            header('Location: ../../modules/settings/settings.php?tab=aplikasi');
+            exit;
+        }
         // Proses pengaturan printer saja (field baru)
         $printer_struk_type = isset($_POST['printer_struk_type']) && $_POST['printer_struk_type'] === 'large' ? 'large' : 'small';
         $printer_pembelian_type = isset($_POST['printer_pembelian_type']) && $_POST['printer_pembelian_type'] === 'large' ? 'large' : 'small';
@@ -445,6 +462,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     // Proses pengaturan toko
+    if (!hasSettingsPermission($conn, 'settings_store_edit')) {
+        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Anda tidak memiliki izin mengubah informasi toko.'];
+        header('Location: ../../modules/settings/settings.php?tab=aplikasi');
+        exit;
+    }
     $nama_toko = trim($_POST['nama_toko'] ?? '');
     $alamat_toko = trim($_POST['alamat_toko'] ?? '');
     $no_tlp_toko = trim($_POST['no_tlp_toko'] ?? '');

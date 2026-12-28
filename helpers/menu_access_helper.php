@@ -111,7 +111,59 @@ function getMenuAccessDefinitions() {
             'roles' => ['admin']
         ],
         'settings' => [
-            'label' => 'Pengaturan',
+            'label' => 'Pengaturan (Akses Halaman Pengaturan)',
+            'roles' => ['admin']
+        ],
+        'settings_view' => [
+            'label' => 'Pengaturan - Lihat Pengaturan Umum',
+            'roles' => ['admin']
+        ],
+        'settings_store_view' => [
+            'label' => 'Pengaturan - Lihat Informasi Toko',
+            'roles' => ['admin']
+        ],
+        'settings_store_edit' => [
+            'label' => 'Pengaturan - Ubah Informasi Toko',
+            'roles' => ['admin']
+        ],
+        'settings_printer_view' => [
+            'label' => 'Printer - Lihat Pengaturan Printer',
+            'roles' => ['admin']
+        ],
+        'settings_printer_connect' => [
+            'label' => 'Printer - Hubungkan & Pilih HP Android',
+            'roles' => ['admin']
+        ],
+        'settings_printer_config' => [
+            'label' => 'Printer - Ubah Konfigurasi Printer',
+            'roles' => ['admin']
+        ],
+        'settings_printer_test' => [
+            'label' => 'Printer - Tes Koneksi & Cetak Struk Uji',
+            'roles' => ['admin']
+        ],
+        'settings_printer_disconnect' => [
+            'label' => 'Printer - Putuskan Koneksi Printer',
+            'roles' => ['admin']
+        ],
+        'settings_printer_layout' => [
+            'label' => 'Printer - Ubah Layout Printer',
+            'roles' => ['admin']
+        ],
+        'settings_backup_view' => [
+            'label' => 'Backup - Lihat Backup & Restore',
+            'roles' => ['admin']
+        ],
+        'settings_backup_export' => [
+            'label' => 'Backup - Download Backup',
+            'roles' => ['admin']
+        ],
+        'settings_backup_restore' => [
+            'label' => 'Backup - Restore Backup',
+            'roles' => ['admin']
+        ],
+        'settings_user_management' => [
+            'label' => 'Pengaturan - Atur Hak Akses Pengguna',
             'roles' => ['admin']
         ],
         'expenses' => [
@@ -361,8 +413,85 @@ function enforceMenuAccess($conn, $menuKey) {
     ensureUserMenuAccessTable($conn);
     $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
 
+    if ($menuKey === 'settings') {
+        $hasAnySettings = canUserAccessMenu($allowedMap, 'settings', $role);
+        if (!$hasAnySettings) {
+            foreach (['settings_view', 'settings_store_view', 'settings_store_edit', 'settings_printer_view', 'settings_printer_connect', 'settings_printer_config', 'settings_printer_test', 'settings_printer_disconnect', 'settings_printer_layout', 'settings_backup_view', 'settings_backup_export', 'settings_backup_restore', 'settings_user_management'] as $sk) {
+                if (!empty($allowedMap[$sk])) {
+                    $hasAnySettings = true;
+                    break;
+                }
+            }
+        }
+        if (!$hasAnySettings) {
+            denyMenuAccess($menuKey);
+        }
+        return;
+    }
+
     if (!canUserAccessMenu($allowedMap, $menuKey, $role)) {
         denyMenuAccess($menuKey);
+    }
+}
+
+if (!function_exists('hasSettingsPermission')) {
+    function hasSettingsPermission($conn, string $permKey): bool {
+        if (!isset($_SESSION['loggedin'])) {
+            return false;
+        }
+        if (file_exists(__DIR__ . '/feature_gate_helper.php')) {
+            require_once __DIR__ . '/feature_gate_helper.php';
+            if (function_exists('hasTenantFeature') && !hasTenantFeature($conn, 'settings')) {
+                return false;
+            }
+        }
+        $role = strtolower((string)($_SESSION['role'] ?? ''));
+        if ($role === 'admin') {
+            return true;
+        }
+        $roleId = isset($_SESSION['role_id']) ? (int)$_SESSION['role_id'] : 0;
+        if ($roleId > 0) {
+            if (!function_exists('getCurrentTenantId')) {
+                @require_once __DIR__ . '/tenant_helper.php';
+            }
+            $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+            $stmtAdmin = ($tid > 0)
+                ? @$conn->prepare("SELECT is_system_admin FROM roles WHERE id = ? AND tenant_id = ? LIMIT 1")
+                : null;
+            if ($stmtAdmin) {
+                $stmtAdmin->bind_param('ii', $roleId, $tid);
+                $stmtAdmin->execute();
+                $rowAdmin = $stmtAdmin->get_result()->fetch_assoc();
+                $stmtAdmin->close();
+                if ($rowAdmin && (int)$rowAdmin['is_system_admin'] === 1) {
+                    return true;
+                }
+            }
+        }
+        $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+        if ($userId <= 0) {
+            return false;
+        }
+        ensureUserMenuAccessTable($conn);
+        $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+        return !empty($allowedMap[$permKey]);
+    }
+}
+
+if (!function_exists('canAccessAnyAppSettingsTab')) {
+    function canAccessAnyAppSettingsTab($conn): bool {
+        foreach ([
+            'settings_view', 'settings_store_view', 'settings_store_edit',
+            'settings_printer_view', 'settings_printer_connect', 'settings_printer_config',
+            'settings_printer_test', 'settings_printer_disconnect', 'settings_printer_layout',
+            'settings_backup_view', 'settings_backup_export', 'settings_backup_restore',
+            'settings_user_management'
+        ] as $pk) {
+            if (hasSettingsPermission($conn, $pk)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
 

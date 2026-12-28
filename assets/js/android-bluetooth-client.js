@@ -10,8 +10,29 @@
 (function(global) {
     'use strict';
 
-    const STORAGE_TERMINAL_KEY = 'pos_android_terminal_key_v1';
-    const STORAGE_DEVICE_UID = 'pos_android_bt_device_uid_v1';
+    function getTenantStoreScopeKey() {
+        const tid = (typeof global.POS_CURRENT_TENANT_ID !== 'undefined' && Number(global.POS_CURRENT_TENANT_ID) > 0)
+            ? String(Number(global.POS_CURRENT_TENANT_ID))
+            : '0';
+        const sid = (typeof global.POS_CURRENT_STORE_ID !== 'undefined' && Number(global.POS_CURRENT_STORE_ID) > 0)
+            ? String(Number(global.POS_CURRENT_STORE_ID))
+            : '0';
+        return 't_' + tid + '_s_' + sid;
+    }
+
+    function getCsrfToken() {
+        if (global.CSRF_TOKEN) return String(global.CSRF_TOKEN);
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? String(meta.getAttribute('content') || '') : '';
+    }
+
+    function getTerminalStorageKey() {
+        return 'pos_android_terminal_key_v2_' + getTenantStoreScopeKey();
+    }
+
+    function getDeviceStorageKey() {
+        return 'pos_android_bt_device_uid_v2_' + getTenantStoreScopeKey();
+    }
 
     function getBaseUrl() {
         if (global.PrintServiceClient && typeof global.PrintServiceClient.getBaseUrl === 'function') {
@@ -39,13 +60,14 @@
 
     function getTerminalKey() {
         try {
-            let key = global.localStorage.getItem(STORAGE_TERMINAL_KEY);
+            const storageKey = getTerminalStorageKey();
+            let key = global.localStorage.getItem(storageKey);
             if (!key) {
                 const rand = (global.crypto && global.crypto.getRandomValues)
                     ? Array.from(global.crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('')
                     : (Date.now().toString(16) + Math.random().toString(16).slice(2, 10));
                 key = 'term_' + rand;
-                global.localStorage.setItem(STORAGE_TERMINAL_KEY, key);
+                global.localStorage.setItem(storageKey, key);
             }
             return key;
         } catch (e) {
@@ -55,7 +77,7 @@
 
     function getSelectedDeviceUid() {
         try {
-            return global.localStorage.getItem(STORAGE_DEVICE_UID) || '';
+            return global.localStorage.getItem(getDeviceStorageKey()) || '';
         } catch (e) {
             return '';
         }
@@ -63,10 +85,11 @@
 
     function setSelectedDeviceUid(deviceUid) {
         try {
+            const storageKey = getDeviceStorageKey();
             if (deviceUid) {
-                global.localStorage.setItem(STORAGE_DEVICE_UID, String(deviceUid));
+                global.localStorage.setItem(storageKey, String(deviceUid));
             } else {
-                global.localStorage.removeItem(STORAGE_DEVICE_UID);
+                global.localStorage.removeItem(storageKey);
             }
         } catch (e) {}
     }
@@ -467,35 +490,32 @@
         if (btnDisconnect) btnDisconnect.disabled = !hasActive;
 
         if (!activeDev) {
-            infoEl.innerHTML = '<div class="alert alert-light border mb-0 py-2 px-3 small">' +
-                '<i class="fas fa-mobile-alt text-primary me-1"></i> ' +
-                (data && data.resolve_error ? escapeHtml(data.resolve_error) : 'Belum ada perangkat Android Bluetooth terhubung pada browser ini. Klik <strong>Hubungkan Android</strong> lalu scan QR atau masukkan kode pairing di aplikasi Android.') +
+            infoEl.innerHTML = '<div class="alert alert-warning border mb-0 py-2 px-3 small">' +
+                '<i class="fas fa-bluetooth-b text-primary me-1"></i> ' +
+                (data && data.resolve_error ? escapeHtml(data.resolve_error) : 'Printer Android belum ditemukan atau belum dipasangkan pada toko aktif. Silakan periksa koneksi Bluetooth dan aplikasi pendamping, lalu klik <strong>Hubungkan Android</strong>.') +
                 '</div>';
             return;
         }
 
         const appStatusBadge = activeDev.is_online
-            ? '<span class="badge bg-success">Aktif' + (activeDev.app_version ? ' (v' + escapeHtml(activeDev.app_version) + ')' : '') + '</span>'
-            : '<span class="badge bg-secondary">Tidak Aktif / Menunggu</span>';
+            ? '<span class="badge bg-success">Online' + (activeDev.app_version ? ' (v' + escapeHtml(activeDev.app_version) + ')' : '') + '</span>'
+            : '<span class="badge bg-secondary">Offline / Menunggu Layanan HP</span>';
         const pairingBadge = activeDev.pairing_status === 'paired'
-            ? '<span class="badge bg-primary">Terpasang (Paired)</span>'
+            ? '<span class="badge bg-primary">Terpasang ke Toko Aktif</span>'
             : '<span class="badge bg-warning text-dark">' + escapeHtml(activeDev.pairing_status) + '</span>';
         const protoLabel = activeDev.printer_protocol === 'ble' ? 'BLE GATT' : 'Classic SPP (RFCOMM)';
+        const storeLabel = (global.POS_CURRENT_STORE_NAME || '').trim() || ('Toko #' + (global.POS_CURRENT_STORE_ID || '-'));
 
         infoEl.innerHTML = '<div class="row g-2 small">' +
-            '<div class="col-md-4"><div class="p-2 rounded border bg-white h-100">' +
-                '<div class="text-muted" style="font-size:11px;">Status Aplikasi Android</div>' +
-                '<div class="mt-1">' + appStatusBadge + '</div>' +
-                '<div class="text-muted mt-1" style="font-size:11px;">Aktif terakhir: ' + escapeHtml(activeDev.last_seen_at || '-') + '</div>' +
+            '<div class="col-md-6"><div class="p-2 rounded border bg-white h-100">' +
+                '<div class="fw-bold text-dark mb-1"><i class="fas fa-server text-primary me-1"></i> Status Server POS</div>' +
+                '<div class="d-flex flex-wrap gap-1 align-items-center mb-1">' + pairingBadge + ' ' + appStatusBadge + '</div>' +
+                '<div class="text-muted" style="font-size:11px;">Perangkat HP: <strong>' + escapeHtml(activeDev.device_name || '-') + '</strong>' + (activeDev.device_model ? ' (' + escapeHtml(activeDev.device_model) + ')' : '') + '</div>' +
+                '<div class="text-muted" style="font-size:11px;">Toko Terikat: <strong>' + escapeHtml(storeLabel) + '</strong> • Aktif terakhir: ' + escapeHtml(activeDev.last_seen_at || '-') + '</div>' +
             '</div></div>' +
-            '<div class="col-md-4"><div class="p-2 rounded border bg-white h-100">' +
-                '<div class="text-muted" style="font-size:11px;">Nama HP &amp; Status Pairing</div>' +
-                '<div class="fw-bold text-dark">' + escapeHtml(activeDev.device_name || '-') + (activeDev.device_model ? ' <span class="text-muted fw-normal">(' + escapeHtml(activeDev.device_model) + ')</span>' : '') + '</div>' +
-                '<div class="mt-1">' + pairingBadge + '</div>' +
-            '</div></div>' +
-            '<div class="col-md-4"><div class="p-2 rounded border bg-white h-100">' +
-                '<div class="text-muted" style="font-size:11px;">Printer Bluetooth &amp; Kertas</div>' +
-                '<div class="fw-bold text-dark">' + escapeHtml(activeDev.printer_name || 'Belum dipilih di HP') + '</div>' +
+            '<div class="col-md-6"><div class="p-2 rounded border bg-white h-100">' +
+                '<div class="fw-bold text-dark mb-1"><i class="fab fa-bluetooth-b text-info me-1"></i> Status Bluetooth Printer Lokal (di HP)</div>' +
+                '<div class="fw-semibold text-dark">' + escapeHtml(activeDev.printer_name || 'Printer lokal belum dipilih di aplikasi HP') + '</div>' +
                 '<div class="mt-1 d-flex flex-wrap gap-1 align-items-center">' +
                     mapConnBadge(activeDev) +
                     '<span class="badge bg-light text-dark border">' + escapeHtml(activeDev.paper_width || 58) + ' mm</span>' +
@@ -529,7 +549,10 @@
         try {
             await fetch(baseUrl + '/api/android-printer.php', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': getCsrfToken()
+                },
                 body: JSON.stringify({
                     action: 'bind_terminal',
                     device_uid: deviceUid,
@@ -567,7 +590,10 @@
         try {
             const resp = await fetch(getBaseUrl() + '/api/android-printer.php', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': getCsrfToken()
+                },
                 body: JSON.stringify({
                     action: 'create_pairing',
                     terminal_key: getTerminalKey(),
@@ -703,7 +729,10 @@
         try {
             const resp = await fetch(getBaseUrl() + '/api/android-printer.php', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': getCsrfToken()
+                },
                 body: JSON.stringify({
                     action: 'disconnect_device',
                     device_uid: uid
@@ -734,15 +763,26 @@
         }
         const strategySelect = document.getElementById('android_print_strategy');
         const btCard = document.getElementById('androidBluetoothConfigCard');
-        function toggleCardHighlight() {
-            if (!btCard || !strategySelect) return;
+        const winCard = document.getElementById('windowsPrinterSourceCard');
+        const kioskCard = document.getElementById('windowsKioskModeCard');
+        function togglePrinterSourceVisibility() {
+            if (!strategySelect) return;
             const isBt = strategySelect.value === 'android_bluetooth';
-            btCard.classList.toggle('border-primary', isBt);
-            btCard.classList.toggle('border-2', isBt);
+            if (btCard) {
+                btCard.classList.toggle('border-primary', isBt);
+                btCard.classList.toggle('border-2', isBt);
+                btCard.style.display = isBt ? '' : 'none';
+            }
+            if (winCard) {
+                winCard.style.display = isBt ? 'none' : '';
+            }
+            if (kioskCard) {
+                kioskCard.style.display = isBt ? 'none' : '';
+            }
         }
         if (strategySelect) {
-            strategySelect.addEventListener('change', toggleCardHighlight);
-            toggleCardHighlight();
+            strategySelect.addEventListener('change', togglePrinterSourceVisibility);
+            togglePrinterSourceVisibility();
         }
         refreshDevices();
     }

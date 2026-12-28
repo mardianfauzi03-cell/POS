@@ -19,9 +19,31 @@ require_once __DIR__ . '/../../helpers/point_helper.php';
 require_once __DIR__ . '/../../helpers/tax_helper.php';
 require_once __DIR__ . '/../../helpers/layout_helper.php';
 require_once __DIR__ . '/../../helpers/feature_migration_helper.php';
+require_once __DIR__ . '/../../helpers/csrf_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 $base_url = getAppBaseUrl();
+$csrfTokenValue = generateCsrfToken();
+
+$canSettingsApp = canAccessAnyAppSettingsTab($conn);
+$canStoreView = hasSettingsPermission($conn, 'settings_store_view') || hasSettingsPermission($conn, 'settings_store_edit');
+$canStoreEdit = hasSettingsPermission($conn, 'settings_store_edit');
+$canPrinterSetup = hasSettingsPermission($conn, 'settings_printer_view')
+    || hasSettingsPermission($conn, 'settings_printer_connect')
+    || hasSettingsPermission($conn, 'settings_printer_config')
+    || hasSettingsPermission($conn, 'settings_printer_test')
+    || hasSettingsPermission($conn, 'settings_printer_disconnect');
+$canPrinterConnect = hasSettingsPermission($conn, 'settings_printer_connect');
+$canPrinterConfig = hasSettingsPermission($conn, 'settings_printer_config');
+$canPrinterTest = hasSettingsPermission($conn, 'settings_printer_test');
+$canPrinterDisconnect = hasSettingsPermission($conn, 'settings_printer_disconnect');
+$canPrinterLayout = hasSettingsPermission($conn, 'settings_printer_layout');
+$canPrinterAny = $canPrinterSetup || $canPrinterLayout;
+$canBackupExport = hasSettingsPermission($conn, 'settings_backup_export');
+$canBackupRestore = hasSettingsPermission($conn, 'settings_backup_restore');
+$canBackupAny = hasSettingsPermission($conn, 'settings_backup_view') || $canBackupExport || $canBackupRestore;
+$canUserMgmt = hasSettingsPermission($conn, 'settings_user_management');
 
 // Ensure point & feature settings schema exist and load values
 ensurePointSchema($conn);
@@ -125,9 +147,10 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                 </button>
             </div>
 
-            <?php if ($_SESSION['role'] === 'admin'): ?>
+            <?php if ($canSettingsApp): ?>
             <div class="mobile-settings-group-label">Pengaturan Aplikasi &amp; Perangkat</div>
             <div class="mobile-settings-cat-list">
+                <?php if ($canStoreView): ?>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'toko-tab', null, 'Pengaturan Toko')">
                     <span class="mobile-settings-cat-icon bg-info-subtle text-info-emphasis"><i class="fas fa-store"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -136,6 +159,8 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </span>
                     <i class="fas fa-chevron-right text-muted"></i>
                 </button>
+                <?php endif; ?>
+                <?php if ($canPrinterSetup): ?>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'printer-tab', 'printer-setup-tab', 'Setup Printer &amp; Bluetooth')">
                     <span class="mobile-settings-cat-icon bg-primary-subtle text-primary"><i class="fas fa-print"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -144,6 +169,8 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </span>
                     <i class="fas fa-chevron-right text-muted"></i>
                 </button>
+                <?php endif; ?>
+                <?php if ($canPrinterLayout): ?>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'printer-tab', 'printer-layout-tab', 'Layout Printer Struk')">
                     <span class="mobile-settings-cat-icon bg-secondary-subtle text-secondary"><i class="fas fa-ruler"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -152,6 +179,8 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </span>
                     <i class="fas fa-chevron-right text-muted"></i>
                 </button>
+                <?php endif; ?>
+                <?php if ($canBackupAny): ?>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'backup-tab', null, 'Backup &amp; Restore')">
                     <span class="mobile-settings-cat-icon bg-warning-subtle text-warning-emphasis"><i class="fas fa-database"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -160,6 +189,8 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </span>
                     <i class="fas fa-chevron-right text-muted"></i>
                 </button>
+                <?php endif; ?>
+                <?php if ($canUserMgmt): ?>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'user-tab', null, 'Hak Akses Pengguna')">
                     <span class="mobile-settings-cat-icon bg-success-subtle text-success"><i class="fas fa-users"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -168,6 +199,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </span>
                     <i class="fas fa-chevron-right text-muted"></i>
                 </button>
+                <?php endif; ?>
             </div>
             <?php endif; ?>
         </div>
@@ -188,7 +220,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('pajak', this)">
                         <i class="fas fa-percent text-success me-1"></i> Pengaturan Pajak
                     </button>
-                    <?php if ($_SESSION['role'] === 'admin'): ?>
+                    <?php if ($canSettingsApp): ?>
                     <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('aplikasi', this)">
                         <i class="fas fa-cog me-1"></i> Pengaturan Aplikasi
                     </button>
@@ -264,6 +296,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                         </div>
                         <div class="card-body p-4">
                             <form method="post" action="../../app/root-php/process_app_settings.php">
+                                <?php echo csrfField(); ?>
                                 <input type="hidden" name="save_point_settings" value="1">
                                 
                                 <div class="p-3 mb-4 rounded-3 border" style="background-color: #fefce8; border-color: #fef08a !important;">
@@ -386,6 +419,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                             </div>
 
                             <form method="post" action="../../app/root-php/process_app_settings.php">
+                                <?php echo csrfField(); ?>
                                 <input type="hidden" name="save_tax_settings" value="1">
                                 <div class="row g-3">
                                     <!-- A. Pajak Pembelian / Modal -->
@@ -473,13 +507,14 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </div>
                 </div>
 
-                <!-- Tab: Pengaturan Aplikasi (Admin Only) -->
-                <?php if ($_SESSION['role'] === 'admin'): 
+                <!-- Tab: Pengaturan Aplikasi -->
+                <?php if ($canSettingsApp): 
                     // Fetch current settings (scoped to active tenant & store)
                     $settings = getStoreSettings($conn);
                     if (empty($settings['nama_toko'])) {
                         $settings['nama_toko'] = 'Toko';
                     }
+                    $firstAppTab = $canStoreView ? 'toko' : ($canPrinterAny ? 'printer' : ($canBackupAny ? 'backup' : 'user'));
                     // Prepare printer list from Windows Control Panel
                     $installedPrinters = getWindowsInstalledPrintersList();
                     $winDefaultPrinter = getWindowsDefaultPrinterName();
@@ -546,33 +581,42 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                         <div class="card-body">
                             <!-- Tab Navigation -->
                             <ul class="nav nav-tabs mb-3 settings-subtabs-scroll" role="tablist">
+                                <?php if ($canStoreView): ?>
                                 <li class="nav-item" role="presentation">
-                                    <button class="nav-link active" id="toko-tab" data-bs-toggle="tab" data-bs-target="#toko-content" type="button" role="tab" aria-controls="toko-content" aria-selected="true">
+                                    <button class="nav-link <?php echo $firstAppTab === 'toko' ? 'active' : ''; ?>" id="toko-tab" data-bs-toggle="tab" data-bs-target="#toko-content" type="button" role="tab" aria-controls="toko-content" aria-selected="<?php echo $firstAppTab === 'toko' ? 'true' : 'false'; ?>">
                                         <i class="fas fa-store"></i> Pengaturan Toko
                                     </button>
                                 </li>
+                                <?php endif; ?>
+                                <?php if ($canPrinterAny): ?>
                                 <li class="nav-item" role="presentation">
-                                    <button class="nav-link" id="printer-tab" data-bs-toggle="tab" data-bs-target="#printer-content" type="button" role="tab" aria-controls="printer-content" aria-selected="false">
+                                    <button class="nav-link <?php echo $firstAppTab === 'printer' ? 'active' : ''; ?>" id="printer-tab" data-bs-toggle="tab" data-bs-target="#printer-content" type="button" role="tab" aria-controls="printer-content" aria-selected="<?php echo $firstAppTab === 'printer' ? 'true' : 'false'; ?>">
                                         <i class="fas fa-print"></i> Pengaturan Printer
                                     </button>
                                 </li>
+                                <?php endif; ?>
+                                <?php if ($canBackupAny): ?>
                                 <li class="nav-item" role="presentation">
-                                    <button class="nav-link" id="backup-tab" data-bs-toggle="tab" data-bs-target="#backup-content" type="button" role="tab" aria-controls="backup-content" aria-selected="false">
+                                    <button class="nav-link <?php echo $firstAppTab === 'backup' ? 'active' : ''; ?>" id="backup-tab" data-bs-toggle="tab" data-bs-target="#backup-content" type="button" role="tab" aria-controls="backup-content" aria-selected="<?php echo $firstAppTab === 'backup' ? 'true' : 'false'; ?>">
                                         <i class="fas fa-database"></i> Backup & Restore
                                     </button>
                                 </li>
+                                <?php endif; ?>
+                                <?php if ($canUserMgmt): ?>
                                 <li class="nav-item" role="presentation">
-                                    <button class="nav-link" id="user-tab" data-bs-toggle="tab" data-bs-target="#user-content" type="button" role="tab" aria-controls="user-content" aria-selected="false">
+                                    <button class="nav-link <?php echo $firstAppTab === 'user' ? 'active' : ''; ?>" id="user-tab" data-bs-toggle="tab" data-bs-target="#user-content" type="button" role="tab" aria-controls="user-content" aria-selected="<?php echo $firstAppTab === 'user' ? 'true' : 'false'; ?>">
                                         <i class="fas fa-users"></i> Manajemen Pengguna
                                     </button>
                                 </li>
+                                <?php endif; ?>
                             </ul>
 
                             <!-- Tab Content -->
                             <div class="tab-content">
                                 <!-- Tab: Pengaturan Toko -->
-                                <div class="tab-pane fade show active" id="toko-content" role="tabpanel" aria-labelledby="toko-tab">
+                                <div class="tab-pane fade <?php echo $firstAppTab === 'toko' ? 'show active' : ''; ?>" id="toko-content" role="tabpanel" aria-labelledby="toko-tab">
                                     <form method="post" action="../../app/root-php/process_app_settings.php" enctype="multipart/form-data">
+                                    <?php echo csrfField(); ?>
                                     <h6 class="mb-3"><i class="fas fa-edit"></i> Edit Informasi Toko</h6>
                                     
                                     <div class="mb-3">
@@ -656,36 +700,42 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                 </div>
                                 
                                 <!-- Tab: Pengaturan Printer -->
-                                <div class="tab-pane fade" id="printer-content" role="tabpanel" aria-labelledby="printer-tab">
+                                <div class="tab-pane fade <?php echo $firstAppTab === 'printer' ? 'show active' : ''; ?>" id="printer-content" role="tabpanel" aria-labelledby="printer-tab">
                                     <h6 class="mb-3"><i class="fas fa-print"></i> Pengaturan Printer</h6>
                                     
                                     <!-- Sub-tabs untuk Printer Settings -->
                                     <ul class="nav nav-pills mb-3 settings-subpills-scroll" role="tablist">
+                                        <?php if ($canPrinterSetup): ?>
                                         <li class="nav-item" role="presentation">
                                             <button class="nav-link active" id="printer-setup-tab" data-bs-toggle="pill" data-bs-target="#printer-setup-content" type="button" role="tab" aria-controls="printer-setup-content" aria-selected="true">
                                                 <i class="fas fa-cog"></i> Setup Printer
                                             </button>
                                         </li>
+                                        <?php endif; ?>
+                                        <?php if ($canPrinterLayout): ?>
                                         <li class="nav-item" role="presentation">
-                                            <button class="nav-link" id="printer-layout-tab" data-bs-toggle="pill" data-bs-target="#printer-layout-content" type="button" role="tab" aria-controls="printer-layout-content" aria-selected="false">
+                                            <button class="nav-link <?php echo !$canPrinterSetup ? 'active' : ''; ?>" id="printer-layout-tab" data-bs-toggle="pill" data-bs-target="#printer-layout-content" type="button" role="tab" aria-controls="printer-layout-content" aria-selected="<?php echo !$canPrinterSetup ? 'true' : 'false'; ?>">
                                                 <i class="fas fa-ruler"></i> Layout Printer Transaksi
                                             </button>
                                         </li>
+                                        <?php endif; ?>
                                     </ul>
 
                                     <!-- Sub-tab Content -->
                                     <div class="tab-content">
                                         <!-- Sub-tab: Setup Printer -->
-                                        <div class="tab-pane fade show active" id="printer-setup-content" role="tabpanel" aria-labelledby="printer-setup-tab">
+                                        <div class="tab-pane fade <?php echo $canPrinterSetup ? 'show active' : ''; ?>" id="printer-setup-content" role="tabpanel" aria-labelledby="printer-setup-tab">
                                             <form method="post" action="../../app/root-php/process_app_settings.php">
-                                                <!-- Bagian: Nama Printer -->
+                                                <?php echo csrfField(); ?>
+                                                <!-- Bagian: Metode & Data Printer -->
                                                 <div class="card mb-3">
                                                     <div class="card-header bg-light">
-                                                        <h6 class="mb-0"><i class="fas fa-print"></i> Data Printer</h6>
+                                                        <h6 class="mb-0"><i class="fas fa-print"></i> Metode &amp; Data Printer</h6>
                                                     </div>
                                                     <div class="card-body">
                                                         <div class="row">
                                                             <div class="col-md-12">
+                                                                <div id="windowsPrinterSourceCard">
                                                                 <div class="mb-3">
                                                                     <label for="nama_printer" class="form-label fw-bold"><i class="fas fa-desktop text-primary me-1"></i> Nama Printer (Control Panel Windows)</label>
                                                                     <?php 
@@ -714,6 +764,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                                             Auto Cut (khusus printer thermal ESC/POS)
                                                                         </label>
                                                                     </div>
+                                                                </div>
                                                                 </div>
 
                                                                 <hr class="my-3">
@@ -792,8 +843,10 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                     <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
                                                         <h6 class="mb-0"><i class="fas fa-plug text-primary me-1"></i> Status Print Service &amp; Tes Printer</h6>
                                                         <div class="d-flex gap-2">
+                                                            <?php if ($canPrinterTest): ?>
                                                             <button type="button" class="btn btn-outline-primary btn-sm" onclick="checkLivePrinterStatus()"><i class="fas fa-sync me-1"></i> Cek Status</button>
                                                             <button type="button" class="btn btn-success btn-sm" id="btnRunSilentTestPrint" onclick="runSilentTestPrint()"><i class="fas fa-print me-1"></i> Tes Cetak Silent</button>
+                                                            <?php endif; ?>
                                                         </div>
                                                     </div>
                                                     <div class="card-body">
@@ -815,10 +868,16 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                             <small class="text-muted">Setiap HP / browser kasir dapat dihubungkan ke printer Bluetooth yang berbeda secara terpisah.</small>
                                                         </div>
                                                         <div class="d-flex gap-2 flex-wrap">
+                                                            <?php if ($canPrinterConnect): ?>
                                                             <button type="button" class="btn btn-primary btn-sm" onclick="AndroidBluetoothClient.startPairingFlow()"><i class="fas fa-qrcode me-1"></i> Hubungkan Android</button>
+                                                            <?php endif; ?>
+                                                            <?php if ($canPrinterTest): ?>
                                                             <button type="button" class="btn btn-outline-info btn-sm" id="btnAndroidBtTestConn" onclick="AndroidBluetoothClient.testConnection()"><i class="fas fa-signal me-1"></i> Tes Koneksi</button>
                                                             <button type="button" class="btn btn-success btn-sm" id="btnAndroidBtTestPrint" onclick="AndroidBluetoothClient.testPrint()"><i class="fas fa-print me-1"></i> Cetak Struk Uji</button>
+                                                            <?php endif; ?>
+                                                            <?php if ($canPrinterDisconnect): ?>
                                                             <button type="button" class="btn btn-outline-danger btn-sm" id="btnAndroidBtDisconnect" onclick="AndroidBluetoothClient.disconnectActiveDevice()"><i class="fas fa-unlink me-1"></i> Putuskan Koneksi</button>
+                                                            <?php endif; ?>
                                                         </div>
                                                     </div>
                                                     <div class="card-body">
@@ -842,7 +901,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                 </div>
 
                                                 <!-- Kiosk Printing Silent Mode (Chrome & Edge) -->
-                                                <div class="card mb-3 border-success shadow-sm">
+                                                <div class="card mb-3 border-success shadow-sm" id="windowsKioskModeCard">
                                                     <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
                                                         <h6 class="mb-0 text-white"><i class="fas fa-bolt me-1"></i> Mode Kiosk Printing Otomatis (Chrome & Edge)</h6>
                                                         <span class="badge bg-light text-success fw-bold">Silent Print</span>
@@ -863,6 +922,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                 </div>
 
                                                 <!-- Tombol Aksi -->
+                                                <?php if ($canPrinterConfig): ?>
                                                 <div class="card mb-3">
                                                     <div class="card-body">
                                                         <div class="d-flex gap-2 flex-wrap">
@@ -875,16 +935,18 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                         </div>
                                                     </div>
                                                 </div>
+                                                <?php endif; ?>
                                             </form>
                                         </div>
 
                                         <!-- Sub-tab: Layout Printer Transaksi -->
-                                        <div class="tab-pane fade" id="printer-layout-content" role="tabpanel" aria-labelledby="printer-layout-tab">
+                                        <div class="tab-pane fade <?php echo (!$canPrinterSetup && $canPrinterLayout) ? 'show active' : ''; ?>" id="printer-layout-content" role="tabpanel" aria-labelledby="printer-layout-tab">
                                             <?php 
                                                 // Ambil setting layout printer
                                                 $printer_layout = getTransactionPrinterLayout($settings);
                                             ?>
                                             <form method="post" action="../../app/root-php/process_app_settings.php" id="printerLayoutForm">
+                                                <?php echo csrfField(); ?>
                                                 <div class="row">
                                                     <!-- Kolom Kiri: Preview Struk (Diperbesar) -->
                                                     <div class="col-md-8 order-2 order-md-1">
@@ -1129,9 +1191,10 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                 </div>
                                 
                                 <!-- Tab: Backup & Restore -->
-                                <div class="tab-pane fade" id="backup-content" role="tabpanel" aria-labelledby="backup-tab">
+                                <div class="tab-pane fade <?php echo $firstAppTab === 'backup' ? 'show active' : ''; ?>" id="backup-content" role="tabpanel" aria-labelledby="backup-tab">
                                     <h6 class="mb-2"><i class="fas fa-database"></i> Backup & Restore Database</h6>
                                     <div class="row g-2">
+                                        <?php if ($canBackupExport): ?>
                                         <div class="col-md-6">
                                             <div class="card">
                                                 <div class="card-body p-3">
@@ -1143,6 +1206,8 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                 </div>
                                             </div>
                                         </div>
+                                        <?php endif; ?>
+                                        <?php if ($canBackupRestore): ?>
                                         <div class="col-md-6">
                                             <div class="card">
                                                 <div class="card-body p-3">
@@ -1155,11 +1220,12 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                 </div>
                                             </div>
                                         </div>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
 
                                 <!-- Tab: Manajemen Pengguna -->
-                                <div class="tab-pane fade" id="user-content" role="tabpanel" aria-labelledby="user-tab">
+                                <div class="tab-pane fade <?php echo $firstAppTab === 'user' ? 'show active' : ''; ?>" id="user-content" role="tabpanel" aria-labelledby="user-tab">
                                     <h6 class="mb-2"><i class="fas fa-users"></i> Manajemen Akses Menu Pengguna</h6>
                                     <p class="text-muted small mb-3">Pilih pengguna, lalu checklist menu yang boleh ditampilkan di sidebar pengguna tersebut.</p>
 
@@ -1383,9 +1449,13 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
     <!-- Common JS -->
     <script src="../../assets/js/common.js"></script>
 
-    <!-- POS Base URL for JS -->
+    <!-- POS Base URL & Tenant/Store Scope for JS -->
     <script>
         window.POS_BASE_URL = <?php echo json_encode($base_url ?? '/pos'); ?>;
+        window.CSRF_TOKEN = <?php echo json_encode($csrfTokenValue ?? ''); ?>;
+        window.POS_CURRENT_TENANT_ID = <?php echo (int)getCurrentTenantId(); ?>;
+        window.POS_CURRENT_STORE_ID = <?php echo (int)getCurrentStoreId(); ?>;
+        window.POS_CURRENT_STORE_NAME = <?php echo json_encode((string)($settings['nama_toko'] ?? ($_SESSION['active_store_name'] ?? ''))); ?>;
     </script>
     
     <!-- Settings Module JS (Modular Design) -->

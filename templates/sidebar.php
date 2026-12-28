@@ -31,8 +31,14 @@ if (!function_exists('sidebarCanAccess')) {
                 return false;
             }
             if (!empty($_SESSION['role_id'])) {
+                if ((string)$key === 'settings' && function_exists('canAccessAnyAppSettingsTab') && canAccessAnyAppSettingsTab($conn)) {
+                    return true;
+                }
                 return hasPermission($conn, (string)$key, 'view');
             }
+        }
+        if ((string)$key === 'settings' && isset($conn) && $conn instanceof mysqli && function_exists('canAccessAnyAppSettingsTab') && canAccessAnyAppSettingsTab($conn)) {
+            return true;
         }
         return canUserAccessMenu($menuAccessMap, $key, $role);
     }
@@ -41,6 +47,13 @@ if (!function_exists('sidebarCanAccess')) {
 $storeSettingsSidebar = isset($conn) ? getStoreSettings($conn) : [];
 $nama_toko = !empty($storeSettingsSidebar['nama_toko']) ? $storeSettingsSidebar['nama_toko'] : (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS');
 $logo_toko = (string)($storeSettingsSidebar['logo_toko'] ?? '');
+?>
+<script>
+window.POS_CURRENT_TENANT_ID = <?php echo function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : (int)($_SESSION['tenant_id'] ?? 0); ?>;
+window.POS_CURRENT_STORE_ID = <?php echo function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : (int)($_SESSION['active_store_id'] ?? 0); ?>;
+window.POS_CURRENT_STORE_NAME = <?php echo json_encode((string)$nama_toko); ?>;
+</script>
+<?php
 
 // Dapatkan path dari URL untuk menentukan halaman aktif
 $current_page = basename($_SERVER['PHP_SELF'] ?? '');

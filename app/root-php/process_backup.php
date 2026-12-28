@@ -15,17 +15,13 @@ if (function_exists('isOnlineEdition') && isOnlineEdition() && empty($_SESSION['
     exit;
 }
 
-// Check menu access untuk settings
-$role = strtolower((string)($_SESSION['role'] ?? ''));
-if ($role !== 'admin') {
-    ensureUserMenuAccessTable($conn);
-    $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
-    $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
-    if (!canUserAccessMenu($allowedMap, 'settings', $role)) {
-        $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Anda tidak memiliki izin untuk backup'];
-        header('Location: backup.php');
-        exit;
-    }
+// Check granular permission untuk backup & restore
+$__backupReqAction = strtolower((string)($_GET['action'] ?? ($_POST['action'] ?? '')));
+$__neededBackupPerm = ($__backupReqAction === 'restore' || isset($_FILES['backupFile'])) ? 'settings_backup_restore' : 'settings_backup_export';
+if (!hasSettingsPermission($conn, $__neededBackupPerm)) {
+    $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Anda tidak memiliki izin untuk melakukan operasi backup/restore ini.'];
+    header('Location: backup.php');
+    exit;
 }
 
 function getDbConfigFromApp() {

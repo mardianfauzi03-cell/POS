@@ -31,9 +31,7 @@ if (!empty($_SESSION['loggedin'])) {
         if ($__pdRole === 'admin') {
             $__pdAuthed = true;
         } else {
-            ensureUserMenuAccessTable($conn);
-            $__pdMap = getUserAllowedMenuMap($conn, $__pdUid, $__pdRole);
-            if (!canUserAccessMenu($__pdMap, 'settings', $__pdRole)) {
+            if (!hasSettingsPermission($conn, 'settings_printer_view') && !hasSettingsPermission($conn, 'settings_printer_config')) {
                 http_response_code(403);
                 die(json_encode(['success' => false, 'error' => 'Akses pengaturan printer ditolak']));
             }
