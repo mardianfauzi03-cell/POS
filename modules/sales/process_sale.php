@@ -9,6 +9,7 @@ require_once dirname(__DIR__, 2) . '/helpers/pricing_engine.php';
 require_once dirname(__DIR__, 2) . '/helpers/shift_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/stock_mutation_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/tax_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/bundle_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/expiry_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
@@ -369,7 +370,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     }
                     $total_cost_satuan = $cost_base * $effective_konv;
 
-                    if ($auth_price < $total_cost_satuan && $p_price_cart !== null && $p_price_cart >= $total_cost_satuan) {
+                    if (!empty($item['is_manual_price']) && $p_price_cart !== null) {
+                        if (!canEditSalesUnitPrice($conn)) {
+                            throw new Exception("Anda tidak memiliki izin untuk mengubah harga jual satuan secara manual.");
+                        }
+                        if ($p_price_cart < $total_cost_satuan) {
+                            throw new Exception('Harga jual sementara (Rp ' . number_format($p_price_cart, 0, ',', '.') . ') lebih kecil dari harga modal untuk produk ' . $prodRow['nama'] . ' (Rp ' . number_format($total_cost_satuan, 0, ',', '.') . ')');
+                        }
+                        $item['price'] = $p_price_cart;
+                    } elseif ($auth_price < $total_cost_satuan && $p_price_cart !== null && $p_price_cart >= $total_cost_satuan) {
                         $item['price'] = $p_price_cart;
                     } elseif ($p_price_cart === null || $p_price_cart < $auth_price) {
                         $item['price'] = $auth_price;

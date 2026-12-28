@@ -12,6 +12,8 @@ require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/printer_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/pricing_engine.php';
 require_once dirname(__DIR__, 2) . '/helpers/tax_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/menu_access_helper.php';
+$canEditSalesPrice = canEditSalesUnitPrice($conn);
 $global_tax_settings = getGlobalTaxSettings($conn);
 
 // Ambil konfigurasi level pelanggan dan default umum
@@ -3084,6 +3086,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
     <script>
         const LOW_STOCK_THRESHOLD = <?php echo isset($_SESSION['low_stock_threshold']) ? intval($_SESSION['low_stock_threshold']) : 5; ?>;
+        window.CAN_EDIT_SALES_PRICE = <?php echo $canEditSalesPrice ? 'true' : 'false'; ?>;
         const STORAGE_KEY = 'pos_sales_cart_' + '<?php echo date('Y-m-d'); ?>';
         let cart = [];
         let dataBarang = [];
@@ -4963,17 +4966,79 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             return Math.max(0, getItemGross(item) - getItemDiscountAmount(item));
         }
 
-        function updateHargaJualSementara(index) {
+        function showSalesPriceBelowCostAlert(productName, unitName, minModal, inputHarga) {
+            const overlayId = 'salesPriceBelowCostOverlay';
+            const existing = document.getElementById(overlayId);
+            if (existing) existing.remove();
+
+            const overlay = document.createElement('div');
+            overlay.id = overlayId;
+            overlay.setAttribute('role', 'alertdialog');
+            overlay.setAttribute('aria-modal', 'true');
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:1095;background:rgba(15,23,42,0.55);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+            overlay.innerHTML =
+                '<div style="width:100%;max-width:380px;background:#ffffff;border-radius:16px;box-shadow:0 20px 40px rgba(15,23,42,0.25);overflow:hidden;border:1px solid #e2e8f0;">' +
+                    '<div style="padding:20px 20px 14px;text-align:center;">' +
+                        '<div style="width:52px;height:52px;margin:0 auto 12px;border-radius:50%;background:#fef2f2;color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:22px;">' +
+                            '<i class="fas fa-exclamation-triangle"></i>' +
+                        '</div>' +
+                        '<div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:4px;">Harga Jual Di Bawah Modal!</div>' +
+                        '<div style="font-size:13px;color:#64748b;">Harga jual sementara tidak boleh lebih kecil dari harga modal produk.</div>' +
+                        '<div style="margin-top:12px;font-size:12.5px;font-weight:600;color:#1e293b;">' + escapeHtml(productName || '-') + ' <span style="color:#64748b;font-weight:500;">(' + escapeHtml(unitName || 'pcs') + ')</span></div>' +
+                        '<div style="margin-top:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;text-align:left;font-size:13px;">' +
+                            '<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+                                '<span style="color:#64748b;">Harga Modal Minimum</span>' +
+                                '<strong style="color:#15803d;">Rp ' + (parseFloat(minModal) || 0).toLocaleString('id-ID') + '</strong>' +
+                            '</div>' +
+                            '<div style="border-top:1px dashed #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;">' +
+                                '<span style="color:#64748b;">Harga yang Dimasukkan</span>' +
+                                '<strong style="color:#dc2626;">Rp ' + (parseFloat(inputHarga) || 0).toLocaleString('id-ID') + '</strong>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div style="padding:0 20px 18px;">' +
+                        '<button type="button" id="btnCloseSalesPriceAlert" class="btn btn-primary w-100 fw-bold" style="border-radius:10px;height:40px;">Mengerti</button>' +
+                    '</div>' +
+                '</div>';
+
+            document.body.appendChild(overlay);
+            const closeAlert = function () {
+                if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                document.removeEventListener('keydown', onEsc);
+            };
+            const onEsc = function (ev) {
+                if (ev.key === 'Escape') closeAlert();
+            };
+            document.addEventListener('keydown', onEsc);
+            overlay.addEventListener('click', function (ev) {
+                if (ev.target === overlay) closeAlert();
+            });
+            const okBtn = document.getElementById('btnCloseSalesPriceAlert');
+            if (okBtn) {
+                okBtn.addEventListener('click', closeAlert);
+                setTimeout(function () { okBtn.focus(); }, 30);
+            }
+        }
+
+        function updateHargaJualSementara(index, inputEl) {
             if (!cart[index]) return;
 
-            const input = document.getElementById('harga-' + index);
+            const input = inputEl || document.getElementById('harga-' + index) || document.getElementById('mobile-harga-' + index);
             if (!input) return;
 
             const item = cart[index];
             const previousHarga = parseFloat(item.harga) || 0;
+
+            if (!window.CAN_EDIT_SALES_PRICE) {
+                input.value = previousHarga;
+                alert('Anda tidak memiliki hak akses untuk mengubah harga satuan pada transaksi penjualan.');
+                return;
+            }
+
             let newHarga = parseFloat(input.value);
 
-            if (!Number.isFinite(newHarga) || newHarga <= 0) {
+            if (!Number.isFinite(newHarga) || newHarga < 0) {
                 newHarga = previousHarga;
             }
 
@@ -4982,7 +5047,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const hargaModalMinimum = hargaBeliDasar * konversi;
 
             if (newHarga < hargaModalMinimum) {
-                alert('⚠️ Harga jual sementara tidak boleh lebih kecil dari harga modal!\n\nProduk: ' + item.nama + '\nHarga Modal Minimum: Rp ' + hargaModalMinimum.toLocaleString('id-ID'));
+                showSalesPriceBelowCostAlert(item.nama, item.satuan || 'pcs', hargaModalMinimum, newHarga);
                 newHarga = Math.max(hargaModalMinimum, previousHarga);
             }
 
@@ -5823,7 +5888,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 const min_harga_satuan = harga_beli * konversi;
 
                 if (item.harga < min_harga_satuan) {
-                    alert("⚠️ Harga jual tidak boleh lebih kecil dari harga modal!\n\nProduk: " + item.nama + "\nSatuan: " + (item.satuan || 'pcs') + "\nHarga Modal: Rp " + min_harga_satuan.toLocaleString('id-ID') + "\nHarga Jual: Rp " + (parseFloat(item.harga) || 0).toLocaleString('id-ID'));
+                    showSalesPriceBelowCostAlert(item.nama, item.satuan || 'pcs', min_harga_satuan, item.harga);
                     return false;
                 }
             }
@@ -5917,6 +5982,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         quantity: item.qty,
                         name: item.nama,
                         price: item.harga,
+                        is_manual_price: !!item.is_manual_price,
                         subtotal: getItemSubtotal(item),
                         satuan: item.satuan,
                         ps_id: item.ps_id,
@@ -7653,7 +7719,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     '</td>' +
                     '<td class="text-end">' +
                         strikethroughPrice +
-                        '<div class="fw-bold text-dark" style="font-size: 12.5px;">Rp ' + hargaFormatted + tierBadge + '</div>' +
+                        (window.CAN_EDIT_SALES_PRICE && !isBundleItem
+                            ? '<input type="number" id="harga-' + index + '" class="form-control form-control-sm text-end fw-bold ms-auto" value="' + (parseFloat(item.harga) || 0) + '" min="1" step="any" style="width: 105px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
+                              '<div class="text-muted mt-0.5" style="font-size: 9.5px;">Min: Rp ' + min_harga_satuan.toLocaleString('id-ID') + '</div>'
+                            : '<div class="fw-bold text-dark" style="font-size: 12.5px;">Rp ' + hargaFormatted + tierBadge + '</div>') +
                     '</td>' +
                     '<td class="text-center">' +
                         '<div class="pos-cart-stepper" style="height: 24px;">' +
@@ -7721,12 +7790,22 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     ? '<button type="button" class="btn btn-outline-primary py-0 px-2 rounded-pill ms-1" style="font-size: 11px; min-height: 28px;" onclick="editItemSatuan(' + index + ')"><i class="fas fa-exchange-alt me-1"></i>' + escapeHtml(item.satuan || 'pcs') + '</button>'
                     : '<span class="badge bg-light text-dark border ms-1" style="font-size: 11px;">' + escapeHtml(item.satuan || 'pcs') + '</span>';
 
+                const mobHargaBeli = parseFloat(item.harga_beli || 0) || 0;
+                const mobMinModal = mobHargaBeli * konversi;
+                const mobPriceHtml = (window.CAN_EDIT_SALES_PRICE && !isBundleMobile)
+                    ? '<div class="d-inline-flex align-items-center gap-1 mt-1">' +
+                        '<span class="text-muted" style="font-size:11px;">Rp</span>' +
+                        '<input type="number" id="mobile-harga-' + index + '" class="form-control form-control-sm text-end fw-bold" value="' + (parseFloat(item.harga) || 0) + '" min="1" step="any" inputmode="decimal" style="width: 92px; height: 28px; font-size: 12px; padding: 2px 6px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)">' +
+                      '</div>'
+                    : (mobileStrikethrough + 'Rp ' + (parseFloat(item.harga) || 0).toLocaleString('id-ID'));
+
                 html += '<div class="mobile-cart-item">' +
                     '<div style="flex: 1; min-width: 0;">' +
                         '<div class="mobile-cart-item-title">' + escapeHtml(item.nama) + bMobMeta.badge + '</div>' +
                         bMobMeta.components +
                         '<div class="mobile-cart-item-meta">' +
-                            mobileStrikethrough + 'Rp ' + (parseFloat(item.harga) || 0).toLocaleString('id-ID') + unitChip + mobileTierBadge +
+                            mobPriceHtml + unitChip + mobileTierBadge +
+                            (window.CAN_EDIT_SALES_PRICE && !isBundleMobile ? '<div class="text-muted" style="font-size:10px;">Min modal: Rp ' + mobMinModal.toLocaleString('id-ID') + '</div>' : '') +
                             discountText +
                         '</div>' +
                         '<strong class="text-primary">Rp ' + itemSubtotal.toLocaleString('id-ID') + '</strong>' +

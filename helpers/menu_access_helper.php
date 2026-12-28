@@ -10,6 +10,10 @@ function getMenuAccessDefinitions() {
             'label' => 'Penjualan',
             'roles' => ['user', 'admin']
         ],
+        'sales_edit_price' => [
+            'label' => 'Penjualan - Ubah Harga Satuan Sementara (Di Kasir)',
+            'roles' => ['admin']
+        ],
         'receivables' => [
             'label' => 'Manajemen - Piutang',
             'roles' => ['user', 'admin']
@@ -359,5 +363,49 @@ function enforceMenuAccess($conn, $menuKey) {
 
     if (!canUserAccessMenu($allowedMap, $menuKey, $role)) {
         denyMenuAccess($menuKey);
+    }
+}
+
+if (!function_exists('canEditSalesUnitPrice')) {
+    function canEditSalesUnitPrice($conn) {
+        if (!isset($_SESSION['loggedin'])) {
+            return false;
+        }
+        if (file_exists(__DIR__ . '/feature_gate_helper.php')) {
+            require_once __DIR__ . '/feature_gate_helper.php';
+            if (function_exists('hasTenantFeature') && !hasTenantFeature($conn, 'sales')) {
+                return false;
+            }
+        }
+        $role = strtolower((string)($_SESSION['role'] ?? ''));
+        if ($role === 'admin') {
+            return true;
+        }
+        $roleId = isset($_SESSION['role_id']) ? (int)$_SESSION['role_id'] : 0;
+        if ($roleId > 0) {
+            if (!function_exists('getCurrentTenantId')) {
+                @require_once __DIR__ . '/tenant_helper.php';
+            }
+            $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+            $stmtAdmin = ($tid > 0)
+                ? @$conn->prepare("SELECT is_system_admin FROM roles WHERE id = ? AND tenant_id = ? LIMIT 1")
+                : null;
+            if ($stmtAdmin) {
+                $stmtAdmin->bind_param('ii', $roleId, $tid);
+                $stmtAdmin->execute();
+                $rowAdmin = $stmtAdmin->get_result()->fetch_assoc();
+                $stmtAdmin->close();
+                if ($rowAdmin && (int)$rowAdmin['is_system_admin'] === 1) {
+                    return true;
+                }
+            }
+        }
+        $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+        if ($userId <= 0) {
+            return false;
+        }
+        ensureUserMenuAccessTable($conn);
+        $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+        return !empty($allowedMap['sales_edit_price']);
     }
 }
