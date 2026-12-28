@@ -362,12 +362,12 @@ if ($bStmt) {
                     <h5 class="modal-title fw-bold" id="bundleFormTitle"><i class="fas fa-boxes-stacked me-2"></i>Buat Paket Bundling</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <form id="bundleForm" enctype="multipart/form-data">
+                <form id="bundleForm" enctype="multipart/form-data" style="display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;">
                     <input type="hidden" name="action" value="save">
                     <input type="hidden" name="id" id="bundleId" value="0">
                     <input type="hidden" name="existing_foto" id="bundleExistingFoto" value="">
                     <input type="hidden" name="components_json" id="bundleComponentsJson" value="[]">
-                    <div class="modal-body">
+                    <div class="modal-body" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
                         <div class="row g-2">
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold">Kode Paket</label>
@@ -492,7 +492,7 @@ if ($bStmt) {
                             </div>
                         </div>
                     </div>
-                    <div class="modal-footer">
+                    <div class="modal-footer" style="flex-shrink: 0;">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
                         <button type="submit" class="btn btn-success fw-bold" id="btnSaveBundle"><i class="fas fa-save me-1"></i> Simpan Paket</button>
                     </div>
