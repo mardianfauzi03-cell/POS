@@ -176,8 +176,8 @@ try {
             if ($deliv['status'] === 'Dibatalkan') throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' sudah dibatalkan sebelumnya.');
             if ($deliv['status'] === 'Diterima') throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' sudah diterima oleh toko tujuan.');
 
-            $dStmt = $conn->prepare("SELECT * FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ?");
-            $dStmt->bind_param('i', $pengiriman_id);
+            $dStmt = $conn->prepare("SELECT * FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ? AND tenant_id = ?");
+            $dStmt->bind_param('ii', $pengiriman_id, $tenantId);
             $dStmt->execute();
             $dRows = $dStmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $dStmt->close();

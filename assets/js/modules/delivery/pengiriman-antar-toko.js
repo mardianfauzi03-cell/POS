@@ -269,10 +269,25 @@ async function fetchDeliveryCatalogPage(opts) {
     try {
         const fetchOpts = { cache: 'no-store' };
         if (deliverySearchController) fetchOpts.signal = deliverySearchController.signal;
-        const res = await fetch('api/get_produk_list.php?' + params.toString(), fetchOpts);
+        const reqUrl = 'api/get_produk_list.php?' + params.toString();
+        const res = await fetch(reqUrl, fetchOpts);
         if (res.status === 401) {
             if (reqSeq === deliveryCatalogState.seq) {
                 deliveryCatalogState.error = 'Sesi login berakhir. Silakan login ulang.';
+            }
+            return deliveryCatalogState.items;
+        }
+        if (res.status === 404) {
+            console.error('[Pengiriman] Endpoint pencarian produk tidak ditemukan (404):', reqUrl);
+            if (reqSeq === deliveryCatalogState.seq) {
+                deliveryCatalogState.error = 'Endpoint pencarian produk tidak ditemukan (HTTP 404).';
+            }
+            return deliveryCatalogState.items;
+        }
+        if (res.status >= 500) {
+            console.error('[Pengiriman] Server bermasalah saat memuat produk (' + res.status + '):', reqUrl);
+            if (reqSeq === deliveryCatalogState.seq) {
+                deliveryCatalogState.error = `Server bermasalah saat memuat produk (HTTP ${res.status}).`;
             }
             return deliveryCatalogState.items;
         }
@@ -287,7 +302,16 @@ async function fetchDeliveryCatalogPage(opts) {
             }
             return deliveryCatalogState.items;
         }
-        const data = await res.json();
+        let data = null;
+        try {
+            data = await res.json();
+        } catch (jsonErr) {
+            console.error('[Pengiriman] Respons pencarian produk bukan JSON valid:', reqUrl, jsonErr);
+            if (reqSeq === deliveryCatalogState.seq) {
+                deliveryCatalogState.error = 'Respons server tidak valid saat memuat produk.';
+            }
+            return deliveryCatalogState.items;
+        }
         if (reqSeq !== deliveryCatalogState.seq) return deliveryCatalogState.items;
         if (!data || !data.success) {
             deliveryCatalogState.error = (data && data.message) ? data.message : 'Gagal memuat daftar produk.';
@@ -374,6 +398,7 @@ $(document).ready(function () {
             if ($('#entryDeliveryUnit').data('produk-id')) {
                 updateUnitStockAndPrice();
             }
+            renderMobileDeliveryCatalog();
             saveDeliveryDraftStorage();
         };
 
@@ -1504,13 +1529,27 @@ async function openMobileDeliveryUnitModal(p) {
     modalInstance.show();
 
     try {
-        const res = await fetch('api/get_produk_satuan.php?produk_id=' + encodeURIComponent(p.id), { cache: 'no-store' });
-        if (!res.ok) {
-            throw new Error(`Gagal memuat data satuan (HTTP ${res.status}).`);
+        const detailUrl = 'api/get_produk_detail.php?id=' + encodeURIComponent(p.id);
+        const res = await fetch(detailUrl, { cache: 'no-store' });
+        if (res.status === 401) {
+            throw new Error('Sesi login berakhir. Silakan login ulang.');
         }
-        const data = await res.json();
-        if (!data || !data.success || !Array.isArray(data.satuan_list) || data.satuan_list.length === 0) {
-            throw new Error((data && data.message) ? data.message : 'Data satuan produk tidak ditemukan.');
+        if (res.status === 404) {
+            console.error('[Pengiriman] Endpoint detail produk tidak ditemukan (404):', detailUrl);
+            throw new Error('Data produk atau endpoint detail produk tidak ditemukan (HTTP 404).');
+        }
+        let data = null;
+        try {
+            data = await res.json();
+        } catch (jsonErr) {
+            console.error('[Pengiriman] Respons detail produk bukan JSON valid:', detailUrl, jsonErr);
+            throw new Error('Respons server tidak valid saat memuat satuan produk.');
+        }
+        if (!res.ok) {
+            throw new Error((data && (data.message || data.error)) ? (data.message || data.error) : `Gagal memuat data satuan (HTTP ${res.status}).`);
+        }
+        if (!data || data.success === false || data.error || !Array.isArray(data.satuan_list) || data.satuan_list.length === 0) {
+            throw new Error((data && (data.message || data.error)) ? (data.message || data.error) : 'Data satuan produk tidak ditemukan.');
         }
 
         const rawStok = parseNumber(data.stok, 0);
@@ -1712,16 +1751,22 @@ function renderMobileDeliveryCatalog() {
     }
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+    const activeMethod = getSelectedDeliveryPriceMethod();
     let html = items.map(p => {
         const isSel = String(p.id) === selectedId;
         const stok = parseNumber(p.stok, 0);
         const lowClass = stok <= 0 ? 'is-low' : '';
         const modal = parseNumber(p.harga_modal, 0);
+        const jual = parseNumber(p.harga ?? p.harga_jual, 0);
+        const dispPrice = activeMethod === 'harga_jual' ? jual : modal;
+        const priceLabel = activeMethod === 'harga_jual' ? 'Jual -' : 'Modal -';
+        const codeText = String(p.kode_bar || p.kode || '').trim();
         return `
             <button type="button" class="pos-txn-prod-card ${isSel ? 'is-selected' : ''}" data-id="${esc(p.id)}">
                 <div class="pos-txn-prod-name">${esc(p.nama)}</div>
+                ${codeText ? `<div class="small text-muted" style="font-size:11px;">${esc(codeText)}</div>` : ''}
                 <div class="pos-txn-prod-meta">
-                    <span class="pos-txn-prod-price">${modal > 0 ? 'Rp ' + formatCurrency(modal) : 'Modal -'}</span>
+                    <span class="pos-txn-prod-price">${dispPrice > 0 ? 'Rp ' + formatCurrency(dispPrice) : priceLabel}</span>
                     <span class="pos-txn-prod-stock ${lowClass}">Stok ${formatQty(stok)}</span>
                 </div>
             </button>

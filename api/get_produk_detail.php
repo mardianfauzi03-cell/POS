@@ -2,7 +2,7 @@
 session_start();
 if (!isset($_SESSION['loggedin'])) {
     http_response_code(401);
-    echo json_encode(['error' => 'Unauthorized']);
+    echo json_encode(['success' => false, 'message' => 'Unauthorized', 'error' => 'Unauthorized']);
     exit;
 }
 
@@ -13,11 +13,19 @@ require_once '../helpers/tenant_helper.php';
 $tenantId = requireValidTenantContext(true);
 $storeId = getCurrentStoreId();
 
+if ($storeId <= 0) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Konteks toko aktif tidak valid', 'error' => 'Konteks toko aktif tidak valid']);
+    exit;
+}
+
 try {
     $produk_id = intval($_GET['id'] ?? 0);
     
     if ($produk_id <= 0) {
-        throw new Exception("ID produk tidak valid");
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'ID produk tidak valid', 'error' => 'ID produk tidak valid']);
+        exit;
     }
     
     // Get detail produk in active store
@@ -30,7 +38,9 @@ try {
     $produk = $result->fetch_assoc();
     
     if (!$produk) {
-        throw new Exception("Produk tidak ditemukan");
+        http_response_code(404);
+        echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan', 'error' => 'Produk tidak ditemukan']);
+        exit;
     }
     
     $default_name = trim($produk['satuan_default'] ?? '');
@@ -123,6 +133,7 @@ try {
             'satuan_id' => null,
             'nama_satuan' => $nama_satuan,
             'konversi' => $berat_kg > 0 ? $berat_kg : 1,
+            'harga_jual' => floatval($produk['harga_jual'] ?? 0),
             'is_default' => true
         ];
     }
@@ -131,6 +142,7 @@ try {
     $harga_modal_per_kg = $berat_kg > 0 ? floatval($produk['harga_beli']) / $berat_kg : floatval($produk['harga_beli']);
     
     echo json_encode([
+        'success' => true,
         'id' => intval($produk['id']),
         'nama' => $produk['nama'],
         'kode' => $produk['kode'],
@@ -145,6 +157,6 @@ try {
     
 } catch (Exception $e) {
     http_response_code(500);
-    echo json_encode(['error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'message' => $e->getMessage(), 'error' => $e->getMessage()]);
 }
 ?>

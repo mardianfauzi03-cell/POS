@@ -296,15 +296,15 @@ function get_app_setting($key, $default = '') {
             border-bottom: 1px solid #f0f0f0;
         }
         @media (max-width: 767.98px) {
-            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartTopBar,
-            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartSection,
-            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryExtrasWrap,
             #form-content .pos-txn-bottom-bar {
                 background: #ffffff !important;
                 border: 1px solid #e2e8f0 !important;
                 box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.12) !important;
                 color: #1e293b !important;
             }
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartTopBar,
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartSection,
+            #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryExtrasWrap,
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartBottomBar {
                 display: none !important;
             }
@@ -317,6 +317,10 @@ function get_app_setting($key, $default = '') {
             #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCatalogView,
             #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCatalogBottomBar {
                 display: none !important;
+            }
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCartSection,
+            #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryExtrasWrap {
+                display: block !important;
             }
             #form-content[data-mobile-delivery-view="cart"] #mobileDeliveryCartTopBar {
                 display: flex !important;
