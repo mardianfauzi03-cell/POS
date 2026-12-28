@@ -7412,25 +7412,32 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     const isLowStock = (effective_stok <= (window.LOW_STOCK_THRESHOLD || 5));
                     const stockClass = isLowStock ? 'kp-card-stock low-stock' : 'kp-card-stock';
                     const bMeta = getBundleBadgeHtml(barang, true);
+                    const hasPhoto = Boolean(String(barang.foto || barang.bundle_foto || '').trim());
+
+                    const topVisualHtml = hasPhoto
+                        ? '<div style="width:100%;height:105px;border-radius:10px;overflow:hidden;background:#f8fafc;margin-bottom:6px;display:flex;align-items:center;justify-content:center;">' + renderSalesProductThumb(barang, initials) + '</div>' +
+                          '<div class="kp-card-details" style="width:100%;">' +
+                              '<div class="kp-card-name" title="' + escapeHtml(barang.nama) + '">' + escapeHtml(barang.nama) + bMeta.badge + '</div>' +
+                              '<div class="kp-card-code">' + escapeHtml(barang.kode) + '</div>' +
+                              bMeta.components +
+                          '</div>'
+                        : '<div class="kp-card-top">' +
+                              '<div class="kp-card-avatar" style="overflow:hidden;">' + renderSalesProductThumb(barang, initials) + '</div>' +
+                              '<div class="kp-card-details">' +
+                                  '<div class="kp-card-name" title="' + escapeHtml(barang.nama) + '">' + escapeHtml(barang.nama) + bMeta.badge + '</div>' +
+                                  '<div class="kp-card-code">' + escapeHtml(barang.kode) + '</div>' +
+                                  bMeta.components +
+                              '</div>' +
+                          '</div>';
 
                     html += '<div class="kp-product-card" onclick="handleMobileProductTap(\'' + escapeHtml(barang.kode) + '\')">' +
                         (inCartQty > 0 ? '<span class="kp-card-badge">' + inCartQty + '</span>' : '') +
-                        '<div class="kp-card-top">' +
-                            '<div class="kp-card-avatar" style="overflow:hidden;">' + renderSalesProductThumb(barang, initials) + '</div>' +
-                            '<div class="kp-card-details">' +
-                                '<div class="kp-card-name" title="' + escapeHtml(barang.nama) + '">' + escapeHtml(barang.nama) + bMeta.badge + '</div>' +
-                                '<div class="kp-card-code">' + escapeHtml(barang.kode) + '</div>' +
-                                bMeta.components +
-                            '</div>' +
-                        '</div>' +
-                        '<div class="kp-card-bottom">' +
-                            '<div class="kp-card-price-group">' +
+                        topVisualHtml +
+                        '<div class="kp-card-bottom" style="margin-top:auto;padding-top:6px;">' +
+                            '<div class="kp-card-price-group" style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;">' +
                                 '<span class="kp-card-price">Rp ' + formattedHarga + '</span>' +
-                                '<span class="' + stockClass + '">Sisa: ' + effective_stok + ' ' + escapeHtml(defaultSatuan.nama_satuan || barang.satuan || 'pcs') + '</span>' +
+                                '<span class="' + stockClass + '" style="margin-left:auto;white-space:nowrap;">Sisa: ' + effective_stok + ' ' + escapeHtml(defaultSatuan.nama_satuan || barang.satuan || 'pcs') + '</span>' +
                             '</div>' +
-                            '<button type="button" class="btn btn-primary kp-card-add-btn" title="Tambah">' +
-                                '<i class="fas fa-plus"></i>' +
-                            '</button>' +
                         '</div>' +
                     '</div>';
                 });
@@ -7456,9 +7463,13 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     const isLowStock = (effective_stok <= (window.LOW_STOCK_THRESHOLD || 5));
                     const stockClass = isLowStock ? 'kp-stock low-stock' : 'kp-stock';
                     const bMeta = getBundleBadgeHtml(barang, true);
+                    const hasPhoto = Boolean(String(barang.foto || barang.bundle_foto || '').trim());
+                    const avatarStyle = hasPhoto
+                        ? 'overflow:hidden;width:54px;height:54px;border-radius:10px;flex-shrink:0;'
+                        : 'overflow:hidden;';
 
                     html += '<div class="kp-product-item" onclick="handleMobileProductTap(\'' + escapeHtml(barang.kode) + '\')">' +
-                        '<div class="kp-product-avatar" style="overflow:hidden;">' +
+                        '<div class="kp-product-avatar" style="' + avatarStyle + '">' +
                             renderSalesProductThumb(barang, initials) +
                         '</div>' +
                         '<div class="kp-product-info">' +
@@ -7468,11 +7479,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 '<span class="' + stockClass + '">Sisa ' + effective_stok + ' ' + escapeHtml(defaultSatuan.nama_satuan || barang.satuan || '') + '</span> • <span class="kp-price">Rp ' + formattedHarga + '</span>' +
                             '</div>' +
                         '</div>' +
-                        '<div class="kp-product-action">' +
-                            (inCartQty > 0 
-                                ? '<span class="kp-item-badge">' + inCartQty + '</span>' 
-                                : '<span class="kp-item-add-btn"><i class="fas fa-plus"></i></span>') +
-                        '</div>' +
+                        (inCartQty > 0
+                            ? '<div class="kp-product-action"><span class="kp-item-badge">' + inCartQty + '</span></div>'
+                            : '') +
                     '</div>';
                 });
             }
