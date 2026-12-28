@@ -1124,7 +1124,7 @@ function renderDeliveryCart() {
                             <span>Jumlah</span>
                             <div class="pos-qty-stepper">
                                 <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, -1)" aria-label="Kurangi jumlah">&minus;</button>
-                                <input type="number" class="delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01">
+                                <input type="number" class="delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01" inputmode="decimal">
                                 <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, 1)" aria-label="Tambah jumlah">+</button>
                             </div>
                         </div>
