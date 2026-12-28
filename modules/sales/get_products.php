@@ -48,6 +48,8 @@ if ($foto_col && $foto_col->num_rows > 0) {
 $foto_select_expr = $has_foto_column
     ? "COALESCE(NULLIF(p.foto, ''), p.bundle_foto) AS foto"
     : "p.bundle_foto AS foto";
+$active_select_expr = $has_active_column ? "COALESCE(p.is_active, 1) AS is_active" : "1 AS is_active";
+$active_plain_expr = $has_active_column ? "COALESCE(is_active, 1) AS is_active" : "1 AS is_active";
 
 /**
  * Helper: Hydrate 1..N product rows with bundle_components, satuan_list, tier_rules, tax_policy.
@@ -286,7 +288,7 @@ if ($mode === 'search') {
     }
 
     $sql = "SELECT p.id, p.kode, p.kode_bar, p.nama, {$foto_select_expr}, p.harga_jual, p.harga_beli, p.stok,
-                   p.satuan_default, COALESCE(p.is_bundle, 0) AS is_bundle,
+                   p.satuan_default, {$active_select_expr}, COALESCE(p.is_bundle, 0) AS is_bundle,
                    p.bundle_harga_normal, p.bundle_diskon_nominal, p.bundle_diskon_persen,
                    p.bundle_tgl_mulai, p.bundle_tgl_berakhir, p.bundle_foto,
                    {$selectKat}
@@ -459,7 +461,7 @@ if ($mode === 'detail') {
     }
 
     $sql = "SELECT p.id, p.kode, p.kode_bar, p.nama, {$foto_select_expr}, p.harga_jual, p.harga_beli, p.stok, p.satuan_default,
-                   p.pajak_penjualan_mode, p.pajak_penjualan_persen,
+                   p.pajak_penjualan_mode, p.pajak_penjualan_persen, {$active_select_expr},
                    COALESCE(p.is_bundle, 0) AS is_bundle, p.bundle_harga_normal, p.bundle_diskon_nominal, p.bundle_diskon_persen,
                    p.bundle_tgl_mulai, p.bundle_tgl_berakhir, p.bundle_foto,
                    {$selectKat}
@@ -511,7 +513,7 @@ $tenantId = (int)getCurrentTenantId();
 $storeId = (int)getCurrentStoreId();
 if ($has_kategori_column) {
     $query = "SELECT p.id, p.kode, p.kode_bar, p.nama, {$foto_select_expr}, p.harga_jual, p.harga_beli, p.stok, p.satuan_default, p.kategori_id,
-                     p.pajak_penjualan_mode, p.pajak_penjualan_persen,
+                     p.pajak_penjualan_mode, p.pajak_penjualan_persen, {$active_select_expr},
                      COALESCE(p.is_bundle, 0) AS is_bundle, p.bundle_harga_normal, p.bundle_diskon_nominal, p.bundle_diskon_persen,
                      p.bundle_tgl_mulai, p.bundle_tgl_berakhir, p.bundle_foto,
                      k.pajak_penjualan_mode AS cat_pajak_mode, k.pajak_penjualan_persen AS cat_pajak_persen,
@@ -524,7 +526,7 @@ if ($has_kategori_column) {
 } else {
     $foto_plain_expr = $has_foto_column ? "COALESCE(NULLIF(foto, ''), bundle_foto) AS foto" : "bundle_foto AS foto";
     $query = "SELECT id, kode, kode_bar, nama, {$foto_plain_expr}, harga_jual, harga_beli, stok, satuan_default, 0 as kategori_id,
-                     pajak_penjualan_mode, pajak_penjualan_persen,
+                     pajak_penjualan_mode, pajak_penjualan_persen, {$active_plain_expr},
                      COALESCE(is_bundle, 0) AS is_bundle, bundle_harga_normal, bundle_diskon_nominal, bundle_diskon_persen,
                      bundle_tgl_mulai, bundle_tgl_berakhir, bundle_foto,
                      'inherit' AS cat_pajak_mode, NULL AS cat_pajak_persen,
