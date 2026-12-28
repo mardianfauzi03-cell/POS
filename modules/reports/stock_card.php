@@ -731,13 +731,11 @@ function getBadgeJenis($jenis) {
                 matches.slice(0, 40).forEach(function(p) {
                     const badgeClass = p.stok > 5 ? 'bg-success-subtle text-success border border-success-subtle' : (p.stok > 0 ? 'bg-warning-subtle text-warning border border-warning-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle');
                     const formattedStok = (p.stok % 1 === 0) ? p.stok.toLocaleString('id-ID') : p.stok.toFixed(2);
-                    html += '<a href="#" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 stock-item-link" data-id="' + p.id + '" data-kode="' + escapeHtml(p.kode) + '" data-name="' + escapeHtml(p.nama) + '">' +
-                        '<div style="min-width: 0; flex: 1;" class="me-2">' +
-                            '<div class="fw-bold text-dark text-truncate">' + escapeHtml(p.nama) + '</div>' +
-                            '<div class="small text-muted font-monospace"><span class="badge bg-light text-secondary border me-1">' + escapeHtml(p.kode || '-') + '</span>' + (p.kode_bar ? ' <i class="fas fa-barcode ms-1"></i> ' + escapeHtml(p.kode_bar) : '') + '</div>' +
-                        '</div>' +
-                        '<div class="text-end flex-shrink-0">' +
-                            '<span class="badge ' + badgeClass + ' font-monospace">Stok: ' + formattedStok + ' ' + escapeHtml(p.satuan) + '</span>' +
+                    html += '<a href="#" class="list-group-item list-group-item-action py-2 px-3 stock-item-link" data-id="' + p.id + '" data-kode="' + escapeHtml(p.kode) + '" data-name="' + escapeHtml(p.nama) + '">' +
+                        '<div class="fw-bold text-dark" style="white-space: normal; word-break: break-word; line-height: 1.3; margin-bottom: 4px;">' + escapeHtml(p.nama) + '</div>' +
+                        '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">' +
+                            '<div class="small text-muted font-monospace"><span class="badge bg-light text-secondary border me-1">' + escapeHtml(p.kode || '-') + '</span>' + (p.kode_bar ? '<i class="fas fa-barcode ms-1 me-1"></i>' + escapeHtml(p.kode_bar) : '') + '</div>' +
+                            '<span class="badge ' + badgeClass + ' font-monospace flex-shrink-0">Stok: ' + formattedStok + ' ' + escapeHtml(p.satuan) + '</span>' +
                         '</div>' +
                     '</a>';
                 });
