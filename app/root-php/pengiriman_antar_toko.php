@@ -366,27 +366,29 @@ function get_app_setting($key, $default = '') {
                 flex: 1 1 auto;
                 min-width: 0;
             }
-            .mobile-deliv-unit-list {
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-            }
-            .mobile-deliv-unit-card {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 10px;
-                border: 1.5px solid #cbd5e1;
-                border-radius: 10px;
-                padding: 10px 12px;
-                cursor: pointer;
-                background: #fff;
-            }
-            .mobile-deliv-unit-card.is-selected {
-                border-color: #198754;
-                background: #ecfdf5;
-            }
         }
+        .mobile-deliv-unit-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .mobile-deliv-unit-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            text-align: left;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+            cursor: pointer;
+            background: #fff;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .mobile-deliv-unit-card.is-selected {
+            border-color: #198754;
+            background: #ecfdf5;
         }
 
         .ui-autocomplete .ui-menu-item:hover,

@@ -1559,6 +1559,7 @@ async function openMobileDeliveryUnitModal(p) {
         $('#mobileDeliveryUnitPriceLabel').text(method === 'harga_jual' ? 'Harga Jual / Satuan' : 'Harga Modal / Satuan');
 
         const sortedUnits = [...data.satuan_list].sort((a, b) => parseNumber(a.konversi, 1) - parseNumber(b.konversi, 1));
+        const smallestName = sortedUnits[0] ? sortedUnits[0].nama_satuan : 'pcs';
         activeMobileDeliveryModalState = {
             product: p,
             data: data,
@@ -1566,6 +1567,7 @@ async function openMobileDeliveryUnitModal(p) {
             modalDasar: modalDasar,
             jualDasar: jualDasar,
             method: method,
+            smallestName: smallestName,
             units: sortedUnits,
             selectedIndex: 0
         };
@@ -1580,20 +1582,25 @@ async function openMobileDeliveryUnitModal(p) {
             const estModal = Math.round(modalDasar * konv);
             const unitJual = parseNumber(u.harga_jual, 0);
             const estJual = unitJual > 0 ? Math.round(unitJual) : Math.round(jualDasar * konv);
-            const refPrice = method === 'harga_jual'
-                ? (estJual > 0 ? estJual : Math.round(jualDasar))
-                : (estModal > 0 ? estModal : Math.round(modalDasar));
-            const isActive = idx === activeMobileDeliveryModalState.selectedIndex;
+            const refPrice = method === 'harga_jual' ? estJual : estModal;
+            const isSelected = idx === activeMobileDeliveryModalState.selectedIndex;
+            const konvDesc = (idx === 0 && konv === 1)
+                ? `Satuan terkecil (dasar) • Stok: ${formatQty(stokSat)}`
+                : `1 ${esc(u.nama_satuan)} = ${formatQty(konv)} ${esc(smallestName)} • Stok: ${formatQty(stokSat)}`;
+            const priceHtml = refPrice > 0
+                ? `<div class="fw-bold text-success small">Rp ${formatCurrency(refPrice)}</div>`
+                : `<div class="fw-semibold text-warning small">Belum diatur</div>`;
             return `
-                <button type="button" class="btn btn-outline-success text-start w-100 mb-2 mobile-deliv-unit-opt ${isActive ? 'active' : ''}" data-unit-idx="${idx}">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <span class="fw-bold">${esc(u.nama_satuan)}</span>
-                            <small class="d-block opacity-75">1 = ${formatQty(konv)} dasar • Stok: ${formatQty(stokSat)}</small>
-                        </div>
-                        <span class="fw-bold">Rp ${formatCurrency(refPrice)}</span>
+                <div class="mobile-deliv-unit-card ${isSelected ? 'is-selected' : ''}" data-unit-idx="${idx}" role="button" tabindex="0">
+                    <div>
+                        <div class="fw-bold text-dark">${esc(u.nama_satuan)} ${u.is_default ? '<span class="badge bg-success-subtle text-success ms-1" style="font-size:10px;">Default</span>' : ''}</div>
+                        <div class="small text-muted">${konvDesc}</div>
                     </div>
-                </button>
+                    <div class="text-end">
+                        ${priceHtml}
+                        <div class="text-muted" style="font-size:11px;">per ${esc(u.nama_satuan)}</div>
+                    </div>
+                </div>
             `;
         }).join('');
 
@@ -1621,24 +1628,26 @@ function applyMobileDeliveryUnitSelection(idx) {
     const konv = parseNumber(u.konversi, 1);
     const stokSat = konv > 0 ? (state.rawStok / konv) : state.rawStok;
 
-    $('#mobileDeliveryUnitList .mobile-deliv-unit-opt').removeClass('active');
-    $(`#mobileDeliveryUnitList .mobile-deliv-unit-opt[data-unit-idx="${idx}"]`).addClass('active');
-    $('#mobileDeliveryUnitStockInfo').html(`✓ Stok Tersedia: <strong>${formatQty(stokSat)} ${escapeHtml(u.nama_satuan)}</strong> (Dasar: ${formatQty(state.rawStok)})`);
+    $('#mobileDeliveryUnitList .mobile-deliv-unit-card').removeClass('is-selected');
+    $(`#mobileDeliveryUnitList .mobile-deliv-unit-card[data-unit-idx="${idx}"]`).addClass('is-selected');
 
     const estModal = Math.round(state.modalDasar * konv);
     const unitJual = parseNumber(u.harga_jual, 0);
     const estJual = unitJual > 0 ? Math.round(unitJual) : Math.round(state.jualDasar * konv);
-    const selectedPrice = state.method === 'harga_jual'
-        ? (estJual > 0 ? estJual : Math.round(state.jualDasar))
-        : (estModal > 0 ? estModal : Math.round(state.modalDasar));
+    const selectedPrice = state.method === 'harga_jual' ? estJual : estModal;
+
+    const priceWarn = selectedPrice <= 0
+        ? ` <span class="text-warning fw-normal">(Harga ${state.method === 'harga_jual' ? 'jual' : 'modal'} belum diatur)</span>`
+        : '';
+    $('#mobileDeliveryUnitStockInfo').html(`✓ Stok Tersedia: <strong>${formatQty(stokSat)} ${escapeHtml(u.nama_satuan)}</strong> (Dasar: ${formatQty(state.rawStok)})${priceWarn}`);
 
     $('#mobileDeliveryUnitPrice').val(selectedPrice);
     updateMobileDeliveryModalSubtotal();
 }
 
-$(document).on('click', '#mobileDeliveryUnitList .mobile-deliv-unit-opt', function () {
+$(document).on('click', '#mobileDeliveryUnitList .mobile-deliv-unit-card', function () {
     const idx = parseInt($(this).data('unit-idx'), 10);
-    applyMobileDeliveryUnitSelection(idx);
+    if (!isNaN(idx)) applyMobileDeliveryUnitSelection(idx);
 });
 
 $(document).on('input', '#mobileDeliveryUnitQty, #mobileDeliveryUnitPrice', function () {
