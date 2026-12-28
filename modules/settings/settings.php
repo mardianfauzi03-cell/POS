@@ -24,7 +24,7 @@ require_once __DIR__ . '/../../helpers/tenant_helper.php';
 
 ensureTaxBundlePrintSchema($conn);
 $base_url = getAppBaseUrl();
-$csrfTokenValue = generateCsrfToken();
+$csrfTokenValue = getCsrfToken();
 
 $canSettingsApp = canAccessAnyAppSettingsTab($conn);
 $canStoreView = hasSettingsPermission($conn, 'settings_store_view') || hasSettingsPermission($conn, 'settings_store_edit');
