@@ -1107,7 +1107,10 @@ function renderDeliveryCart() {
                     <div class="cart-card-top">
                         <div class="cart-card-info">
                             <div class="cart-card-title">${esc(item.nama_produk)}</div>
-                            <div class="cart-card-sub">Stok tersedia: ${formatQty(item.stok_satuan)} ${esc(item.satuan)} (1 = ${formatQty(item.konversi_satuan || 1)} dasar)</div>
+                            <div class="cart-card-sub">
+                                <span class="badge bg-success-subtle text-success border border-success-subtle me-1">${esc(item.satuan)}</span>
+                                Stok: ${formatQty(item.stok_satuan)} ${esc(item.satuan)} (1 = ${formatQty(item.konversi_satuan || 1)} dasar)
+                            </div>
                         </div>
                         <div class="cart-card-right">
                             <span class="cart-card-subtotal theme-green">Rp ${formatCurrency(item.subtotal)}</span>
@@ -1116,21 +1119,17 @@ function renderDeliveryCart() {
                             </button>
                         </div>
                     </div>
-                    <div class="cart-fields-grid cols-3">
+                    <div class="cart-fields-grid cols-qty-price">
                         <div class="cart-grid-field is-qty">
                             <span>Jumlah</span>
                             <div class="pos-qty-stepper">
-                                <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, -1)" aria-label="Kurangi jumlah"><i class="fas fa-minus"></i></button>
+                                <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, -1)" aria-label="Kurangi jumlah">&minus;</button>
                                 <input type="number" class="delivery-cart-qty-input" data-index="${index}" value="${item.jumlah}" min="0.01" step="0.01">
-                                <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, 1)" aria-label="Tambah jumlah"><i class="fas fa-plus"></i></button>
+                                <button type="button" class="pos-qty-btn" onclick="stepDeliveryCartQty(${index}, 1)" aria-label="Tambah jumlah">+</button>
                             </div>
                         </div>
-                        <div class="cart-grid-field">
-                            <span>Satuan</span>
-                            <div class="cart-unit-badge">${esc(item.satuan)}</div>
-                        </div>
                         <label class="cart-grid-field">
-                            <span>Harga / Unit</span>
+                            <span>Harga / ${esc(item.satuan)}</span>
                             <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_per_unit, 0))}" min="0" step="any">
                         </label>
                     </div>

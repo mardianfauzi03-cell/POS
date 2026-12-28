@@ -302,6 +302,65 @@ function get_app_setting($key, $default = '') {
                 box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.12) !important;
                 color: #1e293b !important;
             }
+            #mobileDeliveryCartList .cart-fields-grid.cols-qty-price {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 10px !important;
+                align-items: end !important;
+            }
+            #mobileDeliveryCartList .pos-qty-stepper {
+                display: inline-flex !important;
+                flex-direction: row !important;
+                align-items: center !important;
+                width: 100% !important;
+                height: 38px !important;
+                border: 1px solid #cbd5e1 !important;
+                border-radius: 8px !important;
+                overflow: hidden !important;
+                background: #ffffff !important;
+            }
+            #mobileDeliveryCartList .pos-qty-stepper .pos-qty-btn {
+                width: 34px !important;
+                height: 100% !important;
+                border: none !important;
+                background: #ecfdf5 !important;
+                color: #15803d !important;
+                font-weight: 700 !important;
+                font-size: 16px !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                flex-shrink: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                cursor: pointer !important;
+            }
+            #mobileDeliveryCartList .pos-qty-stepper .pos-qty-btn:active {
+                background: #d1fae5 !important;
+            }
+            #mobileDeliveryCartList .pos-qty-stepper input.delivery-cart-qty-input {
+                flex: 1 1 auto !important;
+                min-width: 0 !important;
+                width: auto !important;
+                height: 100% !important;
+                border: none !important;
+                background: #ffffff !important;
+                text-align: center !important;
+                font-weight: 700 !important;
+                padding: 0 4px !important;
+                margin: 0 !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            #mobileDeliveryCartList .cart-grid-field input.delivery-cart-price-input {
+                height: 38px !important;
+                border: 1px solid #cbd5e1 !important;
+                border-radius: 8px !important;
+                padding: 0 10px !important;
+                font-weight: 600 !important;
+                text-align: right !important;
+                width: 100% !important;
+            }
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartTopBar,
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryCartSection,
             #form-content[data-mobile-delivery-view="catalog"] #mobileDeliveryExtrasWrap,
