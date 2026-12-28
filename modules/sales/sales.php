@@ -7413,16 +7413,16 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     const stockClass = isLowStock ? 'kp-card-stock low-stock' : 'kp-card-stock';
                     const bMeta = getBundleBadgeHtml(barang, true);
                     const hasPhoto = Boolean(String(barang.foto || barang.bundle_foto || '').trim());
-                    const thumbBg = hasPhoto ? 'background:#f8fafc;border:1px solid #e2e8f0;padding:2px;' : '';
+                    const thumbBoxStyle = hasPhoto
+                        ? 'width:100%;aspect-ratio:1/1;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:8px;'
+                        : 'width:100%;aspect-ratio:1/1;border-radius:10px;background:#eef2ff;color:#4338ca;font-size:24px;font-weight:700;overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:8px;';
 
                     html += '<div class="kp-product-card" onclick="handleMobileProductTap(\'' + escapeHtml(barang.kode) + '\')">' +
                         (inCartQty > 0 ? '<span class="kp-card-badge">' + inCartQty + '</span>' : '') +
-                        '<div class="kp-card-top">' +
-                            '<div class="kp-card-avatar" style="width:52px;height:52px;border-radius:10px;overflow:hidden;flex-shrink:0;' + thumbBg + '">' + renderSalesProductThumb(barang, initials) + '</div>' +
-                            '<div class="kp-card-details">' +
-                                '<div class="kp-card-name" title="' + escapeHtml(barang.nama) + '">' + escapeHtml(barang.nama) + bMeta.badge + '</div>' +
-                                bMeta.components +
-                            '</div>' +
+                        '<div style="' + thumbBoxStyle + '">' + renderSalesProductThumb(barang, initials) + '</div>' +
+                        '<div class="kp-card-details" style="width:100%;">' +
+                            '<div class="kp-card-name" title="' + escapeHtml(barang.nama) + '">' + escapeHtml(barang.nama) + bMeta.badge + '</div>' +
+                            bMeta.components +
                         '</div>' +
                         '<div class="kp-card-bottom" style="margin-top:auto;padding-top:6px;">' +
                             '<div class="kp-card-price-group" style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;">' +
@@ -8854,20 +8854,18 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
                         const hasPhoto = Boolean(String(barang.foto || barang.bundle_foto || '').trim());
                         const overlayThumbStyle = hasPhoto
-                            ? 'width: 60px; height: 60px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 3px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;'
-                            : 'width: 60px; height: 60px; border-radius: 10px; background: #e0e7ff; color: #4338ca; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;';
+                            ? 'width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 8px;'
+                            : 'width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; background: #eef2ff; color: #4338ca; font-weight: 700; font-size: 26px; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 8px;';
 
                         html += '<div class="col-xl-3 col-lg-4 col-md-6 col-sm-6">' +
                             '<div class="card h-100 shadow-sm border-0 position-relative overlay-product-item' + activeCls + '" tabindex="0" data-overlay-index="' + idx + '" data-kode="' + escapeHtml(barang.kode) + '" style="border-radius: 12px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; background: #fff;" onclick="selectProductFromOverlay(\'' + escapeHtml(barang.kode) + '\')" onmouseover="this.style.transform=\'translateY(-3px)\'; this.style.boxShadow=\'0 8px 20px rgba(0,0,0,0.08)\'" onmouseout="this.style.transform=\'none\'; this.style.boxShadow=\'\'">' +
                                 (inCartQty > 0 ? '<span class="badge bg-success position-absolute top-0 end-0 m-2 rounded-pill px-2 py-1 fs-7 shadow-sm" style="z-index:2;"><i class="fas fa-shopping-cart me-1"></i>' + inCartQty + '</span>' : '') +
                                 '<div class="card-body p-3 d-flex flex-column justify-content-between">' +
-                                    '<div class="d-flex align-items-start gap-2 mb-2">' +
+                                    '<div style="min-width: 0;">' +
                                         '<div style="' + overlayThumbStyle + '">' + renderSalesProductThumb(barang, initials) + '</div>' +
-                                        '<div style="min-width: 0; flex: 1;">' +
-                                            '<h6 class="mb-1 text-dark fw-bold text-truncate" title="' + escapeHtml(barang.nama) + '" style="font-size: 14px;">' + escapeHtml(barang.nama) + '</h6>' +
-                                            (bOverlayMeta.badge ? '<div class="d-flex align-items-center gap-1 flex-wrap mb-1">' + bOverlayMeta.badge + '</div>' : '') +
-                                            bOverlayMeta.components +
-                                        '</div>' +
+                                        '<h6 class="mb-1 text-dark fw-bold text-truncate" title="' + escapeHtml(barang.nama) + '" style="font-size: 14px;">' + escapeHtml(barang.nama) + '</h6>' +
+                                        (bOverlayMeta.badge ? '<div class="d-flex align-items-center gap-1 flex-wrap mb-1">' + bOverlayMeta.badge + '</div>' : '') +
+                                        bOverlayMeta.components +
                                     '</div>' +
                                     '<div class="d-flex align-items-center justify-content-between pt-2 border-top mt-2 gap-2">' +
                                         '<div>' + bOverlayMeta.strike + '<span class="fw-bold text-primary fs-6">Rp ' + formattedHarga + '</span></div>' +
