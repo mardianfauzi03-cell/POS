@@ -2,7 +2,7 @@
 /**
  * Product Photo Upload, Resize & WEBP Compression Helper
  * - Validates MIME type, extension, and upload size on server.
- * - Resizes longest side to max 800px.
+ * - Resizes and centers into a 1:1 square 500x500px canvas (preserving aspect ratio).
  * - Compresses to WEBP (target ~50-150 KB) with JPEG fallback.
  * - Stores relative path (uploads/products/...) — never Base64 in DB.
  */
@@ -28,7 +28,7 @@ if (!function_exists('ensureProductPhotoColumn')) {
 }
 
 if (!function_exists('processAndSaveProductPhoto')) {
-    function processAndSaveProductPhoto($file, $maxDim = 800, $targetMaxBytes = 153600) {
+    function processAndSaveProductPhoto($file, $maxDim = 500, $targetMaxBytes = 153600) {
         if (!is_array($file) || !isset($file['error']) || (int)$file['error'] === UPLOAD_ERR_NO_FILE) {
             return ['ok' => false, 'skipped' => true, 'message' => 'Tidak ada file diunggah'];
         }
@@ -104,10 +104,15 @@ if (!function_exists('processAndSaveProductPhoto')) {
             return ['ok' => false, 'skipped' => false, 'message' => 'Dimensi gambar tidak valid'];
         }
 
-        $scale = min(1.0, $maxDim / max($origW, $origH));
-        $newW = max(1, (int)round($origW * $scale));
-        $newH = max(1, (int)round($origH * $scale));
+        $targetSize = max(1, (int)$maxDim);
+        $scale = $targetSize / max($origW, $origH);
+        $drawW = max(1, (int)round($origW * $scale));
+        $drawH = max(1, (int)round($origH * $scale));
+        $dstX = (int)floor(($targetSize - $drawW) / 2);
+        $dstY = (int)floor(($targetSize - $drawH) / 2);
 
+        $newW = $targetSize;
+        $newH = $targetSize;
         $dstImg = imagecreatetruecolor($newW, $newH);
         $useWebp = function_exists('imagewebp');
 
@@ -116,12 +121,13 @@ if (!function_exists('processAndSaveProductPhoto')) {
             imagesavealpha($dstImg, true);
             $transparent = imagecolorallocatealpha($dstImg, 255, 255, 255, 127);
             imagefilledrectangle($dstImg, 0, 0, $newW, $newH, $transparent);
+            imagealphablending($dstImg, true);
         } else {
             $white = imagecolorallocate($dstImg, 255, 255, 255);
             imagefilledrectangle($dstImg, 0, 0, $newW, $newH, $white);
         }
 
-        imagecopyresampled($dstImg, $srcImg, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
+        imagecopyresampled($dstImg, $srcImg, $dstX, $dstY, 0, 0, $drawW, $drawH, $origW, $origH);
         imagedestroy($srcImg);
 
         $rootDir = dirname(__DIR__);
