@@ -4431,17 +4431,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         if (parseInt(comp.component_is_active ?? 1, 10) !== 1) {
                             return {
                                 ok: false,
-                                message: 'Paket "' + prod.nama + '" tidak dapat dijual karena komponen "' + (comp.component_nama || '') + '" sedang nonaktif.'
+                                message: 'Paket "' + prod.nama + '" tidak dapat dijual karena komponen "' + (comp.component_nama || comp.nama || '') + '" sedang nonaktif.'
                             };
                         }
                         const cId = String(comp.component_product_id);
-                        const needBase = qty * (parseFloat(comp.quantity) || 1) * (parseFloat(comp.konversi) || 1);
+                        const compQty = parseFloat(comp.quantity ?? comp.qty ?? 1) || 1;
+                        const compKonv = parseFloat(comp.konversi ?? 1) || 1;
+                        const needBase = qty * compQty * compKonv;
                         usage[cId] = (usage[cId] || 0) + needBase;
                         if (!meta[cId]) {
                             meta[cId] = {
-                                nama: comp.component_nama || 'Komponen',
-                                stok: parseFloat(comp.component_stok ?? 0),
-                                satuan: comp.component_satuan_default || 'pcs',
+                                nama: comp.component_nama || comp.nama || 'Komponen',
+                                stok: parseFloat(comp.component_stok ?? comp.stok_base ?? 0),
+                                satuan: comp.component_satuan_default || comp.satuan_default || 'pcs',
                                 viaBundle: prod.nama
                             };
                         }

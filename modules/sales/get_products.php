@@ -188,12 +188,17 @@ function hydrateSalesProductRows($conn, $rows, $has_ps_table, $has_hb_table, $gl
                 return [
                     'component_product_id' => (int)$c['component_product_id'],
                     'nama' => $c['component_nama'],
+                    'component_nama' => $c['component_nama'],
                     'kode' => $c['component_kode'],
                     'qty' => (float)$c['quantity'],
+                    'quantity' => (float)$c['quantity'],
                     'satuan' => $c['satuan_nama'],
                     'konversi' => (float)$c['konversi'],
                     'stok_base' => (float)$c['component_stok'],
+                    'component_stok' => (float)$c['component_stok'],
                     'satuan_default' => $c['component_satuan_default'] ?: 'pcs',
+                    'component_satuan_default' => $c['component_satuan_default'] ?: 'pcs',
+                    'component_is_active' => (int)($c['component_is_active'] ?? 1),
                 ];
             }, $bComps);
         } else {
