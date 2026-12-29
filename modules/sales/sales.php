@@ -1610,7 +1610,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                     <div style="width: 130px;">
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text py-0 px-2" style="font-size: 11px;">Rp</span>
-                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm text-end" id="biayaOngkir" placeholder="0" onchange="updateTotal(); updateModalTotal();">
+                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm text-end" id="biayaOngkir" placeholder="0" oninput="updateTotal(); updateModalTotal();" onchange="updateTotal(); updateModalTotal();" onkeydown="if(event.key==='Enter'){event.preventDefault();updateTotal();updateModalTotal();var p=document.getElementById('modalPaymentAmount');if(p){p.focus();p.select();}}">
                                         </div>
                                     </div>
                                 </div>
@@ -5512,7 +5512,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
             const method = document.getElementById('paymentMethod') ? document.getElementById('paymentMethod').value : 'cash';
             const paymentAmountInput = document.getElementById('modalPaymentAmount');
-            const paymentAmount = paymentAmountInput ? (parseInt(paymentAmountInput.value) || 0) : 0;
+            const paymentAmount = paymentAmountInput ? (window.POSRupiah ? window.POSRupiah.parse(paymentAmountInput.value) : (parseInt(paymentAmountInput.value) || 0)) : 0;
             const totals = calculateTotals(calculateTotal());
             const totalFinal = totals.total_final + getBiayaOngkir();
 

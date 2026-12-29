@@ -435,7 +435,7 @@ function editHargaSatuanModal(psId, productId, satuanId, currentHarga) {
     const newHarga = prompt('Edit harga satuan (Rp):', currentHarga);
     if (newHarga === null) return;
     
-    const parsedHarga = parseInt(newHarga) || 0;
+    const parsedHarga = window.POSRupiah ? window.POSRupiah.parse(newHarga) : (parseInt(newHarga) || 0);
     if (parsedHarga <= 0) {
         alert('Harga harus lebih dari 0');
         return;
@@ -507,7 +507,7 @@ function simpanSatuanKonversiEdit(productId) {
     const namaSatuan = inputNamaSatuan.value.trim();
     const barcode = inputBarcode ? inputBarcode.value.trim() : '';
     const jumlah = parseFloat(inputJumlah.value);
-    const hargaSatuan = parseFloat(inputHargaSatuan.value);
+    const hargaSatuan = getNumericInputValue(inputHargaSatuan);
 
     if (!namaSatuan) { alert('Masukkan nama satuan'); inputNamaSatuan.focus(); return; }
     if (!jumlah || jumlah <= 0) { alert('Masukkan jumlah yang valid (minimal 1)'); inputJumlah.focus(); return; }
@@ -561,7 +561,7 @@ function setDefaultSatuanEditKP(psId, productId) {
 function simpanHargaSatuanEdit(productId, satuanId) {
     const input = document.querySelector('.harga-satuan-edit[data-product-id="' + productId + '"][data-satuan-id="' + satuanId + '"]');
     if (!input) return;
-    const harga = parseFloat(input.value) || 0;
+    const harga = getNumericInputValue(input);
     if (harga <= 0) { alert('Harga satuan tidak valid'); input.focus(); return; }
 
     fetch('process_produk_satuan.php', {
@@ -704,7 +704,7 @@ function updatePricePerKgDisplay(productId) {
 
     const namaInput = editRow.querySelector('input[name="nama"]');
     const productName = namaInput ? namaInput.value : '';
-    const modalPrice = parseFloat(hargaBeliInput.value) || 0;
+    const modalPrice = getNumericInputValue(hargaBeliInput);
 
     const kg = extractKgFromName(productName);
     if (kg && kg > 0 && modalPrice > 0) {
@@ -726,7 +726,7 @@ function updatePricePerKgDisplayEdit() {
     if (!namaInput || !hargaBeliInput || !infoElement) return;
 
     const productName = namaInput.value;
-    const modalPrice = parseFloat(hargaBeliInput.value) || 0;
+    const modalPrice = getNumericInputValue(hargaBeliInput);
 
     const kg = extractKgFromName(productName);
     if (kg && kg > 0 && modalPrice > 0) {
