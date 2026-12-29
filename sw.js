@@ -4,7 +4,7 @@
  * without caching sensitive API mutations.
  */
 
-const CACHE_NAME = 'kasir-pos-v36';
+const CACHE_NAME = 'kasir-pos-v37';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 
