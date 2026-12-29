@@ -4,7 +4,7 @@
  * without caching sensitive API mutations.
  */
 
-const CACHE_NAME = 'kasir-pos-v34';
+const CACHE_NAME = 'kasir-pos-v35';
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 
@@ -83,6 +83,7 @@ self.addEventListener('activate', (event) => {
 
 function shouldBypassRequest(request) {
     if (request.method !== 'GET') return true;
+    if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return true;
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return true;
     const path = url.pathname;
@@ -98,6 +99,11 @@ function shouldBypassRequest(request) {
         url.searchParams.has('get_printer_config') ||
         url.searchParams.has('ajax')
     ) {
+        return true;
+    }
+    // Jangan mencegat halaman PHP dinamis selain app shell (index.php, sales.php)
+    // agar redirect, parameter query (?id=...), dan session berjalan normal tanpa error SW di Firefox.
+    if (path.endsWith('.php') && !isCacheableAppShell(url)) {
         return true;
     }
     return false;
