@@ -30,15 +30,17 @@ if (!function_exists('sidebarCanAccess')) {
             if (!hasTenantFeature($conn, (string)$key)) {
                 return false;
             }
-            if (!empty($_SESSION['role_id'])) {
-                if ((string)$key === 'settings' && function_exists('canAccessAnyAppSettingsTab') && canAccessAnyAppSettingsTab($conn)) {
+            if (strtolower((string)$role) === 'admin') {
+                return true;
+            }
+            if ((string)$key === 'settings' && function_exists('canAccessAnyAppSettingsTab') && canAccessAnyAppSettingsTab($conn)) {
+                return true;
+            }
+            if (!empty($_SESSION['role_id']) && function_exists('hasPermission')) {
+                if (hasPermission($conn, (string)$key, 'view')) {
                     return true;
                 }
-                return hasPermission($conn, (string)$key, 'view');
             }
-        }
-        if ((string)$key === 'settings' && isset($conn) && $conn instanceof mysqli && function_exists('canAccessAnyAppSettingsTab') && canAccessAnyAppSettingsTab($conn)) {
-            return true;
         }
         return canUserAccessMenu($menuAccessMap, $key, $role);
     }

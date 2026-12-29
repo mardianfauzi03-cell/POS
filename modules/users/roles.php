@@ -79,9 +79,14 @@ $actions = getPermissionActions();
             <?php endif; ?>
 
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div>
-                    <h3 class="mb-0">Kelola Role & Permission</h3>
-                    <small class="text-muted">Atur hak akses granular per role karyawan untuk fitur yang aktif pada paket toko Anda.</small>
+                <div class="d-flex align-items-center gap-2">
+                    <button class="menu-toggle" id="menuToggle" type="button" aria-label="Toggle sidebar">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <div>
+                        <h3 class="mb-0">Kelola Role & Permission</h3>
+                        <small class="text-muted">Atur hak akses granular per role karyawan untuk fitur yang aktif pada paket toko Anda.</small>
+                    </div>
                 </div>
                 <div class="d-flex gap-2">
                     <a href="users.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left"></i> Kembali ke Pengguna</a>
@@ -186,5 +191,6 @@ $actions = getPermissionActions();
     </div>
 
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
 </body>
 </html>

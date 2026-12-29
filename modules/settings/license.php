@@ -48,10 +48,15 @@ $deviceFp = getDeviceFingerprint();
     <?php include dirname(__DIR__, 2) . '/templates/sidebar.php'; ?>
     <div class="main-content">
         <div class="container-fluid mt-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <div>
-                    <h3 class="mb-0"><i class="fas fa-key text-primary"></i> Status Lisensi & Aktivasi</h3>
-                    <small class="text-muted">Mode Deployment: <strong><?php echo strtoupper(POS_EDITION); ?> EDITION</strong></small>
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button class="menu-toggle" id="menuToggle" type="button" aria-label="Toggle sidebar">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <div>
+                        <h3 class="mb-0"><i class="fas fa-key text-primary"></i> Status Lisensi & Aktivasi</h3>
+                        <small class="text-muted">Mode Deployment: <strong><?php echo strtoupper(POS_EDITION); ?> EDITION</strong></small>
+                    </div>
                 </div>
                 <a href="settings.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left"></i> Kembali ke Pengaturan</a>
             </div>
@@ -167,5 +172,6 @@ $deviceFp = getDeviceFingerprint();
         </div>
     </div>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
 </body>
 </html>

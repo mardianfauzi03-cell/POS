@@ -39,9 +39,14 @@ $maxStores = max(1, (int)($licInfo['max_stores'] ?? 1));
             <?php endif; ?>
 
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div>
-                    <h3 class="mb-0"><i class="fas fa-store text-primary"></i> Kelola Cabang / Toko</h3>
-                    <small class="text-muted">Setiap toko baru memiliki data operasional, laporan, dan pengaturan yang terpisah sepenuhnya (kosong dari nol).</small>
+                <div class="d-flex align-items-center gap-2">
+                    <button class="menu-toggle" id="menuToggle" type="button" aria-label="Toggle sidebar">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <div>
+                        <h3 class="mb-0"><i class="fas fa-store text-primary"></i> Kelola Cabang / Toko</h3>
+                        <small class="text-muted">Setiap toko baru memiliki data operasional, laporan, dan pengaturan yang terpisah sepenuhnya (kosong dari nol).</small>
+                    </div>
                 </div>
                 <div class="d-flex gap-2">
                     <a href="settings.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left"></i> Kembali ke Pengaturan</a>
@@ -145,5 +150,6 @@ $maxStores = max(1, (int)($licInfo['max_stores'] ?? 1));
         </div>
     </div>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
 </body>
 </html>

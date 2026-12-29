@@ -104,7 +104,20 @@ if (!function_exists('hasPermission')) {
 
             $permMap = getRolePermissionsMap($conn, $roleId);
             if (!empty($permMap)) {
-                return !empty($permMap[$moduleKey][$action]);
+                if (!empty($permMap[$moduleKey][$action])) {
+                    return true;
+                }
+                // Jika Admin mencentang menu di user_menu_access untuk user ini, izinkan view/akses dasar
+                if ($action === 'view') {
+                    $userId = (int)($_SESSION['user_id'] ?? 0);
+                    if ($userId > 0) {
+                        $allowedMap = getUserAllowedMenuMap($conn, $userId, $legacyRole);
+                        if (!empty($allowedMap[$moduleKey])) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
             }
         }
 

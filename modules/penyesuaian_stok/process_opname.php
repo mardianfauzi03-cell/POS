@@ -867,9 +867,9 @@ if ($action === 'accumulate_stok') {
     $opname_id = intval($_POST['opname_id'] ?? 0);
     $opname_detail_id = intval($_POST['opname_detail_id'] ?? 0);
     $produk_id = intval($_POST['produk_id'] ?? 0);
-    $jumlah = so_dec($_POST['jumlah'] ?? 0);
+    $rawJumlah = trim((string)($_POST['jumlah'] ?? ''));
     $mode = ($_POST['mode'] ?? 'tambah') === 'set' ? 'set' : 'tambah';
-    $lokasi = trim($_POST['lokasi'] ?? '');
+    $lokasi = strtolower(trim((string)($_POST['lokasi'] ?? '')));
     $keterangan = trim($_POST['keterangan'] ?? '');
     $clientReqId = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['client_request_id'] ?? '')), 0, 64);
 
@@ -879,10 +879,34 @@ if ($action === 'accumulate_stok') {
         exit;
     }
 
+    if ($rawJumlah === '' || !is_numeric($rawJumlah)) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'Jumlah stok fisik wajib diisi']);
+        exit;
+    }
+
+    $jumlah = so_dec($rawJumlah);
+    if ($mode === 'tambah' && $jumlah <= 0) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'Jumlah tambahan harus lebih dari 0']);
+        exit;
+    }
+    if ($mode === 'set' && $jumlah < 0) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'Jumlah stok fisik tidak boleh negatif']);
+        exit;
+    }
+
+    if ($lokasi !== '' && !in_array($lokasi, ['toko', 'gudang'], true)) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'Lokasi penghitungan harus Toko atau Gudang']);
+        exit;
+    }
+
     // Cek status opname (hanya draft atau proses yang dapat diisi)
-    $sql_status = "SELECT status FROM stok_opname WHERE id = ?";
+    $sql_status = "SELECT status FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_status = $conn->prepare($sql_status);
-    $stmt_status->bind_param("i", $opname_id);
+    $stmt_status->bind_param("iii", $opname_id, $tenantId, $storeId);
     $stmt_status->execute();
     $res_status = $stmt_status->get_result();
     if ($res_status->num_rows === 0) {

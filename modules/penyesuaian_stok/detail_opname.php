@@ -952,36 +952,31 @@ $stmt_detail->close();
                             </label>
                             <div class="input-group input-group-lg">
                                 <button class="btn btn-outline-secondary" type="button" onclick="adjustModalQty(-1)"><i class="fas fa-minus"></i></button>
-                                <input type="number" class="form-control text-center fw-bold fs-3" id="inputModalJumlah" value="1" min="0" step="any" required autocomplete="off" oninput="updateAccumulationPreview()" onfocus="this.select()">
+                                <input type="number" class="form-control text-center fw-bold fs-3" id="inputModalJumlah" value="" placeholder="Masukkan jumlah..." min="0" step="any" inputmode="decimal" required autocomplete="off" oninput="updateAccumulationPreview()" onfocus="this.select()">
                                 <button class="btn btn-outline-secondary" type="button" onclick="adjustModalQty(1)"><i class="fas fa-plus"></i></button>
-                            </div>
-
-                            <!-- Quick Increment Buttons for Fast Mobile Tapping -->
-                            <div class="d-flex gap-1 mt-2 flex-wrap">
-                                <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="addModalQty(1)">+1</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="addModalQty(5)">+5</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="addModalQty(10)">+10</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="addModalQty(25)">+25</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="addModalQty(50)">+50</button>
                             </div>
                         </div>
 
                         <!-- Live Accumulation Preview Banner -->
                         <div class="card bg-light border-0 p-2 mb-3 text-center" id="accumulationPreviewCard">
-                            <div class="small text-muted" id="previewFormulaText">Sebelumnya: 0 + Baru: 1</div>
-                            <div class="fw-bold fs-5 text-dark" id="previewTotalFisikText">Total Stok Fisik: 1 pcs</div>
-                            <div class="small fw-semibold" id="previewSelisihText">Selisih: 0 pcs</div>
+                            <div class="small text-muted" id="previewFormulaText">Belum ada jumlah yang diinput</div>
+                            <div class="fw-bold fs-5 text-dark" id="previewTotalFisikText">Total Stok Fisik: -</div>
+                            <div class="small text-muted" id="previewSelisihText">Masukkan angka untuk melihat estimasi selisih</div>
                         </div>
 
-                        <!-- Lokasi / Keterangan Rak -->
+                        <!-- Lokasi & Catatan -->
                         <div class="row g-2 mb-3">
-                            <div class="col-6">
-                                <label class="form-label small text-muted mb-1">Lokasi / Rak (Opsional):</label>
-                                <input type="text" class="form-control form-control-sm" id="inputModalLokasi" placeholder="Misal: Rak A, Gudang...">
+                            <div class="col-12 col-sm-5">
+                                <label class="form-label small text-muted mb-1" for="inputModalLokasi">Pilih Lokasi (Opsional):</label>
+                                <select class="form-select form-select-sm" id="inputModalLokasi">
+                                    <option value="">-- Pilih Lokasi --</option>
+                                    <option value="toko">Toko</option>
+                                    <option value="gudang">Gudang</option>
+                                </select>
                             </div>
-                            <div class="col-6">
-                                <label class="form-label small text-muted mb-1">Catatan (Opsional):</label>
-                                <input type="text" class="form-control form-control-sm" id="inputModalKeterangan" placeholder="Kondisi barang...">
+                            <div class="col-12 col-sm-7">
+                                <label class="form-label small text-muted mb-1" for="inputModalKeterangan">Catatan (Opsional):</label>
+                                <input type="text" class="form-control form-control-sm" id="inputModalKeterangan" placeholder="Kondisi barang, rak belakang...">
                             </div>
                         </div>
 
@@ -2298,7 +2293,7 @@ $stmt_detail->close();
             if (modeTambah) modeTambah.checked = true;
 
             const inputJumlah = document.getElementById('inputModalJumlah');
-            if (inputJumlah) inputJumlah.value = 1;
+            if (inputJumlah) inputJumlah.value = '';
 
             const inputLokasi = document.getElementById('inputModalLokasi');
             if (inputLokasi) inputLokasi.value = '';
@@ -2329,19 +2324,22 @@ $stmt_detail->close();
         function adjustModalQty(delta) {
             const input = document.getElementById('inputModalJumlah');
             if (!input) return;
-            let current = parseInt(input.value) || 0;
-            current += delta;
-            if (current < 1) current = 1;
-            input.value = current;
-            updateAccumulationPreview();
-        }
-
-        function addModalQty(amount) {
-            const input = document.getElementById('inputModalJumlah');
-            if (!input) return;
-            let current = parseInt(input.value) || 0;
-            current += amount;
-            input.value = current;
+            const raw = (input.value || '').trim();
+            if (raw === '') {
+                if (delta > 0) {
+                    input.value = delta;
+                } else {
+                    input.value = '';
+                }
+                updateAccumulationPreview();
+                return;
+            }
+            let current = parseFloat(raw) || 0;
+            current = Math.round((current + delta) * 1000) / 1000;
+            const mode = document.querySelector('input[name="inputMode"]:checked')?.value || 'tambah';
+            const minVal = mode === 'set' ? 0 : 1;
+            if (current < minVal) current = minVal;
+            input.value = formatQtyDec(current);
             updateAccumulationPreview();
         }
 
@@ -2361,24 +2359,39 @@ $stmt_detail->close();
             if (!activeModalProduct) return;
 
             const mode = document.querySelector('input[name="inputMode"]:checked')?.value || 'tambah';
-            const inputQty = parseFloat(document.getElementById('inputModalJumlah').value) || 0;
-            const prevFisik = activeModalProduct.stok_fisik !== null && activeModalProduct.stok_fisik !== '' ? (parseFloat(activeModalProduct.stok_fisik) || 0) : 0;
+            const rawStr = (document.getElementById('inputModalJumlah')?.value || '').trim();
+            const hasPrev = activeModalProduct.stok_fisik !== null && activeModalProduct.stok_fisik !== undefined && activeModalProduct.stok_fisik !== '';
+            const prevFisik = hasPrev ? (parseFloat(activeModalProduct.stok_fisik) || 0) : 0;
             const stokSistem = parseFloat(activeModalProduct.stok_sistem) || 0;
             const satuan = activeModalProduct.satuan_default || 'pcs';
 
+            if (mode === 'tambah') {
+                document.getElementById('labelJumlahInput').textContent = 'Jumlah Fisik yang Dihitung Sekarang:';
+                document.getElementById('btnSimpanFisik').innerHTML = '<i class="fas fa-plus-circle me-1"></i> Simpan & Akumulasikan';
+            } else {
+                document.getElementById('labelJumlahInput').textContent = 'Total Fisik Baru (Koreksi):';
+                document.getElementById('btnSimpanFisik').innerHTML = '<i class="fas fa-check-circle me-1"></i> Simpan Total Baru';
+            }
+
+            if (rawStr === '' || isNaN(parseFloat(rawStr))) {
+                document.getElementById('previewFormulaText').textContent = 'Belum ada jumlah yang diinput';
+                document.getElementById('previewTotalFisikText').textContent = `Total Stok Fisik: ${hasPrev ? formatQtyDec(prevFisik) + ' ' + satuan : '- ' + satuan}`;
+                const selisihEl = document.getElementById('previewSelisihText');
+                selisihEl.textContent = 'Masukkan angka untuk melihat estimasi selisih';
+                selisihEl.className = 'small text-muted';
+                return;
+            }
+
+            const inputQty = parseFloat(rawStr) || 0;
             let totalFisik = 0;
             let formula = '';
 
             if (mode === 'tambah') {
                 totalFisik = Math.round((prevFisik + inputQty) * 1000) / 1000;
                 formula = `Sebelumnya: ${formatQtyDec(prevFisik)} + Tambahan Baru: ${formatQtyDec(inputQty)}`;
-                document.getElementById('labelJumlahInput').textContent = 'Jumlah Fisik yang Dihitung Sekarang:';
-                document.getElementById('btnSimpanFisik').innerHTML = '<i class="fas fa-plus-circle me-1"></i> Simpan & Akumulasikan';
             } else {
                 totalFisik = Math.round(inputQty * 1000) / 1000;
                 formula = `Koreksi manual mengganti total langsung (sebelumnya: ${formatQtyDec(prevFisik)})`;
-                document.getElementById('labelJumlahInput').textContent = 'Total Fisik Baru (Koreksi):';
-                document.getElementById('btnSimpanFisik').innerHTML = '<i class="fas fa-check-circle me-1"></i> Simpan Total Baru';
             }
 
             const selisih = Math.round((totalFisik - stokSistem) * 1000) / 1000;
@@ -2403,18 +2416,38 @@ $stmt_detail->close();
         function submitStokFisik(reopenScannerAfter = false) {
             const detailId = document.getElementById('modalOpnameDetailId').value;
             const produkId = document.getElementById('modalProdukId').value;
-            const jumlah = parseFloat(document.getElementById('inputModalJumlah').value) || 0;
+            const rawJumlah = (document.getElementById('inputModalJumlah')?.value || '').trim();
             const mode = document.querySelector('input[name="inputMode"]:checked')?.value || 'tambah';
-            const lokasi = document.getElementById('inputModalLokasi').value.trim();
-            const keterangan = document.getElementById('inputModalKeterangan').value.trim();
+            const lokasi = (document.getElementById('inputModalLokasi')?.value || '').trim();
+            const keterangan = (document.getElementById('inputModalKeterangan')?.value || '').trim();
 
             if (!detailId && !produkId) {
                 alert('Data produk tidak valid');
                 return;
             }
 
-            if (jumlah < 0 || (mode === 'tambah' && jumlah <= 0)) {
-                alert(mode === 'tambah' ? 'Jumlah tambahan harus lebih dari 0' : 'Jumlah tidak boleh negatif');
+            if (rawJumlah === '') {
+                alert('Masukkan jumlah stok fisik terlebih dahulu.');
+                document.getElementById('inputModalJumlah')?.focus();
+                return;
+            }
+
+            const jumlah = parseFloat(rawJumlah);
+            if (!Number.isFinite(jumlah)) {
+                alert('Jumlah stok fisik tidak valid.');
+                document.getElementById('inputModalJumlah')?.focus();
+                return;
+            }
+
+            if (mode === 'tambah' && jumlah <= 0) {
+                alert('Jumlah tambahan pada mode Tambah/Akumulasi harus lebih dari 0.');
+                document.getElementById('inputModalJumlah')?.focus();
+                return;
+            }
+
+            if (mode === 'set' && jumlah < 0) {
+                alert('Jumlah pada mode Koreksi tidak boleh negatif.');
+                document.getElementById('inputModalJumlah')?.focus();
                 return;
             }
 
