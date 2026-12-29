@@ -946,9 +946,6 @@ if ($po_result) {
                     <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">
                         <i class="fas fa-times me-1"></i> Tutup
                     </button>
-                    <button type="button" class="btn btn-success btn-sm px-3 fw-bold" onclick="openPoWaModal()" style="background-color: #25D366; border-color: #25D366;">
-                        <i class="fab fa-whatsapp me-1"></i> Kirim WA
-                    </button>
                     <button type="button" class="btn btn-primary btn-sm px-3 fw-bold" id="printBtnModal">
                         <i class="fas fa-print me-1"></i> Cetak
                     </button>

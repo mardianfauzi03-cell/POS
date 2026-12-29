@@ -8,6 +8,8 @@ require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 require_once __DIR__ . '/../../helpers/cancel_transaction_helper.php';
 require_once __DIR__ . '/../../helpers/creator_identity_helper.php';
+require_once __DIR__ . '/../../helpers/tenant_helper.php';
+require_once __DIR__ . '/../../helpers/store_helper.php';
 
 // Check menu access untuk purchases
 $role = strtolower((string)($_SESSION['role'] ?? ''));
@@ -49,7 +51,7 @@ if (empty($no_sj)) {
 // Store settings (scoped to active tenant & store)
 $tenantId = requireValidTenantContext(false);
 $storeId = getCurrentStoreId();
-$settings = getStoreSettings($conn, $tenantId, $storeId);
+$settings = getStoreSettings($conn);
 $nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $ukuran_kertas = $settings['printer_laporan'] ?? '80';

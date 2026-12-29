@@ -2364,7 +2364,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 <?php endif; ?>
             </div>
             
-            <div style="text-align: center; margin: 1mm 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 1mm 0; font-family: <?php echo $infoFF; ?>; font-size: <?php echo $infoFS; ?>px; font-weight: <?php echo $infoFW; ?>;">STRUK PEMBELIAN</div>
+            <div style="text-align: center; margin: 1mm 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 1mm 0; font-family: <?php echo $infoFF; ?>; font-size: <?php echo $infoFS; ?>px; font-weight: <?php echo $infoFW; ?>;">STRUK PENJUALAN</div>
             
             <div class="receipt-info" style="margin-bottom: 1mm; font-family: <?php echo $infoFF; ?>; font-size: <?php echo $infoFS; ?>px; font-weight: <?php echo $infoFW; ?>;">
                 <div><?php echo date('d/m/Y H:i:s', strtotime($_SESSION['last_sale']['date'])); ?></div>
@@ -6753,14 +6753,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     return;
                 }
 
-                const fileName = 'Struk-' + (receiptNo || Date.now()) + '.png';
+                const nowD = new Date();
+                const dPad = n => String(n).padStart(2, '0');
+                const tglStr = dPad(nowD.getDate()) + '/' + dPad(nowD.getMonth() + 1) + '/' + nowD.getFullYear();
+                const tglFile = dPad(nowD.getDate()) + '-' + dPad(nowD.getMonth() + 1) + '-' + nowD.getFullYear();
+                const fileName = 'Struk-Penjualan-' + (receiptNo || Date.now()) + '-' + tglFile + '.png';
                 const file = new File([blob], fileName, { type: 'image/png' });
 
                 // Mobile Device (Android / iOS): share file gambar saja tanpa URL/link
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
                     try {
                         await navigator.share({
-                            title: 'Struk ' + (receiptNo || ''),
+                            title: 'Struk Penjualan ' + (receiptNo || '') + ' (' + tglStr + ')',
+                            text: 'Struk Penjualan ' + tglStr,
                             files: [file]
                         });
                         return;
@@ -7049,14 +7054,18 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
 
             const strukNum = window.__waReceiptNumber || 'Struk';
-            const file = new File([receiptBlob], 'Struk-' + strukNum + '.png', { type: 'image/png' });
+            const nowD = new Date();
+            const dPad = n => String(n).padStart(2, '0');
+            const tglStr = dPad(nowD.getDate()) + '/' + dPad(nowD.getMonth() + 1) + '/' + nowD.getFullYear();
+            const tglFile = dPad(nowD.getDate()) + '-' + dPad(nowD.getMonth() + 1) + '-' + nowD.getFullYear();
+            const file = new File([receiptBlob], 'Struk-Penjualan-' + strukNum + '-' + tglFile + '.png', { type: 'image/png' });
 
             // Mobile Device (Android/iOS): Web Share API with files opens WhatsApp directly with the photo attached!
             if (navigator.canShare && navigator.canShare({ files: [file] })) {
                 navigator.share({
                     files: [file],
-                    title: 'Struk Pembelian ' + strukNum,
-                    text: 'Struk Pembelian Toko'
+                    title: 'Struk Penjualan ' + strukNum + ' (' + tglStr + ')',
+                    text: 'Struk Penjualan ' + tglStr
                 }).catch(function(err) {
                     console.log('User canceled or share failed:', err);
                 });

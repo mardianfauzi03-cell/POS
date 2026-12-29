@@ -895,9 +895,6 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2" data-bs-dismiss="modal" style="border-radius: 8px;">
                         <i class="fas fa-times me-1"></i> Tutup
                     </button>
-                    <button type="button" class="btn btn-success btn-sm px-3 py-2 fw-bold" id="btnOpenPurchaseWaModal" onclick="openPurchaseWaModal()" style="background-color: #25D366; border-color: #25D366; border-radius: 8px;">
-                        <i class="fab fa-whatsapp me-1"></i> Kirim WA
-                    </button>
                     <button type="button" class="btn btn-primary btn-sm px-3 py-2 fw-bold" id="btnPrintFromPreviewModal" onclick="printCurrentPurchasePreview()" style="border-radius: 8px;">
                         <i class="fas fa-print me-1"></i> Cetak
                     </button>
