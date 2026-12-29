@@ -358,14 +358,20 @@ function getBadgeJenis($jenis) {
                     $tgl_short = date('d/m H:i', strtotime($row['tanggal']));
                     $user_txt = $row['nama_user'] ?? 'Petugas';
 
+                    $baseSatuan = (string)($selected_product['satuan'] ?? 'pcs');
+                    $trxSatuan = trim((string)($row['satuan'] ?? ''));
+                    $satuanLabel = ($trxSatuan !== '' && strcasecmp($trxSatuan, $baseSatuan) !== 0)
+                        ? ($baseSatuan . ' (Transaksi: ' . $trxSatuan . ')')
+                        : $baseSatuan;
+
                     $mobile_sc_items[] = [
                         'avatar' => $is_in ? '+' : ($q_out > 0 ? '-' : 'MT'),
                         'avatarTone' => $is_in ? 'success' : ($q_out > 0 ? 'danger' : 'info'),
                         'title' => $jenis_txt,
                         'badge' => $tgl_short . ($ref !== '-' ? ' • ' . $ref : '') . ' • ' . $user_txt,
-                        'rightTop' => $is_in ? ($in_fmt . ' ' . $row['satuan']) : ($out_fmt . ' ' . $row['satuan']),
+                        'rightTop' => $is_in ? ($in_fmt . ' ' . $baseSatuan) : ($out_fmt . ' ' . $baseSatuan),
                         'rightTopClass' => $is_in ? 'text-success' : ($q_out > 0 ? 'text-danger' : ''),
-                        'rightBottom' => 'Saldo: ' . $bal_fmt,
+                        'rightBottom' => 'Saldo: ' . $bal_fmt . ' ' . $baseSatuan,
                         'search' => $jenis_txt . ' ' . $ref . ' ' . $user_txt . ' ' . ($row['keterangan'] ?? ''),
                         'filter' => $filter_key,
                         'detail' => [
@@ -376,8 +382,8 @@ function getBadgeJenis($jenis) {
                             'statusClass' => $is_in ? 'status-success' : ($q_out > 0 ? 'status-danger' : 'status-info'),
                             'subtitle' => $selected_product['nama'],
                             'highlights' => [
-                                ['label' => $is_in ? 'Masuk (+)' : 'Keluar (-)', 'value' => ($is_in ? $in_fmt : $out_fmt) . ' ' . $row['satuan'], 'bgClass' => $is_in ? 'bg-stock' : 'bg-danger-soft', 'valClass' => $is_in ? 'text-success' : 'text-danger'],
-                                ['label' => 'Saldo Berjalan', 'value' => $bal_fmt . ' ' . $row['satuan'], 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
+                                ['label' => $is_in ? 'Masuk (+)' : 'Keluar (-)', 'value' => ($is_in ? $in_fmt : $out_fmt) . ' ' . $baseSatuan, 'bgClass' => $is_in ? 'bg-stock' : 'bg-danger-soft', 'valClass' => $is_in ? 'text-success' : 'text-danger'],
+                                ['label' => 'Saldo Berjalan', 'value' => $bal_fmt . ' ' . $baseSatuan, 'bgClass' => 'bg-price', 'valClass' => 'text-primary']
                             ],
                             'sections' => [[
                                 'title' => 'Detail Mutasi Stok',
@@ -386,7 +392,7 @@ function getBadgeJenis($jenis) {
                                     ['label' => 'No. Referensi', 'value' => $ref],
                                     ['label' => 'Tanggal & Jam', 'value' => date('d/m/Y H:i', strtotime($row['tanggal']))],
                                     ['label' => 'User / Petugas', 'value' => $user_txt],
-                                    ['label' => 'Satuan', 'value' => $row['satuan']],
+                                    ['label' => 'Satuan', 'value' => $satuanLabel],
                                     ['label' => 'Keterangan', 'value' => $row['keterangan'] ?: '-', 'fullWidth' => true]
                                 ]
                             ]]
