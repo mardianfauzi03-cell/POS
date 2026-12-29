@@ -290,7 +290,7 @@ function saveExpense() {
     const id = document.getElementById('expenseId').value;
     const kategori = document.getElementById('kategori').value;
     const description = document.getElementById('description').value;
-    const jumlah = document.getElementById('jumlah').value;
+    const jumlah = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('jumlah').value) : (parseFloat(document.getElementById('jumlah').value) || 0);
     const metodeP = document.getElementById('metodeP').value;
     const tanggal = document.getElementById('tanggal').value;
     const notes = document.getElementById('notes').value;
@@ -369,7 +369,11 @@ function editExpenseRow(id) {
             document.getElementById('expenseId').value = expense.id;
             document.getElementById('kategori').value = expense.kategori;
             document.getElementById('description').value = expense.description;
-            document.getElementById('jumlah').value = expense.jumlah;
+            const jmlEl = document.getElementById('jumlah');
+            if (jmlEl) {
+                if (window.POSRupiah) window.POSRupiah.setValue(jmlEl, expense.jumlah);
+                else jmlEl.value = expense.jumlah;
+            }
             document.getElementById('metodeP').value = expense.metode_pembayaran;
             document.getElementById('tanggal').value = expense.tanggal_pengeluaran;
             document.getElementById('notes').value = expense.notes || '';

@@ -386,7 +386,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Total Jumlah</label>
-                            <input type="number" class="form-control" name="total_jumlah" step="0.01" required>
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" name="total_jumlah" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Tanggal Jatuh Tempo</label>
@@ -512,7 +512,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS pembayaran_piutang (
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Jumlah Pembayaran</label>
-                            <input type="number" class="form-control" name="jumlah_pembayaran" id="jumlah_pembayaran" step="0.01" required>
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" name="jumlah_pembayaran" id="jumlah_pembayaran" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Metode Pembayaran</label>

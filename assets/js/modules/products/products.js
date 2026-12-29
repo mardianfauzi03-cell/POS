@@ -133,6 +133,7 @@ function getSatuanTerkecilNama() {
 
 function getNumericInputValue(el) {
     if (!el) return 0;
+    if (window.POSRupiah) return window.POSRupiah.parse(el.value);
     const raw = String(el.value || '').replace(/[^0-9.-]/g, '');
     const parsed = parseFloat(raw);
     return Number.isFinite(parsed) ? parsed : 0;
@@ -146,7 +147,10 @@ function autoCalculateHargaInline() {
     
     if (!manual && jumlah > 0 && hargaJualTerkecil > 0) {
         const hargaHitung = jumlah * hargaJualTerkecil;
-        if (hargaInput) hargaInput.value = hargaHitung.toFixed(0);
+        if (hargaInput) {
+            if (window.POSRupiah) window.POSRupiah.setValue(hargaInput, Math.round(hargaHitung));
+            else hargaInput.value = hargaHitung.toFixed(0);
+        }
     } else if (!manual && hargaInput) {
         hargaInput.value = '';
     }
@@ -162,7 +166,7 @@ function simpanSatuanKonversiInline() {
 
     const namaSatuan = inputNama.value.trim();
     const jumlahKonversi = parseFloat(inputJumlah.value);
-    const hargaJual = parseFloat(inputHarga.value);
+    const hargaJual = getNumericInputValue(inputHarga);
     const barcode = inputBarcode ? inputBarcode.value.trim() : '';
     
     // Validasi
@@ -225,7 +229,7 @@ function renderSatuanTableKasirPintar() {
                 <td><strong>${unitTerkecil}</strong></td>
                 <td>1</td>
                 <td>
-                    <input type="number" class="form-control form-control-sm" style="max-width:120px;" value="${hargaJualTerkecil}" readonly>
+                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" style="max-width:120px;" value="${hargaJualTerkecil}" readonly>
                 </td>
                 <td><code>${barcodeTerkecil || '-'}</code></td>
                 <td class="text-center"><span class="badge bg-success">✓ Default</span></td>
@@ -251,7 +255,7 @@ function renderSatuanTableKasirPintar() {
                 <td><strong>${item.nama_satuan}</strong></td>
                 <td>${item.jumlah_konversi} ${unitTerkecil}</td>
                 <td>
-                    <input type="number" class="form-control form-control-sm" style="max-width:120px;" value="${item.harga_jual}" oninput="updateHargaSatuanKP(${index}, this.value)">
+                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" style="max-width:120px;" value="${item.harga_jual}" oninput="updateHargaSatuanKP(${index}, this.value)">
                 </td>
                 <td><code>${item.barcode || '-'}</code></td>
                 <td class="text-center">
@@ -274,7 +278,7 @@ function renderSatuanTableKasirPintar() {
 }
 
 function updateHargaSatuanKP(index, value) {
-    const parsed = parseFloat(value) || 0;
+    const parsed = window.POSRupiah ? window.POSRupiah.parse(value) : (parseFloat(value) || 0);
     if (satuanListTambah[index]) {
         satuanListTambah[index].harga_jual = parsed;
         const dataInput = document.getElementById('satuanDataTambah');
@@ -344,7 +348,7 @@ function simpanSatuanKonversi(productId) {
         const namaSatuan = inputNamaSatuan.value.trim();
         const barcode = inputBarcode ? inputBarcode.value.trim() : '';
         const jumlah = parseFloat(inputJumlah.value);
-        const hargaSatuan = parseFloat(inputHargaSatuan.value);
+        const hargaSatuan = getNumericInputValue(inputHargaSatuan);
 
         if (!namaSatuan) { alert('Masukkan nama satuan'); inputNamaSatuan.focus(); return; }
         if (!jumlah || jumlah <= 0) { alert('Masukkan jumlah yang valid (minimal 1)'); inputJumlah.focus(); return; }
@@ -1263,7 +1267,7 @@ function simpanSatuanKonversiMobile() {
     const nama = (document.getElementById('mobSatuanNama')?.value || '').trim();
     const barcode = (document.getElementById('mobSatuanBarcode')?.value || '').trim();
     const isi = parseFloat(document.getElementById('mobSatuanIsi')?.value) || 0;
-    const harga = parseFloat(document.getElementById('mobSatuanHarga')?.value) || 0;
+    const harga = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('mobSatuanHarga')?.value) : (parseFloat(document.getElementById('mobSatuanHarga')?.value) || 0);
     const btn = document.getElementById('btnTambahSatuanMob');
 
     if (!currentMobileSatuanProductId) {
@@ -1347,7 +1351,7 @@ function simpanDanTutupModalSatuanMobile() {
     const nama = (document.getElementById('mobSatuanNama')?.value || '').trim();
     const barcode = (document.getElementById('mobSatuanBarcode')?.value || '').trim();
     const isi = parseFloat(document.getElementById('mobSatuanIsi')?.value) || 0;
-    const harga = parseFloat(document.getElementById('mobSatuanHarga')?.value) || 0;
+    const harga = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('mobSatuanHarga')?.value) : (parseFloat(document.getElementById('mobSatuanHarga')?.value) || 0);
 
     if (nama && barcode && isi > 1 && harga > 0) {
         const btn = document.getElementById('btnTambahSatuanMob');
@@ -1808,11 +1812,12 @@ document.addEventListener('input', function(e) {
         
         if (hargaJualInput && inputHargaSatuan) {
             const jumlah = parseFloat(e.target.value) || 0;
-            const hargaJual = parseFloat(hargaJualInput.value) || 0;
+            const hargaJual = window.POSRupiah ? window.POSRupiah.parse(hargaJualInput.value) : (parseFloat(hargaJualInput.value) || 0);
             const manual = inputHargaSatuan.getAttribute('data-manual') === '1';
             if (!manual) {
                 const hargaSatuan = jumlah * hargaJual;
-                inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
+                if (window.POSRupiah) window.POSRupiah.setValue(inputHargaSatuan, hargaSatuan > 0 ? Math.round(hargaSatuan) : '');
+                else inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
             }
         }
     }
@@ -1823,11 +1828,12 @@ document.addEventListener('input', function(e) {
         
         if (inputJumlah && inputHargaSatuan) {
             const jumlah = parseFloat(inputJumlah.value) || 0;
-            const hargaJual = parseFloat(e.target.value) || 0;
+            const hargaJual = window.POSRupiah ? window.POSRupiah.parse(e.target.value) : (parseFloat(e.target.value) || 0);
             const manual = inputHargaSatuan.getAttribute('data-manual') === '1';
             if (!manual) {
                 const hargaSatuan = jumlah * hargaJual;
-                inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
+                if (window.POSRupiah) window.POSRupiah.setValue(inputHargaSatuan, hargaSatuan > 0 ? Math.round(hargaSatuan) : '');
+                else inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
             }
         }
     }

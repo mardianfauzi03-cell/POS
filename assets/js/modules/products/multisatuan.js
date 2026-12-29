@@ -158,7 +158,10 @@ function openEditProductUnitModal(info) {
     if (prodIdEl) prodIdEl.value = info.produkId || '';
     if (titleEl) titleEl.textContent = info.namaSatuan || '';
     if (konvEl) konvEl.value = info.konversi || 1;
-    if (hargaEl) hargaEl.value = Math.round(parseFloat(info.harga || 0));
+    if (hargaEl) {
+        if (window.POSRupiah) window.POSRupiah.setValue(hargaEl, Math.round(parseFloat(info.harga || 0)));
+        else hargaEl.value = Math.round(parseFloat(info.harga || 0));
+    }
     if (barcodeEl) barcodeEl.value = info.barcode || '';
 
     const modalEl = document.getElementById('editProductUnitModal');
@@ -190,7 +193,8 @@ function calculatePrice() {
             : calculatedPrice.toFixed(2).replace(/\.?0+$/, '');
         const hargaJualInput = document.getElementById('hargaJual');
         if (hargaJualInput) {
-            hargaJualInput.value = formattedPrice;
+            if (window.POSRupiah) window.POSRupiah.setValue(hargaJualInput, formattedPrice);
+            else hargaJualInput.value = formattedPrice;
         }
     }
 }
@@ -369,7 +373,8 @@ document.addEventListener('DOMContentLoaded', function () {
             fd.append('ps_id', document.getElementById('epuPsId').value);
             fd.append('produk_id', document.getElementById('epuProdukId').value);
             fd.append('konversi', document.getElementById('epuKonversi').value);
-            fd.append('harga_jual', document.getElementById('epuHargaJual').value);
+            const epuHarga = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('epuHargaJual').value) : document.getElementById('epuHargaJual').value;
+            fd.append('harga_jual', String(epuHarga));
             fd.append('barcode', document.getElementById('epuBarcode').value);
 
             if (saveBtn) saveBtn.disabled = true;

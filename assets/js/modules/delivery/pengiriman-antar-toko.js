@@ -168,7 +168,9 @@ function loadDeliveryDraftStorage() {
             }
             if (parsed.ongkos_kirim !== undefined && parsed.ongkos_kirim !== null) {
                 const okVal = Math.max(0, parseNumber(parsed.ongkos_kirim, 0));
-                $('#ongkos_kirim').val(okVal);
+                const okEl = document.getElementById('ongkos_kirim');
+                if (okEl && window.POSRupiah) window.POSRupiah.setValue(okEl, okVal);
+                else $('#ongkos_kirim').val(okVal);
             }
             if (typeof parsed.toko_asal === 'string' && parsed.toko_asal !== '') $('#toko_asal').val(parsed.toko_asal);
             if (typeof parsed.toko_tujuan === 'string' && parsed.toko_tujuan !== '') $('#toko_tujuan').val(parsed.toko_tujuan);
@@ -248,6 +250,14 @@ window.clearDeliveryDraftStorage = clearDeliveryDraftStorage;
 window.discardDeliveryDraft = discardDeliveryDraft;
 
 function parseNumber(value, fallback = 0) {
+    if (typeof value === 'string') {
+        const s = value.trim();
+        if (s === '') return fallback;
+        if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+            const cleaned = parseFloat(s.replace(/\./g, ''));
+            return Number.isFinite(cleaned) ? cleaned : fallback;
+        }
+    }
     const parsed = parseFloat(value);
     return Number.isFinite(parsed) ? parsed : fallback;
 }
@@ -916,7 +926,9 @@ function updateUnitStockAndPrice(productName = '') {
     const selectedPrice = method === 'harga_jual'
         ? (estimasiJual > 0 ? estimasiJual : Math.round(jualDasar))
         : (estimasiModal > 0 ? estimasiModal : Math.round(modalDasar));
-    $('#entryDeliveryPrice').val(selectedPrice);
+    const epEl = document.getElementById('entryDeliveryPrice');
+    if (epEl && window.POSRupiah) window.POSRupiah.setValue(epEl, selectedPrice);
+    else $('#entryDeliveryPrice').val(selectedPrice);
 
     const name = productName || $('#entryDeliverySearchInput').val();
     const kg = extractKgFromName(name);
@@ -1163,7 +1175,7 @@ function renderDeliveryCart() {
                 </td>
                 ${hasModalKg ? `<td data-label="Harga Modal/kg" class="text-center text-muted small">${modalKgText}</td>` : ''}
                 <td data-label="Harga/Unit" class="text-end">
-                    <input type="number" class="form-control form-control-sm text-end delivery-cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_per_unit, 0))}" min="0" step="any" style="width: 105px; display: inline-block;">
+                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm text-end delivery-cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_per_unit, 0))}" style="width: 105px; display: inline-block;">
                 </td>
                 <td data-label="Subtotal" class="text-end fw-bold text-success">
                     Rp ${formatCurrency(item.subtotal)}
@@ -1202,7 +1214,7 @@ function renderDeliveryCart() {
                         </label>
                         <label class="cart-grid-field">
                             <span>Harga / ${esc(item.satuan)}</span>
-                            <input type="number" class="delivery-cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_per_unit, 0))}" min="0" step="any">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="delivery-cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_per_unit, 0))}">
                         </label>
                     </div>
                 </div>
@@ -1722,7 +1734,9 @@ function applyMobileDeliveryUnitSelection(idx) {
         : '';
     $('#mobileDeliveryUnitStockInfo').html(`✓ Stok Tersedia: <strong>${formatQty(stokSat)} ${escapeHtml(u.nama_satuan)}</strong> (Dasar: ${formatQty(state.rawStok)})${priceWarn}`);
 
-    $('#mobileDeliveryUnitPrice').val(selectedPrice);
+    const mpEl = document.getElementById('mobileDeliveryUnitPrice');
+    if (mpEl && window.POSRupiah) window.POSRupiah.setValue(mpEl, selectedPrice);
+    else $('#mobileDeliveryUnitPrice').val(selectedPrice);
     updateMobileDeliveryModalSubtotal();
 }
 

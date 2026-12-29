@@ -554,7 +554,7 @@ if ($po_result) {
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Harga Satuan</strong></label>
-                                                <input type="number" class="form-control" id="entryPoPrice" placeholder="0" min="0" step="any">
+                                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="entryPoPrice" placeholder="0">
                                             </div>
                                             <div class="col-6 col-md-2 d-flex align-items-end">
                                                 <button type="button" class="btn btn-success w-100" id="entryPoAddBtn" style="min-height: 42px;">
@@ -639,15 +639,15 @@ if ($po_result) {
                                     <div class="row g-2 mb-3">
                                         <div class="col-4 col-md-4">
                                             <label for="biaya_sopir" class="form-label small mb-1">Biaya Sopir</label>
-                                            <input type="number" class="form-control form-control-sm" id="biaya_sopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
+                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="biaya_sopir" name="biaya_sopir" placeholder="0" value="0">
                                         </div>
                                         <div class="col-4 col-md-4">
                                             <label for="biaya_kuli" class="form-label small mb-1">Biaya Kuli</label>
-                                            <input type="number" class="form-control form-control-sm" id="biaya_kuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
+                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="biaya_kuli" name="biaya_kuli" placeholder="0" value="0">
                                         </div>
                                         <div class="col-4 col-md-4">
                                             <label for="dp" class="form-label small mb-1">DP</label>
-                                            <input type="number" class="form-control form-control-sm" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
+                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="dp" name="dp" placeholder="0" value="0">
                                         </div>
                                     </div>
                                 </div>
@@ -716,7 +716,7 @@ if ($po_result) {
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small fw-bold mb-1">Harga Satuan PO</label>
-                                        <input type="number" class="form-control" id="mobilePoUnitPrice" min="0" step="any" inputmode="decimal" value="0">
+                                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="mobilePoUnitPrice" value="0">
                                     </div>
                                 </div>
                                 <div class="mt-2 p-2 rounded bg-light border small d-flex justify-content-between align-items-center">

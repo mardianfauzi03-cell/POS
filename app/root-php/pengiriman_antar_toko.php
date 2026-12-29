@@ -613,7 +613,7 @@ function get_app_setting($key, $default = '') {
                                             </div>
                                             <div class="col-6 col-md-2">
                                                 <label class="form-label mb-1"><strong>Harga / Unit</strong></label>
-                                                <input type="number" class="form-control" id="entryDeliveryPrice" placeholder="0" min="0" step="any">
+                                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="entryDeliveryPrice" placeholder="0">
                                             </div>
                                             <div class="col-6 col-md-2 d-flex align-items-end">
                                                 <button type="button" class="btn btn-success w-100" id="entryDeliveryAddBtn" style="min-height: 42px;">
@@ -691,7 +691,7 @@ function get_app_setting($key, $default = '') {
                                         <label for="ongkos_kirim" class="form-label mb-1"><strong><i class="fas fa-shipping-fast text-success me-1"></i> Ongkos Kirim (Rp)</strong></label>
                                         <div class="input-group">
                                             <span class="input-group-text">Rp</span>
-                                            <input type="number" class="form-control" id="ongkos_kirim" name="ongkos_kirim" value="0" min="0" step="any" placeholder="0">
+                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="ongkos_kirim" name="ongkos_kirim" value="0" placeholder="0">
                                         </div>
                                         <small class="text-muted">Opsional, biaya kirim terpisah (tidak mengubah stok maupun harga produk).</small>
                                     </div>
@@ -800,7 +800,7 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small fw-bold mb-1" id="mobileDeliveryUnitPriceLabel">Harga / Satuan</label>
-                                        <input type="number" class="form-control" id="mobileDeliveryUnitPrice" min="0" step="any" inputmode="decimal" value="0">
+                                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="mobileDeliveryUnitPrice" value="0">
                                     </div>
                                 </div>
                                 <div class="mt-2 p-2 rounded bg-light border small d-flex justify-content-between align-items-center">

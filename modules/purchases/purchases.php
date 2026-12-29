@@ -629,11 +629,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </div>
                                     <div class="col-6 col-md-2 pos-txn-desktop-only-field" id="purchaseCostCol">
                                         <label class="form-label mb-1">Harga Beli</label>
-                                        <input type="number" class="form-control" id="productCost" placeholder="0" min="0" step="0.01">
+                                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="productCost" placeholder="0">
                                     </div>
                                     <div class="col-6 col-md-2 pos-txn-desktop-only-field" id="purchaseSellCol">
                                         <label class="form-label mb-1">Harga Jual</label>
-                                        <input type="number" class="form-control" id="productSell" placeholder="0" min="0" step="0.01">
+                                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="productSell" placeholder="0">
                                     </div>
                                 </div>
                                 <!-- Harga Modal Per Kg & Pajak Modal Info -->
@@ -744,15 +744,15 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                 </div>
                                 <div class="col-4 col-md-4">
                                     <label class="form-label mb-1 small">Biaya Sopir</label>
-                                    <input type="number" class="form-control form-control-sm" id="biayaSopir" name="biaya_sopir" placeholder="0" min="0" step="1000" value="0">
+                                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="biayaSopir" name="biaya_sopir" placeholder="0" value="0">
                                 </div>
                                 <div class="col-4 col-md-4">
                                     <label class="form-label mb-1 small">Biaya Kuli</label>
-                                    <input type="number" class="form-control form-control-sm" id="biayaKuli" name="biaya_kuli" placeholder="0" min="0" step="1000" value="0">
+                                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="biayaKuli" name="biaya_kuli" placeholder="0" value="0">
                                 </div>
                                 <div class="col-4 col-md-4">
                                     <label class="form-label mb-1 small">DP</label>
-                                    <input type="number" class="form-control form-control-sm" id="dp" name="dp" placeholder="0" min="0" step="1000" value="0">
+                                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="dp" name="dp" placeholder="0" value="0">
                                 </div>
                             </div>
                         </div>
@@ -809,11 +809,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-bold mb-1">Harga Modal / Satuan</label>
-                            <input type="number" class="form-control" id="mobileUnitCost" min="0" step="0.01" inputmode="decimal" value="0">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="mobileUnitCost" value="0">
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-bold mb-1">Harga Jual / Satuan</label>
-                            <input type="number" class="form-control" id="mobileUnitSell" min="0" step="0.01" inputmode="decimal" value="0">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="mobileUnitSell" value="0">
                         </div>
                         <div class="col-6">
                             <label class="form-label small text-muted mb-1">Tgl Kedaluwarsa</label>
@@ -1012,12 +1012,12 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                         <div class="row g-2 mt-1">
                             <div class="col-md-4">
                                 <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Beli <span class="text-danger">*</span></label>
-                                <input type="number" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambahPurchase" placeholder="0" step="0.01" required>
+                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambahPurchase" placeholder="0" required>
                                 <small class="text-muted d-block" style="font-size: 0.75rem;">per satuan dasar</small>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Jual <span class="text-danger">*</span></label>
-                                <input type="number" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambahPurchase" placeholder="0" step="0.01" required>
+                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambahPurchase" placeholder="0" required>
                                 <small class="text-muted d-block" style="font-size: 0.75rem;">per satuan dasar</small>
                             </div>
                             <div class="col-md-4">
@@ -1076,7 +1076,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label" style="font-size: 0.8rem; margin-bottom: 0.25rem;">Harga Jual</label>
-                                        <input type="number" class="form-control form-control-sm" id="inputHargaSatuanPurchase" placeholder="Auto" step="0.01">
+                                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="inputHargaSatuanPurchase" placeholder="Auto">
                                     </div>
                                     <div class="col-md-3 d-flex align-items-end">
                                         <button type="button" class="btn btn-outline-primary btn-sm w-100" onclick="simpanSatuanKonversiPurchase()">
@@ -1153,11 +1153,11 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
                     <div class="row g-3 mt-2">
                         <div class="col-md-6">
                             <label class="form-label">Harga Dasar (satuan terkecil)</label>
-                            <input type="number" class="form-control" id="productMsBasePrice" step="0.01" readonly>
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="productMsBasePrice" readonly>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Harga Jual Satuan Ini</label>
-                            <input type="number" class="form-control" id="productMsPriceNew" step="0.01" min="0">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="productMsPriceNew">
                         </div>
                     </div>
                     <div class="form-check mt-3">
@@ -1883,7 +1883,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
         function simpanSatuanKonversiPurchase() {
             const nama = document.getElementById('inputNamaSatuanPurchase').value.trim();
             const jml = parseFloat(document.getElementById('inputJumlahKonversiPurchase').value);
-            const harga = parseFloat(document.getElementById('inputHargaSatuanPurchase').value) || 0;
+            const harga = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('inputHargaSatuanPurchase').value) : (parseFloat(document.getElementById('inputHargaSatuanPurchase').value) || 0);
 
             if (!nama) {
                 alert('Nama satuan konversi tidak boleh kosong');
@@ -1943,8 +1943,8 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
             const form = document.getElementById('formTambahProdukPurchase');
             const kode = document.getElementById('kodeTambahPurchase').value.trim();
             const nama = document.getElementById('namaTambahPurchase').value.trim();
-            const beli = parseFloat(document.getElementById('hargaBeliTambahPurchase').value);
-            const jual = parseFloat(document.getElementById('hargaJualTambahPurchase').value);
+            const beli = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('hargaBeliTambahPurchase').value) : parseFloat(document.getElementById('hargaBeliTambahPurchase').value);
+            const jual = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('hargaJualTambahPurchase').value) : parseFloat(document.getElementById('hargaJualTambahPurchase').value);
 
             if (!kode || !nama) {
                 alert('Kode dan nama produk wajib diisi!');

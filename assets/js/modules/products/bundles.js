@@ -193,7 +193,7 @@
         if (!Number.isFinite(minAvail)) minAvail = 0;
 
         const promoEl = document.getElementById('bundlePromoPrice');
-        const promo = parseFloat(promoEl?.value || '0') || 0;
+        const promo = window.POSRupiah ? window.POSRupiah.parse(promoEl?.value || '0') : (parseFloat(promoEl?.value || '0') || 0);
         const hemat = Math.max(0, totalNormal - promo);
         const pct = totalNormal > 0 ? ((hemat / totalNormal) * 100) : 0;
         const laba = promo - totalModal;
@@ -237,7 +237,11 @@
         document.getElementById('bundleTglBerakhir').value = b.bundle_tgl_berakhir || '';
         document.getElementById('bundleDeskripsi').value = b.deskripsi || '';
         document.getElementById('bundleIsActive').value = String(b.is_active ?? 1);
-        document.getElementById('bundlePromoPrice').value = b.harga_jual || '';
+        const promoSetEl = document.getElementById('bundlePromoPrice');
+        if (promoSetEl) {
+            if (window.POSRupiah) window.POSRupiah.setValue(promoSetEl, b.harga_jual || '');
+            else promoSetEl.value = b.harga_jual || '';
+        }
         document.getElementById('bundleExistingFoto').value = b.bundle_foto || '';
         document.getElementById('bundleFormTitle').innerHTML = `<i class="fas fa-edit me-2"></i>Edit Paket: ${escapeHtml(b.nama)}`;
 

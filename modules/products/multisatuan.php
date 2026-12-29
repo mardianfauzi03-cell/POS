@@ -264,7 +264,7 @@ try {
                         </div>
                         <div class="col-md-2">
                             <label class="form-label">Harga Jual</label>
-                            <input type="number" class="form-control" name="harga_jual" id="hargaJual" step="0.01" required>
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" name="harga_jual" id="hargaJual" required>
                         </div>
                         <div class="col-md-2 d-flex align-items-end">
                             <button type="submit" name="action" value="add" class="btn btn-success w-100">Tambah</button>
@@ -588,7 +588,7 @@ try {
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Harga Jual (Rp)</label>
-                            <input type="number" class="form-control" id="epuHargaJual" step="1" min="1" required>
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="epuHargaJual" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Barcode Satuan (Opsional)</label>

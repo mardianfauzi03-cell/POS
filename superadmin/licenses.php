@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $graceDays = max(0, (int)($_POST['grace_days'] ?? 7));
         $deviceFp = trim((string)($_POST['device_fingerprint'] ?? '*'));
         if ($deviceFp === '') $deviceFp = '*';
-        $amount = max(0, (float)($_POST['payment_amount'] ?? 0));
+        $amount = parseRupiahNominal($_POST['payment_amount'] ?? 0);
 
         if ($tid <= 0) {
             $alert = ['type' => 'danger', 'message' => 'Silakan pilih pelanggan (tenant) yang valid.'];
@@ -211,7 +211,7 @@ $licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name,
                                 <div class="col-3"><label class="form-label small">Grace</label><input type="number" name="grace_days" class="form-control" value="7" min="0"></div>
                             </div>
                             <div class="mb-2"><label class="form-label small">Device ID (Opsional, `*` = bebas)</label><input type="text" name="device_fingerprint" class="form-control" value="*"></div>
-                            <div class="mb-3"><label class="form-label small">Nominal Pembayaran Tercatat (Rp)</label><input type="number" name="payment_amount" class="form-control" value="0" min="0"></div>
+                            <div class="mb-3"><label class="form-label small">Nominal Pembayaran Tercatat (Rp)</label><input type="text" inputmode="numeric" data-rupiah="1" name="payment_amount" class="form-control" value="0"></div>
                             <button type="submit" class="btn btn-primary w-100"><i class="fas fa-signature"></i> Terbitkan & Tandatangani (.poslic)</button>
                         </form>
                     </div>
@@ -255,5 +255,6 @@ $licenses = $conn->query("SELECT l.*, t.business_name, p.name AS plan_name,
             </div>
         </div>
     </div>
+    <script src="../assets/js/common.js"></script>
 </body>
 </html>

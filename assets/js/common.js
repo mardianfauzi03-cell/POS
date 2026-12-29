@@ -553,3 +553,183 @@ function initPosLiveClock() {
 }
 
 document.addEventListener('DOMContentLoaded', initPosLiveClock);
+
+/**
+ * Reusable Indonesian Rupiah Auto-Formatter (10000 -> 10.000)
+ * Memisahkan nilai tampilan (bertitik ribuan) dan nilai numerik untuk kalkulasi/backend.
+ */
+window.POSRupiah = window.POSRupiah || (function() {
+    function parse(val, allowNegative = false) {
+        if (typeof val === 'number') {
+            if (!Number.isFinite(val)) return 0;
+            return !allowNegative && val < 0 ? 0 : val;
+        }
+        let raw = String(val ?? '').trim();
+        if (!raw) return 0;
+        raw = raw.replace(/^(?:rp\.?|idr)\s*/i, '').replace(/[\s\u00a0]/g, '');
+
+        let isNeg = false;
+        if (raw.startsWith('-')) {
+            isNeg = true;
+            raw = raw.slice(1);
+        }
+        if (!raw) return 0;
+
+        if (raw.includes(',')) {
+            raw = raw.replace(/\./g, '').replace(',', '.');
+        } else if (/^\d{1,3}(\.\d{3})+$/.test(raw) || (raw.match(/\./g) || []).length > 1) {
+            raw = raw.replace(/\./g, '');
+        }
+
+        raw = raw.replace(/[^0-9.]/g, '');
+        let num = raw ? parseFloat(raw) : 0;
+        if (!Number.isFinite(num)) num = 0;
+        if (isNeg) {
+            if (!allowNegative) return 0;
+            num = -num;
+        }
+        if (!allowNegative && num < 0) num = 0;
+        return num;
+    }
+
+    function format(val, opts = {}) {
+        const allowEmpty = opts.allowEmpty !== false;
+        const allowNegative = !!opts.allowNegative;
+        if (val === '' || val === null || val === undefined) {
+            return allowEmpty ? '' : '0';
+        }
+
+        let str = String(val).trim();
+        if (!str) return allowEmpty ? '' : '0';
+
+        // Jika angka desimal murni dari DB (misal "15000.00" atau "15000.5")
+        if (typeof val === 'number' || (/^-?\d+\.\d{1,2}$/.test(str) && !/^\d{1,3}(\.\d{3})+$/.test(str))) {
+            let num = Math.round(parseFloat(str));
+            if (!Number.isFinite(num)) return allowEmpty ? '' : '0';
+            if (!allowNegative && num < 0) num = 0;
+            const neg = num < 0 ? '-' : '';
+            return neg + String(Math.abs(num)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        let neg = '';
+        if (allowNegative && str.startsWith('-')) {
+            neg = '-';
+        }
+        let digits = str.replace(/[^0-9]/g, '');
+        if (!digits) {
+            return neg || (allowEmpty ? '' : '0');
+        }
+        digits = digits.replace(/^0+(?=\d)/, '');
+        return neg + digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function setValue(el, val, opts = {}) {
+        if (!el) return;
+        const allowNeg = !!opts.allowNegative || el.dataset.rupiahAllowNegative === '1';
+        const allowEmpty = opts.allowEmpty !== undefined ? opts.allowEmpty : (el.dataset.rupiahAllowEmpty !== '0');
+        el.value = format(val, { allowEmpty, allowNegative: allowNeg });
+    }
+
+    function attach(el, opts = {}) {
+        if (!el || el.dataset.rupiahAttached === '1') return el;
+        el.dataset.rupiahAttached = '1';
+        if (opts.allowNegative) el.dataset.rupiahAllowNegative = '1';
+        if (opts.allowEmpty === false) el.dataset.rupiahAllowEmpty = '0';
+
+        if ((el.getAttribute('type') || '').toLowerCase() === 'number') {
+            try { el.type = 'text'; } catch (e) {}
+        }
+        el.setAttribute('inputmode', 'numeric');
+        el.classList.add('pos-rupiah-input');
+
+        const allowNeg = el.dataset.rupiahAllowNegative === '1';
+        const allowEmpty = el.dataset.rupiahAllowEmpty !== '0';
+        if (el.value !== '') {
+            el.value = format(el.value, { allowEmpty, allowNegative: allowNeg });
+        }
+
+        el.addEventListener('input', function() {
+            if (el.dataset.rupiahPaused === '1') return;
+            const prevVal = el.value;
+            const selStart = typeof el.selectionStart === 'number' ? el.selectionStart : prevVal.length;
+            const beforeCursor = prevVal.slice(0, selStart);
+            const digitsBefore = (beforeCursor.match(/[0-9]/g) || []).length;
+            const hasNegBefore = allowNeg && beforeCursor.startsWith('-');
+
+            const formatted = format(prevVal, {
+                allowEmpty: true,
+                allowNegative: allowNeg
+            });
+
+            if (formatted !== prevVal) {
+                el.value = formatted;
+                if (typeof el.setSelectionRange === 'function') {
+                    let newPos = 0;
+                    if (digitsBefore === 0) {
+                        newPos = hasNegBefore && formatted.startsWith('-') ? 1 : 0;
+                    } else {
+                        let count = 0;
+                        for (let i = 0; i < formatted.length; i++) {
+                            if (/[0-9]/.test(formatted[i])) count++;
+                            newPos = i + 1;
+                            if (count >= digitsBefore) break;
+                        }
+                    }
+                    try { el.setSelectionRange(newPos, newPos); } catch (e) {}
+                }
+            }
+        });
+
+        el.addEventListener('blur', function() {
+            if (el.dataset.rupiahPaused === '1') return;
+            if (el.value === '' && allowEmpty) return;
+            el.value = format(el.value, { allowEmpty, allowNegative: allowNeg });
+        });
+
+        return el;
+    }
+
+    function attachAll(root = document, selector = '[data-rupiah="1"], .pos-rupiah') {
+        if (!root || typeof root.querySelectorAll !== 'function') return;
+        root.querySelectorAll(selector).forEach((el) => attach(el));
+    }
+
+    function initAutoObserver() {
+        attachAll(document);
+        if (typeof MutationObserver !== 'undefined' && document.body) {
+            const obs = new MutationObserver((mutations) => {
+                for (const m of mutations) {
+                    m.addedNodes.forEach((node) => {
+                        if (node && node.nodeType === 1) {
+                            if (node.matches && node.matches('[data-rupiah="1"], .pos-rupiah')) {
+                                attach(node);
+                            }
+                            attachAll(node);
+                        }
+                    });
+                }
+            });
+            obs.observe(document.body, { childList: true, subtree: true });
+        }
+
+        // Untuk form HTML biasa (non-AJAX), bersihkan titik ribuan tepat sebelum submit
+        document.addEventListener('submit', function(e) {
+            if (e.defaultPrevented) return;
+            const form = e.target;
+            if (!form || !form.querySelectorAll) return;
+            form.querySelectorAll('.pos-rupiah-input').forEach((el) => {
+                if (el.dataset.rupiahPaused === '1' || el.value === '') return;
+                const allowNeg = el.dataset.rupiahAllowNegative === '1';
+                el.value = String(parse(el.value, allowNeg));
+            });
+        }, false);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initAutoObserver);
+    } else {
+        initAutoObserver();
+    }
+
+    return { parse, format, setValue, attach, attachAll };
+})();

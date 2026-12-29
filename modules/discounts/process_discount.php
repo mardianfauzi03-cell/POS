@@ -140,7 +140,9 @@ try {
         case 'create':
             $nama_promo = trim($_POST['nama_promo'] ?? '');
             $jenis_metode = trim($_POST['jenis_metode'] ?? 'persen');
-            $nilai_diskon = floatval($_POST['nilai_diskon'] ?? 0);
+            $nilai_diskon = ($jenis_metode === 'nominal')
+                ? parseRupiahNominal($_POST['nilai_diskon'] ?? 0)
+                : floatval($_POST['nilai_diskon'] ?? 0);
             $cakupan = trim($_POST['cakupan'] ?? 'semua');
             $kategori_id = !empty($_POST['kategori_id']) ? intval($_POST['kategori_id']) : null;
             $produk_id = !empty($_POST['produk_id']) ? intval($_POST['produk_id']) : null;
@@ -244,7 +246,9 @@ try {
 
             $nama_promo = trim($_POST['nama_promo'] ?? '');
             $jenis_metode = trim($_POST['jenis_metode'] ?? 'persen');
-            $nilai_diskon = floatval($_POST['nilai_diskon'] ?? 0);
+            $nilai_diskon = ($jenis_metode === 'nominal')
+                ? parseRupiahNominal($_POST['nilai_diskon'] ?? 0)
+                : floatval($_POST['nilai_diskon'] ?? 0);
             $cakupan = trim($_POST['cakupan'] ?? 'semua');
             $kategori_id = !empty($_POST['kategori_id']) ? intval($_POST['kategori_id']) : null;
             $produk_id = !empty($_POST['produk_id']) ? intval($_POST['produk_id']) : null;

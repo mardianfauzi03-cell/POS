@@ -475,7 +475,7 @@ if ($bStmt) {
                             </div>
                             <div class="col-6 col-md-3">
                                 <label class="form-label small fw-bold mb-1">Harga Promo Paket (Rp) <span class="text-danger">*</span></label>
-                                <input type="number" step="1" min="1" class="form-control form-control-sm fw-bold text-primary" name="harga_jual" id="bundlePromoPrice" required oninput="recalcBundleSummary()">
+                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm fw-bold text-primary" name="harga_jual" id="bundlePromoPrice" required oninput="recalcBundleSummary()">
                             </div>
                             <div class="col-6 col-md-2">
                                 <small class="text-muted d-block">Penghematan</small>

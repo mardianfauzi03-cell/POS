@@ -1610,7 +1610,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                     <div style="width: 130px;">
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text py-0 px-2" style="font-size: 11px;">Rp</span>
-                                            <input type="number" class="form-control form-control-sm text-end" id="biayaOngkir" min="0" placeholder="0" step="1000" onchange="updateTotal(); updateModalTotal();">
+                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm text-end" id="biayaOngkir" placeholder="0" onchange="updateTotal(); updateModalTotal();">
                                         </div>
                                     </div>
                                 </div>
@@ -1646,7 +1646,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                 <label class="form-label small fw-semibold text-secondary mb-1">Nominal Uang Diterima (Rp)</label>
                                 <div class="input-group mb-2">
                                     <span class="input-group-text fw-bold bg-light">Rp</span>
-                                    <input type="number" class="form-control form-control-lg fw-bold text-end font-monospace" id="modalPaymentAmount" placeholder="0" min="0" step="1000" style="font-size: 20px;">
+                                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-lg fw-bold text-end font-monospace" id="modalPaymentAmount" placeholder="0" style="font-size: 20px;">
                                 </div>
 
                                 <!-- Quick Cash Presets -->
@@ -1683,7 +1683,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                     </h6>
                                     <div class="mb-2">
                                         <label class="form-label small mb-1" style="font-size: 11.5px;">Uang Tunai (Cash):</label>
-                                        <input type="number" class="form-control form-control-sm" id="splitCashAmount" placeholder="0" min="0" step="1000" oninput="updateSplitPaymentCalculation()">
+                                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="splitCashAmount" placeholder="0" oninput="updateSplitPaymentCalculation()">
                                     </div>
                                     <div class="mb-2">
                                         <label class="form-label small mb-1" style="font-size: 11.5px;">Metode Non-Tunai:</label>
@@ -1696,7 +1696,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                     </div>
                                     <div class="mb-2">
                                         <label class="form-label small mb-1" style="font-size: 11.5px;">Nominal Non-Tunai:</label>
-                                        <input type="number" class="form-control form-control-sm" id="splitNonTunaiAmount" placeholder="0" min="0" step="1000" oninput="updateSplitPaymentCalculation()">
+                                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="splitNonTunaiAmount" placeholder="0" oninput="updateSplitPaymentCalculation()">
                                     </div>
                                     <div class="bg-white border rounded p-2 small mt-2">
                                         <div class="d-flex justify-content-between mb-1" style="font-size: 11px;">
@@ -1954,7 +1954,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                         <div class="row g-3">
                                             <div class="col-md-5">
                                                 <label class="form-label small fw-semibold">Tipe Diskon</label>
-                                                <select class="form-select" id="manualDiscountType">
+                                                <select class="form-select" id="manualDiscountType" onchange="(function(sel){var inp=document.getElementById('manualDiscountValue');if(!inp)return;if(sel.value==='rp'){inp.dataset.rupiahPaused='0';if(window.POSRupiah){window.POSRupiah.attach(inp);window.POSRupiah.setValue(inp,window.POSRupiah.parse(inp.value)||'');}}else{inp.dataset.rupiahPaused='1';if(window.POSRupiah){var v=window.POSRupiah.parse(inp.value);inp.value=v>0?String(v):'';}}})(this)">
                                                     <option value="rp" selected>Nominal Rupiah (Rp)</option>
                                                     <option value="percent">Persentase (%)</option>
                                                 </select>
@@ -1962,7 +1962,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                                             <div class="col-md-7">
                                                 <label class="form-label small fw-semibold">Nilai Potongan</label>
                                                 <div class="input-group">
-                                                    <input type="number" step="any" min="0" class="form-control" id="manualDiscountValue" placeholder="Contoh: 5000">
+                                                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="manualDiscountValue" placeholder="Contoh: 5.000">
                                                     <button class="btn btn-primary" type="button" onclick="applyManualGlobalDiscount()">
                                                         <i class="fas fa-check me-1"></i> Terapkan
                                                     </button>
@@ -4059,7 +4059,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
                     let totals = calculateTotals(calculateTotal());
                     let total = totals.total_final + getBiayaOngkir();
-                    let paymentAmount = parseInt(rawVal, 10) || 0;
+                    let paymentAmount = window.POSRupiah ? window.POSRupiah.parse(rawVal) : (parseInt(rawVal, 10) || 0);
                     let change = paymentAmount - total;
                     if (change < 0) {
                         changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
@@ -5035,7 +5035,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 return;
             }
 
-            let newHarga = parseFloat(input.value);
+            let newHarga = window.POSRupiah ? window.POSRupiah.parse(input.value) : parseFloat(input.value);
 
             if (!Number.isFinite(newHarga) || newHarga < 0) {
                 newHarga = previousHarga;
@@ -5052,7 +5052,11 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
             item.harga = newHarga;
             item.is_manual_price = true;
-            input.value = newHarga;
+            if (window.POSRupiah) {
+                window.POSRupiah.setValue(input, newHarga);
+            } else {
+                input.value = newHarga;
+            }
             renderCart();
             saveCartToStorage();
         }
@@ -5352,8 +5356,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const biayaOngkir = getBiayaOngkir();
             const totalRequired = totals.total_final + biayaOngkir;
             
-            const cashAmount = parseInt(document.getElementById('splitCashAmount').value) || 0;
-            const nonTunaiAmount = parseInt(document.getElementById('splitNonTunaiAmount').value) || 0;
+            const cashAmount = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('splitCashAmount').value) : (parseInt(document.getElementById('splitCashAmount').value) || 0);
+            const nonTunaiAmount = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('splitNonTunaiAmount').value) : (parseInt(document.getElementById('splitNonTunaiAmount').value) || 0);
             const totalInput = cashAmount + nonTunaiAmount;
             const difference = totalInput - totalRequired;
             
@@ -5538,7 +5542,11 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const totalFinal = totals.total_final + getBiayaOngkir();
             const paymentAmountInput = document.getElementById('modalPaymentAmount');
             if (paymentAmountInput) {
-                paymentAmountInput.value = totalFinal;
+                if (window.POSRupiah) {
+                    window.POSRupiah.setValue(paymentAmountInput, totalFinal);
+                } else {
+                    paymentAmountInput.value = totalFinal;
+                }
                 paymentAmountInput.dispatchEvent(new Event('input', { bubbles: true }));
             }
         }
@@ -5546,8 +5554,12 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         function addPaymentQuickCash(amount) {
             const paymentAmountInput = document.getElementById('modalPaymentAmount');
             if (paymentAmountInput) {
-                const current = parseInt(paymentAmountInput.value) || 0;
-                paymentAmountInput.value = current + amount;
+                const current = window.POSRupiah ? window.POSRupiah.parse(paymentAmountInput.value) : (parseInt(paymentAmountInput.value) || 0);
+                if (window.POSRupiah) {
+                    window.POSRupiah.setValue(paymentAmountInput, current + amount);
+                } else {
+                    paymentAmountInput.value = current + amount;
+                }
                 paymentAmountInput.dispatchEvent(new Event('input', { bubbles: true }));
             }
         }
@@ -5582,7 +5594,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     changeEl.innerText = 'Rp 0';
                     changeEl.style.color = '#10b981';
                 } else {
-                    const pVal = parseInt(rawVal, 10) || 0;
+                    const pVal = window.POSRupiah ? window.POSRupiah.parse(rawVal) : (parseInt(rawVal, 10) || 0);
                     const change = pVal - totalFinal;
                     if (change < 0) {
                         changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
@@ -5814,7 +5826,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
         function getBiayaOngkir() {
             const biayaInput = document.getElementById('biayaOngkir');
-            return biayaInput ? parseInt(biayaInput.value) || 0 : 0;
+            return biayaInput ? (window.POSRupiah ? window.POSRupiah.parse(biayaInput.value) : (parseInt(biayaInput.value) || 0)) : 0;
         }
 
         function calculateTotals(subtotal) {
@@ -5853,7 +5865,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     changeEl.innerText = 'Rp 0';
                     changeEl.style.color = '#10b981';
                 } else {
-                    const pVal = parseInt(rawVal, 10) || 0;
+                    const pVal = window.POSRupiah ? window.POSRupiah.parse(rawVal) : (parseInt(rawVal, 10) || 0);
                     const change = pVal - totalWithOngkir;
                     if (change < 0) {
                         changeEl.innerText = 'Kurang Rp ' + formatRupiah(Math.abs(change));
@@ -5902,14 +5914,14 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             let totalFinal = totals.total_final + biayaOngkir;
             
             let paymentMethod = document.getElementById('paymentMethod').value;
-            let paymentAmount = parseInt(document.getElementById('modalPaymentAmount').value) || 0;
+            let paymentAmount = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('modalPaymentAmount').value) : (parseInt(document.getElementById('modalPaymentAmount').value) || 0);
             let customerName = document.getElementById('modalCustomerName').value.trim();
             let changeAmount = 0;
             
             // VALIDASI untuk metode SPLIT PAYMENT
             if (paymentMethod === 'split') {
-                const cashAmount = parseInt(document.getElementById('splitCashAmount').value) || 0;
-                const nonTunaiAmount = parseInt(document.getElementById('splitNonTunaiAmount').value) || 0;
+                const cashAmount = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('splitCashAmount').value) : (parseInt(document.getElementById('splitCashAmount').value) || 0);
+                const nonTunaiAmount = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('splitNonTunaiAmount').value) : (parseInt(document.getElementById('splitNonTunaiAmount').value) || 0);
                 const totalSplit = cashAmount + nonTunaiAmount;
                 
                 // Validasi: kedua input tidak boleh kosong
@@ -6039,8 +6051,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             
             // Set split payment fields if split method is selected
             if (paymentMethod === 'split') {
-                document.getElementById('splitCashInput').value = parseInt(document.getElementById('splitCashAmount').value) || 0;
-                document.getElementById('splitNonTunaiInput').value = parseInt(document.getElementById('splitNonTunaiAmount').value) || 0;
+                document.getElementById('splitCashInput').value = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('splitCashAmount').value) : (parseInt(document.getElementById('splitCashAmount').value) || 0);
+                document.getElementById('splitNonTunaiInput').value = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('splitNonTunaiAmount').value) : (parseInt(document.getElementById('splitNonTunaiAmount').value) || 0);
                 document.getElementById('splitMethodInput').value = document.getElementById('splitNonTunaiMethod').value;
             }
             
@@ -7728,7 +7740,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     '<td class="text-end">' +
                         strikethroughPrice +
                         (window.CAN_EDIT_SALES_PRICE && !isBundleItem
-                            ? '<input type="number" id="harga-' + index + '" class="form-control form-control-sm text-end fw-bold ms-auto" value="' + (parseFloat(item.harga) || 0) + '" min="1" step="any" style="width: 105px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
+                            ? '<input type="text" inputmode="numeric" data-rupiah="1" id="harga-' + index + '" class="form-control form-control-sm text-end fw-bold ms-auto" value="' + (parseFloat(item.harga) || 0) + '" style="width: 105px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
                               '<div class="text-muted mt-0.5" style="font-size: 9.5px;">Min: Rp ' + min_harga_satuan.toLocaleString('id-ID') + '</div>'
                             : '<div class="fw-bold text-dark" style="font-size: 12.5px;">Rp ' + hargaFormatted + tierBadge + '</div>') +
                     '</td>' +
@@ -7803,7 +7815,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 const mobPriceHtml = (window.CAN_EDIT_SALES_PRICE && !isBundleMobile)
                     ? '<div class="d-inline-flex align-items-center gap-1 mt-1">' +
                         '<span class="text-muted" style="font-size:11px;">Rp</span>' +
-                        '<input type="number" id="mobile-harga-' + index + '" class="form-control form-control-sm text-end fw-bold" value="' + (parseFloat(item.harga) || 0) + '" min="1" step="any" inputmode="decimal" style="width: 92px; height: 28px; font-size: 12px; padding: 2px 6px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)">' +
+                        '<input type="text" inputmode="numeric" data-rupiah="1" id="mobile-harga-' + index + '" class="form-control form-control-sm text-end fw-bold" value="' + (parseFloat(item.harga) || 0) + '" style="width: 92px; height: 28px; font-size: 12px; padding: 2px 6px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)">' +
                       '</div>'
                     : (mobileStrikethrough + 'Rp ' + (parseFloat(item.harga) || 0).toLocaleString('id-ID'));
 
@@ -7920,9 +7932,15 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const currentOngkir = document.getElementById('biayaOngkir').value || '0';
             const input = prompt('Masukkan Ongkos Kirim (Rp):', currentOngkir);
             if (input !== null) {
-                const val = parseInt(input) || 0;
+                const val = window.POSRupiah ? window.POSRupiah.parse(input) : (parseInt(input) || 0);
                 const mainOngkir = document.getElementById('biayaOngkir');
-                if (mainOngkir) mainOngkir.value = val > 0 ? val : '';
+                if (mainOngkir) {
+                    if (window.POSRupiah) {
+                        window.POSRupiah.setValue(mainOngkir, val > 0 ? val : '');
+                    } else {
+                        mainOngkir.value = val > 0 ? val : '';
+                    }
+                }
                 syncMobileOngkir(val > 0 ? val : '');
             }
         }
@@ -8261,7 +8279,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
 
             const type = document.getElementById('manualDiscountType').value;
-            const val = parseFloat(document.getElementById('manualDiscountValue').value) || 0;
+            const val = type === 'rp' && window.POSRupiah
+                ? window.POSRupiah.parse(document.getElementById('manualDiscountValue').value)
+                : (parseFloat(document.getElementById('manualDiscountValue').value) || 0);
 
             if (val <= 0) {
                 alert('Masukkan nilai diskon yang lebih besar dari 0.');

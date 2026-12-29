@@ -724,7 +724,7 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
             '<td data-label="Harga">' +
                 '<div class="input-group input-group-sm">' +
                     '<span class="input-group-text">Rp</span>' +
-                    '<input type="number" step="100" class="form-control form-control-sm input-tier-price text-end fw-bold" value="' + price + '" min="0" required oninput="checkPriceRowModal(this, ' + modalPerSatuan + ')">' +
+                    '<input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm input-tier-price text-end fw-bold" value="' + price + '" required oninput="checkPriceRowModal(this, ' + modalPerSatuan + ')">' +
                 '</div>' +
                 '<div class="sp-modal-warning" style="' + warningDisplay + '"><i class="fas fa-exclamation-triangle"></i> Harga di bawah modal (Rp ' + formatRupiah(modalPerSatuan) + ')</div>' +
             '</td>' +
@@ -751,7 +751,7 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
 
         function checkPriceRowModal(input, modalPerSatuan) {
             const row = input.closest('tr');
-            const val = parseFloat(input.value) || 0;
+            const val = window.POSRupiah ? window.POSRupiah.parse(input.value) : (parseFloat(input.value) || 0);
             const warningEl = row.querySelector('.sp-modal-warning');
             if (val < modalPerSatuan) {
                 warningEl.style.display = 'flex';
@@ -802,7 +802,8 @@ $selectedProductId = isset($_GET['product_id']) ? intval($_GET['product_id']) : 
                 const min = parseInt(rows[i].querySelector('.input-tier-min').value);
                 const maxVal = rows[i].querySelector('.input-tier-max').value;
                 const max = maxVal !== '' ? parseInt(maxVal) : null;
-                const price = parseFloat(rows[i].querySelector('.input-tier-price').value);
+                const priceRaw = rows[i].querySelector('.input-tier-price').value;
+                const price = window.POSRupiah ? window.POSRupiah.parse(priceRaw) : parseFloat(priceRaw);
                 const note = rows[i].querySelector('.input-tier-note').value.trim();
 
                 if (isNaN(min) || min < 1) {

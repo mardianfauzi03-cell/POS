@@ -563,13 +563,13 @@ if (!function_exists('getProductInitials')) {
             <div class="row g-2 mt-1">
                 <div class="col-md-4">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Beli <span class="text-danger">*</span></label>
-                    <input type="number" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambah" placeholder="0" step="any" required oninput="updateTambahProductTaxPreview()">
+                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" name="harga_beli" id="hargaBeliTambah" placeholder="0" required oninput="updateTambahProductTaxPreview()">
                     <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga Jual <span class="text-danger">*</span></label>
                     <div class="input-group input-group-sm">
-                        <input type="number" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambah" placeholder="0" step="any" required>
+                        <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" name="harga_jual" id="hargaJualTambah" placeholder="0" required>
                         <button type="button" class="btn btn-outline-success" onclick="applyTambahDefaultSellFromTax()" title="Gunakan Modal + Pajak">Modal+Pjk</button>
                     </div>
                     <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg</small>
@@ -611,7 +611,7 @@ if (!function_exists('getProductInitials')) {
             <script>
             window.POS_GLOBAL_TAX_ADD = <?php echo json_encode($globalTaxSettings); ?>;
             function calcTambahModalAfterTax() {
-                const inp = parseFloat(document.getElementById('hargaBeliTambah')?.value || 0) || 0;
+                const inp = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('hargaBeliTambah')?.value) : (parseFloat(document.getElementById('hargaBeliTambah')?.value || 0) || 0);
                 const mode = document.getElementById('tambahPajakBeliMode')?.value || 'inherit';
                 const customPct = parseFloat(document.getElementById('tambahPajakBeliPersen')?.value || 0) || 0;
                 const g = window.POS_GLOBAL_TAX_ADD || {};
@@ -703,7 +703,7 @@ if (!function_exists('getProductInitials')) {
                         </div>
                         <div class="col-md-2">
                             <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">Harga</label>
-                            <input type="number" class="form-control form-control-sm" id="inputHargaSatuan" placeholder="Auto" step="0.01">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="inputHargaSatuan" placeholder="Auto">
                         </div>
                         <div class="col-md-2">
                             <label class="form-label" style="font-size: 0.85rem; margin-bottom: 0.25rem;">&nbsp;</label>
@@ -1209,7 +1209,7 @@ if (!function_exists('getProductInitials')) {
 
                         <div class="mb-3">
                             <label class="form-label fw-bold mb-1" style="font-size: 14px; color: #1e293b;">Harga</label>
-                            <input type="number" class="form-control" id="mobSatuanHarga" placeholder="Auto" min="0" style="border-radius: 8px; font-size: 14.5px; padding: 9px 12px;">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="mobSatuanHarga" placeholder="Auto" style="border-radius: 8px; font-size: 14.5px; padding: 9px 12px;">
                         </div>
 
                         <button type="button" class="btn btn-primary w-100 py-2 fw-bold mt-2" id="btnTambahSatuanMob" onclick="simpanSatuanKonversiMobile()" style="border-radius: 8px; font-size: 15px; background: #1a73e8; border-color: #1a73e8;">

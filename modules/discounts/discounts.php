@@ -436,7 +436,7 @@ foreach ($discounts as $d) {
                                 <label class="form-label fw-semibold" id="nilaiLabel">Besar Potongan (%) <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text" id="methodPrefix">%</span>
-                                    <input type="number" step="any" min="0.01" class="form-control" name="nilai_diskon" id="nilai_diskon" placeholder="Contoh: 10" required>
+                                    <input type="text" inputmode="decimal" class="form-control" name="nilai_diskon" id="nilai_diskon" placeholder="Contoh: 10" required>
                                 </div>
                             </div>
                         </div>

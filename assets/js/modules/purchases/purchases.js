@@ -100,9 +100,18 @@ function loadCartFromStorage() {
                 if (supplierEl && parsed.supplier_id) supplierEl.value = parsed.supplier_id;
                 if (payStatusEl && parsed.payment_status) payStatusEl.value = parsed.payment_status;
                 if (notesEl && typeof parsed.notes === 'string') notesEl.value = parsed.notes;
-                if (sopirEl && parsed.biaya_sopir !== undefined) sopirEl.value = parsed.biaya_sopir;
-                if (kuliEl && parsed.biaya_kuli !== undefined) kuliEl.value = parsed.biaya_kuli;
-                if (dpEl && parsed.dp !== undefined) dpEl.value = parsed.dp;
+                if (sopirEl && parsed.biaya_sopir !== undefined) {
+                    if (window.POSRupiah) window.POSRupiah.setValue(sopirEl, parsed.biaya_sopir);
+                    else sopirEl.value = parsed.biaya_sopir;
+                }
+                if (kuliEl && parsed.biaya_kuli !== undefined) {
+                    if (window.POSRupiah) window.POSRupiah.setValue(kuliEl, parsed.biaya_kuli);
+                    else kuliEl.value = parsed.biaya_kuli;
+                }
+                if (dpEl && parsed.dp !== undefined) {
+                    if (window.POSRupiah) window.POSRupiah.setValue(dpEl, parsed.dp);
+                    else dpEl.value = parsed.dp;
+                }
             }
             console.log('Purchase draft restored:', cart.length, 'items');
             updateCartDisplay();
@@ -130,9 +139,9 @@ function saveCartToStorage() {
             supplier_id: document.getElementById('supplierId')?.value || '',
             payment_status: document.getElementById('paymentStatus')?.value || 'paid',
             notes: document.getElementById('notes')?.value || '',
-            biaya_sopir: document.getElementById('biayaSopir')?.value || '0',
-            biaya_kuli: document.getElementById('biayaKuli')?.value || '0',
-            dp: document.getElementById('dp')?.value || '0',
+            biaya_sopir: String(window.POSRupiah ? window.POSRupiah.parse(document.getElementById('biayaSopir')?.value) : (document.getElementById('biayaSopir')?.value || '0')),
+            biaya_kuli: String(window.POSRupiah ? window.POSRupiah.parse(document.getElementById('biayaKuli')?.value) : (document.getElementById('biayaKuli')?.value || '0')),
+            dp: String(window.POSRupiah ? window.POSRupiah.parse(document.getElementById('dp')?.value) : (document.getElementById('dp')?.value || '0')),
             updatedAt: new Date().toISOString()
         };
         localStorage.setItem(PURCHASE_CART_STORAGE_KEY, JSON.stringify(draftPayload));
@@ -695,7 +704,7 @@ async function updateProductFields() {
     }
     applySelectedUnitPricing();
 
-    updatePricePerKgInfo(productName, parseFloat(document.getElementById('productCost').value) || cost);
+    updatePricePerKgInfo(productName, (window.POSRupiah ? window.POSRupiah.parse(document.getElementById('productCost').value) : parseFloat(document.getElementById('productCost').value)) || cost);
     updatePurchaseTaxPreview();
     console.log('Product updated - Cost:', cost, 'Sell:', sell);
 }
@@ -777,8 +786,13 @@ function applySelectedUnitPricing() {
     const costByUnit = currentProductBaseCost * konversi;
     const sellByUnit = unitHargaJual > 0 ? unitHargaJual : (currentProductBaseSell * konversi);
 
-    productCost.value = formatInputNumber(costByUnit);
-    productSell.value = formatInputNumber(sellByUnit);
+    if (window.POSRupiah) {
+        window.POSRupiah.setValue(productCost, Math.round(costByUnit));
+        window.POSRupiah.setValue(productSell, Math.round(sellByUnit));
+    } else {
+        productCost.value = formatInputNumber(costByUnit);
+        productSell.value = formatInputNumber(sellByUnit);
+    }
 }
 
 /**
@@ -848,8 +862,8 @@ function addToCart() {
     const productName = selectedProdOpt.text;
     const productCode = selectedProdOpt.getAttribute('data-kode') || selectedProdOpt.getAttribute('data-barcode') || '';
     const qty = parseFloat(qtyInput.value) || 0;
-    const price = parseFloat(costInput.value) || 0;
-    const sell_price = parseFloat(sellInput.value) || 0;
+    const price = window.POSRupiah ? window.POSRupiah.parse(costInput.value) : (parseFloat(costInput.value) || 0);
+    const sell_price = window.POSRupiah ? window.POSRupiah.parse(sellInput.value) : (parseFloat(sellInput.value) || 0);
     const selectedUnitOption = unitSelect ? unitSelect.options[unitSelect.selectedIndex] : null;
     const satuan = selectedUnitOption ? selectedUnitOption.value : '';
     const satuan_id = selectedUnitOption && selectedUnitOption.dataset.satuanId ? parseInt(selectedUnitOption.dataset.satuanId, 10) : null;
@@ -1042,12 +1056,12 @@ function updateCartDisplay() {
                         onchange="updateQtyDirect(${index}, this.value)">
                 </td>
                 <td data-label="Harga Beli" style="text-align: right;">
-                    <input type="number" class="form-control form-control-sm" min="1" step="0.01"
+                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm"
                         value="${formatInputNumber(item.price)}"
                         onchange="updatePriceDirect(${index}, this.value)">
                 </td>
                 <td data-label="Harga Jual" style="text-align: right;">
-                    <input type="number" class="form-control form-control-sm" min="1" step="0.01"
+                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm"
                         value="${formatInputNumber(item.sell_price)}"
                         onchange="updateSellPriceDirect(${index}, this.value)">
                 </td>
@@ -1101,11 +1115,11 @@ function updateCartDisplay() {
                         </div>
                         <label class="cart-grid-field">
                             <span>Harga Beli</span>
-                            <input type="number" min="0.01" step="0.01" inputmode="decimal" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
+                            <input type="text" inputmode="numeric" data-rupiah="1" value="${formatInputNumber(item.price)}" onchange="updatePriceDirect(${index}, this.value)">
                         </label>
                         <label class="cart-grid-field">
                             <span>Harga Jual</span>
-                            <input type="number" min="0.01" step="0.01" inputmode="decimal" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
+                            <input type="text" inputmode="numeric" data-rupiah="1" value="${formatInputNumber(item.sell_price)}" onchange="updateSellPriceDirect(${index}, this.value)">
                         </label>
                         <label class="cart-grid-field" style="grid-column: 1 / -1;">
                             <span>Tgl Expiry (Opsional)</span>
@@ -1222,7 +1236,7 @@ function updateQtyDirect(index, value) {
 function updatePriceDirect(index, value) {
     if (index < 0 || index >= cart.length) return;
 
-    const newPrice = parseFloat(value);
+    const newPrice = window.POSRupiah ? window.POSRupiah.parse(value) : parseFloat(value);
     if (isNaN(newPrice) || newPrice <= 0) {
         alert('Harga beli harus lebih besar dari 0!');
         updateCartDisplay();
@@ -1247,7 +1261,7 @@ function updatePriceDirect(index, value) {
 function updateSellPriceDirect(index, value) {
     if (index < 0 || index >= cart.length) return;
 
-    const newSellPrice = parseFloat(value);
+    const newSellPrice = window.POSRupiah ? window.POSRupiah.parse(value) : parseFloat(value);
     if (isNaN(newSellPrice) || newSellPrice <= 0) {
         alert('Harga jual harus lebih besar dari 0!');
         updateCartDisplay();
@@ -1289,9 +1303,9 @@ function submitPurchase() {
     const purchaseDate = document.getElementById('purchaseDate').value;
     const paymentStatus = document.getElementById('paymentStatus').value;
     const notes = document.getElementById('notes').value;
-    const biayaSopir = document.getElementById('biayaSopir')?.value || '0';
-    const biayaKuli = document.getElementById('biayaKuli')?.value || '0';
-    const dp = document.getElementById('dp')?.value || '0';
+    const biayaSopir = String(window.POSRupiah ? window.POSRupiah.parse(document.getElementById('biayaSopir')?.value) : (document.getElementById('biayaSopir')?.value || '0'));
+    const biayaKuli = String(window.POSRupiah ? window.POSRupiah.parse(document.getElementById('biayaKuli')?.value) : (document.getElementById('biayaKuli')?.value || '0'));
+    const dp = String(window.POSRupiah ? window.POSRupiah.parse(document.getElementById('dp')?.value) : (document.getElementById('dp')?.value || '0'));
 
     // Validation
     const openMobileHeaderIfNeeded = function () {
@@ -2008,8 +2022,14 @@ async function openMobilePurchaseUnitModal(prodItem) {
         const calcCost = currentProductBaseCost * konv;
         const calcSell = unitSell > 0 ? unitSell : (currentProductBaseSell * konv);
 
-        if (costEl) costEl.value = formatInputNumber(calcCost);
-        if (sellEl) sellEl.value = formatInputNumber(calcSell);
+        if (costEl) {
+            if (window.POSRupiah) window.POSRupiah.setValue(costEl, Math.round(calcCost));
+            else costEl.value = formatInputNumber(calcCost);
+        }
+        if (sellEl) {
+            if (window.POSRupiah) window.POSRupiah.setValue(sellEl, Math.round(calcSell));
+            else sellEl.value = formatInputNumber(calcSell);
+        }
         if (refEl) {
             refEl.textContent = `Referensi modal satuan terkecil (${smallestName}): Rp ${formatNumber(currentProductBaseCost)} | Faktor: 1 ${u.nama_satuan} = ${formatInputNumber(konv)} ${smallestName}`;
         }
@@ -2087,8 +2107,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const applyDefEl = document.getElementById('mobileUnitApplyDefaultSell');
 
             const qty = parseFloat(qtyEl ? qtyEl.value : '0') || 0;
-            const price = parseFloat(costEl ? costEl.value : '0') || 0;
-            const sellPrice = parseFloat(sellEl ? sellEl.value : '0') || 0;
+            const price = window.POSRupiah ? window.POSRupiah.parse(costEl ? costEl.value : '0') : (parseFloat(costEl ? costEl.value : '0') || 0);
+            const sellPrice = window.POSRupiah ? window.POSRupiah.parse(sellEl ? sellEl.value : '0') : (parseFloat(sellEl ? sellEl.value : '0') || 0);
             const expiry = (expEl ? expEl.value : '').trim();
 
             if (!u || !u.nama_satuan) {

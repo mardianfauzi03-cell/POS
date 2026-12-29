@@ -20,7 +20,7 @@ $username = $_SESSION['username'] ?? 'Kasir';
 $action = $_POST['action'] ?? '';
 
 if ($action === 'create_setoran') {
-    $nominal = isset($_POST['nominal']) ? floatval($_POST['nominal']) : 0;
+    $nominal = isset($_POST['nominal']) ? parseRupiahNominal($_POST['nominal']) : 0;
     $metode_setoran = trim($_POST['metode_setoran'] ?? 'tunai');
     $keterangan = trim($_POST['keterangan'] ?? '');
 

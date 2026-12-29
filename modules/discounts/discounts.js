@@ -41,11 +41,22 @@ function handleMethodChange() {
         label.innerHTML = 'Besar Potongan (%) <span class="text-danger">*</span>';
         input.max = '100';
         input.placeholder = 'Contoh: 10';
+        input.setAttribute('inputmode', 'decimal');
+        input.dataset.rupiahPaused = '1';
+        if (window.POSRupiah) {
+            const num = window.POSRupiah.parse(input.value);
+            if (input.value !== '') input.value = num > 0 ? String(num) : '';
+        }
     } else {
         prefix.innerText = 'Rp';
         label.innerHTML = 'Besar Potongan (Rp) <span class="text-danger">*</span>';
         input.removeAttribute('max');
-        input.placeholder = 'Contoh: 15000';
+        input.placeholder = 'Contoh: 15.000';
+        input.dataset.rupiahPaused = '0';
+        if (window.POSRupiah) {
+            window.POSRupiah.attach(input);
+            if (input.value !== '') window.POSRupiah.setValue(input, window.POSRupiah.parse(input.value));
+        }
     }
 }
 

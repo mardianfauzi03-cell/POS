@@ -333,7 +333,7 @@ if ($active_shift) {
                             <label class="form-label small fw-bold">Nominal Setoran (Rp) <span class="text-danger">*</span></label>
                             <div class="input-group input-group-lg">
                                 <span class="input-group-text bg-light fw-bold">Rp</span>
-                                <input type="number" name="nominal" id="inputNominalSetoran" class="form-control fw-bold" placeholder="0" min="1000" step="1000" required>
+                                <input type="text" inputmode="numeric" data-rupiah="1" name="nominal" id="inputNominalSetoran" class="form-control fw-bold" placeholder="0" required>
                             </div>
                             <small class="text-muted">Nominal uang tunai dari laci kasir yang disetorkan ke brankas/owner.</small>
                         </div>
@@ -369,7 +369,7 @@ if ($active_shift) {
     <script>
         document.getElementById('formSetoranKas').addEventListener('submit', function(e) {
             e.preventDefault();
-            const nominal = parseFloat(document.getElementById('inputNominalSetoran').value) || 0;
+            const nominal = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('inputNominalSetoran').value) : (parseFloat(document.getElementById('inputNominalSetoran').value) || 0);
             if (nominal <= 0) {
                 alert('Nominal setoran harus lebih besar dari 0!');
                 return;

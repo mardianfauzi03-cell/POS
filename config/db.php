@@ -83,8 +83,9 @@ if (!$conn || $connectErr !== '') {
 // Pastikan charset menggunakan utf8mb4
 $conn->set_charset($charset);
 
-// Muat konfigurasi edisi & helper isolasi tenant
+// Muat konfigurasi edisi & helper isolasi tenant & normalisasi angka
 require_once __DIR__ . '/edition.php';
+require_once dirname(__DIR__) . '/helpers/number_helper.php';
 require_once dirname(__DIR__) . '/helpers/tenant_helper.php';
 if (function_exists('enforceAuthenticatedTenantSession')) {
     enforceAuthenticatedTenantSession($conn);

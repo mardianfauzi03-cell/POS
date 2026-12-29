@@ -394,7 +394,7 @@ $history_result = $stmtHist->get_result();
                         <label class="form-label fw-bold">Modal Awal Kas (Uang di Laci) <span class="text-danger">*</span></label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-light fw-bold">Rp</span>
-                            <input type="number" id="inputModalAwal" class="form-control fw-bold" placeholder="0" min="0" step="1000" required>
+                            <input type="text" inputmode="numeric" data-rupiah="1" id="inputModalAwal" class="form-control fw-bold" placeholder="0" required>
                         </div>
                         <small class="text-muted">Masukkan uang modal receh/kas awal yang ada di laci kasir.</small>
                     </div>
@@ -434,7 +434,7 @@ $history_result = $stmtHist->get_result();
                         <label class="form-label fw-bold">Uang Fisik Kasir (Hasil Hitung Fisik) <span class="text-danger">*</span></label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-light fw-bold">Rp</span>
-                            <input type="number" id="inputKasAktual" class="form-control fw-bold" placeholder="0" min="0" step="1000" required oninput="calculateSelisihTutup()">
+                            <input type="text" inputmode="numeric" data-rupiah="1" id="inputKasAktual" class="form-control fw-bold" placeholder="0" required oninput="calculateSelisihTutup()">
                         </div>
                     </div>
                     <div class="mb-3 p-3 rounded" id="selisihBox" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
@@ -480,7 +480,7 @@ $history_result = $stmtHist->get_result();
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold small">Kas Aktual Baru (Uang Fisik)</label>
-                        <input type="number" id="koreksiKasAktualBaru" class="form-control" step="1000" required>
+                        <input type="text" inputmode="numeric" data-rupiah="1" id="koreksiKasAktualBaru" class="form-control" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold small text-danger">Alasan Koreksi <span class="text-danger">*</span></label>
@@ -503,7 +503,7 @@ $history_result = $stmtHist->get_result();
         let currentKasSeharusnya = 0;
 
         function submitBukaShift() {
-            const modalAwal = parseFloat(document.getElementById('inputModalAwal').value) || 0;
+            const modalAwal = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('inputModalAwal').value) : (parseFloat(document.getElementById('inputModalAwal').value) || 0);
             const catatan = document.getElementById('catatanBukaShift').value.trim();
             const btn = document.getElementById('btnSubmitBukaShift');
 
@@ -550,7 +550,7 @@ $history_result = $stmtHist->get_result();
         }
 
         function calculateSelisihTutup() {
-            const kasAktual = parseFloat(document.getElementById('inputKasAktual').value) || 0;
+            const kasAktual = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('inputKasAktual').value) : (parseFloat(document.getElementById('inputKasAktual').value) || 0);
             const selisih = kasAktual - currentKasSeharusnya;
             const displayEl = document.getElementById('displaySelisih');
             const ketEl = document.getElementById('keteranganSelisih');
@@ -571,10 +571,11 @@ $history_result = $stmtHist->get_result();
 
         function submitTutupShift() {
             const shiftId = document.getElementById('tutupShiftId').value;
-            const kasAktual = document.getElementById('inputKasAktual').value;
+            const kasAktualRaw = document.getElementById('inputKasAktual').value;
+            const kasAktual = window.POSRupiah ? window.POSRupiah.parse(kasAktualRaw) : parseFloat(kasAktualRaw);
             const catatan = document.getElementById('catatanTutupShift').value.trim();
 
-            if (kasAktual === '' || isNaN(kasAktual)) {
+            if (kasAktualRaw.trim() === '' || isNaN(kasAktual)) {
                 alert('Silakan masukkan jumlah uang fisik di laci kasir.');
                 return;
             }
@@ -621,7 +622,11 @@ $history_result = $stmtHist->get_result();
             document.getElementById('koreksiShiftId').value = id;
             document.getElementById('koreksiShiftNumber').value = number;
             document.getElementById('koreksiKasSeharusnya').textContent = 'Rp ' + parseInt(seharusnya).toLocaleString('id-ID');
-            document.getElementById('koreksiKasAktualBaru').value = aktual;
+            const koreksiEl = document.getElementById('koreksiKasAktualBaru');
+            if (koreksiEl) {
+                if (window.POSRupiah) window.POSRupiah.setValue(koreksiEl, aktual);
+                else koreksiEl.value = aktual;
+            }
             document.getElementById('koreksiAlasan').value = '';
 
             const modal = new bootstrap.Modal(document.getElementById('modalKoreksiShift'));
@@ -630,7 +635,7 @@ $history_result = $stmtHist->get_result();
 
         function submitKoreksiShift() {
             const id = document.getElementById('koreksiShiftId').value;
-            const aktual = document.getElementById('koreksiKasAktualBaru').value;
+            const aktual = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('koreksiKasAktualBaru').value) : document.getElementById('koreksiKasAktualBaru').value;
             const alasan = document.getElementById('koreksiAlasan').value.trim();
 
             if (!alasan) {

@@ -37,7 +37,7 @@ function updatePricePerKgDisplayEdit() {
     if (!namaInput || !hargaBeliInput || !infoElement) return;
 
     const productName = namaInput.value;
-    const modalPrice = parseFloat(hargaBeliInput.value) || 0;
+    const modalPrice = window.POSRupiah ? window.POSRupiah.parse(hargaBeliInput.value) : (parseFloat(hargaBeliInput.value) || 0);
 
     const kg = extractKgFromNameEdit(productName);
     if (kg && kg > 0 && modalPrice > 0) {
@@ -78,7 +78,7 @@ function simpanSatuanKonversiEdit(productId) {
     const namaSatuan = inputNamaSatuan.value.trim();
     const barcode = inputBarcode ? inputBarcode.value.trim() : '';
     const jumlah = parseFloat(inputJumlah.value);
-    const hargaSatuan = parseFloat(inputHargaSatuan.value);
+    const hargaSatuan = window.POSRupiah ? window.POSRupiah.parse(inputHargaSatuan.value) : parseFloat(inputHargaSatuan.value);
 
     if (!namaSatuan) { alert('Masukkan nama satuan'); inputNamaSatuan.focus(); return; }
     if (!jumlah || jumlah <= 0) { alert('Masukkan jumlah yang valid (minimal 1)'); inputJumlah.focus(); return; }
@@ -125,7 +125,10 @@ function editHargaSatuanModal(psId, productId, satuanId, currentHarga, currentKo
     if (elPsId) elPsId.value = psId;
     if (elProdId) elProdId.value = productId;
     if (elSatId) elSatId.value = satuanId;
-    if (elHarga) elHarga.value = currentHarga;
+    if (elHarga) {
+        if (window.POSRupiah) window.POSRupiah.setValue(elHarga, Math.round(parseFloat(currentHarga || 0)));
+        else elHarga.value = currentHarga;
+    }
     if (elBar) elBar.value = currentBarcode === '-' ? '' : currentBarcode;
     if (elIsi) {
         elIsi.value = currentKonversi;
@@ -145,7 +148,7 @@ function simpanEditHargaSatuan() {
     const psId = document.getElementById('editPsId')?.value;
     const productId = document.getElementById('editProductId')?.value;
     const satuanId = document.getElementById('editSatuanId')?.value;
-    const hargaBaru = parseInt(document.getElementById('editHargaSatuan')?.value, 10) || 0;
+    const hargaBaru = window.POSRupiah ? Math.round(window.POSRupiah.parse(document.getElementById('editHargaSatuan')?.value)) : (parseInt(document.getElementById('editHargaSatuan')?.value, 10) || 0);
     const barcodeBaru = (document.getElementById('editBarcodeSatuan')?.value || '').trim();
     const konversiNya = parseFloat(document.getElementById('editIsiPerUnit')?.value) || 0;
     
@@ -339,7 +342,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const hargaBaru = Math.round(hargaTerkecil * isiPerUnit);
                 const hargaSatuanInput = document.getElementById('editHargaSatuan');
                 if (hargaSatuanInput) {
-                    hargaSatuanInput.value = hargaBaru;
+                    if (window.POSRupiah) window.POSRupiah.setValue(hargaSatuanInput, hargaBaru);
+                    else hargaSatuanInput.value = hargaBaru;
                 }
             }
         });
@@ -426,9 +430,10 @@ document.addEventListener('input', function(e) {
         const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
         if (hargaJualInput && inputHargaSatuan) {
             const jumlah = parseFloat(e.target.value) || 0;
-            const hargaJual = parseFloat(hargaJualInput.value) || 0;
+            const hargaJual = window.POSRupiah ? window.POSRupiah.parse(hargaJualInput.value) : (parseFloat(hargaJualInput.value) || 0);
             const hargaSatuan = jumlah * hargaJual;
-            inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
+            if (window.POSRupiah) window.POSRupiah.setValue(inputHargaSatuan, hargaSatuan > 0 ? Math.round(hargaSatuan) : '');
+            else inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
         }
     }
 
@@ -439,12 +444,13 @@ document.addEventListener('input', function(e) {
         const inputHargaSatuan = document.querySelector('.inputHargaSatuanEdit[data-product-id="' + productId + '"]');
         if (inputJumlah && inputHargaSatuan) {
             const jumlah = parseFloat(inputJumlah.value) || 0;
-            const hargaJual = parseFloat(e.target.value) || 0;
+            const hargaJual = window.POSRupiah ? window.POSRupiah.parse(e.target.value) : (parseFloat(e.target.value) || 0);
             const hargaSatuan = jumlah * hargaJual;
-            inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
+            if (window.POSRupiah) window.POSRupiah.setValue(inputHargaSatuan, hargaSatuan > 0 ? Math.round(hargaSatuan) : '');
+            else inputHargaSatuan.value = hargaSatuan > 0 ? hargaSatuan.toFixed(2) : '';
         }
 
-        const hargaJualUtama = parseFloat(e.target.value) || 0;
+        const hargaJualUtama = window.POSRupiah ? window.POSRupiah.parse(e.target.value) : (parseFloat(e.target.value) || 0);
         const hargaFormatted = Math.round(hargaJualUtama).toLocaleString('id-ID');
         const labelHarga = document.getElementById('labelHargaSatuanEdit');
         if (labelHarga) {

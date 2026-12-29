@@ -78,12 +78,13 @@ $storeId = getCurrentStoreId();
             </div>
             <div class="mb-3">
                 <label for="cost" class="form-label">Biaya per Unit</label>
-                <input type="number" class="form-control" id="cost" name="biaya" step="0.01" value="<?php echo rtrim(rtrim(number_format($row['biaya'], 2, '.', ''), '0'), '.'); ?>" required>
+                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control" id="cost" name="biaya" value="<?php echo rtrim(rtrim(number_format($row['biaya'], 2, '.', ''), '0'), '.'); ?>" required>
             </div>
             <button type="submit" class="btn btn-primary">Update</button>
             <a href="purchases.php" class="btn btn-secondary">Batal</a>
         </form>
     </div>
     <script src="../../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../assets/js/common.js"></script>
 </body>
 </html>

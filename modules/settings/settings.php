@@ -364,7 +364,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                             </label>
                                             <div class="input-group">
                                                 <span class="input-group-text fw-bold">Rp</span>
-                                                <input type="number" min="1" step="10" class="form-control form-control-lg fw-bold" id="poin_nilai_rupiah" name="poin_nilai_rupiah" value="<?php echo htmlspecialchars($pointSettings['poin_nilai_rupiah']); ?>" required oninput="hitungSimulasiPoin()">
+                                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-lg fw-bold" id="poin_nilai_rupiah" name="poin_nilai_rupiah" value="<?php echo htmlspecialchars($pointSettings['poin_nilai_rupiah']); ?>" required oninput="hitungSimulasiPoin()">
                                             </div>
                                             <div class="form-text mt-2">
                                                 Nilai rupiah jika poin ingin ditukar/dijadikan potongan belanja. Contoh: <strong>Rp 100 per 1 poin</strong>.
@@ -485,7 +485,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                         <div class="row g-2 align-items-end">
                                             <div class="col-md-4">
                                                 <label class="small text-muted">Contoh Input Modal Produk (Rp)</label>
-                                                <input type="number" class="form-control form-control-sm fw-bold" id="sim_modal_input" value="3000" oninput="hitungSimulasiPajak()">
+                                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm fw-bold" id="sim_modal_input" value="3000" oninput="hitungSimulasiPajak()">
                                             </div>
                                             <div class="col-md-8">
                                                 <div class="p-2 rounded bg-white border small" id="sim_pajak_output">Memuat simulasi...</div>
@@ -1663,7 +1663,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
         function hitungSimulasiPajak() {
             var out = document.getElementById('sim_pajak_output');
             if (!out) return;
-            var modal = Math.max(0, parseFloat(document.getElementById('sim_modal_input')?.value || 0));
+            var modal = Math.max(0, window.POSRupiah ? window.POSRupiah.parse(document.getElementById('sim_modal_input')?.value || 0) : parseFloat(document.getElementById('sim_modal_input')?.value || 0));
             var buyActive = !!document.getElementById('pajak_pembelian_aktif')?.checked;
             var buyRate = buyActive ? Math.max(0, parseFloat(document.getElementById('pajak_pembelian_persen')?.value || 0)) : 0;
             var buyIncl = (document.getElementById('pajak_pembelian_inklusif')?.value === '1');

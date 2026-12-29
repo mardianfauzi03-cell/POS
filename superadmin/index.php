@@ -99,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $graceDays = max(0, (int)($_POST['grace_days'] ?? 7));
         $deviceFp = trim((string)($_POST['device_fingerprint'] ?? '*'));
         if ($deviceFp === '') $deviceFp = '*';
-        $amount = max(0, (float)($_POST['payment_amount'] ?? 0));
+        $amount = parseRupiahNominal($_POST['payment_amount'] ?? 0);
 
         if ($tid <= 0) {
             $alert = ['type' => 'danger', 'message' => 'Silakan pilih pelanggan (tenant) yang valid.'];
@@ -368,7 +368,7 @@ while ($q && $r = $q->fetch_assoc()) {
                                 </div>
                                 <div class="mb-0">
                                     <label class="form-label small fw-semibold">Nominal Pembayaran (Rp)</label>
-                                    <input type="number" name="payment_amount" class="form-control form-control-sm" value="0" min="0" step="1000" placeholder="0">
+                                    <input type="text" inputmode="numeric" data-rupiah="1" name="payment_amount" class="form-control form-control-sm" value="0" placeholder="0">
                                 </div>
                             </div>
                         </div>
@@ -733,6 +733,7 @@ while ($q && $r = $q->fetch_assoc()) {
         document.addEventListener('DOMContentLoaded', saUpdatePlanNote);
     </script>
     <script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/js/common.js"></script>
     <script src="assets/superadmin.js?v=<?php echo time(); ?>"></script>
 </body>
 </html>

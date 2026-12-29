@@ -177,7 +177,7 @@ enforceMenuAccess($conn, 'expenses');
 
                         <div class="mb-3">
                             <label for="jumlah" class="form-label">Jumlah <span class="text-danger">*</span></label>
-                            <input type="number" id="jumlah" class="form-control" placeholder="Masukkan jumlah pengeluaran" step="0.01" required>
+                            <input type="text" inputmode="numeric" data-rupiah="1" id="jumlah" class="form-control" placeholder="Masukkan jumlah pengeluaran" required>
                         </div>
 
                         <div class="mb-3">

@@ -55,9 +55,9 @@ function savePoDraftStorage() {
             supplier_id: ($('#supplier_id').val() || ''),
             tanggal_po: ($('#tanggal_po').val() || ''),
             keterangan: ($('#keterangan').val() || ''),
-            biaya_sopir: ($('#biaya_sopir').val() || '0'),
-            biaya_kuli: ($('#biaya_kuli').val() || '0'),
-            dp: ($('#dp').val() || '0'),
+            biaya_sopir: String(parseNumber($('#biaya_sopir').val(), 0)),
+            biaya_kuli: String(parseNumber($('#biaya_kuli').val(), 0)),
+            dp: String(parseNumber($('#dp').val(), 0)),
             updatedAt: new Date().toISOString()
         };
         localStorage.setItem(PO_DRAFT_STORAGE_KEY, JSON.stringify(payload));
@@ -81,9 +81,21 @@ function loadPoDraftStorage() {
             if (parsed.supplier_id) $('#supplier_id').val(parsed.supplier_id);
             if (typeof parsed.tanggal_po === 'string' && parsed.tanggal_po !== '') $('#tanggal_po').val(parsed.tanggal_po);
             if (typeof parsed.keterangan === 'string' && parsed.keterangan !== '') $('#keterangan').val(parsed.keterangan);
-            if (parsed.biaya_sopir !== undefined) $('#biaya_sopir').val(parsed.biaya_sopir);
-            if (parsed.biaya_kuli !== undefined) $('#biaya_kuli').val(parsed.biaya_kuli);
-            if (parsed.dp !== undefined) $('#dp').val(parsed.dp);
+            if (parsed.biaya_sopir !== undefined) {
+                const el = document.getElementById('biaya_sopir');
+                if (el && window.POSRupiah) window.POSRupiah.setValue(el, parsed.biaya_sopir);
+                else $('#biaya_sopir').val(parsed.biaya_sopir);
+            }
+            if (parsed.biaya_kuli !== undefined) {
+                const el = document.getElementById('biaya_kuli');
+                if (el && window.POSRupiah) window.POSRupiah.setValue(el, parsed.biaya_kuli);
+                else $('#biaya_kuli').val(parsed.biaya_kuli);
+            }
+            if (parsed.dp !== undefined) {
+                const el = document.getElementById('dp');
+                if (el && window.POSRupiah) window.POSRupiah.setValue(el, parsed.dp);
+                else $('#dp').val(parsed.dp);
+            }
             renderPoCart();
         }
         updatePoDraftBanner();
@@ -144,6 +156,14 @@ window.clearPoDraftStorage = clearPoDraftStorage;
 window.discardPoDraft = discardPoDraft;
 
 function parseNumber(value, fallback = 0) {
+    if (typeof value === 'string') {
+        const s = value.trim();
+        if (s === '') return fallback;
+        if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+            const cleaned = parseFloat(s.replace(/\./g, ''));
+            return Number.isFinite(cleaned) ? cleaned : fallback;
+        }
+    }
     const parsed = parseFloat(value);
     return Number.isFinite(parsed) ? parsed : fallback;
 }
@@ -534,7 +554,10 @@ function setupProductTypeahead() {
         const modalDasar = parseNumber($('#entryPoUnit').data('modal-dasar'), 0);
         if (modalDasar > 0) {
             const estimasiHarga = Math.round(modalDasar * konversi);
-            $('#entryPoPrice').val(estimasiHarga > 0 ? estimasiHarga : Math.round(modalDasar));
+            const setValPoPrice = estimasiHarga > 0 ? estimasiHarga : Math.round(modalDasar);
+    const poPriceEl = document.getElementById('entryPoPrice');
+    if (poPriceEl && window.POSRupiah) window.POSRupiah.setValue(poPriceEl, setValPoPrice);
+    else $('#entryPoPrice').val(setValPoPrice);
         }
     });
 }
@@ -585,7 +608,10 @@ function loadUnitsForProduct(produkId) {
 
             const konversiDefault = parseNumber($unitSelect.find('option:selected').data('konversi'), 1);
             const hargaEstimasi = Math.round(modalDasar * konversiDefault);
-            $('#entryPoPrice').val(hargaEstimasi > 0 ? hargaEstimasi : Math.round(modalDasar));
+            const setPoInit = hargaEstimasi > 0 ? hargaEstimasi : Math.round(modalDasar);
+            const poInitEl = document.getElementById('entryPoPrice');
+            if (poInitEl && window.POSRupiah) window.POSRupiah.setValue(poInitEl, setPoInit);
+            else $('#entryPoPrice').val(setPoInit);
 
             // Info harga modal/kg
             const kg = extractKgFromName(data.nama);
@@ -774,7 +800,7 @@ function renderPoCart() {
                 </td>
                 ${hasModalKg ? `<td data-label="Harga Modal/kg" class="text-center text-muted small">${modalKgText}</td>` : ''}
                 <td data-label="Harga Satuan" class="text-end">
-                    <input type="number" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_satuan, 0))}" min="0" step="any" style="width: 110px; display: inline-block;">
+                    <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm text-end cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_satuan, 0))}" style="width: 110px; display: inline-block;">
                 </td>
                 <td data-label="Subtotal" class="text-end fw-bold text-primary">
                     Rp ${formatCurrency(item.subtotal)}
@@ -817,7 +843,7 @@ function renderPoCart() {
                         </div>
                         <label class="cart-grid-field">
                             <span>Harga Satuan PO</span>
-                            <input type="number" class="cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_satuan, 0))}" min="0" step="any">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="cart-price-input" data-index="${index}" value="${Math.round(parseNumber(item.harga_satuan, 0))}">
                         </label>
                     </div>
                 </div>

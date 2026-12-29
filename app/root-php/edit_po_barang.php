@@ -228,7 +228,7 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
                                             </div>
                                             <div class="col-md-2 col-6">
                                                 <span class="mobile-field-label d-md-none">Harga/Unit</span>
-                                                <input type="number" class="form-control item-harga" name="harga_satuan[]" value="<?php echo $item['harga_satuan']; ?>" step="0.01" required onchange="updateTotal()">
+                                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control item-harga" name="harga_satuan[]" value="<?php echo rtrim(rtrim(number_format((float)$item['harga_satuan'], 2, '.', ''), '0'), '.'); ?>" required onchange="updateTotal()">
                                             </div>
                                             <div class="col-md-1 col-9">
                                                 <span class="mobile-field-label d-md-none">Subtotal</span>
@@ -314,7 +314,8 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
             let total = 0;
             document.querySelectorAll('.po-item-row').forEach(row => {
                 const jumlah = parseFloat(row.querySelector('.item-jumlah').value) || 0;
-                const harga = parseFloat(row.querySelector('.item-harga').value) || 0;
+                const rawHarga = row.querySelector('.item-harga').value;
+                const harga = window.POSRupiah ? window.POSRupiah.parse(rawHarga) : (parseFloat(rawHarga) || 0);
                 const subtotal = jumlah * harga;
                 row.querySelector('.item-subtotal').value = 'Rp ' + new Intl.NumberFormat('id-ID').format(subtotal);
                 total += subtotal;
@@ -388,7 +389,7 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
                         </div>
                         <div class="col-md-2 col-6">
                             <span class="mobile-field-label d-md-none">Harga/Unit</span>
-                            <input type="number" class="form-control item-harga" name="harga_satuan[]" value="${hargaModal || 0}" step="0.01" required onchange="updateTotal()">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control item-harga" name="harga_satuan[]" value="${Math.round(hargaModal || 0)}" required onchange="updateTotal()">
                         </div>
                         <div class="col-md-1 col-9">
                             <span class="mobile-field-label d-md-none">Subtotal</span>

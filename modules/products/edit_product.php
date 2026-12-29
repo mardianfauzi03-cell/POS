@@ -203,14 +203,14 @@ foreach ($satuan_list as $row_ps) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Harga Beli <span class="text-danger">*</span></label>
-                            <input type="number" step="any" class="form-control form-control-sm" id="hargaBeliEdit" name="harga_beli" value="<?php echo rtrim(rtrim(number_format(((float)($product['harga_modal_sebelum_pajak'] ?? 0) > 0 && (($product['pajak_pembelian_mode'] ?? 'inherit') !== 'exempt') ? (float)$product['harga_modal_sebelum_pajak'] : (float)$product['harga_beli']), 2, '.', ''), '0'), '.'); ?>" required onchange="updatePricePerKgDisplayEdit(); updateProductTaxPreviewEdit();">
+                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="hargaBeliEdit" name="harga_beli" value="<?php echo rtrim(rtrim(number_format(((float)($product['harga_modal_sebelum_pajak'] ?? 0) > 0 && (($product['pajak_pembelian_mode'] ?? 'inherit') !== 'exempt') ? (float)$product['harga_modal_sebelum_pajak'] : (float)$product['harga_beli']), 2, '.', ''), '0'), '.'); ?>" required onchange="updatePricePerKgDisplayEdit(); updateProductTaxPreviewEdit();">
                             <small class="text-muted d-block" style="font-size: 0.75rem;">per pcs/kg (sesuai status pajak modal)</small>
                             <small id="hargaPerKgInfoEdit" class="text-info d-block mt-1" style="font-style: italic; display: none;"></small>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Harga Jual <span class="text-danger">*</span></label>
                             <div class="input-group input-group-sm">
-                                <input type="number" step="any" class="form-control form-control-sm" id="hargaJualEdit" name="harga_jual" value="<?php echo rtrim(rtrim(number_format($product['harga_jual'], 2, '.', ''), '0'), '.'); ?>" required>
+                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm" id="hargaJualEdit" name="harga_jual" value="<?php echo rtrim(rtrim(number_format($product['harga_jual'], 2, '.', ''), '0'), '.'); ?>" required>
                                 <button type="button" class="btn btn-outline-success" id="btnApplyDefaultSellEdit" onclick="applyDefaultSellFromTaxEdit()" title="Gunakan Modal + Pajak sebagai Harga Jual">Modal+Pjk</button>
                             </div>
                             <small class="text-muted" style="font-size: 0.75rem;">per pcs/kg (dapat diedit bebas)</small>
@@ -309,7 +309,7 @@ foreach ($satuan_list as $row_ps) {
                         <script>
                         window.POS_GLOBAL_TAX_EDIT = <?php echo json_encode($globalTax); ?>;
                         function calcModalAfterTaxEdit() {
-                            const inp = parseFloat(document.getElementById('hargaBeliEdit')?.value || 0) || 0;
+                            const inp = window.POSRupiah ? window.POSRupiah.parse(document.getElementById('hargaBeliEdit')?.value) : (parseFloat(document.getElementById('hargaBeliEdit')?.value || 0) || 0);
                             const mode = document.getElementById('editPajakBeliMode')?.value || 'inherit';
                             const customPct = parseFloat(document.getElementById('editPajakBeliPersen')?.value || 0) || 0;
                             const inclVal = document.getElementById('editHargaBeliIncl')?.value ?? '';
@@ -336,7 +336,8 @@ foreach ($satuan_list as $row_ps) {
                             const r = calcModalAfterTaxEdit();
                             const sellEl = document.getElementById('hargaJualEdit');
                             if (sellEl && r.post > 0) {
-                                sellEl.value = r.post;
+                                if (window.POSRupiah) window.POSRupiah.setValue(sellEl, Math.round(r.post));
+                                else sellEl.value = r.post;
                             }
                         }
                         document.addEventListener('DOMContentLoaded', function() {
@@ -406,7 +407,7 @@ foreach ($satuan_list as $row_ps) {
                                         </div>
                                         <div class="col-md-2">
                                             <label class="form-label">Harga</label>
-                                            <input type="number" class="form-control form-control-sm inputHargaSatuanEdit" placeholder="Auto" step="0.01" readonly data-product-id="<?php echo $product['id']; ?>">
+                                            <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-sm inputHargaSatuanEdit" placeholder="Auto" readonly data-product-id="<?php echo $product['id']; ?>">
                                         </div>
                                         <div class="col-md-2 d-grid">
                                             <label class="form-label">&nbsp;</label>
@@ -590,7 +591,7 @@ foreach ($satuan_list as $row_ps) {
                             </label>
                             <div class="input-group input-group-lg">
                                 <span class="input-group-text" style="background-color: #f0f0f0; border: 1px solid #ddd;">Rp</span>
-                                <input type="number" class="form-control form-control-lg" id="editHargaSatuan" min="1" required style="border: 1px solid #ddd; font-size: 1.1rem; font-weight: 500;">
+                                <input type="text" inputmode="numeric" data-rupiah="1" class="form-control form-control-lg" id="editHargaSatuan" required style="border: 1px solid #ddd; font-size: 1.1rem; font-weight: 500;">
                             </div>
                             <small class="text-muted d-block mt-2"><i class="fas fa-info-circle"></i> Harga akan otomatis dihitung: <strong>Harga Terkecil × Isi Per Unit</strong> (dapat diubah manual)</small>
                         </div>
