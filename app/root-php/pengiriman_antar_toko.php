@@ -1054,7 +1054,6 @@ function get_app_setting($key, $default = '') {
             </div>
         </div>
     </div>
-    <?php include 'templates/doc_wa_share_modal.php'; ?>
 
     <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
@@ -1502,7 +1501,7 @@ function get_app_setting($key, $default = '') {
         function shareDeliveryPreviewImage() {
             if (!window.PosDocShare) return;
             const name = getDeliveryDocFileName();
-            window.PosDocShare.shareImage('printPreviewContent', name, 'Pengiriman Barang ' + name, 'Berikut dokumen Pengiriman Barang ' + name, openDeliveryWaModal);
+            window.PosDocShare.shareImage('printPreviewContent', name, 'Pengiriman Barang ' + name, 'Berikut dokumen Pengiriman Barang ' + name, null);
         }
     </script>
     <script src="assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>

@@ -1679,18 +1679,28 @@ async function sharePurchasePreviewImage() {
     try {
         const { blob } = await capturePurchasePreviewBlob();
         const noSj = (window.CURRENT_PREVIEW_PURCHASE_NO_SJ || 'Pembelian').replace(/[^a-zA-Z0-9_-]/g, '_');
-        const file = new File([blob], `Struk_Pembelian_${noSj}.png`, { type: 'image/png' });
+        const fileName = `Struk_Pembelian_${noSj}.png`;
+        const file = new File([blob], fileName, { type: 'image/png' });
         if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
             await navigator.share({
                 files: [file],
                 title: `Bukti Pembelian ${window.CURRENT_PREVIEW_PURCHASE_NO_SJ || ''}`
             });
         } else {
-            openPurchaseWaModal();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, 200);
         }
     } catch (err) {
         if (err && err.name === 'AbortError') return;
-        openPurchaseWaModal();
+        alert('Gagal membagikan gambar preview pembelian.');
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = orig; }
     }

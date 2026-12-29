@@ -953,7 +953,6 @@ if ($po_result) {
             </div>
         </div>
     </div>
-    <?php include 'templates/doc_wa_share_modal.php'; ?>
 
     <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
@@ -1346,7 +1345,7 @@ if ($po_result) {
         function sharePoPreviewImage() {
             if (!window.PosDocShare) return;
             const name = getPoDocFileName();
-            window.PosDocShare.shareImage('printPreviewContent', name, 'Purchase Order ' + name, 'Berikut dokumen PO Barang ' + name, openPoWaModal);
+            window.PosDocShare.shareImage('printPreviewContent', name, 'Purchase Order ' + name, 'Berikut dokumen PO Barang ' + name, null);
         }
     </script>
     <script src="assets/vendor/html2pdf/html2pdf.bundle.min.js"></script>
