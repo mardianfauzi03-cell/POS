@@ -9150,6 +9150,31 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             if (typeof renderDesktopCartItems === 'function') {
                 renderDesktopCartItems();
             }
+
+            // Cegah tombol Back browser/HP kembali ke halaman login setelah login langsung ke Kasir
+            if (window.history && window.history.pushState) {
+                const fromAuth = (document.referrer || '').indexOf('/auth/') !== -1 || window.history.length <= 2;
+                if (fromAuth) {
+                    window.history.replaceState({ posSalesGuard: true }, '', window.location.href);
+                    window.history.pushState({ posSalesGuard: true }, '', window.location.href);
+                }
+                window.addEventListener('popstate', function() {
+                    if (document.body.classList.contains('pos-payment-sheet-open') && typeof returnFromPaymentToCart === 'function') {
+                        returnFromPaymentToCart();
+                        window.history.pushState({ posSalesGuard: true }, '', window.location.href);
+                        return;
+                    }
+                    const searchOverlay = document.getElementById('searchOverlay');
+                    if (searchOverlay && searchOverlay.classList.contains('show') && typeof closeSearchOverlay === 'function') {
+                        closeSearchOverlay();
+                        window.history.pushState({ posSalesGuard: true }, '', window.location.href);
+                        return;
+                    }
+                    if (fromAuth) {
+                        window.history.pushState({ posSalesGuard: true }, '', window.location.href);
+                    }
+                });
+            }
         });
     </script>
     <script src="../../assets/js/modules/sales/offline-queue.js?v=<?php echo filemtime(__DIR__ . '/../../assets/js/modules/sales/offline-queue.js'); ?>"></script>

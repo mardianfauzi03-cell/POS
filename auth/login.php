@@ -1,10 +1,36 @@
 <?php 
 session_start();
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+}
 // Load DB config directly from config/db.php to avoid missing root db.php
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/branding.php';
 require_once __DIR__ . '/../helpers/store_helper.php';
 require_once __DIR__ . '/../helpers/csrf_helper.php';
+require_once __DIR__ . '/../helpers/menu_access_helper.php';
+
+// Jika pengguna sudah login, jangan tampilkan halaman login lagi (termasuk saat klik Back browser)
+if (!empty($_SESSION['loggedin']) && $_SESSION['loggedin'] === true && !empty($_SESSION['user_id'])) {
+    $uidCheck = (int)$_SESSION['user_id'];
+    $uStmt = $conn->prepare("SELECT * FROM pengguna WHERE id = ? LIMIT 1");
+    if ($uStmt) {
+        $uStmt->bind_param("i", $uidCheck);
+        $uStmt->execute();
+        $uRes = $uStmt->get_result();
+        $loggedUser = $uRes ? $uRes->fetch_assoc() : null;
+        $uStmt->close();
+        if ($loggedUser) {
+            $redirectTarget = resolveUserPostLoginRedirect($conn, $loggedUser);
+            if ($redirectTarget !== null) {
+                header("Location: " . $redirectTarget);
+                exit;
+            }
+        }
+    }
+}
 
 // Pisahkan Identitas Aplikasi/Platform vs Nama Toko:
 // - Online Edition (sebelum login): tampilkan Nama Aplikasi/Platform dari config/branding.php (.env APP_NAME)
