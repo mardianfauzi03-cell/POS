@@ -3240,11 +3240,20 @@ $stmt_detail->close();
                     </div>
                 `;
 
+                const hasMissingTimeConflict = conflicts.some(c => c.missing_count_time && Math.abs(parseFloat(c.stok_sekarang || 0) - parseFloat(c.stok_sistem_awal || 0)) >= 0.0005);
                 if ((st.belum_input || 0) > 0) {
                     html += `
                         <div class="alert alert-danger">
                             <i class="fas fa-exclamation-triangle me-1"></i>
                             Masih ada <strong>${st.belum_input} produk</strong> yang belum diinput stok fisiknya. Lengkapi seluruh item terlebih dahulu sebelum menyetujui SO.
+                        </div>
+                    `;
+                    btnConfirm.disabled = true;
+                } else if (hasMissingTimeConflict) {
+                    html += `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-clock me-1"></i>
+                            Sebagian produk lama belum memiliki patokan <strong>waktu penghitungan (counted_at)</strong> dan stoknya telah berubah. Hitung ulang item tersebut terlebih dahulu sebelum menyetujui SO.
                         </div>
                     `;
                     btnConfirm.disabled = true;
@@ -3255,34 +3264,50 @@ $stmt_detail->close();
                 if (conflicts.length > 0) {
                     html += `
                         <div class="alert alert-warning">
-                            <div class="fw-bold mb-1"><i class="fas fa-exchange-alt me-1"></i> Terdeteksi ${conflicts.length} Produk Mengalami Mutasi Selama SO Berjalan</div>
-                            <p class="small mb-2">Pilih cara rekonsiliasi stok akhir saat persetujuan:</p>
+                            <div class="fw-bold mb-1"><i class="fas fa-exchange-alt me-1"></i> Rekonsiliasi Mutasi Setelah Waktu Penghitungan (${conflicts.length} Produk)</div>
+                            <p class="small mb-2">Stok Akhir = Stok Fisik + Mutasi Masuk setelah hitung &minus; Mutasi Keluar setelah hitung:</p>
                             <div class="form-check mb-1">
                                 <input class="form-check-input" type="radio" name="reconcileModeChoice" id="recApplyMutations" value="apply_with_mutations" checked>
                                 <label class="form-check-label small fw-semibold" for="recApplyMutations">
-                                    Pertahankan Mutasi Berjalan (Direkomendasikan): Stok Akhir = Hasil Fisik + Selisih Mutasi Selama SO
+                                    Pertahankan Mutasi Setelah Waktu Hitung (Direkomendasikan): Stok Akhir = Fisik + Mutasi Masuk &minus; Mutasi Keluar
                                 </label>
                             </div>
                             <div class="form-check mb-2">
                                 <input class="form-check-input" type="radio" name="reconcileModeChoice" id="recOverridePhysical" value="override_physical">
                                 <label class="form-check-label small" for="recOverridePhysical">
-                                    Timpa Paksa ke Stok Fisik: Abaikan mutasi berjalan, set stok produk persis sama dengan hasil fisik SO
+                                    Timpa Paksa ke Stok Fisik: Abaikan mutasi setelah hitung, set stok produk persis sama dengan hasil fisik SO
                                 </label>
                             </div>
-                            <div class="table-responsive" style="max-height:170px;">
+                            <div class="table-responsive" style="max-height:220px;">
                                 <table class="table table-sm table-bordered bg-white mb-0 small">
                                     <thead class="table-light">
-                                        <tr><th>Produk</th><th class="text-end">Awal SO</th><th class="text-end">Stok Kini</th><th class="text-end">Mutasi</th><th class="text-end">Fisik</th><th class="text-end">Target Akhir</th></tr>
+                                        <tr>
+                                            <th>Produk</th>
+                                            <th class="text-end">Awal SO</th>
+                                            <th class="text-end">Fisik</th>
+                                            <th>Waktu &amp; Petugas</th>
+                                            <th class="text-end">+Masuk</th>
+                                            <th class="text-end">-Keluar</th>
+                                            <th class="text-end">Target</th>
+                                            <th class="text-end">Stok Kini</th>
+                                            <th class="text-end">Selisih Apply</th>
+                                        </tr>
                                     </thead>
                                     <tbody>
                                         ${conflicts.map(c => `
                                             <tr>
                                                 <td>${escapeHtml(c.nama)} <small class="text-muted">(${escapeHtml(c.kode)})</small></td>
                                                 <td class="text-end">${formatQtyDec(c.stok_sistem_awal)}</td>
+                                                <td class="text-end fw-bold">${c.stok_fisik !== null ? formatQtyDec(c.stok_fisik) : '-'}</td>
+                                                <td>
+                                                    <div>${c.counted_at ? escapeHtml(c.counted_at) : '<span class="badge bg-danger">Tidak ada waktu</span>'}</div>
+                                                    <small class="text-muted">${escapeHtml(c.counted_by_name || '-')}</small>
+                                                </td>
+                                                <td class="text-end text-success">+${formatQtyDec(c.mutasi_masuk || 0)}</td>
+                                                <td class="text-end text-danger">-${formatQtyDec(c.mutasi_keluar || 0)}</td>
+                                                <td class="text-end fw-bold text-primary">${c.target_with_mutations !== null ? formatQtyDec(c.target_with_mutations) : '-'}</td>
                                                 <td class="text-end">${formatQtyDec(c.stok_sekarang)}</td>
-                                                <td class="text-end ${c.net_mutasi >= 0 ? 'text-success' : 'text-danger'}">${c.net_mutasi >= 0 ? '+' : ''}${formatQtyDec(c.net_mutasi)}</td>
-                                                <td class="text-end fw-bold">${formatQtyDec(c.stok_fisik)}</td>
-                                                <td class="text-end fw-bold text-primary">${formatQtyDec(c.target_with_mutations)}</td>
+                                                <td class="text-end fw-bold ${(c.selisih_diterapkan || 0) >= 0 ? 'text-success' : 'text-danger'}">${(c.selisih_diterapkan || 0) >= 0 ? '+' : ''}${formatQtyDec(c.selisih_diterapkan || 0)}</td>
                                             </tr>
                                         `).join('')}
                                     </tbody>
@@ -3294,11 +3319,11 @@ $stmt_detail->close();
 
                 if (diffs.length > 0) {
                     html += `
-                        <h6 class="fw-bold mb-2">Daftar Item Berselisih (${diffs.length} dari max 200 ditampilkan)</h6>
+                        <h6 class="fw-bold mb-2">Daftar Item Berselisih (${diffs.length})</h6>
                         <div class="table-responsive border rounded" style="max-height:220px;">
                             <table class="table table-sm table-striped mb-0 small">
                                 <thead class="table-light">
-                                    <tr><th>Produk</th><th class="text-end">Sistem</th><th class="text-end">Fisik</th><th class="text-end">Selisih</th></tr>
+                                    <tr><th>Produk</th><th class="text-end">Awal SO</th><th class="text-end">Fisik</th><th>Waktu Hitung</th><th>Petugas</th><th class="text-end">Target</th><th class="text-end">Selisih Apply</th></tr>
                                 </thead>
                                 <tbody>
                                     ${diffs.map(d => `
@@ -3306,7 +3331,10 @@ $stmt_detail->close();
                                             <td>${escapeHtml(d.nama)} <small class="text-muted">(${escapeHtml(d.kode || '-')})</small></td>
                                             <td class="text-end">${formatQtyDec(d.stok_sistem)}</td>
                                             <td class="text-end fw-bold">${formatQtyDec(d.stok_fisik)}</td>
-                                            <td class="text-end fw-bold ${d.selisih >= 0 ? 'text-success' : 'text-danger'}">${d.selisih >= 0 ? '+' : ''}${formatQtyDec(d.selisih)}</td>
+                                            <td>${d.counted_at ? escapeHtml(d.counted_at) : '-'}</td>
+                                            <td>${escapeHtml(d.counted_by_name || '-')}</td>
+                                            <td class="text-end fw-bold text-primary">${d.target_stok !== null ? formatQtyDec(d.target_stok) : '-'}</td>
+                                            <td class="text-end fw-bold ${(d.selisih_diterapkan || 0) >= 0 ? 'text-success' : 'text-danger'}">${(d.selisih_diterapkan || 0) >= 0 ? '+' : ''}${formatQtyDec(d.selisih_diterapkan || 0)}</td>
                                         </tr>
                                     `).join('')}
                                 </tbody>

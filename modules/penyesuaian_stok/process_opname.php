@@ -268,12 +268,21 @@ if ($action === 'save_detail') {
         $stmt_update->bind_param("siiii", $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
     } else {
         $stok_fisik = max(0.0, so_dec($rawStokFisik));
-        // Update stok fisik
-        $sql_update = "UPDATE stok_opname_detail 
-                       SET stok_fisik = ?, keterangan = ?
-                       WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
-        $stmt_update = $conn->prepare($sql_update);
-        $stmt_update->bind_param("dsiiii", $stok_fisik, $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
+        $hasCountCols = so_has_column($conn, 'stok_opname_detail', 'counted_at') && so_has_column($conn, 'stok_opname_detail', 'counted_by');
+        if ($hasCountCols) {
+            $uidSave = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
+            $sql_update = "UPDATE stok_opname_detail 
+                           SET stok_fisik = ?, keterangan = ?, counted_at = NOW(), counted_by = ?, counted_method = 'table'
+                           WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
+            $stmt_update = $conn->prepare($sql_update);
+            $stmt_update->bind_param("dsiiiii", $stok_fisik, $keterangan, $uidSave, $opname_detail_id, $opname_id, $tenantId, $storeId);
+        } else {
+            $sql_update = "UPDATE stok_opname_detail 
+                           SET stok_fisik = ?, keterangan = ?
+                           WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
+            $stmt_update = $conn->prepare($sql_update);
+            $stmt_update->bind_param("dsiiii", $stok_fisik, $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
+        }
     }
     
     if ($stmt_update->execute()) {
@@ -290,7 +299,76 @@ if ($action === 'save_detail') {
     }
 }
 
-// Review sebelum approve: ringkasan, daftar selisih, & deteksi mutasi transaksi selama SO berjalan
+if (!function_exists('so_get_post_count_mutations')) {
+    function so_get_post_count_mutations(mysqli $conn, int $tenantId, int $storeId, int $produkId, string $countedAt): array {
+        $stmt = $conn->prepare("
+            SELECT COALESCE(SUM(qty_masuk), 0) AS mut_in,
+                   COALESCE(SUM(qty_keluar), 0) AS mut_out,
+                   COUNT(*) AS mut_count
+            FROM riwayat_mutasi_stok
+            WHERE tenant_id = ? AND store_id = ? AND produk_id = ? AND tanggal > ?
+        ");
+        if (!$stmt) {
+            return ['mut_in' => 0.0, 'mut_out' => 0.0, 'net' => 0.0, 'count' => 0, 'ok' => false];
+        }
+        $stmt->bind_param("iiis", $tenantId, $storeId, $produkId, $countedAt);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $mutIn = so_dec($row['mut_in'] ?? 0);
+        $mutOut = so_dec($row['mut_out'] ?? 0);
+        return [
+            'mut_in' => $mutIn,
+            'mut_out' => $mutOut,
+            'net' => so_dec($mutIn - $mutOut),
+            'count' => (int)($row['mut_count'] ?? 0),
+            'ok' => true,
+        ];
+    }
+}
+
+if (!function_exists('so_resolve_count_meta')) {
+    function so_resolve_count_meta(mysqli $conn, int $tenantId, int $storeId, array $detailRow): array {
+        $countedAt = !empty($detailRow['counted_at']) ? (string)$detailRow['counted_at'] : null;
+        $countedByName = trim((string)($detailRow['counted_by_name'] ?? ''));
+
+        if ($countedAt === null || $countedByName === '') {
+            $detId = (int)($detailRow['id'] ?? 0);
+            if ($detId > 0) {
+                $hasTenantCol = so_has_column($conn, 'stok_opname_scan_log', 'tenant_id');
+                $sql = $hasTenantCol
+                    ? "SELECT created_at, user_name FROM stok_opname_scan_log WHERE opname_detail_id = ? AND tenant_id = ? AND store_id = ? ORDER BY id DESC LIMIT 1"
+                    : "SELECT created_at, user_name FROM stok_opname_scan_log WHERE opname_detail_id = ? ORDER BY id DESC LIMIT 1";
+                $st = $conn->prepare($sql);
+                if ($st) {
+                    if ($hasTenantCol) {
+                        $st->bind_param("iii", $detId, $tenantId, $storeId);
+                    } else {
+                        $st->bind_param("i", $detId);
+                    }
+                    $st->execute();
+                    $logRow = $st->get_result()->fetch_assoc();
+                    $st->close();
+                    if ($logRow) {
+                        if ($countedAt === null && !empty($logRow['created_at'])) {
+                            $countedAt = (string)$logRow['created_at'];
+                        }
+                        if ($countedByName === '' && !empty($logRow['user_name'])) {
+                            $countedByName = (string)$logRow['user_name'];
+                        }
+                    }
+                }
+            }
+        }
+
+        return [
+            'counted_at' => $countedAt,
+            'counted_by_name' => $countedByName !== '' ? $countedByName : '-',
+        ];
+    }
+}
+
+// Review sebelum approve: ringkasan, daftar selisih, & deteksi mutasi transaksi setelah waktu hitung
 if ($action === 'review_summary') {
     $opname_id = intval($_GET['opname_id'] ?? ($_POST['opname_id'] ?? 0));
     if ($opname_id <= 0) {
@@ -310,8 +388,15 @@ if ($action === 'review_summary') {
         exit;
     }
 
+    $hasCountCols = so_has_column($conn, 'stok_opname_detail', 'counted_at') && so_has_column($conn, 'stok_opname_detail', 'counted_by');
+    $countSelect = $hasCountCols
+        ? "sod.counted_at, sod.counted_by, COALESCE(u_cnt.nama_pengguna, '') AS counted_by_name,"
+        : "NULL AS counted_at, NULL AS counted_by, '' AS counted_by_name,";
+    $countJoin = $hasCountCols ? "LEFT JOIN pengguna u_cnt ON u_cnt.id = sod.counted_by" : "";
+
     $detStmt = $conn->prepare("
         SELECT sod.id, sod.produk_id, sod.stok_sistem, sod.stok_fisik, sod.selisih,
+               {$countSelect}
                COALESCE(NULLIF(p.nama, ''), sod.nama_produk, '-') AS nama,
                COALESCE(p.kode, '-') AS kode,
                COALESCE(p.satuan_default, 'pcs') AS satuan,
@@ -319,6 +404,7 @@ if ($action === 'review_summary') {
                COALESCE(p.harga_beli, 0) AS harga_beli
         FROM stok_opname_detail sod
         LEFT JOIN produk p ON p.id = sod.produk_id AND p.tenant_id = sod.tenant_id AND p.store_id = sod.store_id
+        {$countJoin}
         WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?
         ORDER BY nama ASC
     ");
@@ -335,6 +421,7 @@ if ($action === 'review_summary') {
         'total_qty_plus' => 0.0,
         'total_qty_minus' => 0.0,
         'estimasi_nilai_selisih' => 0.0,
+        'missing_count_time_count' => 0,
     ];
     $diffItems = [];
     $mutationConflicts = [];
@@ -347,6 +434,30 @@ if ($action === 'review_summary') {
         $stokFisik = $hasFisik ? so_dec($r['stok_fisik']) : null;
         $selisih = $hasFisik ? so_dec($stokFisik - $stokSistem) : 0.0;
         $hargaBeli = (float)$r['harga_beli'];
+
+        $meta = so_resolve_count_meta($conn, $tenantId, $storeId, $r);
+        $countedAt = $meta['counted_at'];
+        $countedByName = $meta['counted_by_name'];
+        $missingTime = $hasFisik && ($countedAt === null);
+        if ($missingTime) {
+            $stats['missing_count_time_count']++;
+        }
+
+        $mutIn = 0.0;
+        $mutOut = 0.0;
+        $netMutasi = 0.0;
+        if ($hasFisik && $countedAt !== null) {
+            $m = so_get_post_count_mutations($conn, $tenantId, $storeId, (int)$r['produk_id'], $countedAt);
+            $mutIn = $m['mut_in'];
+            $mutOut = $m['mut_out'];
+            $netMutasi = $m['net'];
+        } elseif ($hasFisik) {
+            // Fallback deteksi konflik jika data SO lama tanpa counted_at
+            $netMutasi = so_dec($stokSekarang - $stokSistem);
+        }
+
+        $targetWithMutations = $hasFisik ? max(0.0, so_dec($stokFisik + $netMutasi)) : null;
+        $deltaWithMutations = ($targetWithMutations !== null) ? so_dec($targetWithMutations - $stokSekarang) : 0.0;
 
         if (!$hasFisik) {
             $stats['belum_input']++;
@@ -362,7 +473,7 @@ if ($action === 'review_summary') {
             $stats['estimasi_nilai_selisih'] += ($selisih * $hargaBeli);
         }
 
-        if ($hasFisik && abs($selisih) >= 0.0001) {
+        if ($hasFisik && (abs($selisih) >= 0.0001 || abs($deltaWithMutations) >= 0.0001)) {
             $diffItems[] = [
                 'produk_id' => (int)$r['produk_id'],
                 'nama' => $r['nama'],
@@ -370,13 +481,21 @@ if ($action === 'review_summary') {
                 'satuan' => $r['satuan'],
                 'stok_sistem' => $stokSistem,
                 'stok_fisik' => $stokFisik,
+                'counted_at' => $countedAt,
+                'counted_by_name' => $countedByName,
+                'mutasi_masuk' => $mutIn,
+                'mutasi_keluar' => $mutOut,
+                'net_mutasi' => $netMutasi,
+                'target_stok' => $targetWithMutations,
+                'stok_sekarang' => $stokSekarang,
                 'selisih' => $selisih,
+                'selisih_diterapkan' => $deltaWithMutations,
                 'nilai_selisih' => round($selisih * $hargaBeli, 2),
+                'missing_count_time' => $missingTime,
             ];
         }
 
-        $netMutasi = so_dec($stokSekarang - $stokSistem);
-        if (abs($netMutasi) >= 0.0001) {
+        if ($mutIn > 0.0001 || $mutOut > 0.0001 || abs($netMutasi) >= 0.0001 || $missingTime) {
             $mutationConflicts[] = [
                 'produk_id' => (int)$r['produk_id'],
                 'nama' => $r['nama'],
@@ -384,9 +503,15 @@ if ($action === 'review_summary') {
                 'satuan' => $r['satuan'],
                 'stok_sistem_awal' => $stokSistem,
                 'stok_sekarang' => $stokSekarang,
+                'counted_at' => $countedAt,
+                'counted_by_name' => $countedByName,
+                'mutasi_masuk' => $mutIn,
+                'mutasi_keluar' => $mutOut,
                 'net_mutasi' => $netMutasi,
                 'stok_fisik' => $stokFisik,
-                'target_with_mutations' => $hasFisik ? max(0.0, so_dec($stokFisik + $netMutasi)) : null,
+                'target_with_mutations' => $targetWithMutations,
+                'selisih_diterapkan' => $deltaWithMutations,
+                'missing_count_time' => $missingTime,
             ];
         }
     }
@@ -455,7 +580,9 @@ if ($action === 'approve') {
         }
 
         // 3. Ambil seluruh detail dan kunci setiap produk dengan FOR UPDATE
-        $detStmt = $conn->prepare("SELECT sod.id, sod.produk_id, sod.stok_sistem, sod.stok_fisik, sod.selisih
+        $hasCountColApprove = so_has_column($conn, 'stok_opname_detail', 'counted_at');
+        $selCountApprove = $hasCountColApprove ? ", sod.counted_at" : ", NULL AS counted_at";
+        $detStmt = $conn->prepare("SELECT sod.id, sod.produk_id, sod.stok_sistem, sod.stok_fisik, sod.selisih{$selCountApprove}
                                    FROM stok_opname_detail sod
                                    WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?
                                    ORDER BY sod.id ASC FOR UPDATE");
@@ -473,7 +600,9 @@ if ($action === 'approve') {
         }
 
         $lockedProducts = [];
+        $postMutationsByPid = [];
         $hasLiveMutations = false;
+        $missingTimeWithMutation = [];
 
         foreach ($detRows as $detail) {
             $pid = (int)$detail['produk_id'];
@@ -483,17 +612,35 @@ if ($action === 'approve') {
             if (!$prodRow) {
                 throw new Exception('Produk ID #' . $pid . ' tidak ditemukan atau bukan milik toko aktif.');
             }
+            $lockedProducts[$pid] = $prodRow;
+
+            $meta = so_resolve_count_meta($conn, $tenantId, $storeId, $detail);
+            $countedAt = $meta['counted_at'];
             $liveStok = so_dec($prodRow['stok']);
             $stokSistem = so_dec($detail['stok_sistem']);
-            if (abs($liveStok - $stokSistem) >= 0.0001) {
-                $hasLiveMutations = true;
+
+            if ($countedAt !== null) {
+                // Baca ulang mutasi setelah waktu hitung SAAT produk sudah dikunci FOR UPDATE
+                $m = so_get_post_count_mutations($conn, $tenantId, $storeId, $pid, $countedAt);
+                $postMutationsByPid[$pid] = $m['net'];
+                if ($m['mut_in'] > 0.0001 || $m['mut_out'] > 0.0001 || abs($m['net']) >= 0.0001) {
+                    $hasLiveMutations = true;
+                }
+            } else {
+                $postMutationsByPid[$pid] = 0.0;
+                if (abs($liveStok - $stokSistem) >= 0.0001) {
+                    $missingTimeWithMutation[] = (string)$prodRow['nama'];
+                }
             }
-            $lockedProducts[$pid] = $prodRow;
         }
         $prodLockStmt->close();
 
+        if (!empty($missingTimeWithMutation) && $reconcile_mode !== 'override_physical') {
+            throw new Exception('Data waktu hitung (counted_at) tidak tersedia untuk produk yang mengalami perubahan stok (' . implode(', ', array_slice($missingTimeWithMutation, 0, 5)) . '). Hitung ulang item tersebut atau pilih mode Timpa Paksa.');
+        }
+
         if ($hasLiveMutations && !in_array($reconcile_mode, ['apply_with_mutations', 'override_physical'], true)) {
-            throw new Exception('NEEDS_RECONCILE: Terjadi transaksi/mutasi stok pada sebagian produk selama SO berlangsung. Buka Review & pilih mode rekonsiliasi sebelum menyetujui.');
+            throw new Exception('NEEDS_RECONCILE: Terjadi transaksi/mutasi stok setelah waktu penghitungan fisik. Buka Review & pilih mode rekonsiliasi sebelum menyetujui.');
         }
 
         $adjustedCount = 0;
@@ -503,14 +650,14 @@ if ($action === 'approve') {
             $pid = (int)$detail['produk_id'];
             $prodRow = $lockedProducts[$pid];
             $liveStok = so_dec($prodRow['stok']);
-            $stokSistem = so_dec($detail['stok_sistem']);
             $stokFisik = so_dec($detail['stok_fisik']);
-            $netMutasi = so_dec($liveStok - $stokSistem);
+            $netMutasiAfterCount = $postMutationsByPid[$pid] ?? 0.0;
 
-            if ($reconcile_mode === 'apply_with_mutations') {
-                $targetStok = max(0.0, so_dec($stokFisik + $netMutasi));
-            } else {
+            if ($reconcile_mode === 'override_physical') {
                 $targetStok = max(0.0, $stokFisik);
+            } else {
+                // Default & apply_with_mutations: Stok fisik + seluruh mutasi setelah waktu hitung terakhir
+                $targetStok = max(0.0, so_dec($stokFisik + $netMutasiAfterCount));
             }
 
             $delta = so_dec($targetStok - $liveStok);
@@ -1022,21 +1169,37 @@ if ($action === 'accumulate_stok') {
         }
         $log_ins_stmt->execute();
 
-        // Update stok fisik di stok_opname_detail
+        // Update stok fisik & waktu hitung terakhir di stok_opname_detail
+        $hasCountColsAcc = so_has_column($conn, 'stok_opname_detail', 'counted_at') && so_has_column($conn, 'stok_opname_detail', 'counted_by');
         if ($keterangan !== '' && $keterangan !== 'Input langsung tabel') {
-            $upd_sql = "UPDATE stok_opname_detail 
-                        SET stok_fisik = ?, 
-                            keterangan = ?
-                        WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
-            $upd_stmt = $conn->prepare($upd_sql);
-            $upd_stmt->bind_param("dsiiii", $new_stok_fisik, $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
+            if ($hasCountColsAcc) {
+                $upd_sql = "UPDATE stok_opname_detail 
+                            SET stok_fisik = ?, keterangan = ?, counted_at = NOW(), counted_by = ?, counted_method = ?, counted_location = ?
+                            WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
+                $upd_stmt = $conn->prepare($upd_sql);
+                $upd_stmt->bind_param("dsissiiii", $new_stok_fisik, $keterangan, $pengguna_id, $mode, $lokasi, $opname_detail_id, $opname_id, $tenantId, $storeId);
+            } else {
+                $upd_sql = "UPDATE stok_opname_detail 
+                            SET stok_fisik = ?, keterangan = ?
+                            WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
+                $upd_stmt = $conn->prepare($upd_sql);
+                $upd_stmt->bind_param("dsiiii", $new_stok_fisik, $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
+            }
             $upd_stmt->execute();
         } else {
-            $upd_sql = "UPDATE stok_opname_detail 
-                        SET stok_fisik = ?
-                        WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
-            $upd_stmt = $conn->prepare($upd_sql);
-            $upd_stmt->bind_param("diiii", $new_stok_fisik, $opname_detail_id, $opname_id, $tenantId, $storeId);
+            if ($hasCountColsAcc) {
+                $upd_sql = "UPDATE stok_opname_detail 
+                            SET stok_fisik = ?, counted_at = NOW(), counted_by = ?, counted_method = ?, counted_location = ?
+                            WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
+                $upd_stmt = $conn->prepare($upd_sql);
+                $upd_stmt->bind_param("dissiiii", $new_stok_fisik, $pengguna_id, $mode, $lokasi, $opname_detail_id, $opname_id, $tenantId, $storeId);
+            } else {
+                $upd_sql = "UPDATE stok_opname_detail 
+                            SET stok_fisik = ?
+                            WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
+                $upd_stmt = $conn->prepare($upd_sql);
+                $upd_stmt->bind_param("diiii", $new_stok_fisik, $opname_detail_id, $opname_id, $tenantId, $storeId);
+            }
             $upd_stmt->execute();
         }
 
