@@ -38,8 +38,8 @@ if (!function_exists('formatQtyDecPhp')) {
 
 // Get opname header + creator/approver names
 $sql = "SELECT so.*,
-               COALESCE(u_create.nama_lengkap, u_create.username, '-') AS creator_name,
-               COALESCE(u_approve.nama_lengkap, u_approve.username, '') AS approver_name
+               COALESCE(u_create.nama_pengguna, '-') AS creator_name,
+               COALESCE(u_approve.nama_pengguna, '') AS approver_name
         FROM stok_opname so
         LEFT JOIN pengguna u_create ON so.dibuat_oleh = u_create.id
         LEFT JOIN pengguna u_approve ON so.disetujui_oleh = u_approve.id
