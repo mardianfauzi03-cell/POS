@@ -3323,7 +3323,7 @@ $stmt_detail->close();
                         <div class="table-responsive border rounded" style="max-height:220px;">
                             <table class="table table-sm table-striped mb-0 small">
                                 <thead class="table-light">
-                                    <tr><th>Produk</th><th class="text-end">Awal SO</th><th class="text-end">Fisik</th><th>Waktu Hitung</th><th>Petugas</th><th class="text-end">Target</th><th class="text-end">Selisih Apply</th></tr>
+                                    <tr><th>Produk</th><th class="text-end">Awal SO</th><th class="text-end">Fisik</th><th>Waktu Hitung</th><th>Petugas</th><th class="text-end">Stok Kini</th><th class="text-end">Target</th><th class="text-end">Selisih Apply</th></tr>
                                 </thead>
                                 <tbody>
                                     ${diffs.map(d => `
@@ -3333,6 +3333,7 @@ $stmt_detail->close();
                                             <td class="text-end fw-bold">${formatQtyDec(d.stok_fisik)}</td>
                                             <td>${d.counted_at ? escapeHtml(d.counted_at) : '-'}</td>
                                             <td>${escapeHtml(d.counted_by_name || '-')}</td>
+                                            <td class="text-end">${formatQtyDec(d.stok_sekarang)}</td>
                                             <td class="text-end fw-bold text-primary">${d.target_stok !== null ? formatQtyDec(d.target_stok) : '-'}</td>
                                             <td class="text-end fw-bold ${(d.selisih_diterapkan || 0) >= 0 ? 'text-success' : 'text-danger'}">${(d.selisih_diterapkan || 0) >= 0 ? '+' : ''}${formatQtyDec(d.selisih_diterapkan || 0)}</td>
                                         </tr>
