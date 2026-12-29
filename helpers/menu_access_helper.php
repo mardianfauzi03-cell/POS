@@ -478,6 +478,74 @@ if (!function_exists('hasSettingsPermission')) {
     }
 }
 
+if (!function_exists('resolveUserPostLoginRedirect')) {
+    function resolveUserPostLoginRedirect($conn, array $userRow): ?string {
+        $pref = strtolower(trim((string)($userRow['default_landing_page'] ?? 'dashboard')));
+        if (!in_array($pref, ['dashboard', 'sales'], true)) {
+            $pref = 'dashboard';
+        }
+
+        $role = strtolower((string)($_SESSION['role'] ?? ($userRow['peran'] ?? 'user')));
+        $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (int)($userRow['id'] ?? 0);
+
+        if (file_exists(__DIR__ . '/feature_gate_helper.php')) {
+            require_once __DIR__ . '/feature_gate_helper.php';
+        }
+        if (file_exists(__DIR__ . '/permission_helper.php')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+
+        $canAccessMenu = function (string $menuKey) use ($conn, $role, $userId): bool {
+            if (function_exists('hasTenantFeature') && !hasTenantFeature($conn, $menuKey)) {
+                return false;
+            }
+            if ($role === 'admin') {
+                return true;
+            }
+            if (!empty($_SESSION['role_id']) && function_exists('hasPermission')) {
+                return hasPermission($conn, $menuKey, 'view');
+            }
+            ensureUserMenuAccessTable($conn);
+            $allowedMap = getUserAllowedMenuMap($conn, $userId, $role);
+            return canUserAccessMenu($allowedMap, $menuKey, $role);
+        };
+
+        $routes = [
+            'dashboard' => '../index.php',
+            'sales'     => '../modules/sales/sales.php',
+        ];
+
+        if ($canAccessMenu($pref)) {
+            return $routes[$pref];
+        }
+
+        $fallbackOrder = $pref === 'sales' ? ['dashboard'] : ['sales'];
+        foreach ($fallbackOrder as $altKey) {
+            if ($canAccessMenu($altKey)) {
+                return $routes[$altKey];
+            }
+        }
+
+        // Fallback to any other allowed primary module so user doesn't hit an access loop
+        $extraRoutes = [
+            'products' => '../modules/products/products.php',
+            'purchases' => '../modules/purchases/purchases.php',
+            'receivables' => '../piutang.php',
+            'settings' => '../modules/settings/settings.php',
+        ];
+        foreach ($extraRoutes as $k => $path) {
+            if ($canAccessMenu($k)) {
+                return $path;
+            }
+        }
+        if (function_exists('canAccessAnyAppSettingsTab') && canAccessAnyAppSettingsTab($conn)) {
+            return '../modules/settings/settings.php';
+        }
+
+        return null;
+    }
+}
+
 if (!function_exists('canAccessAnyAppSettingsTab')) {
     function canAccessAnyAppSettingsTab($conn): bool {
         foreach ([

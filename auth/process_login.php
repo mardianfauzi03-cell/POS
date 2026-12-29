@@ -222,7 +222,18 @@ if ($result && $result->num_rows > 0) {
 
         logLogin($conn, (int)$user['id'], $user['nama_pengguna']);
 
-        header("Location: ../index.php");
+        require_once __DIR__ . '/../helpers/menu_access_helper.php';
+        $targetRedirect = resolveUserPostLoginRedirect($conn, $user);
+        if ($targetRedirect === null) {
+            session_unset();
+            session_destroy();
+            session_start();
+            $_SESSION['error'] = "Akun Anda belum memiliki hak akses ke halaman mana pun. Hubungi Administrator.";
+            header("Location: login.php");
+            exit;
+        }
+
+        header("Location: " . $targetRedirect);
         exit;
     }
 }

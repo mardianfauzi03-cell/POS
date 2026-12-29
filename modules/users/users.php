@@ -229,6 +229,14 @@ enforceMenuAccess($conn, 'users');
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <div class="mb-3">
+                            <label for="edit_default_landing_page" class="form-label">Halaman Awal Setelah Login</label>
+                            <select class="form-control" id="edit_default_landing_page" name="default_landing_page">
+                                <option value="dashboard">Dashboard</option>
+                                <option value="sales">Kasir / Transaksi Penjualan</option>
+                            </select>
+                            <small class="text-muted">Mengikuti izin akses menu yang dimiliki pengguna.</small>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
@@ -279,6 +287,8 @@ enforceMenuAccess($conn, 'users');
             document.getElementById('edit_role').value = 'user';
             const roleIdEl = document.getElementById('edit_role_id');
             if (roleIdEl) roleIdEl.value = '';
+            const landingEl = document.getElementById('edit_default_landing_page');
+            if (landingEl) landingEl.value = 'dashboard';
             document.getElementById('btnSubmit').innerText = 'Simpan';
             const modal = new bootstrap.Modal(document.getElementById('editUserModal'));
             modal.show();
@@ -308,6 +318,8 @@ enforceMenuAccess($conn, 'users');
                     editUser(data);
                     const roleIdEl = document.getElementById('edit_role_id');
                     if (roleIdEl) roleIdEl.value = data.role_id ? String(data.role_id) : '';
+                    const landingEl = document.getElementById('edit_default_landing_page');
+                    if (landingEl) landingEl.value = (data.default_landing_page === 'sales') ? 'sales' : 'dashboard';
                 });
             });
             

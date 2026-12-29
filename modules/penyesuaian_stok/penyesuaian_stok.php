@@ -22,12 +22,6 @@ require_once __DIR__ . '/../../helpers/tenant_helper.php';
 $tenantId = requireValidTenantContext(false);
 $storeId = getCurrentStoreId();
 
-// Check if user has admin or manager role
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
-    header("Location: " . BASE_URL . "index.php");
-    exit;
-}
-
 // Check dan create tabel stok opname jika belum ada
 $checkTable = $conn->query("SHOW TABLES LIKE 'stok_opname'");
 if ($checkTable->num_rows == 0) {

@@ -121,7 +121,7 @@ while ($row = $result_produk->fetch_assoc()) {
                                                     <?php if (!empty($produk['kode_bar'])): ?>
                                                         <span class="badge bg-light text-dark border mt-1"><i class="fas fa-barcode"></i> <?php echo htmlspecialchars($produk['kode_bar']); ?></span>
                                                     <?php endif; ?>
-                                                    <small class="text-muted d-block"><?php echo htmlspecialchars($produk['kode']); ?> - Stok: <?php echo intval($produk['stok']); ?></small>
+                                                    <small class="text-muted d-block"><?php echo htmlspecialchars($produk['kode']); ?> - Stok: <?php echo rtrim(rtrim(number_format((float)$produk['stok'], 3, '.', ''), '0'), '.'); ?></small>
                                                 </div>
                                             </label>
                                         <?php endforeach; ?>

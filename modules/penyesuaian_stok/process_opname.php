@@ -41,22 +41,39 @@ function ensure_stok_opname_tables($conn) {
     if (!$log_check || $log_check->num_rows === 0) {
         $create_sql = "CREATE TABLE IF NOT EXISTS stok_opname_scan_log (
             id INT PRIMARY KEY AUTO_INCREMENT,
+            tenant_id INT NOT NULL,
+            store_id INT NOT NULL,
             opname_id INT NOT NULL,
             opname_detail_id INT NOT NULL,
             produk_id INT NOT NULL,
-            jumlah INT NOT NULL,
+            jumlah DECIMAL(15,3) NOT NULL DEFAULT 0.000,
             mode ENUM('tambah', 'set') DEFAULT 'tambah',
             lokasi VARCHAR(100) NULL,
             keterangan VARCHAR(255) NULL,
             user_id INT NULL,
             user_name VARCHAR(100) NULL,
+            client_request_id VARCHAR(64) NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_opname_detail (opname_detail_id),
             INDEX idx_opname (opname_id),
-            INDEX idx_produk (produk_id)
+            INDEX idx_produk (produk_id),
+            INDEX idx_scan_tenant_store (tenant_id, store_id, opname_detail_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
         $conn->query($create_sql);
     }
+}
+
+function so_has_column(mysqli $conn, string $table, string $col): bool {
+    static $cache = [];
+    $key = $table . '.' . $col;
+    if (isset($cache[$key])) return $cache[$key];
+    $res = @$conn->query("SHOW COLUMNS FROM `{$table}` LIKE '{$col}'");
+    $cache[$key] = ($res && $res->num_rows > 0);
+    return $cache[$key];
+}
+
+function so_dec($val): float {
+    return round((float)$val, 3);
 }
 
 $tenantId = requireValidTenantContext(true);
@@ -68,7 +85,7 @@ $action = $_POST['action'] ?? ($_GET['action'] ?? 'save');
 
 // Enforce store ownership on any incoming opname_id / id
 $incomingOpnameId = intval($_POST['opname_id'] ?? ($_GET['opname_id'] ?? ($_POST['id'] ?? ($_GET['id'] ?? 0))));
-if ($incomingOpnameId > 0 && in_array($action, ['list_details', 'approve', 'delete', 'remove_product', 'scan', 'add_product', 'get_scan_logs', 'update_detail', 'update', 'save_detail', 'accumulate_stok', 'quick_add_product'], true)) {
+if ($incomingOpnameId > 0 && in_array($action, ['list_details', 'review_summary', 'approve', 'delete', 'remove_product', 'scan', 'add_product', 'get_scan_detail', 'get_scan_logs', 'update_detail', 'update', 'save_detail', 'accumulate_stok', 'quick_add_product'], true)) {
     if (!verifyRecordOwnership($conn, 'stok_opname', $incomingOpnameId, true)) {
         if (ob_get_length()) ob_clean();
         echo json_encode(['success' => false, 'message' => 'Akses ditolak: Data opname bukan milik toko aktif.']);
@@ -166,10 +183,10 @@ if ($action === 'update') {
         exit;
     }
 
-    // Check status (only draft allowed)
-    $sql_check = "SELECT status FROM stok_opname WHERE id = ?";
+    // Check status (only draft allowed, scoped to active tenant & store)
+    $sql_check = "SELECT status FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_check = $conn->prepare($sql_check);
-    $stmt_check->bind_param("i", $opname_id);
+    $stmt_check->bind_param("iii", $opname_id, $tenantId, $storeId);
     $stmt_check->execute();
     $result_check = $stmt_check->get_result();
     
@@ -189,9 +206,9 @@ if ($action === 'update') {
     // Update opname
     $sql_update = "UPDATE stok_opname 
                    SET tanggal_opname = ?, keterangan = ?
-                   WHERE id = ?";
+                   WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt_update = $conn->prepare($sql_update);
-    $stmt_update->bind_param("ssi", $tanggal_opname, $keterangan, $opname_id);
+    $stmt_update->bind_param("ssiii", $tanggal_opname, $keterangan, $opname_id, $tenantId, $storeId);
     
     if ($stmt_update->execute()) {
         if (ob_get_length()) ob_clean();
@@ -220,10 +237,13 @@ if ($action === 'save_detail') {
         exit;
     }
 
-    // Get current detail
-    $sql = "SELECT * FROM stok_opname_detail WHERE id = ? AND opname_id = ?";
+    // Get current detail (scoped to active tenant & store)
+    $sql = "SELECT sod.*, so.status AS opname_status
+            FROM stok_opname_detail sod
+            JOIN stok_opname so ON so.id = sod.opname_id AND so.tenant_id = sod.tenant_id AND so.store_id = sod.store_id
+            WHERE sod.id = ? AND sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("ii", $opname_detail_id, $opname_id);
+    $stmt->bind_param("iiii", $opname_detail_id, $opname_id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     
@@ -232,22 +252,28 @@ if ($action === 'save_detail') {
         echo json_encode(['success' => false, 'message' => 'Data detail tidak ditemukan']);
         exit;
     }
+    $detRow = $result->fetch_assoc();
+    if (!in_array((string)($detRow['opname_status'] ?? ''), ['draft', 'proses'], true)) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'SO sudah berstatus ' . ($detRow['opname_status'] ?? 'selesai') . ' dan tidak dapat diubah.']);
+        exit;
+    }
 
     if ($rawStokFisik === '') {
         // Hanya perbarui keterangan tanpa menimpa stok_fisik yang belum diisi
         $sql_update = "UPDATE stok_opname_detail 
                        SET keterangan = ?
-                       WHERE id = ? AND opname_id = ?";
+                       WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
         $stmt_update = $conn->prepare($sql_update);
-        $stmt_update->bind_param("sii", $keterangan, $opname_detail_id, $opname_id);
+        $stmt_update->bind_param("siiii", $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
     } else {
-        $stok_fisik = intval($rawStokFisik);
+        $stok_fisik = max(0.0, so_dec($rawStokFisik));
         // Update stok fisik
         $sql_update = "UPDATE stok_opname_detail 
                        SET stok_fisik = ?, keterangan = ?
-                       WHERE id = ? AND opname_id = ?";
+                       WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
         $stmt_update = $conn->prepare($sql_update);
-        $stmt_update->bind_param("isii", $stok_fisik, $keterangan, $opname_detail_id, $opname_id);
+        $stmt_update->bind_param("dsiiii", $stok_fisik, $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
     }
     
     if ($stmt_update->execute()) {
@@ -264,107 +290,299 @@ if ($action === 'save_detail') {
     }
 }
 
-// Approve/konfirmasi opname
-if ($action === 'approve') {
-    $opname_id = intval($_POST['opname_id'] ?? 0);
-    
+// Review sebelum approve: ringkasan, daftar selisih, & deteksi mutasi transaksi selama SO berjalan
+if ($action === 'review_summary') {
+    $opname_id = intval($_GET['opname_id'] ?? ($_POST['opname_id'] ?? 0));
     if ($opname_id <= 0) {
         if (ob_get_length()) ob_clean();
         echo json_encode(['success' => false, 'message' => 'ID opname tidak valid']);
         exit;
     }
 
-    // Check if all details filled
-    $sql = "SELECT COUNT(*) as total, SUM(CASE WHEN stok_fisik IS NULL THEN 1 ELSE 0 END) as belum_input
-            FROM stok_opname_detail WHERE opname_id = ?";
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $opname_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $check = $result->fetch_assoc();
-    
-    if ($check['belum_input'] > 0) {
+    $soStmt = $conn->prepare("SELECT * FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+    $soStmt->bind_param("iii", $opname_id, $tenantId, $storeId);
+    $soStmt->execute();
+    $soRow = $soStmt->get_result()->fetch_assoc();
+    $soStmt->close();
+    if (!$soRow) {
         if (ob_get_length()) ob_clean();
-        echo json_encode(['success' => false, 'message' => 'Semua produk harus diisi terlebih dahulu']);
+        echo json_encode(['success' => false, 'message' => 'Data SO tidak ditemukan']);
         exit;
     }
 
-    // Update status dan terima persetujuan
-    require_once __DIR__ . '/../../helpers/tenant_helper.php';
-    $tenantId = (int)getCurrentTenantId();
-    $storeId = (int)getCurrentStoreId();
-    $sql_update = "UPDATE stok_opname 
-                   SET status = 'selesai', tanggal_disetujui = NOW(), disetujui_oleh = ?
-                   WHERE id = ? AND tenant_id = ? AND store_id = ?";
-    $stmt_update = $conn->prepare($sql_update);
-    $stmt_update->bind_param("iiii", $pengguna_id, $opname_id, $tenantId, $storeId);
-    
-    if ($stmt_update->execute()) {
-        // Apply penyesuaian ke stok produk
-        $sql_detail = "SELECT sod.id, sod.produk_id, sod.stok_sistem, sod.stok_fisik, sod.selisih
-                       FROM stok_opname_detail sod
-                       WHERE sod.opname_id = ? AND sod.selisih != 0";
-        $stmt_detail = $conn->prepare($sql_detail);
-        $stmt_detail->bind_param("i", $opname_id);
-        $stmt_detail->execute();
-        $result_detail = $stmt_detail->get_result();
-        
-        while ($detail = $result_detail->fetch_assoc()) {
-            $produk_id = $detail['produk_id'];
-            $selisih = $detail['selisih'];
-            $tipe = $selisih > 0 ? 'tambah' : 'kurang';
-            $abs_selisih = abs($selisih);
-            
-            // Update produk stok (wajib ter-scope tenant_id & store_id agar tidak menyentuh toko lain)
-            if ($selisih > 0) {
-                $sql_stok = "UPDATE produk SET stok = stok + ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
-            } else {
-                $sql_stok = "UPDATE produk SET stok = stok - ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
-            }
-            $stmt_stok = $conn->prepare($sql_stok);
-            $stmt_stok->bind_param("iiii", $abs_selisih, $produk_id, $tenantId, $storeId);
-            $stmt_stok->execute();
-            $stmt_stok->close();
-            
-            // Record penyesuaian history
-            $sql_hist = "INSERT INTO stok_opname_penyesuaian 
-                         (tenant_id, store_id, opname_id, opname_detail_id, produk_id, jumlah_awal, jumlah_akhir, selisih, tipe)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            $stmt_hist = $conn->prepare($sql_hist);
-            $jumlah_awal = $detail['stok_sistem'];
-            $jumlah_akhir = $detail['stok_fisik'];
-            $stmt_hist->bind_param("iiiiiiiis", $tenantId, $storeId, $opname_id, $detail['id'], $produk_id, 
-                                   $jumlah_awal, $jumlah_akhir, $selisih, $tipe);
-            $stmt_hist->execute();
-            $stmt_hist->close();
-            
-            // Log mutasi stok opname
-            $q_in_op = ($selisih > 0) ? (float)$abs_selisih : 0;
-            $q_out_op = ($selisih < 0) ? (float)$abs_selisih : 0;
-            $satStmt = $conn->prepare("SELECT COALESCE(satuan_default, 'pcs') as satuan FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
-            $satuan_op = 'pcs';
-            if ($satStmt) {
-                $pidInt = (int)$produk_id;
-                $satStmt->bind_param("iii", $pidInt, $tenantId, $storeId);
-                $satStmt->execute();
-                $satuan_op_row = $satStmt->get_result()->fetch_assoc();
-                if ($satuan_op_row && !empty($satuan_op_row['satuan'])) {
-                    $satuan_op = $satuan_op_row['satuan'];
-                }
-                $satStmt->close();
-            }
-            logStockMutation($conn, $produk_id, 'stok_opname', 'OPN-' . $opname_id, $q_in_op, $q_out_op, (float)$jumlah_akhir, $satuan_op, "Hasil stok opname selisih: " . $selisih, $pengguna_id, $user_name);
+    $detStmt = $conn->prepare("
+        SELECT sod.id, sod.produk_id, sod.stok_sistem, sod.stok_fisik, sod.selisih,
+               COALESCE(NULLIF(p.nama, ''), sod.nama_produk, '-') AS nama,
+               COALESCE(p.kode, '-') AS kode,
+               COALESCE(p.satuan_default, 'pcs') AS satuan,
+               COALESCE(p.stok, 0) AS stok_sekarang,
+               COALESCE(p.harga_beli, 0) AS harga_beli
+        FROM stok_opname_detail sod
+        LEFT JOIN produk p ON p.id = sod.produk_id AND p.tenant_id = sod.tenant_id AND p.store_id = sod.store_id
+        WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?
+        ORDER BY nama ASC
+    ");
+    $detStmt->bind_param("iii", $opname_id, $tenantId, $storeId);
+    $detStmt->execute();
+    $detRes = $detStmt->get_result();
+
+    $stats = [
+        'total_all' => 0,
+        'belum_input' => 0,
+        'sesuai' => 0,
+        'bertambah' => 0,
+        'berkurang' => 0,
+        'total_qty_plus' => 0.0,
+        'total_qty_minus' => 0.0,
+        'estimasi_nilai_selisih' => 0.0,
+    ];
+    $diffItems = [];
+    $mutationConflicts = [];
+
+    while ($r = $detRes->fetch_assoc()) {
+        $stats['total_all']++;
+        $stokSistem = so_dec($r['stok_sistem']);
+        $stokSekarang = so_dec($r['stok_sekarang']);
+        $hasFisik = ($r['stok_fisik'] !== null);
+        $stokFisik = $hasFisik ? so_dec($r['stok_fisik']) : null;
+        $selisih = $hasFisik ? so_dec($stokFisik - $stokSistem) : 0.0;
+        $hargaBeli = (float)$r['harga_beli'];
+
+        if (!$hasFisik) {
+            $stats['belum_input']++;
+        } elseif (abs($selisih) < 0.0001) {
+            $stats['sesuai']++;
+        } elseif ($selisih > 0) {
+            $stats['bertambah']++;
+            $stats['total_qty_plus'] = so_dec($stats['total_qty_plus'] + $selisih);
+            $stats['estimasi_nilai_selisih'] += ($selisih * $hargaBeli);
+        } else {
+            $stats['berkurang']++;
+            $stats['total_qty_minus'] = so_dec($stats['total_qty_minus'] + abs($selisih));
+            $stats['estimasi_nilai_selisih'] += ($selisih * $hargaBeli);
         }
-        
+
+        if ($hasFisik && abs($selisih) >= 0.0001) {
+            $diffItems[] = [
+                'produk_id' => (int)$r['produk_id'],
+                'nama' => $r['nama'],
+                'kode' => $r['kode'],
+                'satuan' => $r['satuan'],
+                'stok_sistem' => $stokSistem,
+                'stok_fisik' => $stokFisik,
+                'selisih' => $selisih,
+                'nilai_selisih' => round($selisih * $hargaBeli, 2),
+            ];
+        }
+
+        $netMutasi = so_dec($stokSekarang - $stokSistem);
+        if (abs($netMutasi) >= 0.0001) {
+            $mutationConflicts[] = [
+                'produk_id' => (int)$r['produk_id'],
+                'nama' => $r['nama'],
+                'kode' => $r['kode'],
+                'satuan' => $r['satuan'],
+                'stok_sistem_awal' => $stokSistem,
+                'stok_sekarang' => $stokSekarang,
+                'net_mutasi' => $netMutasi,
+                'stok_fisik' => $stokFisik,
+                'target_with_mutations' => $hasFisik ? max(0.0, so_dec($stokFisik + $netMutasi)) : null,
+            ];
+        }
+    }
+    $detStmt->close();
+
+    if (ob_get_length()) ob_clean();
+    echo json_encode([
+        'success' => true,
+        'status' => (string)$soRow['status'],
+        'nomor_opname' => (string)$soRow['nomor_opname'],
+        'stats' => $stats,
+        'diff_items' => $diffItems,
+        'mutation_conflicts' => $mutationConflicts,
+    ]);
+    exit;
+}
+
+// Approve/konfirmasi opname (Atomik, FOR UPDATE, anti-double-approve, & rekonsiliasi mutasi)
+if ($action === 'approve') {
+    $opname_id = intval($_POST['opname_id'] ?? 0);
+    $reconcile_mode = trim((string)($_POST['reconcile_mode'] ?? ''));
+
+    if ($opname_id <= 0) {
+        if (ob_get_length()) ob_clean();
+        echo json_encode(['success' => false, 'message' => 'ID opname tidak valid']);
+        exit;
+    }
+
+    require_once __DIR__ . '/../../helpers/tenant_helper.php';
+    $tenantId = (int)requireValidTenantContext(true);
+    $storeId = (int)getCurrentStoreId();
+
+    $conn->begin_transaction();
+    try {
+        // 1. Kunci header SO dan pastikan belum selesai / dibatalkan (anti double-approve)
+        $lockSo = $conn->prepare("SELECT * FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE");
+        if (!$lockSo) {
+            throw new Exception('Gagal mengunci sesi SO: ' . $conn->error);
+        }
+        $lockSo->bind_param("iii", $opname_id, $tenantId, $storeId);
+        $lockSo->execute();
+        $soRow = $lockSo->get_result()->fetch_assoc();
+        $lockSo->close();
+
+        if (!$soRow) {
+            throw new Exception('Data stok opname tidak ditemukan pada toko aktif.');
+        }
+        if (!in_array((string)$soRow['status'], ['draft', 'proses'], true)) {
+            throw new Exception('Stok opname sudah berstatus "' . $soRow['status'] . '" dan tidak dapat disetujui ulang.');
+        }
+
+        // 2. Pastikan seluruh item detail sudah dihitung
+        $chkStmt = $conn->prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN stok_fisik IS NULL THEN 1 ELSE 0 END) AS belum_input
+                                   FROM stok_opname_detail
+                                   WHERE opname_id = ? AND tenant_id = ? AND store_id = ?");
+        $chkStmt->bind_param("iii", $opname_id, $tenantId, $storeId);
+        $chkStmt->execute();
+        $check = $chkStmt->get_result()->fetch_assoc();
+        $chkStmt->close();
+
+        if ((int)($check['total'] ?? 0) === 0) {
+            throw new Exception('Tidak ada produk pada sesi stok opname ini.');
+        }
+        if ((int)($check['belum_input'] ?? 0) > 0) {
+            throw new Exception('Semua produk harus diisi stok fisiknya terlebih dahulu (' . (int)$check['belum_input'] . ' produk belum dihitung).');
+        }
+
+        // 3. Ambil seluruh detail dan kunci setiap produk dengan FOR UPDATE
+        $detStmt = $conn->prepare("SELECT sod.id, sod.produk_id, sod.stok_sistem, sod.stok_fisik, sod.selisih
+                                   FROM stok_opname_detail sod
+                                   WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?
+                                   ORDER BY sod.id ASC FOR UPDATE");
+        $detStmt->bind_param("iii", $opname_id, $tenantId, $storeId);
+        $detStmt->execute();
+        $detRows = $detStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $detStmt->close();
+
+        $prodLockStmt = $conn->prepare("SELECT id, nama, stok, COALESCE(satuan_default, 'pcs') AS satuan FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1 FOR UPDATE");
+        $updProdStmt = $conn->prepare("UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ? AND store_id = ?");
+        $insHistStmt = $conn->prepare("INSERT INTO stok_opname_penyesuaian (tenant_id, store_id, opname_id, opname_detail_id, produk_id, jumlah_awal, jumlah_akhir, selisih, tipe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+        if (!$prodLockStmt || !$updProdStmt || !$insHistStmt) {
+            throw new Exception('Gagal menyiapkan query penyesuaian stok: ' . $conn->error);
+        }
+
+        $lockedProducts = [];
+        $hasLiveMutations = false;
+
+        foreach ($detRows as $detail) {
+            $pid = (int)$detail['produk_id'];
+            $prodLockStmt->bind_param("iii", $pid, $tenantId, $storeId);
+            $prodLockStmt->execute();
+            $prodRow = $prodLockStmt->get_result()->fetch_assoc();
+            if (!$prodRow) {
+                throw new Exception('Produk ID #' . $pid . ' tidak ditemukan atau bukan milik toko aktif.');
+            }
+            $liveStok = so_dec($prodRow['stok']);
+            $stokSistem = so_dec($detail['stok_sistem']);
+            if (abs($liveStok - $stokSistem) >= 0.0001) {
+                $hasLiveMutations = true;
+            }
+            $lockedProducts[$pid] = $prodRow;
+        }
+        $prodLockStmt->close();
+
+        if ($hasLiveMutations && !in_array($reconcile_mode, ['apply_with_mutations', 'override_physical'], true)) {
+            throw new Exception('NEEDS_RECONCILE: Terjadi transaksi/mutasi stok pada sebagian produk selama SO berlangsung. Buka Review & pilih mode rekonsiliasi sebelum menyetujui.');
+        }
+
+        $adjustedCount = 0;
+        $refNo = (string)($soRow['nomor_opname'] ?: ('OPN-' . $opname_id));
+
+        foreach ($detRows as $detail) {
+            $pid = (int)$detail['produk_id'];
+            $prodRow = $lockedProducts[$pid];
+            $liveStok = so_dec($prodRow['stok']);
+            $stokSistem = so_dec($detail['stok_sistem']);
+            $stokFisik = so_dec($detail['stok_fisik']);
+            $netMutasi = so_dec($liveStok - $stokSistem);
+
+            if ($reconcile_mode === 'apply_with_mutations') {
+                $targetStok = max(0.0, so_dec($stokFisik + $netMutasi));
+            } else {
+                $targetStok = max(0.0, $stokFisik);
+            }
+
+            $delta = so_dec($targetStok - $liveStok);
+            if (abs($delta) < 0.0001) {
+                continue;
+            }
+
+            $updProdStmt->bind_param("diii", $targetStok, $pid, $tenantId, $storeId);
+            if (!$updProdStmt->execute()) {
+                throw new Exception('Gagal memperbarui stok produk ' . $prodRow['nama'] . ': ' . $updProdStmt->error);
+            }
+
+            $tipe = $delta > 0 ? 'tambah' : 'kurang';
+            $insHistStmt->bind_param("iiiiiddds", $tenantId, $storeId, $opname_id, $detail['id'], $pid, $liveStok, $targetStok, $delta, $tipe);
+            if (!$insHistStmt->execute()) {
+                throw new Exception('Gagal mencatat riwayat penyesuaian produk ' . $prodRow['nama'] . ': ' . $insHistStmt->error);
+            }
+
+            $absDelta = abs($delta);
+            $q_in_op = $delta > 0 ? $absDelta : 0.0;
+            $q_out_op = $delta < 0 ? $absDelta : 0.0;
+            $satuan_op = !empty($prodRow['satuan']) ? (string)$prodRow['satuan'] : 'pcs';
+            $mutNote = 'Stok opname ' . $refNo . ' (selisih: ' . ($delta > 0 ? '+' : '') . $delta . ')';
+
+            $mutOk = logStockMutation($conn, $pid, 'stok_opname', $refNo, $q_in_op, $q_out_op, $targetStok, $satuan_op, $mutNote, $pengguna_id, $user_name);
+            if ($mutOk === false) {
+                throw new Exception('Gagal mencatat log mutasi stok untuk produk ' . $prodRow['nama'] . '.');
+            }
+            $adjustedCount++;
+        }
+
+        $updProdStmt->close();
+        $insHistStmt->close();
+
+        // 4. Ubah status selesai HANYA setelah seluruh perubahan stok & log berhasil
+        $hasAprCols = so_has_column($conn, 'stok_opname', 'approval_reference') && so_has_column($conn, 'stok_opname', 'reconcile_mode');
+        if ($hasAprCols) {
+            $recModeDb = $reconcile_mode !== '' ? $reconcile_mode : 'standard';
+            $updSo = $conn->prepare("UPDATE stok_opname SET status = 'selesai', tanggal_disetujui = NOW(), disetujui_oleh = ?, approval_reference = ?, reconcile_mode = ? WHERE id = ? AND tenant_id = ? AND store_id = ? AND status IN ('draft','proses')");
+            $updSo->bind_param("issiii", $pengguna_id, $refNo, $recModeDb, $opname_id, $tenantId, $storeId);
+        } else {
+            $updSo = $conn->prepare("UPDATE stok_opname SET status = 'selesai', tanggal_disetujui = NOW(), disetujui_oleh = ? WHERE id = ? AND tenant_id = ? AND store_id = ? AND status IN ('draft','proses')");
+            $updSo->bind_param("iiii", $pengguna_id, $opname_id, $tenantId, $storeId);
+        }
+        if (!$updSo->execute() || $updSo->affected_rows === 0) {
+            throw new Exception('Gagal menyelesaikan status SO (kemungkinan sudah diproses oleh request lain).');
+        }
+        $updSo->close();
+
+        $conn->commit();
+
         if (ob_get_length()) ob_clean();
         echo json_encode([
             'success' => true,
-            'message' => 'Opname berhasil disetujui dan stok telah diperbarui'
+            'message' => 'Stok opname berhasil disetujui dan stok telah diperbarui.',
+            'approval_reference' => $refNo,
+            'adjusted_count' => $adjustedCount
         ]);
         exit;
-    } else {
+    } catch (Throwable $e) {
+        $conn->rollback();
+        $errMsg = $e->getMessage();
+        $needsReconcile = strpos($errMsg, 'NEEDS_RECONCILE:') === 0;
+        if ($needsReconcile) {
+            $errMsg = trim(substr($errMsg, strlen('NEEDS_RECONCILE:')));
+        }
         if (ob_get_length()) ob_clean();
-        echo json_encode(['success' => false, 'message' => 'Error: ' . $conn->error]);
+        echo json_encode([
+            'success' => false,
+            'needs_reconcile' => $needsReconcile,
+            'message' => $errMsg
+        ]);
         exit;
     }
 }
@@ -379,10 +597,10 @@ if ($action === 'delete') {
         exit;
     }
 
-    // Check status
-    $sql = "SELECT status FROM stok_opname WHERE id = ?";
+    // Check status (scoped to active tenant & store)
+    $sql = "SELECT status FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $id);
+    $stmt->bind_param("iii", $id, $tenantId, $storeId);
     $stmt->execute();
     $result = $stmt->get_result();
     
@@ -573,9 +791,9 @@ if ($action === 'get_scan_detail') {
                 'kode_bar' => $detail['kode_bar'] ?? '',
                 'satuan_default' => $detail['satuan_default'] ?? 'pcs',
                 'harga_beli' => floatval($detail['harga_beli'] ?? 0),
-                'stok_sistem' => intval($detail['stok_sistem']),
-                'stok_fisik' => $detail['stok_fisik'] !== null ? intval($detail['stok_fisik']) : null,
-                'selisih' => intval($detail['selisih'] ?? 0),
+                'stok_sistem' => so_dec($detail['stok_sistem']),
+                'stok_fisik' => $detail['stok_fisik'] !== null ? so_dec($detail['stok_fisik']) : null,
+                'selisih' => so_dec($detail['selisih'] ?? 0),
                 'keterangan' => $detail['keterangan'] ?? '',
                 'recent_logs' => $logs
             ]
@@ -649,10 +867,11 @@ if ($action === 'accumulate_stok') {
     $opname_id = intval($_POST['opname_id'] ?? 0);
     $opname_detail_id = intval($_POST['opname_detail_id'] ?? 0);
     $produk_id = intval($_POST['produk_id'] ?? 0);
-    $jumlah = intval($_POST['jumlah'] ?? 0);
+    $jumlah = so_dec($_POST['jumlah'] ?? 0);
     $mode = ($_POST['mode'] ?? 'tambah') === 'set' ? 'set' : 'tambah';
     $lokasi = trim($_POST['lokasi'] ?? '');
     $keterangan = trim($_POST['keterangan'] ?? '');
+    $clientReqId = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['client_request_id'] ?? '')), 0, 64);
 
     if ($opname_id <= 0) {
         if (ob_get_length()) ob_clean();
@@ -713,13 +932,13 @@ if ($action === 'accumulate_stok') {
     $conn->begin_transaction();
 
     try {
-        // Kunci baris dengan FOR UPDATE
+        // Kunci baris dengan FOR UPDATE (scoped tenant & store)
         $lock_sql = "SELECT sod.*, p.nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli 
                      FROM stok_opname_detail sod 
-                     LEFT JOIN produk p ON sod.produk_id = p.id
-                     WHERE sod.id = ? AND sod.opname_id = ? FOR UPDATE";
+                     LEFT JOIN produk p ON sod.produk_id = p.id AND p.tenant_id = sod.tenant_id AND p.store_id = sod.store_id
+                     WHERE sod.id = ? AND sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ? FOR UPDATE";
         $lock_stmt = $conn->prepare($lock_sql);
-        $lock_stmt->bind_param("ii", $opname_detail_id, $opname_id);
+        $lock_stmt->bind_param("iiii", $opname_detail_id, $opname_id, $tenantId, $storeId);
         $lock_stmt->execute();
         $lock_res = $lock_stmt->get_result();
 
@@ -734,51 +953,66 @@ if ($action === 'accumulate_stok') {
         $target_produk_id = intval($cur_detail['produk_id']);
         $prev_stok_fisik = $cur_detail['stok_fisik'];
 
+        // Anti-duplikat scan jika request terkirim ulang dengan client_request_id yang sama
+        if ($clientReqId !== '' && so_has_column($conn, 'stok_opname_scan_log', 'client_request_id')) {
+            $dupChk = $conn->prepare("SELECT id FROM stok_opname_scan_log WHERE tenant_id = ? AND store_id = ? AND opname_detail_id = ? AND client_request_id = ? LIMIT 1");
+            if ($dupChk) {
+                $dupChk->bind_param("iiis", $tenantId, $storeId, $opname_detail_id, $clientReqId);
+                $dupChk->execute();
+                $dupFound = $dupChk->get_result()->fetch_assoc();
+                $dupChk->close();
+                if ($dupFound) {
+                    $conn->rollback();
+                    if (ob_get_length()) ob_clean();
+                    echo json_encode(['success' => false, 'duplicate' => true, 'message' => 'Scan duplikat diabaikan (sudah tercatat).']);
+                    exit;
+                }
+            }
+        }
+
         if ($mode === 'tambah') {
-            $new_stok_fisik = ($prev_stok_fisik === null ? 0 : intval($prev_stok_fisik)) + $jumlah;
-            if ($new_stok_fisik < 0) $new_stok_fisik = 0;
+            $new_stok_fisik = so_dec(($prev_stok_fisik === null ? 0.0 : so_dec($prev_stok_fisik)) + $jumlah);
+            if ($new_stok_fisik < 0) $new_stok_fisik = 0.0;
         } else {
-            $new_stok_fisik = max(0, $jumlah);
+            $new_stok_fisik = max(0.0, $jumlah);
         }
 
         // Catat ke stok_opname_scan_log
-        require_once __DIR__ . '/../../helpers/tenant_helper.php';
-        $tenantId = (int)getCurrentTenantId();
-        $storeId = (int)getCurrentStoreId();
-        $log_ins = "INSERT INTO stok_opname_scan_log (tenant_id, store_id, opname_id, opname_detail_id, produk_id, jumlah, mode, lokasi, keterangan, user_id, user_name)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        $log_ins_stmt = $conn->prepare($log_ins);
-        $log_ins_stmt->bind_param("iiiiiisssis", 
-            $tenantId,
-            $storeId,
-            $opname_id, 
-            $opname_detail_id, 
-            $target_produk_id, 
-            $jumlah, 
-            $mode, 
-            $lokasi, 
-            $keterangan, 
-            $pengguna_id, 
-            $user_name
-        );
+        if (so_has_column($conn, 'stok_opname_scan_log', 'client_request_id')) {
+            $reqVal = $clientReqId !== '' ? $clientReqId : null;
+            $log_ins = "INSERT INTO stok_opname_scan_log (tenant_id, store_id, opname_id, opname_detail_id, produk_id, jumlah, mode, lokasi, keterangan, user_id, user_name, client_request_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $log_ins_stmt = $conn->prepare($log_ins);
+            $log_ins_stmt->bind_param("iiiiidsssiss",
+                $tenantId, $storeId, $opname_id, $opname_detail_id, $target_produk_id,
+                $jumlah, $mode, $lokasi, $keterangan, $pengguna_id, $user_name, $reqVal
+            );
+        } else {
+            $log_ins = "INSERT INTO stok_opname_scan_log (tenant_id, store_id, opname_id, opname_detail_id, produk_id, jumlah, mode, lokasi, keterangan, user_id, user_name)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $log_ins_stmt = $conn->prepare($log_ins);
+            $log_ins_stmt->bind_param("iiiiidsssis",
+                $tenantId, $storeId, $opname_id, $opname_detail_id, $target_produk_id,
+                $jumlah, $mode, $lokasi, $keterangan, $pengguna_id, $user_name
+            );
+        }
         $log_ins_stmt->execute();
 
         // Update stok fisik di stok_opname_detail
-        // HANYA perbarui keterangan jika user sengaja menginput catatan (bukan teks otomatis 'Input langsung tabel')
         if ($keterangan !== '' && $keterangan !== 'Input langsung tabel') {
             $upd_sql = "UPDATE stok_opname_detail 
                         SET stok_fisik = ?, 
                             keterangan = ?
-                        WHERE id = ? AND opname_id = ?";
+                        WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
             $upd_stmt = $conn->prepare($upd_sql);
-            $upd_stmt->bind_param("isii", $new_stok_fisik, $keterangan, $opname_detail_id, $opname_id);
+            $upd_stmt->bind_param("dsiiii", $new_stok_fisik, $keterangan, $opname_detail_id, $opname_id, $tenantId, $storeId);
             $upd_stmt->execute();
         } else {
             $upd_sql = "UPDATE stok_opname_detail 
                         SET stok_fisik = ?
-                        WHERE id = ? AND opname_id = ?";
+                        WHERE id = ? AND opname_id = ? AND tenant_id = ? AND store_id = ?";
             $upd_stmt = $conn->prepare($upd_sql);
-            $upd_stmt->bind_param("iii", $new_stok_fisik, $opname_detail_id, $opname_id);
+            $upd_stmt->bind_param("diiii", $new_stok_fisik, $opname_detail_id, $opname_id, $tenantId, $storeId);
             $upd_stmt->execute();
         }
 
@@ -808,7 +1042,7 @@ if ($action === 'accumulate_stok') {
             $recent_logs[] = $l;
         }
 
-        $selisih_qty = intval($fresh_detail['selisih'] ?? 0);
+        $selisih_qty = so_dec($fresh_detail['selisih'] ?? 0);
         $harga_modal = floatval($fresh_detail['harga_beli'] ?? 0);
         $nominal_selisih = $selisih_qty * $harga_modal;
 
@@ -823,8 +1057,8 @@ if ($action === 'accumulate_stok') {
                 'kode' => $fresh_detail['kode'] ?? '-',
                 'kode_bar' => $fresh_detail['kode_bar'] ?? '',
                 'satuan_default' => $fresh_detail['satuan_default'] ?? 'pcs',
-                'stok_sistem' => intval($fresh_detail['stok_sistem']),
-                'stok_fisik' => intval($fresh_detail['stok_fisik']),
+                'stok_sistem' => so_dec($fresh_detail['stok_sistem']),
+                'stok_fisik' => so_dec($fresh_detail['stok_fisik']),
                 'selisih' => $selisih_qty,
                 'nominal_selisih' => $nominal_selisih,
                 'keterangan' => ($fresh_detail['keterangan'] === 'Input langsung tabel' ? '' : ($fresh_detail['keterangan'] ?? '')),
@@ -997,6 +1231,12 @@ if ($action === 'list_details') {
         $where[] = "sod.stok_fisik IS NULL";
     } elseif ($status_filter === 'diff') {
         $where[] = "sod.stok_fisik IS NOT NULL AND sod.selisih != 0";
+    } elseif ($status_filter === 'match') {
+        $where[] = "sod.stok_fisik IS NOT NULL AND sod.selisih = 0";
+    } elseif ($status_filter === 'plus') {
+        $where[] = "sod.stok_fisik IS NOT NULL AND sod.selisih > 0";
+    } elseif ($status_filter === 'minus') {
+        $where[] = "sod.stok_fisik IS NOT NULL AND sod.selisih < 0";
     } elseif ($status_filter === 'filled') {
         $where[] = "sod.stok_fisik IS NOT NULL";
     }
@@ -1024,14 +1264,16 @@ if ($action === 'list_details') {
                        COALESCE(p.kode_bar, '') AS kode_bar,
                        COALESCE(p.satuan_default, 'pcs') AS satuan_default,
                        COALESCE(p.harga_beli, 0) AS harga_beli,
-                       COALESCE(sl.log_count, 0) AS log_count
+                       COALESCE(sl.log_count, 0) AS log_count,
+                       sl.last_user_name
                 FROM stok_opname_detail sod
-                LEFT JOIN produk p ON sod.produk_id = p.id
+                LEFT JOIN produk p ON sod.produk_id = p.id AND p.tenant_id = sod.tenant_id AND p.store_id = sod.store_id
                 LEFT JOIN (
-                    SELECT opname_detail_id, COUNT(*) AS log_count
-                    FROM stok_opname_scan_log
-                    WHERE opname_id = ?
-                    GROUP BY opname_detail_id
+                    SELECT l1.opname_detail_id, COUNT(*) AS log_count,
+                           SUBSTRING_INDEX(GROUP_CONCAT(l1.user_name ORDER BY l1.id DESC SEPARATOR '||'), '||', 1) AS last_user_name
+                    FROM stok_opname_scan_log l1
+                    WHERE l1.opname_id = ?
+                    GROUP BY l1.opname_detail_id
                 ) sl ON sl.opname_detail_id = sod.id
                 WHERE {$whereSql}
                 ORDER BY nama ASC
@@ -1054,11 +1296,12 @@ if ($action === 'list_details') {
             'kode_bar' => (string)$r['kode_bar'],
             'satuan_default' => (string)$r['satuan_default'],
             'harga_beli' => (float)$r['harga_beli'],
-            'stok_sistem' => (int)$r['stok_sistem'],
-            'stok_fisik' => $r['stok_fisik'] !== null ? (int)$r['stok_fisik'] : null,
-            'selisih' => (int)($r['selisih'] ?? 0),
+            'stok_sistem' => so_dec($r['stok_sistem']),
+            'stok_fisik' => $r['stok_fisik'] !== null ? so_dec($r['stok_fisik']) : null,
+            'selisih' => so_dec($r['selisih'] ?? 0),
             'keterangan' => ($r['keterangan'] === 'Input langsung tabel' ? '' : (string)($r['keterangan'] ?? '')),
             'log_count' => (int)$r['log_count'],
+            'last_user_name' => (string)($r['last_user_name'] ?? ''),
         ];
     }
     $listStmt->close();

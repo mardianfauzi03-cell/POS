@@ -113,24 +113,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     
+    $rawLanding = strtolower(trim((string)($_POST['default_landing_page'] ?? 'dashboard')));
+    $defaultLandingPage = in_array($rawLanding, ['dashboard', 'sales'], true) ? $rawLanding : 'dashboard';
+    $hasLandingCol = false;
+    $chkLandingCol = @$conn->query("SHOW COLUMNS FROM pengguna LIKE 'default_landing_page'");
+    if ($chkLandingCol && $chkLandingCol->num_rows > 0) {
+        $hasLandingCol = true;
+    }
+
     if ($id > 0) {
         // Update existing user (hanya milik tenant ini)
         if (!empty($_POST['password'])) {
             $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
-            $stmt = $conn->prepare($sql);
-            $stmt->bind_param("sssiiiii", $username, $password, $role, $roleId, $storeId, $storeId, $id, $tenantId);
+            if ($hasLandingCol) {
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ?, default_landing_page = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $stmt = $conn->prepare($sql);
+                $stmt->bind_param("sssissiii", $username, $password, $role, $roleId, $defaultLandingPage, $storeId, $storeId, $id, $tenantId);
+            } else {
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $stmt = $conn->prepare($sql);
+                $stmt->bind_param("sssiiiii", $username, $password, $role, $roleId, $storeId, $storeId, $id, $tenantId);
+            }
         } else {
-            $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
-            $stmt = $conn->prepare($sql);
-            $stmt->bind_param("ssiiiii", $username, $role, $roleId, $storeId, $storeId, $id, $tenantId);
+            if ($hasLandingCol) {
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ?, default_landing_page = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $stmt = $conn->prepare($sql);
+                $stmt->bind_param("ssisiiii", $username, $role, $roleId, $defaultLandingPage, $storeId, $storeId, $id, $tenantId);
+            } else {
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $stmt = $conn->prepare($sql);
+                $stmt->bind_param("ssiiiii", $username, $role, $roleId, $storeId, $storeId, $id, $tenantId);
+            }
         }
     } else {
         // Insert new user
         $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-        $sql = "INSERT INTO pengguna (nama_pengguna, kata_sandi, peran, role_id, tenant_id, store_id, default_store_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param("sssiiii", $username, $password, $role, $roleId, $tenantId, $storeId, $storeId);
+        if ($hasLandingCol) {
+            $sql = "INSERT INTO pengguna (nama_pengguna, kata_sandi, peran, role_id, default_landing_page, tenant_id, store_id, default_store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param("sssisiii", $username, $password, $role, $roleId, $defaultLandingPage, $tenantId, $storeId, $storeId);
+        } else {
+            $sql = "INSERT INTO pengguna (nama_pengguna, kata_sandi, peran, role_id, tenant_id, store_id, default_store_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param("sssiiii", $username, $password, $role, $roleId, $tenantId, $storeId, $storeId);
+        }
     }
 
     try {
@@ -147,8 +173,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Ensure user_menu_access table exists
             ensureUserMenuAccessTable($conn);
 
-            // Set default menu access berdasarkan role
-            if (strtolower($role) !== 'admin') {
+            // Set default menu access hanya saat membuat user baru (agar edit halaman awal tidak menimpa hak akses custom)
+            if ($id === 0 && strtolower($role) !== 'admin') {
                 $defaultMenus = getDefaultAllowedMenuKeysForRole($role);
                 saveUserAllowedMenuKeys($conn, $userId, $defaultMenus, $role);
             }

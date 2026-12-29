@@ -20,19 +20,30 @@ require_once __DIR__ . '/../../helpers/tenant_helper.php';
 $tenantId = requireValidTenantContext(false);
 $storeId = getCurrentStoreId();
 
-if ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager') {
-    header("Location: " . BASE_URL . "index.php");
-    exit;
-}
-
 $opname_id = intval($_GET['id'] ?? 0);
 if ($opname_id <= 0) {
     header("Location: penyesuaian_stok.php");
     exit;
 }
 
-// Get opname header
-$sql = "SELECT * FROM stok_opname WHERE id = ? AND tenant_id = ? AND store_id = ?";
+if (!function_exists('formatQtyDecPhp')) {
+    function formatQtyDecPhp($val): string {
+        $num = round((float)$val, 3);
+        if (abs($num - round($num)) < 0.0005) {
+            return (string)(int)round($num);
+        }
+        return rtrim(rtrim(number_format($num, 3, '.', ''), '0'), '.');
+    }
+}
+
+// Get opname header + creator/approver names
+$sql = "SELECT so.*,
+               COALESCE(u_create.nama_lengkap, u_create.username, '-') AS creator_name,
+               COALESCE(u_approve.nama_lengkap, u_approve.username, '') AS approver_name
+        FROM stok_opname so
+        LEFT JOIN pengguna u_create ON so.dibuat_oleh = u_create.id
+        LEFT JOIN pengguna u_approve ON so.disetujui_oleh = u_approve.id
+        WHERE so.id = ? AND so.tenant_id = ? AND so.store_id = ?";
 $stmt = $conn->prepare($sql);
 $stmt->bind_param("iii", $opname_id, $tenantId, $storeId);
 $stmt->execute();
@@ -44,42 +55,25 @@ if ($result->num_rows === 0) {
 }
 
 $opname = $result->fetch_assoc();
-
-// Ensure scan log table exists
-$log_table_check = $conn->query("SHOW TABLES LIKE 'stok_opname_scan_log'");
-if (!$log_table_check || $log_table_check->num_rows === 0) {
-    $conn->query("CREATE TABLE IF NOT EXISTS stok_opname_scan_log (
-        id INT PRIMARY KEY AUTO_INCREMENT,
-        opname_id INT NOT NULL,
-        opname_detail_id INT NOT NULL,
-        produk_id INT NOT NULL,
-        jumlah INT NOT NULL,
-        mode ENUM('tambah', 'set') DEFAULT 'tambah',
-        lokasi VARCHAR(100) NULL,
-        keterangan VARCHAR(255) NULL,
-        user_id INT NULL,
-        user_name VARCHAR(100) NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_opname_detail (opname_detail_id),
-        INDEX idx_opname (opname_id),
-        INDEX idx_produk (produk_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-}
-
-// Bersihkan keterangan dummy "Input langsung tabel" dari database agar kolom keterangan selalu bersih
-$conn->query("UPDATE stok_opname_detail SET keterangan = '' WHERE opname_id = {$opname_id} AND keterangan = 'Input langsung tabel'");
+$stmt->close();
 
 // 1. Summary aggregate query (1 query cepat tanpa memuat ribuan baris ke PHP)
 $sumStmt = $conn->prepare("SELECT
         COUNT(*) AS total_all,
         SUM(CASE WHEN sod.stok_fisik IS NULL THEN 1 ELSE 0 END) AS belum_input,
-        SUM(CASE WHEN sod.stok_fisik IS NOT NULL AND sod.selisih != 0 THEN 1 ELSE 0 END) AS ada_selisih,
+        SUM(CASE WHEN sod.stok_fisik IS NOT NULL AND ABS(sod.selisih) < 0.0005 THEN 1 ELSE 0 END) AS sesuai_count,
+        SUM(CASE WHEN sod.stok_fisik IS NOT NULL AND sod.selisih > 0.0005 THEN 1 ELSE 0 END) AS bertambah_count,
+        SUM(CASE WHEN sod.stok_fisik IS NOT NULL AND sod.selisih < -0.0005 THEN 1 ELSE 0 END) AS berkurang_count,
+        SUM(CASE WHEN sod.stok_fisik IS NOT NULL AND ABS(sod.selisih) >= 0.0005 THEN 1 ELSE 0 END) AS ada_selisih,
         COALESCE(SUM(CASE WHEN sod.stok_fisik IS NOT NULL THEN sod.selisih * COALESCE(p.harga_beli, 0) ELSE 0 END), 0) AS total_selisih_rp
     FROM stok_opname_detail sod
-    LEFT JOIN produk p ON sod.produk_id = p.id
+    LEFT JOIN produk p ON sod.produk_id = p.id AND p.tenant_id = sod.tenant_id AND p.store_id = sod.store_id
     WHERE sod.opname_id = ? AND sod.tenant_id = ? AND sod.store_id = ?");
 $total_all_items = 0;
 $produk_belum_input = 0;
+$total_sesuai = 0;
+$total_bertambah = 0;
+$total_berkurang = 0;
 $total_selisih = 0;
 $total_selisih_rupiah = 0.0;
 if ($sumStmt) {
@@ -89,6 +83,9 @@ if ($sumStmt) {
     if ($sr) {
         $total_all_items = (int)($sr['total_all'] ?? 0);
         $produk_belum_input = (int)($sr['belum_input'] ?? 0);
+        $total_sesuai = (int)($sr['sesuai_count'] ?? 0);
+        $total_bertambah = (int)($sr['bertambah_count'] ?? 0);
+        $total_berkurang = (int)($sr['berkurang_count'] ?? 0);
         $total_selisih = (int)($sr['ada_selisih'] ?? 0);
         $total_selisih_rupiah = (float)($sr['total_selisih_rp'] ?? 0);
     }
@@ -98,11 +95,14 @@ if ($sumStmt) {
 // 2. Muat HANYA 25 baris pertama di HTML awal agar render instan dan scan kamera tidak lag
 $initial_per_page = 25;
 $sql_detail = "SELECT sod.*, COALESCE(NULLIF(p.nama, ''), sod.nama_produk, '-') AS nama, p.kode, p.kode_bar, p.satuan_default, p.harga_beli,
-                      COALESCE(sl.log_count, 0) AS log_count
+                      COALESCE(sl.log_count, 0) AS log_count,
+                      COALESCE(sl.last_user_name, '') AS last_user_name
                FROM stok_opname_detail sod
-               LEFT JOIN produk p ON sod.produk_id = p.id
+               LEFT JOIN produk p ON sod.produk_id = p.id AND p.tenant_id = sod.tenant_id AND p.store_id = sod.store_id
                LEFT JOIN (
-                   SELECT opname_detail_id, COUNT(*) AS log_count
+                   SELECT opname_detail_id,
+                          COUNT(*) AS log_count,
+                          SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(user_name, '') ORDER BY id DESC SEPARATOR '||'), '||', 1) AS last_user_name
                    FROM stok_opname_scan_log
                    WHERE opname_id = ?
                    GROUP BY opname_detail_id
@@ -134,6 +134,34 @@ $stmt_detail->close();
     <link href="../../assets/css/modules/mobile-admin.css?v=<?php echo time(); ?>" rel="stylesheet">
     <style>
         @media (max-width: 1024px) { .main-content { margin-left: 0; } }
+        .opname-mobile-cards { display: none; }
+        @media (max-width: 767.98px) {
+            .opname-table-wrapper { display: none !important; }
+            .opname-mobile-cards { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+            .opname-mobile-card {
+                background: #fff;
+                border: 1px solid #e2e8f0;
+                border-radius: 12px;
+                padding: 12px;
+                box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                transition: border-color 0.2s, box-shadow 0.2s;
+            }
+            .opname-mobile-card.is-highlight {
+                border-color: #16a34a;
+                box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.15);
+            }
+            .opname-mobile-card-grid {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 8px;
+                margin-top: 8px;
+                padding-top: 8px;
+                border-top: 1px dashed #e2e8f0;
+                text-align: center;
+            }
+            .opname-mobile-metric-label { font-size: 0.72rem; color: #64748b; display: block; }
+            .opname-mobile-metric-val { font-size: 0.95rem; font-weight: 700; }
+        }
         .stok-fisik-col {
             min-width: 220px;
             width: 235px;
@@ -491,68 +519,98 @@ $stmt_detail->close();
             </div>
 
             <!-- Header Info -->
-            <div class="card mb-4 no-print">
+            <?php
+                $counted_items = max(0, $total_all_items - $produk_belum_input);
+                $progress_pct = $total_all_items > 0 ? round(($counted_items / $total_all_items) * 100) : 0;
+            ?>
+            <div class="card mb-3 no-print border-0 shadow-sm">
                 <div class="card-body">
-                    <div class="row">
+                    <div class="row align-items-center g-2">
                         <div class="col-md-6">
-                            <h4><?php echo htmlspecialchars($opname['nomor_opname']); ?></h4>
-                            <p class="text-muted mb-0">
-                                <strong>Status:</strong>
-                                <span class="badge bg-<?php 
-                                    echo $opname['status'] === 'draft' ? 'secondary' : 
-                                         ($opname['status'] === 'proses' ? 'warning' : 
-                                          ($opname['status'] === 'selesai' ? 'success' : 'danger'));
-                                ?>">
-                                    <?php echo ucfirst($opname['status']); ?>
+                            <h4 class="mb-1 fw-bold"><?php echo htmlspecialchars($opname['nomor_opname']); ?></h4>
+                            <div class="d-flex flex-wrap align-items-center gap-2 text-muted small">
+                                <span>
+                                    <strong>Status:</strong>
+                                    <span class="badge bg-<?php 
+                                        echo $opname['status'] === 'draft' ? 'secondary' : 
+                                             ($opname['status'] === 'proses' ? 'warning text-dark' : 
+                                              ($opname['status'] === 'selesai' ? 'success' : 'danger'));
+                                    ?>">
+                                        <?php echo ucfirst($opname['status']); ?>
+                                    </span>
                                 </span>
-                            </p>
+                                <span>&bull; <strong>Dibuat:</strong> <?php echo htmlspecialchars($opname['creator_name'] ?? '-'); ?></span>
+                                <?php if (!empty($opname['approver_name'])): ?>
+                                    <span>&bull; <strong>Disetujui:</strong> <?php echo htmlspecialchars($opname['approver_name']); ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($opname['approval_reference'])): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle"><?php echo htmlspecialchars($opname['approval_reference']); ?></span>
+                                <?php endif; ?>
+                            </div>
                         </div>
-                        <div class="col-md-6 text-end">
-                            <p class="mb-1">
+                        <div class="col-md-6 text-md-end">
+                            <div class="small mb-1">
                                 <strong>Tanggal:</strong> <?php echo date('d/m/Y', strtotime($opname['tanggal_opname'])); ?>
-                            </p>
-                            <p class="mb-0 text-muted">
-                                <strong>Progress:</strong> 
-                                <?php echo $total_all_items - $produk_belum_input; ?> / <?php echo $total_all_items; ?> produk
-                            </p>
+                                &nbsp;|&nbsp;
+                                <strong>Progress:</strong> <span id="headerProgressText"><?php echo $counted_items; ?> / <?php echo $total_all_items; ?></span> produk (<span id="headerProgressPct"><?php echo $progress_pct; ?>%</span>)
+                            </div>
+                            <div class="progress" style="height: 8px;">
+                                <div class="progress-bar bg-success" id="headerProgressBar" role="progressbar" style="width: <?php echo $progress_pct; ?>%;" aria-valuenow="<?php echo $progress_pct; ?>" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
             <!-- Info Cards -->
-            <div class="row g-3 mb-4 summary-cards no-print">
-                <div class="col-6 col-md-3">
-                    <div class="card text-center">
-                        <div class="card-body">
-                            <h5><?php echo $total_all_items; ?></h5>
-                            <p class="text-muted mb-0">Total Produk</p>
+            <div class="row g-2 mb-3 summary-cards no-print">
+                <div class="col-6 col-md">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-2 px-2">
+                            <h5 class="mb-0 fw-bold" id="sumCardTotal"><?php echo $total_all_items; ?></h5>
+                            <small class="text-muted">Total Produk</small>
                         </div>
                     </div>
                 </div>
-                <div class="col-6 col-md-3">
-                    <div class="card text-center">
-                        <div class="card-body">
-                            <h5 class="text-warning"><?php echo $produk_belum_input; ?></h5>
-                            <p class="text-muted mb-0">Belum Diisi</p>
+                <div class="col-6 col-md">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-2 px-2">
+                            <h5 class="mb-0 fw-bold text-warning" id="sumCardUnfilled"><?php echo $produk_belum_input; ?></h5>
+                            <small class="text-muted">Belum Diisi</small>
                         </div>
                     </div>
                 </div>
-                <div class="col-6 col-md-3">
-                    <div class="card text-center">
-                        <div class="card-body">
-                            <h5 class="text-danger"><?php echo $total_selisih; ?></h5>
-                            <p class="text-muted mb-0">Ada Selisih</p>
+                <div class="col-4 col-md">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-2 px-2">
+                            <h5 class="mb-0 fw-bold text-success" id="sumCardMatch"><?php echo $total_sesuai; ?></h5>
+                            <small class="text-muted">Sesuai</small>
                         </div>
                     </div>
                 </div>
-                <div class="col-6 col-md-3">
-                    <div class="card text-center">
-                        <div class="card-body">
-                            <h5 class="<?php echo $total_selisih_rupiah >= 0 ? 'text-success' : 'text-danger'; ?>">
+                <div class="col-4 col-md">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-2 px-2">
+                            <h5 class="mb-0 fw-bold text-primary" id="sumCardPlus"><?php echo $total_bertambah; ?></h5>
+                            <small class="text-muted">Bertambah (+)</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-4 col-md">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-2 px-2">
+                            <h5 class="mb-0 fw-bold text-danger" id="sumCardMinus"><?php echo $total_berkurang; ?></h5>
+                            <small class="text-muted">Berkurang (-)</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-3">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-2 px-2">
+                            <h5 id="sumCardRp" class="mb-0 fw-bold <?php echo $total_selisih_rupiah >= 0 ? 'text-success' : 'text-danger'; ?>">
                                 <?php echo ($total_selisih_rupiah >= 0 ? '+' : '-'); ?>Rp <?php echo number_format(abs($total_selisih_rupiah), 0, ',', '.'); ?>
                             </h5>
-                            <p class="text-muted mb-0">Total Selisih (Rp)</p>
+                            <small class="text-muted">Estimasi Selisih (Rp)</small>
                         </div>
                     </div>
                 </div>
@@ -581,7 +639,10 @@ $stmt_detail->close();
                             <select id="opnameFilterStatus" class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0">
                                 <option value="all">Semua Produk (<?php echo $total_all_items; ?>)</option>
                                 <option value="unfilled">Belum Diisi (<?php echo $produk_belum_input; ?>)</option>
-                                <option value="diff">Ada Selisih (<?php echo $total_selisih; ?>)</option>
+                                <option value="match">Sesuai (<?php echo $total_sesuai; ?>)</option>
+                                <option value="plus">Bertambah / + (<?php echo $total_bertambah; ?>)</option>
+                                <option value="minus">Berkurang / - (<?php echo $total_berkurang; ?>)</option>
+                                <option value="diff">Semua Selisih (<?php echo $total_selisih; ?>)</option>
                                 <option value="filled">Sudah Diisi</option>
                             </select>
                             <button type="button" class="btn btn-sm btn-outline-primary" onclick="refreshOpnameData()" title="Muat ulang data terbaru dari server">
@@ -597,6 +658,58 @@ $stmt_detail->close();
                 <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h5 class="mb-0">Daftar Hitung Stok Fisik</h5>
                     <span class="badge bg-secondary" id="tableFilteredCount">Menampilkan <?php echo count($detail_list); ?> dari <?php echo $total_all_items; ?> produk</span>
+                </div>
+                <div class="opname-mobile-cards no-print" id="opnameMobileCards">
+                    <?php foreach ($detail_list as $detail): ?>
+                        <?php
+                            $mStokSis = round((float)($detail['stok_sistem'] ?? 0), 3);
+                            $mHasFisik = $detail['stok_fisik'] !== null && $detail['stok_fisik'] !== '';
+                            $mStokFis = $mHasFisik ? round((float)$detail['stok_fisik'], 3) : null;
+                            $mSelisih = $mHasFisik ? round((float)($detail['selisih'] ?? 0), 3) : 0.0;
+                            $mStatusText = !$mHasFisik ? 'Belum Diisi' : (abs($mSelisih) < 0.0005 ? 'Sesuai' : ($mSelisih > 0 ? 'Bertambah' : 'Berkurang'));
+                            $mStatusCls = !$mHasFisik ? 'bg-warning-subtle text-warning-emphasis' : (abs($mSelisih) < 0.0005 ? 'bg-success-subtle text-success' : ($mSelisih > 0 ? 'bg-primary-subtle text-primary' : 'bg-danger-subtle text-danger'));
+                        ?>
+                        <div class="opname-mobile-card" id="mobile-card-detail-<?php echo $detail['id']; ?>" onclick="openInputModalByDetailId(<?php echo $detail['id']; ?>)">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <div class="fw-bold text-dark"><?php echo htmlspecialchars($detail['nama']); ?></div>
+                                    <div class="small text-muted">
+                                        <?php echo htmlspecialchars($detail['kode'] ?: '-'); ?>
+                                        <?php if (!empty($detail['kode_bar'])): ?>
+                                            &bull; <i class="fas fa-barcode"></i> <?php echo htmlspecialchars($detail['kode_bar']); ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                                <span class="badge <?php echo $mStatusCls; ?>"><?php echo $mStatusText; ?></span>
+                            </div>
+                            <div class="opname-mobile-card-grid">
+                                <div>
+                                    <span class="opname-mobile-metric-label">Sistem</span>
+                                    <span class="opname-mobile-metric-val text-info"><?php echo formatQtyDecPhp($mStokSis); ?></span>
+                                </div>
+                                <div>
+                                    <span class="opname-mobile-metric-label">Fisik</span>
+                                    <span class="opname-mobile-metric-val text-primary"><?php echo $mHasFisik ? formatQtyDecPhp($mStokFis) : '-'; ?></span>
+                                </div>
+                                <div>
+                                    <span class="opname-mobile-metric-label">Selisih</span>
+                                    <span class="opname-mobile-metric-val <?php echo !$mHasFisik ? 'text-muted' : ($mSelisih > 0 ? 'text-success' : ($mSelisih < 0 ? 'text-danger' : 'text-secondary')); ?>">
+                                        <?php echo $mHasFisik ? (($mSelisih > 0 ? '+' : '') . formatQtyDecPhp($mSelisih)) : '-'; ?>
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top small">
+                                <span class="text-muted">
+                                    <?php if (!empty($detail['last_user_name'])): ?>
+                                        <i class="fas fa-user-check text-primary"></i> <?php echo htmlspecialchars($detail['last_user_name']); ?>
+                                    <?php else: ?>
+                                        <i class="fas fa-hand-pointer"></i> Tap untuk hitung
+                                    <?php endif; ?>
+                                </span>
+                                <span class="btn btn-sm btn-outline-primary py-0 px-2">Edit / Hitung</span>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
                 <div class="table-responsive opname-table-wrapper">
                     <table class="table table-hover mb-0 mobile-opname-table" id="opnameTable">
@@ -614,7 +727,10 @@ $stmt_detail->close();
                         <tbody id="opnameTableBody">
                             <?php foreach ($detail_list as $detail): ?>
                                 <?php
-                                    $selisih_qty = intval($detail['selisih'] ?? 0);
+                                    $stok_sistem_dec = round((float)($detail['stok_sistem'] ?? 0), 3);
+                                    $has_fisik_row = $detail['stok_fisik'] !== null && $detail['stok_fisik'] !== '';
+                                    $stok_fisik_dec = $has_fisik_row ? round((float)$detail['stok_fisik'], 3) : null;
+                                    $selisih_qty = round((float)($detail['selisih'] ?? 0), 3);
                                     $harga_modal = floatval($detail['harga_beli'] ?? 0);
                                     $nominal_selisih = $selisih_qty * $harga_modal;
                                     $log_count = intval($detail['log_count'] ?? 0);
@@ -626,34 +742,37 @@ $stmt_detail->close();
                                     data-nama="<?php echo htmlspecialchars(strtolower($detail['nama'] ?? '')); ?>"
                                     data-kode="<?php echo htmlspecialchars(strtolower($detail['kode'] ?? '')); ?>"
                                     data-barcode="<?php echo htmlspecialchars($detail['kode_bar'] ?? ''); ?>"
-                                    data-stok-sistem="<?php echo intval($detail['stok_sistem']); ?>"
+                                    data-stok-sistem="<?php echo $stok_sistem_dec; ?>"
                                     data-harga-beli="<?php echo floatval($detail['harga_beli'] ?? 0); ?>"
                                     data-satuan="<?php echo htmlspecialchars($detail['satuan_default'] ?? 'pcs'); ?>"
-                                    data-stok-fisik="<?php echo $detail['stok_fisik'] !== null ? intval($detail['stok_fisik']) : ''; ?>">
-                                    <td class="mobile-opname-product-cell">
-                                        <strong><?php echo htmlspecialchars($detail['nama']); ?></strong><br>
+                                    data-stok-fisik="<?php echo $has_fisik_row ? $stok_fisik_dec : ''; ?>">
+                                    <td class="mobile-opname-product-cell" onclick="openInputModalByDetailId(<?php echo $detail['id']; ?>)" style="cursor:pointer;">
+                                        <strong class="text-primary"><?php echo htmlspecialchars($detail['nama']); ?></strong><br>
                                         <small class="text-muted"><?php echo htmlspecialchars($detail['kode']); ?></small>
                                         <?php if (!empty($detail['kode_bar'])): ?>
                                             <span class="badge bg-light text-dark border ms-1"><i class="fas fa-barcode"></i> <?php echo htmlspecialchars($detail['kode_bar']); ?></span>
                                         <?php endif; ?>
+                                        <?php if (!empty($detail['last_user_name'])): ?>
+                                            <div class="small text-muted mt-1"><i class="fas fa-user-check text-primary"></i> <?php echo htmlspecialchars($detail['last_user_name']); ?></div>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="text-center" data-label="Stok Sistem">
                                         <span class="badge bg-info" title="Stok menurut sistem">
-                                            <?php echo intval($detail['stok_sistem']); ?>
+                                            <?php echo formatQtyDecPhp($stok_sistem_dec); ?>
                                         </span>
                                     </td>
                                     <td data-label="Stok Fisik">
                                         <div class="stok-input-wrapper">
-                                            <span class="total-stok-badge badge <?php echo $detail['stok_fisik'] !== null ? 'bg-primary' : 'bg-light text-muted border'; ?>" 
+                                            <span class="total-stok-badge badge <?php echo $has_fisik_row ? 'bg-primary' : 'bg-light text-muted border'; ?>" 
                                                   id="badge-total-<?php echo $detail['id']; ?>"
                                                   onclick="openInputModalByDetailId(<?php echo $detail['id']; ?>)"
                                                   title="Total fisik saat ini (Klik untuk rincian / koreksi)">
-                                                <?php echo $detail['stok_fisik'] !== null ? intval($detail['stok_fisik']) : '-'; ?>
+                                                <?php echo $has_fisik_row ? formatQtyDecPhp($stok_fisik_dec) : '-'; ?>
                                             </span>
                                             <input type="number" class="form-control form-control-sm input-stok-tambah" 
                                                    data-detail-id="<?php echo $detail['id']; ?>"
                                                    placeholder="+ Qty"
-                                                   min="1"
+                                                   min="0.001" step="any"
                                                    autocomplete="off"
                                                    title="Ketik angka untuk menambah fisik, tekan Enter">
                                             <button type="button" class="btn btn-sm btn-outline-success btn-scan-item" 
@@ -670,11 +789,11 @@ $stmt_detail->close();
                                         </div>
                                     </td>
                                     <td class="text-center cell-selisih" data-label="Selisih">
-                                        <?php if ($detail['stok_fisik'] !== null && $detail['selisih'] != 0): ?>
-                                            <span class="selisih-badge <?php echo $detail['selisih'] > 0 ? 'selisih-plus' : 'selisih-minus'; ?>">
-                                                <?php echo ($detail['selisih'] > 0 ? '+' : '') . intval($detail['selisih']); ?>
+                                        <?php if ($has_fisik_row && abs($selisih_qty) >= 0.0005): ?>
+                                            <span class="selisih-badge <?php echo $selisih_qty > 0 ? 'selisih-plus' : 'selisih-minus'; ?>">
+                                                <?php echo ($selisih_qty > 0 ? '+' : '') . formatQtyDecPhp($selisih_qty); ?>
                                             </span>
-                                        <?php elseif ($detail['stok_fisik'] !== null): ?>
+                                        <?php elseif ($has_fisik_row): ?>
                                             <span class="badge bg-secondary">0</span>
                                         <?php else: ?>
                                             <span class="text-muted">-</span>
@@ -728,11 +847,11 @@ $stmt_detail->close();
 
             <!-- Action Buttons -->
             <div class="mt-4 d-flex flex-wrap gap-2 no-print pb-5 mobile-admin-actions-bar">
-                <?php if ($opname['status'] === 'draft'): ?>
+                <?php if (in_array($opname['status'], ['draft', 'proses'], true)): ?>
                     <button type="button" class="btn btn-success btn-lg" onclick="approveOpname(<?php echo $opname_id; ?>)" 
                             id="approveBtn"
-                            <?php if ($produk_belum_input > 0): ?>disabled title="Lengkapi semua input terlebih dahulu (<?php echo $produk_belum_input; ?> produk)"<?php else: ?>title="Klik untuk menyetujui opname"<?php endif; ?>>
-                        <i class="fas fa-check"></i> Setujui & Terapkan
+                            <?php if ($produk_belum_input > 0): ?>disabled title="Lengkapi semua input terlebih dahulu (<?php echo $produk_belum_input; ?> produk)"<?php else: ?>title="Review ringkasan & setujui opname"<?php endif; ?>>
+                        <i class="fas fa-check-double"></i> Review &amp; Setujui
                     </button>
                     <a href="<?php echo BASE_URL; ?>modules/penyesuaian_stok/edit_opname.php?id=<?php echo $opname_id; ?>" class="btn btn-warning btn-lg">
                         <i class="fas fa-edit"></i> Edit Opname
@@ -743,7 +862,7 @@ $stmt_detail->close();
                     <i class="fas fa-arrow-left"></i> Kembali
                 </a>
                 
-                <?php if ($opname['status'] === 'draft'): ?>
+                <?php if (in_array($opname['status'], ['draft', 'proses'], true)): ?>
                     <button type="button" class="btn btn-danger btn-lg ms-auto" onclick="deleteOpname(<?php echo $opname_id; ?>)">
                         <i class="fas fa-trash"></i> Hapus Opname
                     </button>
@@ -833,7 +952,7 @@ $stmt_detail->close();
                             </label>
                             <div class="input-group input-group-lg">
                                 <button class="btn btn-outline-secondary" type="button" onclick="adjustModalQty(-1)"><i class="fas fa-minus"></i></button>
-                                <input type="number" class="form-control text-center fw-bold fs-3" id="inputModalJumlah" value="1" min="1" step="1" required autocomplete="off" oninput="updateAccumulationPreview()" onfocus="this.select()">
+                                <input type="number" class="form-control text-center fw-bold fs-3" id="inputModalJumlah" value="1" min="0" step="any" required autocomplete="off" oninput="updateAccumulationPreview()" onfocus="this.select()">
                                 <button class="btn btn-outline-secondary" type="button" onclick="adjustModalQty(1)"><i class="fas fa-plus"></i></button>
                             </div>
 
@@ -908,6 +1027,32 @@ $stmt_detail->close();
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Modal Review & Setujui Stok Opname -->
+    <div class="modal fade" id="modalReviewApprove" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content shadow-lg border-0">
+                <div class="modal-header bg-success text-white py-3">
+                    <h5 class="modal-title mb-0"><i class="fas fa-clipboard-check me-2"></i>Review Sebelum Setujui Stok Opname</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3 p-md-4" id="reviewApproveBody">
+                    <div class="text-center py-4 text-muted">
+                        <div class="spinner-border text-success mb-2" role="status"></div>
+                        <div>Memuat ringkasan &amp; memeriksa mutasi stok berjalan...</div>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-success fw-bold" id="btnConfirmApprove" onclick="confirmApproveOpname()" disabled>
+                        <i class="fas fa-check-circle me-1"></i> Setujui &amp; Terapkan Penyesuaian
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
         </div>
     </div>
 
@@ -2106,10 +2251,10 @@ $stmt_detail->close();
             }
 
             const hasPrev = detail.stok_fisik !== null && detail.stok_fisik !== undefined && detail.stok_fisik !== '';
-            const prevQty = hasPrev ? parseInt(detail.stok_fisik) : 0;
+            const prevQty = hasPrev ? (parseFloat(detail.stok_fisik) || 0) : 0;
 
             if (hasPrev) {
-                if (prevTotalText) prevTotalText.textContent = `${prevQty} ${detail.satuan_default || 'pcs'}`;
+                if (prevTotalText) prevTotalText.textContent = `${formatQtyDec(prevQty)} ${detail.satuan_default || 'pcs'}`;
                 if (alertBox) alertBox.className = 'alert alert-info py-2 px-3 mb-3';
             } else {
                 if (prevTotalText) prevTotalText.textContent = `0 ${detail.satuan_default || 'pcs'} (Belum pernah diinput)`;
@@ -2200,39 +2345,51 @@ $stmt_detail->close();
             updateAccumulationPreview();
         }
 
+        function formatQtyDec(val) {
+            const num = Math.round((parseFloat(val) || 0) * 1000) / 1000;
+            if (Math.abs(num - Math.round(num)) < 0.0005) {
+                return String(Math.round(num));
+            }
+            return String(parseFloat(num.toFixed(3)));
+        }
+
+        function generateClientReqId() {
+            return 'so_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+        }
+
         function updateAccumulationPreview() {
             if (!activeModalProduct) return;
 
             const mode = document.querySelector('input[name="inputMode"]:checked')?.value || 'tambah';
-            const inputQty = parseInt(document.getElementById('inputModalJumlah').value) || 0;
-            const prevFisik = activeModalProduct.stok_fisik !== null ? parseInt(activeModalProduct.stok_fisik) : 0;
-            const stokSistem = parseInt(activeModalProduct.stok_sistem) || 0;
+            const inputQty = parseFloat(document.getElementById('inputModalJumlah').value) || 0;
+            const prevFisik = activeModalProduct.stok_fisik !== null && activeModalProduct.stok_fisik !== '' ? (parseFloat(activeModalProduct.stok_fisik) || 0) : 0;
+            const stokSistem = parseFloat(activeModalProduct.stok_sistem) || 0;
             const satuan = activeModalProduct.satuan_default || 'pcs';
 
             let totalFisik = 0;
             let formula = '';
 
             if (mode === 'tambah') {
-                totalFisik = prevFisik + inputQty;
-                formula = `Sebelumnya: ${prevFisik} + Tambahan Baru: ${inputQty}`;
+                totalFisik = Math.round((prevFisik + inputQty) * 1000) / 1000;
+                formula = `Sebelumnya: ${formatQtyDec(prevFisik)} + Tambahan Baru: ${formatQtyDec(inputQty)}`;
                 document.getElementById('labelJumlahInput').textContent = 'Jumlah Fisik yang Dihitung Sekarang:';
                 document.getElementById('btnSimpanFisik').innerHTML = '<i class="fas fa-plus-circle me-1"></i> Simpan & Akumulasikan';
             } else {
-                totalFisik = inputQty;
-                formula = `Koreksi manual mengganti total langsung (sebelumnya: ${prevFisik})`;
+                totalFisik = Math.round(inputQty * 1000) / 1000;
+                formula = `Koreksi manual mengganti total langsung (sebelumnya: ${formatQtyDec(prevFisik)})`;
                 document.getElementById('labelJumlahInput').textContent = 'Total Fisik Baru (Koreksi):';
                 document.getElementById('btnSimpanFisik').innerHTML = '<i class="fas fa-check-circle me-1"></i> Simpan Total Baru';
             }
 
-            const selisih = totalFisik - stokSistem;
+            const selisih = Math.round((totalFisik - stokSistem) * 1000) / 1000;
             const signSelisih = selisih > 0 ? '+' : '';
 
             document.getElementById('previewFormulaText').textContent = formula;
-            document.getElementById('previewTotalFisikText').textContent = `Total Stok Fisik: ${totalFisik} ${satuan}`;
+            document.getElementById('previewTotalFisikText').textContent = `Total Stok Fisik: ${formatQtyDec(totalFisik)} ${satuan}`;
 
             const selisihEl = document.getElementById('previewSelisihText');
-            if (selisih !== 0) {
-                selisihEl.textContent = `Selisih: ${signSelisih}${selisih} ${satuan}`;
+            if (Math.abs(selisih) >= 0.0005) {
+                selisihEl.textContent = `Selisih: ${signSelisih}${formatQtyDec(selisih)} ${satuan}`;
                 selisihEl.className = 'small fw-bold ' + (selisih > 0 ? 'text-success' : 'text-danger');
             } else {
                 selisihEl.textContent = `Selisih: 0 ${satuan} (Sesuai Stok Sistem)`;
@@ -2246,7 +2403,7 @@ $stmt_detail->close();
         function submitStokFisik(reopenScannerAfter = false) {
             const detailId = document.getElementById('modalOpnameDetailId').value;
             const produkId = document.getElementById('modalProdukId').value;
-            const jumlah = parseInt(document.getElementById('inputModalJumlah').value) || 0;
+            const jumlah = parseFloat(document.getElementById('inputModalJumlah').value) || 0;
             const mode = document.querySelector('input[name="inputMode"]:checked')?.value || 'tambah';
             const lokasi = document.getElementById('inputModalLokasi').value.trim();
             const keterangan = document.getElementById('inputModalKeterangan').value.trim();
@@ -2256,13 +2413,14 @@ $stmt_detail->close();
                 return;
             }
 
-            if (jumlah < 0) {
-                alert('Jumlah tidak boleh negatif');
+            if (jumlah < 0 || (mode === 'tambah' && jumlah <= 0)) {
+                alert(mode === 'tambah' ? 'Jumlah tambahan harus lebih dari 0' : 'Jumlah tidak boleh negatif');
                 return;
             }
 
             const btnSubmit = document.getElementById('btnSimpanFisik');
             if (btnSubmit) {
+                if (btnSubmit.disabled) return;
                 btnSubmit.disabled = true;
                 btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...';
             }
@@ -2276,6 +2434,7 @@ $stmt_detail->close();
             fd.append('mode', mode);
             fd.append('lokasi', lokasi);
             fd.append('keterangan', keterangan);
+            fd.append('client_request_id', generateClientReqId());
 
             fetch('process_opname.php', {
                 method: 'POST',
@@ -2435,11 +2594,11 @@ $stmt_detail->close();
             // Update selisih badge
             const cellSelisih = row.querySelector('.cell-selisih');
             if (cellSelisih) {
-                const selisih = parseInt(itemData.selisih) || 0;
-                if (selisih !== 0) {
+                const selisih = parseFloat(itemData.selisih) || 0;
+                if (Math.abs(selisih) >= 0.0005) {
                     const badgeClass = selisih > 0 ? 'selisih-plus' : 'selisih-minus';
                     const sign = selisih > 0 ? '+' : '';
-                    cellSelisih.innerHTML = `<span class="selisih-badge ${badgeClass}">${sign}${selisih}</span>`;
+                    cellSelisih.innerHTML = `<span class="selisih-badge ${badgeClass}">${sign}${formatQtyDec(selisih)}</span>`;
                 } else {
                     cellSelisih.innerHTML = `<span class="badge bg-secondary">0</span>`;
                 }
@@ -2480,6 +2639,14 @@ $stmt_detail->close();
             void row.offsetWidth; // trigger reflow
             row.classList.add('row-highlight');
             row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+            // Sinkronkan mobile card jika ada
+            const mCard = document.getElementById('mobile-card-detail-' + itemData.id);
+            if (mCard && typeof buildOpnameMobileCardElement === 'function') {
+                const freshCard = buildOpnameMobileCardElement(itemData);
+                freshCard.classList.add('is-highlight');
+                mCard.replaceWith(freshCard);
+            }
         }
 
         // ==========================================
@@ -2598,6 +2765,73 @@ $stmt_detail->close();
             }
         }
 
+        function buildOpnameMobileCardElement(item) {
+            const card = document.createElement('div');
+            card.className = 'opname-mobile-card';
+            card.id = 'mobile-card-detail-' + item.id;
+            card.onclick = () => openInputModalByDetailId(item.id);
+
+            const hasFisik = item.stok_fisik !== null && item.stok_fisik !== undefined && item.stok_fisik !== '';
+            const stokSis = parseFloat(item.stok_sistem || 0) || 0;
+            const stokFis = hasFisik ? (parseFloat(item.stok_fisik) || 0) : null;
+            const selisih = hasFisik ? (parseFloat(item.selisih || 0) || 0) : 0;
+
+            let statusText = 'Belum Diisi';
+            let statusCls = 'bg-warning-subtle text-warning-emphasis';
+            let selisihCls = 'text-muted';
+            if (hasFisik) {
+                if (Math.abs(selisih) < 0.0005) {
+                    statusText = 'Sesuai';
+                    statusCls = 'bg-success-subtle text-success';
+                    selisihCls = 'text-secondary';
+                } else if (selisih > 0) {
+                    statusText = 'Bertambah';
+                    statusCls = 'bg-primary-subtle text-primary';
+                    selisihCls = 'text-success';
+                } else {
+                    statusText = 'Berkurang';
+                    statusCls = 'bg-danger-subtle text-danger';
+                    selisihCls = 'text-danger';
+                }
+            }
+
+            const lastUser = item.last_user_name
+                ? `<i class="fas fa-user-check text-primary"></i> ${escapeHtml(item.last_user_name)}`
+                : '<i class="fas fa-hand-pointer"></i> Tap untuk hitung';
+
+            card.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <div class="fw-bold text-dark">${escapeHtml(item.nama || '-')}</div>
+                        <div class="small text-muted">
+                            ${escapeHtml(item.kode || '-')}
+                            ${item.kode_bar ? ` &bull; <i class="fas fa-barcode"></i> ${escapeHtml(item.kode_bar)}` : ''}
+                        </div>
+                    </div>
+                    <span class="badge ${statusCls}">${statusText}</span>
+                </div>
+                <div class="opname-mobile-card-grid">
+                    <div>
+                        <span class="opname-mobile-metric-label">Sistem</span>
+                        <span class="opname-mobile-metric-val text-info">${formatQtyDec(stokSis)}</span>
+                    </div>
+                    <div>
+                        <span class="opname-mobile-metric-label">Fisik</span>
+                        <span class="opname-mobile-metric-val text-primary">${hasFisik ? formatQtyDec(stokFis) : '-'}</span>
+                    </div>
+                    <div>
+                        <span class="opname-mobile-metric-label">Selisih</span>
+                        <span class="opname-mobile-metric-val ${selisihCls}">${hasFisik ? ((selisih > 0 ? '+' : '') + formatQtyDec(selisih)) : '-'}</span>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top small">
+                    <span class="text-muted">${lastUser}</span>
+                    <span class="btn btn-sm btn-outline-primary py-0 px-2">Edit / Hitung</span>
+                </div>
+            `;
+            return card;
+        }
+
         function buildOpnameRowElement(item) {
             const tr = document.createElement('tr');
             tr.id = 'row-detail-' + item.id;
@@ -2608,37 +2842,42 @@ $stmt_detail->close();
             tr.setAttribute('data-kode', String(item.kode || '').toLowerCase());
             tr.setAttribute('data-barcode', item.kode_bar || '');
             tr.setAttribute('data-stok-sistem', item.stok_sistem);
-            tr.setAttribute('data-stok-fisik', item.stok_fisik !== null ? item.stok_fisik : '');
+            tr.setAttribute('data-stok-fisik', item.stok_fisik !== null && item.stok_fisik !== '' ? item.stok_fisik : '');
             tr.setAttribute('data-harga-beli', item.harga_beli || 0);
             tr.setAttribute('data-satuan', item.satuan_default || 'pcs');
 
-            const hasFisik = item.stok_fisik !== null && item.stok_fisik !== undefined;
-            const selisih = parseInt(item.selisih || 0, 10);
+            const hasFisik = item.stok_fisik !== null && item.stok_fisik !== undefined && item.stok_fisik !== '';
+            const selisih = parseFloat(item.selisih || 0) || 0;
             const nominal = selisih * parseFloat(item.harga_beli || 0);
             const logCnt = parseInt(item.log_count || 0, 10);
 
             let selisihHtml = '<span class="text-muted">-</span>';
             if (hasFisik) {
-                const badgeCls = selisih > 0 ? 'bg-success' : (selisih < 0 ? 'bg-danger' : 'bg-secondary');
-                const sign = selisih > 0 ? '+' : '';
-                selisihHtml = `<span class="badge ${badgeCls}">${sign}${selisih}</span>`;
+                const badgeCls = selisih > 0.0005 ? 'selisih-plus' : (selisih < -0.0005 ? 'selisih-minus' : 'badge bg-secondary');
+                const sign = selisih > 0.0005 ? '+' : '';
+                if (Math.abs(selisih) >= 0.0005) {
+                    selisihHtml = `<span class="selisih-badge ${badgeCls}">${sign}${formatQtyDec(selisih)}</span>`;
+                } else {
+                    selisihHtml = '<span class="badge bg-secondary">0</span>';
+                }
             }
 
             let nominalHtml = '<span class="text-muted">Rp 0</span>';
-            if (hasFisik && selisih !== 0) {
+            if (hasFisik && Math.abs(selisih) >= 0.0005) {
                 const nomCls = nominal >= 0 ? 'nominal-plus' : 'nominal-minus';
                 const signN = nominal >= 0 ? '+' : '-';
                 nominalHtml = `<span class="nominal-amount ${nomCls}">${signN}Rp ${Math.abs(Math.round(nominal)).toLocaleString('id-ID')}</span>`;
             }
 
             tr.innerHTML = `
-                <td data-label="Produk" style="cursor:pointer;" title="Klik untuk melihat detail & input stok fisik">
+                <td data-label="Produk" onclick="openInputModalByDetailId(${item.id})" style="cursor:pointer;" title="Klik untuk melihat detail & input stok fisik">
                     <strong class="text-primary">${escapeHtml(item.nama)}</strong><br>
                     <small class="text-muted">${escapeHtml(item.kode)}</small>
                     ${item.kode_bar ? `<span class="badge bg-light text-dark border ms-1"><i class="fas fa-barcode"></i> ${escapeHtml(item.kode_bar)}</span>` : ''}
+                    ${item.last_user_name ? `<div class="small text-muted mt-1"><i class="fas fa-user-check text-primary"></i> ${escapeHtml(item.last_user_name)}</div>` : ''}
                 </td>
                 <td class="text-center" data-label="Stok Sistem">
-                    <span class="badge bg-info" title="Stok menurut sistem">${item.stok_sistem}</span>
+                    <span class="badge bg-info" title="Stok menurut sistem">${formatQtyDec(item.stok_sistem)}</span>
                 </td>
                 <td data-label="Stok Fisik">
                     <div class="stok-input-wrapper">
@@ -2646,10 +2885,10 @@ $stmt_detail->close();
                               id="badge-total-${item.id}"
                               onclick="openInputModalByDetailId(${item.id})"
                               title="Total fisik saat ini (Klik untuk rincian / koreksi)">
-                            ${hasFisik ? item.stok_fisik : '-'}
+                            ${hasFisik ? formatQtyDec(item.stok_fisik) : '-'}
                         </span>
                         <input type="number" class="form-control form-control-sm input-stok-tambah"
-                               data-detail-id="${item.id}" placeholder="+ Qty" min="1" autocomplete="off"
+                               data-detail-id="${item.id}" placeholder="+ Qty" min="0.001" step="any" autocomplete="off"
                                title="Ketik angka untuk menambah fisik, tekan Enter">
                         <button type="button" class="btn btn-sm btn-outline-success btn-scan-item"
                                 onclick="openInputModalByDetailId(${item.id})" title="Input Fisik & Akumulasi">
@@ -2695,16 +2934,26 @@ $stmt_detail->close();
             .then(r => r.json())
             .then(data => {
                 if (!data || !data.success) return;
+                const mobileWrap = document.getElementById('opnameMobileCards');
                 tbody.innerHTML = '';
+                if (mobileWrap) mobileWrap.innerHTML = '';
                 const items = data.items || [];
                 if (items.length === 0) {
                     const emptyTr = document.createElement('tr');
                     emptyTr.innerHTML = '<td colspan="7" class="text-center py-4 text-muted">Tidak ada produk yang cocok dengan pencarian/filter.</td>';
                     tbody.appendChild(emptyTr);
+                    if (mobileWrap) {
+                        mobileWrap.innerHTML = '<div class="text-center py-4 text-muted">Tidak ada produk yang cocok dengan pencarian/filter.</div>';
+                    }
                 } else {
                     const frag = document.createDocumentFragment();
-                    items.forEach(item => frag.appendChild(buildOpnameRowElement(item)));
+                    const mFrag = document.createDocumentFragment();
+                    items.forEach(item => {
+                        frag.appendChild(buildOpnameRowElement(item));
+                        if (mobileWrap) mFrag.appendChild(buildOpnameMobileCardElement(item));
+                    });
                     tbody.appendChild(frag);
+                    if (mobileWrap) mobileWrap.appendChild(mFrag);
                 }
                 if (data.pagination) {
                     updateOpnamePaginationBar(data.pagination);
@@ -2724,33 +2973,53 @@ $stmt_detail->close();
             const totalProduk = parseInt(sum.total_all || 0, 10);
             const belumInput = parseInt(sum.belum_input || 0, 10);
             const adaSelisih = parseInt(sum.ada_selisih || 0, 10);
+            const sesuaiCnt = parseInt(sum.sesuai || 0, 10);
+            const plusCnt = parseInt(sum.bertambah || 0, 10);
+            const minusCnt = parseInt(sum.berkurang || 0, 10);
             const totalSelisihRp = parseFloat(sum.total_selisih_rp || 0);
             produkBelumInput = belumInput;
+
+            const counted = Math.max(0, totalProduk - belumInput);
+            const pct = totalProduk > 0 ? Math.round((counted / totalProduk) * 100) : 0;
+            const progText = document.getElementById('headerProgressText');
+            const progPct = document.getElementById('headerProgressPct');
+            const progBar = document.getElementById('headerProgressBar');
+            if (progText) progText.textContent = `${counted} / ${totalProduk}`;
+            if (progPct) progPct.textContent = `${pct}%`;
+            if (progBar) progBar.style.width = `${pct}%`;
 
             const filterSelect = document.getElementById('opnameFilterStatus');
             if (filterSelect) {
                 const optAll = filterSelect.querySelector('option[value="all"]');
                 const optUnfilled = filterSelect.querySelector('option[value="unfilled"]');
+                const optMatch = filterSelect.querySelector('option[value="match"]');
+                const optPlus = filterSelect.querySelector('option[value="plus"]');
+                const optMinus = filterSelect.querySelector('option[value="minus"]');
                 const optDiff = filterSelect.querySelector('option[value="diff"]');
                 if (optAll) optAll.textContent = `Semua Produk (${totalProduk})`;
                 if (optUnfilled) optUnfilled.textContent = `Belum Diisi (${belumInput})`;
-                if (optDiff) optDiff.textContent = `Ada Selisih (${adaSelisih})`;
+                if (optMatch) optMatch.textContent = `Sesuai (${sesuaiCnt})`;
+                if (optPlus) optPlus.textContent = `Bertambah / + (${plusCnt})`;
+                if (optMinus) optMinus.textContent = `Berkurang / - (${minusCnt})`;
+                if (optDiff) optDiff.textContent = `Semua Selisih (${adaSelisih})`;
             }
 
-            const summaryCards = document.querySelectorAll('.summary-cards .card');
-            if (summaryCards.length >= 4) {
-                const h1 = summaryCards[0].querySelector('h5');
-                if (h1) h1.textContent = totalProduk;
-                const h2 = summaryCards[1].querySelector('h5');
-                if (h2) h2.textContent = belumInput;
-                const h3 = summaryCards[2].querySelector('h5');
-                if (h3) h3.textContent = adaSelisih;
-                const h4 = summaryCards[3].querySelector('h5');
-                if (h4) {
-                    h4.textContent = `${totalSelisihRp >= 0 ? '+' : '-'}Rp ${Math.abs(Math.round(totalSelisihRp)).toLocaleString('id-ID')}`;
-                    h4.className = totalSelisihRp >= 0 ? 'text-success' : 'text-danger';
-                }
+            const elTotal = document.getElementById('sumCardTotal');
+            const elUnfilled = document.getElementById('sumCardUnfilled');
+            const elMatch = document.getElementById('sumCardMatch');
+            const elPlus = document.getElementById('sumCardPlus');
+            const elMinus = document.getElementById('sumCardMinus');
+            const elRp = document.getElementById('sumCardRp');
+            if (elTotal) elTotal.textContent = totalProduk;
+            if (elUnfilled) elUnfilled.textContent = belumInput;
+            if (elMatch) elMatch.textContent = sesuaiCnt;
+            if (elPlus) elPlus.textContent = plusCnt;
+            if (elMinus) elMinus.textContent = minusCnt;
+            if (elRp) {
+                elRp.textContent = `${totalSelisihRp >= 0 ? '+' : '-'}Rp ${Math.abs(Math.round(totalSelisihRp)).toLocaleString('id-ID')}`;
+                elRp.className = 'mb-0 fw-bold ' + (totalSelisihRp >= 0 ? 'text-success' : 'text-danger');
             }
+
             const bigSummary = document.querySelector('.total-selisih-value');
             if (bigSummary) {
                 bigSummary.textContent = `${totalSelisihRp >= 0 ? '+' : '-'}Rp ${Math.abs(Math.round(totalSelisihRp)).toLocaleString('id-ID')}`;
@@ -2794,7 +3063,7 @@ $stmt_detail->close();
             const val = inputEl.value.trim();
             if (!val || val === '') return;
 
-            const qty = parseInt(val);
+            const qty = parseFloat(val);
             if (isNaN(qty) || qty <= 0) {
                 inputEl.value = '';
                 return;
@@ -2813,6 +3082,7 @@ $stmt_detail->close();
             formData.append('jumlah', qty);
             formData.append('mode', 'tambah'); // Akumulasi / penambahan
             formData.append('keterangan', '');
+            formData.append('client_request_id', generateClientReqId());
 
             fetch('process_opname.php', {
                 method: 'POST',
@@ -2890,42 +3160,169 @@ $stmt_detail->close();
             .catch(error => console.error('Error:', error));
         }
 
+        let modalReviewApproveInstance = null;
+        let pendingApproveOpnameId = 0;
+
         function approveOpname(opnameId) {
-            const ask = (message, options) => {
-                if (typeof showConfirmDialog === 'function') {
-                    return showConfirmDialog(message, options);
+            pendingApproveOpnameId = opnameId;
+            const modalEl = document.getElementById('modalReviewApprove');
+            const bodyEl = document.getElementById('reviewApproveBody');
+            const btnConfirm = document.getElementById('btnConfirmApprove');
+            if (!modalEl || !bodyEl || !btnConfirm) return;
+
+            if (!modalReviewApproveInstance && typeof bootstrap !== 'undefined') {
+                modalReviewApproveInstance = new bootstrap.Modal(modalEl);
+            }
+            btnConfirm.disabled = true;
+            btnConfirm.innerHTML = '<i class="fas fa-check-circle me-1"></i> Setujui &amp; Terapkan Penyesuaian';
+            bodyEl.innerHTML = `
+                <div class="text-center py-4 text-muted">
+                    <div class="spinner-border text-success mb-2" role="status"></div>
+                    <div>Memuat ringkasan &amp; memeriksa mutasi stok berjalan...</div>
+                </div>
+            `;
+            if (modalReviewApproveInstance) modalReviewApproveInstance.show();
+
+            fetch(`process_opname.php?action=review_summary&opname_id=${opnameId}`)
+            .then(r => r.json())
+            .then(data => {
+                if (!data || !data.success) {
+                    bodyEl.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(data?.message || 'Gagal memuat ringkasan SO')}</div>`;
+                    return;
                 }
-                return Promise.resolve(confirm(message));
-            };
+                const st = data.stats || {};
+                const conflicts = data.mutation_conflicts || [];
+                const diffs = data.diff_items || [];
+                const nilai = parseFloat(st.estimasi_nilai_selisih || 0);
+                const nilaiSign = nilai >= 0 ? '+' : '-';
 
-            ask('Setujui stok opname ini? Stok produk akan diperbarui sesuai dengan stok fisik.', {
-                title: 'Konfirmasi Persetujuan',
-                confirmText: 'Ya, Setujui',
-                tone: 'warning'
-            }).then((confirmed) => {
-                if (!confirmed) return;
+                let html = `
+                    <div class="row g-2 mb-3 text-center">
+                        <div class="col-4 col-md-2"><div class="border rounded p-2"><div class="fw-bold">${st.total_all || 0}</div><small class="text-muted">Total</small></div></div>
+                        <div class="col-4 col-md-2"><div class="border rounded p-2"><div class="fw-bold text-warning">${st.belum_input || 0}</div><small class="text-muted">Belum Diisi</small></div></div>
+                        <div class="col-4 col-md-2"><div class="border rounded p-2"><div class="fw-bold text-success">${st.sesuai || 0}</div><small class="text-muted">Sesuai</small></div></div>
+                        <div class="col-6 col-md-2"><div class="border rounded p-2"><div class="fw-bold text-primary">${st.bertambah || 0} (+${formatQtyDec(st.total_qty_plus || 0)})</div><small class="text-muted">Bertambah</small></div></div>
+                        <div class="col-6 col-md-2"><div class="border rounded p-2"><div class="fw-bold text-danger">${st.berkurang || 0} (-${formatQtyDec(st.total_qty_minus || 0)})</div><small class="text-muted">Berkurang</small></div></div>
+                        <div class="col-12 col-md-2"><div class="border rounded p-2"><div class="fw-bold ${nilai >= 0 ? 'text-success' : 'text-danger'}">${nilaiSign}Rp ${Math.abs(Math.round(nilai)).toLocaleString('id-ID')}</div><small class="text-muted">Nilai Selisih</small></div></div>
+                    </div>
+                `;
 
-                const formData = new FormData();
-                formData.append('action', 'approve');
-                formData.append('opname_id', opnameId);
+                if ((st.belum_input || 0) > 0) {
+                    html += `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle me-1"></i>
+                            Masih ada <strong>${st.belum_input} produk</strong> yang belum diinput stok fisiknya. Lengkapi seluruh item terlebih dahulu sebelum menyetujui SO.
+                        </div>
+                    `;
+                    btnConfirm.disabled = true;
+                } else {
+                    btnConfirm.disabled = false;
+                }
 
-                fetch('process_opname.php', {
-                    method: 'POST',
-                    body: formData
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        alert('Opname berhasil disetujui! Stok produk telah diperbarui.');
-                        location.href = 'penyesuaian_stok.php';
-                    } else {
-                        alert('Error: ' + data.message);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    alert('Error: ' + error.message);
-                });
+                if (conflicts.length > 0) {
+                    html += `
+                        <div class="alert alert-warning">
+                            <div class="fw-bold mb-1"><i class="fas fa-exchange-alt me-1"></i> Terdeteksi ${conflicts.length} Produk Mengalami Mutasi Selama SO Berjalan</div>
+                            <p class="small mb-2">Pilih cara rekonsiliasi stok akhir saat persetujuan:</p>
+                            <div class="form-check mb-1">
+                                <input class="form-check-input" type="radio" name="reconcileModeChoice" id="recApplyMutations" value="apply_with_mutations" checked>
+                                <label class="form-check-label small fw-semibold" for="recApplyMutations">
+                                    Pertahankan Mutasi Berjalan (Direkomendasikan): Stok Akhir = Hasil Fisik + Selisih Mutasi Selama SO
+                                </label>
+                            </div>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="radio" name="reconcileModeChoice" id="recOverridePhysical" value="override_physical">
+                                <label class="form-check-label small" for="recOverridePhysical">
+                                    Timpa Paksa ke Stok Fisik: Abaikan mutasi berjalan, set stok produk persis sama dengan hasil fisik SO
+                                </label>
+                            </div>
+                            <div class="table-responsive" style="max-height:170px;">
+                                <table class="table table-sm table-bordered bg-white mb-0 small">
+                                    <thead class="table-light">
+                                        <tr><th>Produk</th><th class="text-end">Awal SO</th><th class="text-end">Stok Kini</th><th class="text-end">Mutasi</th><th class="text-end">Fisik</th><th class="text-end">Target Akhir</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        ${conflicts.map(c => `
+                                            <tr>
+                                                <td>${escapeHtml(c.nama)} <small class="text-muted">(${escapeHtml(c.kode)})</small></td>
+                                                <td class="text-end">${formatQtyDec(c.stok_sistem_awal)}</td>
+                                                <td class="text-end">${formatQtyDec(c.stok_sekarang)}</td>
+                                                <td class="text-end ${c.net_mutasi >= 0 ? 'text-success' : 'text-danger'}">${c.net_mutasi >= 0 ? '+' : ''}${formatQtyDec(c.net_mutasi)}</td>
+                                                <td class="text-end fw-bold">${formatQtyDec(c.stok_fisik)}</td>
+                                                <td class="text-end fw-bold text-primary">${formatQtyDec(c.target_with_mutations)}</td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                if (diffs.length > 0) {
+                    html += `
+                        <h6 class="fw-bold mb-2">Daftar Item Berselisih (${diffs.length} dari max 200 ditampilkan)</h6>
+                        <div class="table-responsive border rounded" style="max-height:220px;">
+                            <table class="table table-sm table-striped mb-0 small">
+                                <thead class="table-light">
+                                    <tr><th>Produk</th><th class="text-end">Sistem</th><th class="text-end">Fisik</th><th class="text-end">Selisih</th></tr>
+                                </thead>
+                                <tbody>
+                                    ${diffs.map(d => `
+                                        <tr>
+                                            <td>${escapeHtml(d.nama)} <small class="text-muted">(${escapeHtml(d.kode || '-')})</small></td>
+                                            <td class="text-end">${formatQtyDec(d.stok_sistem)}</td>
+                                            <td class="text-end fw-bold">${formatQtyDec(d.stok_fisik)}</td>
+                                            <td class="text-end fw-bold ${d.selisih >= 0 ? 'text-success' : 'text-danger'}">${d.selisih >= 0 ? '+' : ''}${formatQtyDec(d.selisih)}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                } else {
+                    html += '<div class="alert alert-success mb-0"><i class="fas fa-check-circle me-1"></i> Seluruh produk sesuai dengan stok sistem (tidak ada selisih).</div>';
+                }
+
+                bodyEl.innerHTML = html;
+            })
+            .catch(err => {
+                bodyEl.innerHTML = `<div class="alert alert-danger mb-0">Gagal memuat ringkasan: ${escapeHtml(err.message)}</div>`;
+            });
+        }
+
+        function confirmApproveOpname() {
+            if (!pendingApproveOpnameId) return;
+            const btn = document.getElementById('btnConfirmApprove');
+            if (!btn || btn.disabled) return;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Memproses persetujuan...';
+
+            const recMode = document.querySelector('input[name="reconcileModeChoice"]:checked')?.value || '';
+            const formData = new FormData();
+            formData.append('action', 'approve');
+            formData.append('opname_id', pendingApproveOpnameId);
+            if (recMode) formData.append('reconcile_mode', recMode);
+
+            fetch('process_opname.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data && data.success) {
+                    alert(`Opname berhasil disetujui! Ref: ${data.approval_reference || '-'}\nItem disesuaikan: ${data.adjusted_count ?? 0}`);
+                    location.href = 'penyesuaian_stok.php';
+                } else {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-check-circle me-1"></i> Setujui &amp; Terapkan Penyesuaian';
+                    alert('Error: ' + (data?.message || 'Gagal menyetujui opname'));
+                }
+            })
+            .catch(error => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-check-circle me-1"></i> Setujui &amp; Terapkan Penyesuaian';
+                alert('Error: ' + error.message);
             });
         }
 

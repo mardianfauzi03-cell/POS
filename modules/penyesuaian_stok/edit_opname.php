@@ -211,7 +211,7 @@ while ($row = $products_result->fetch_assoc()) {
                                                     Kode: <?php echo htmlspecialchars($detail['produk_kode']); ?>
                                                 </small>
                                                 <small class="text-muted d-block">
-                                                    Stok Sistem: <?php echo number_format($detail['stok_sistem']); ?>
+                                                    Stok Sistem: <?php echo rtrim(rtrim(number_format((float)$detail['stok_sistem'], 3, '.', ''), '0'), '.'); ?>
                                                 </small>
                                             </div>
                                             <button type="button" class="btn btn-sm btn-danger remove-product-btn" 
