@@ -2003,8 +2003,10 @@ window.openReceiveDeliveryModal = function (pengirimanId) {
     currentReceiveDeliveryId = id;
     const bodyEl = document.getElementById('receiveDeliveryBody');
     const modalEl = document.getElementById('receiveDeliveryModal');
+    const submitBtn = document.getElementById('btnSubmitReceiveDelivery');
     if (!bodyEl || !modalEl) return;
 
+    if (submitBtn) submitBtn.disabled = true;
     bodyEl.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Memuat detail pengiriman...</div>';
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
@@ -2020,11 +2022,13 @@ window.openReceiveDeliveryModal = function (pengirimanId) {
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
         success: function (res) {
             if (!res || !res.success || !res.pengiriman) {
+                if (submitBtn) submitBtn.disabled = true;
                 bodyEl.innerHTML = '<div class="alert alert-danger mb-0">' + ((res && res.message) || 'Gagal memuat detail pengiriman.') + '</div>';
                 return;
             }
             const p = res.pengiriman;
             const items = Array.isArray(res.items) ? res.items : [];
+            if (submitBtn) submitBtn.disabled = (items.length === 0);
             const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
 
             let rowsHtml = items.map((it, idx) => {
