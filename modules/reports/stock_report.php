@@ -9,7 +9,7 @@ require_once __DIR__ . '/stock_report_api.php';
 
 // Ambil setting printer laporan STOK dari helper terpusat (scoped to tenant & store).
 $settings = getStoreSettings($conn);
-$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS')));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'stock');
 $ukuran_kertas = $report_printer['paper_size'];
@@ -24,7 +24,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Laporan Stok - POS Toko Beras</title>
+    <title>Laporan Stok - <?php echo htmlspecialchars(function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">

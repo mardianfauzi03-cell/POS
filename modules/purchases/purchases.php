@@ -89,7 +89,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Pembelian - POS Toko Beras</title>
+    <title>Pembelian - <?php echo htmlspecialchars(function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <!-- Common CSS -->
@@ -1206,7 +1206,7 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     <div id="receiptPurchase" style="display: none;">
         <div style="width: 200mm; max-width: 100%; font-family: Arial, sans-serif; font-size: 11px; line-height: 1.4; padding: 10px; background: white;">
             <div style="text-align: center; margin-bottom: 12px; border-bottom: 1px solid #000; padding-bottom: 8px;">
-                <div style="font-size: 13px; font-weight: 700;"><?php echo htmlspecialchars($settings['nama_toko'] ?? 'POS Toko Beras'); ?></div>
+                <div style="font-size: 13px; font-weight: 700;"><?php echo htmlspecialchars($settings['nama_toko'] ?? (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS')); ?></div>
                 <?php if (!empty($settings['alamat_toko'])): ?>
                     <div style="font-size: 10px; color: #666;"><?php echo nl2br(htmlspecialchars($settings['alamat_toko'])); ?></div>
                 <?php endif; ?>

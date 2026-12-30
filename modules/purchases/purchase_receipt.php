@@ -52,7 +52,7 @@ if (empty($no_sj)) {
 $tenantId = requireValidTenantContext(false);
 $storeId = getCurrentStoreId();
 $settings = getStoreSettings($conn);
-$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS')));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $ukuran_kertas = $settings['printer_laporan'] ?? '80';
 

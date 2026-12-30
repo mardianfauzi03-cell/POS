@@ -21,7 +21,7 @@ $tab_view = isset($_GET['view']) ? $_GET['view'] : 'harian';
 
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
 $store_row = getStoreSettings($conn);
-$nama_toko = $store_row['nama_toko'] ?? 'POS Toko Beras';
+$nama_toko = $store_row['nama_toko'] ?? (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS');
 $alamat_toko = $store_row['alamat_toko'] ?? '';
 $repTid = (int)getCurrentTenantId();
 $repSid = (int)getCurrentStoreId();

@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $chkSet->close();
     }
     if ($activeSettingsId <= 0) {
-        $insSet = $conn->prepare("INSERT INTO pengaturan (tenant_id, store_id, nama_toko, footer_struk) VALUES (?, ?, 'POS Toko Beras', 'Terima Kasih Atas Kunjungannya')");
+        $insSet = $conn->prepare("INSERT INTO pengaturan (tenant_id, store_id, nama_toko, footer_struk) VALUES (?, ?, 'Kasir POS', 'Terima Kasih Atas Kunjungannya')");
         if ($insSet) {
             $insSet->bind_param("ii", $tenantId, $storeId);
             if ($insSet->execute()) {
@@ -393,7 +393,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $stmt = $conn->prepare("INSERT INTO pengaturan (
                 tenant_id, store_id, nama_toko, printer_struk_type, printer_pembelian_type, printer_laporan_type, printer_retur_type, printer_hutang_type, printer_pulang_type, printer_stok_type, printer_pembelian_report_type, printer_slip_keuangan_type, printer_piutang_type, printer_pengiriman_type, nama_printer_kecil, nama_printer_besar, auto_cut_thermal, printer_penjualan, nama_printer_penjualan, nama_printer_laporan
-            ) VALUES (?, ?, 'POS Toko Beras', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '58', ?, ?)");
+            ) VALUES (?, ?, 'Kasir POS', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '58', ?, ?)");
             $stmt->bind_param("iisssssssssssssiss", $tenantId, $storeId, $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_kecil, $nama_printer_kecil);
         }
         

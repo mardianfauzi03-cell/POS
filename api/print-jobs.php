@@ -518,7 +518,7 @@ if ($action === 'enqueue_and_print') {
 
     // Build ESC/POS binary using unified helpers/receipt_formatter.php
     if ($jobType === 'test') {
-        $rawEscPos = buildEscPosTestBinary($settings['nama_toko'] ?? 'POS Toko Beras', $printerName ?: ($lanIp ?: 'Default'), $paperWidth, $autoCut);
+        $rawEscPos = buildEscPosTestBinary($settings['nama_toko'] ?? (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'), $printerName ?: ($lanIp ?: 'Default'), $paperWidth, $autoCut);
     } elseif (in_array($jobType, ['purchase', 'po', 'delivery', 'retur', 'piutang', 'shift', 'setoran', 'report', 'label'], true)) {
         $rawEscPos = buildEscPosDocumentBinary($conn, $jobType, $docRef, $settings, $docData, $paperWidth, $copies, $autoCut);
         if (!$rawEscPos) {

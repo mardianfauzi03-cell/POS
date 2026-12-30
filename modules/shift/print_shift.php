@@ -10,7 +10,7 @@ require_once __DIR__ . '/../../helpers/shift_helper.php';
 require_once __DIR__ . '/../../helpers/store_helper.php';
 
 $settings = getStoreSettings($conn);
-$nama_toko = !empty($settings['nama_toko']) ? $settings['nama_toko'] : 'POS Toko Beras';
+$nama_toko = !empty($settings['nama_toko']) ? $settings['nama_toko'] : (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS');
 $alamat_toko = !empty($settings['alamat_toko']) ? $settings['alamat_toko'] : '';
 $no_tlp = !empty($settings['no_tlp_toko']) ? $settings['no_tlp_toko'] : '';
 

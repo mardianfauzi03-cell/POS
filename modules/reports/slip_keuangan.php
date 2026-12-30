@@ -18,7 +18,7 @@ enforceMenuAccess($conn, 'slip_keuangan');
 
 // Ambil setting printer slip keuangan dari helper terpusat (scoped to tenant & store).
 $settings = getStoreSettings($conn);
-$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS')));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $report_printer = getReportPrinterSettings($settings, 'slip_keuangan');
 $ukuran_kertas = $report_printer['paper_size'];

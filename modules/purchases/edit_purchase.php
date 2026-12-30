@@ -18,7 +18,7 @@ $storeId = getCurrentStoreId();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Edit Pembelian - POS Toko Beras</title>
+    <title>Edit Pembelian - <?php echo htmlspecialchars(function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>

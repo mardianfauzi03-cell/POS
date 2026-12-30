@@ -1,6 +1,6 @@
 <?php session_start(); if (!isset($_SESSION['loggedin'])) { header("Location: ../../auth/login.php"); exit; } require_once __DIR__ . '/../../config/db.php'; require_once __DIR__ . '/../../helpers/menu_access_helper.php'; enforceMenuAccess($conn, 'receivables_report'); require_once dirname(__DIR__, 2) . '/config/printers/reports.php'; require_once dirname(__DIR__, 2) . '/helpers/store_helper.php'; require_once dirname(__DIR__, 2) . '/helpers/report_mobile_helper.php';
 $settings = getStoreSettings($conn);
-$nama_toko_report = trim((string)($settings['nama_toko'] ?? 'POS Toko Beras'));
+$nama_toko_report = trim((string)($settings['nama_toko'] ?? (function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS')));
 $alamat_toko_report = trim((string)($settings['alamat_toko'] ?? ''));
 $repTid = (int)getCurrentTenantId();
 $repSid = (int)getCurrentStoreId();
@@ -15,7 +15,7 @@ $report_print_css_url = $base_url . '/assets/css/print/report-window.css';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Laporan Piutang - POS Toko Beras</title>
+    <title>Laporan Piutang - <?php echo htmlspecialchars(function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css?v=<?php echo time(); ?>" rel="stylesheet">

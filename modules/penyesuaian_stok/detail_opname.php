@@ -126,7 +126,7 @@ $stmt_detail->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Detail Stok Opname - POS Toko Beras</title>
+    <title>Detail Stok Opname - <?php echo htmlspecialchars(function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'); ?></title>
     <link href="../../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="../../assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="../../assets/css/common.css" rel="stylesheet">
@@ -1624,7 +1624,7 @@ $stmt_detail->close();
 </head>
 <body>
     <div class="header-wrap">
-        <div class="store-name">POS TOKO BERAS</div>
+        <div class="store-name"><?php echo htmlspecialchars(function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'); ?></div>
         <div class="doc-title">LAPORAN HASIL STOK OPNAME</div>
         <div class="meta-grid">
             <div class="meta-row">
@@ -1702,7 +1702,7 @@ $stmt_detail->close();
     </div>
 
     <div class="footer-note">
-        <div>Dicetak melalui Aplikasi POS Toko Beras - Modul Penyesuaian Stok</div>
+        <div>Dicetak melalui Aplikasi Kasir POS - Modul Penyesuaian Stok</div>
         <div>Halaman 1 / Laporan Resmi</div>
     </div>
 </body>
@@ -1862,7 +1862,7 @@ $stmt_detail->close();
                 <body>
                     <div class="center">
                         <div class="title">HASIL STOK OPNAME</div>
-                        <div class="sub">POS TOKO BERAS</div>
+                        <div class="sub"><?php echo htmlspecialchars(function_exists('getAppBrandName') ? getAppBrandName() : 'Kasir POS'); ?></div>
                         <div class="filter-note">[ ${escapeHtml(filterData.title)} ]</div>
                     </div>
 
