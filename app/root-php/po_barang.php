@@ -791,9 +791,9 @@ if ($po_result) {
                             <!-- Mobile Card List PO (<768px) -->
                             <div class="mobile-only-view">
                                 <div class="mobile-crud-toolbar" data-mobile-crud-container data-active-filter="all">
-                                    <div class="mobile-crud-search-box">
-                                        <i class="fas fa-search"></i>
-                                        <input type="text" placeholder="Cari No. PO atau Supplier..." data-crud-search>
+                                    <div class="mobile-crud-search-wrap">
+                                        <i class="fas fa-search search-icon"></i>
+                                        <input type="text" class="form-control" placeholder="Cari No. PO atau Supplier..." data-crud-search>
                                         <button type="button" class="btn-clear-search" data-crud-clear style="display: none;" aria-label="Hapus pencarian">
                                             <i class="fas fa-times"></i>
                                         </button>
@@ -1353,7 +1353,7 @@ if ($po_result) {
     <script src="assets/js/modules/delivery/doc-preview-share.js?v=20261219b"></script>
     <script src="assets/vendor/html5-qrcode/html5-qrcode.min.js"></script>
     <script src="assets/js/barcode-scanner.js?v=20261214"></script>
-    <script src="assets/js/pos-table-pagination.js?v=20261226"></script>
+    <script src="assets/js/pos-table-pagination.js?v=20261230"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             if (window.POSTablePagination) {

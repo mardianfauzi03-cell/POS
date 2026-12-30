@@ -734,7 +734,7 @@ $dynamic_font_css = generatePrinterFontCSS($printer_layout);
             dynamicFontCss: <?php echo json_encode($dynamic_font_css); ?>
         };
     </script>
-    <script src="../../assets/js/pos-table-pagination.js?v=20261226"></script>
+    <script src="../../assets/js/pos-table-pagination.js?v=20261230"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             if (window.POSTablePagination) {

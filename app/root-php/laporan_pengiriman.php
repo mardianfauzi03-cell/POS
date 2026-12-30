@@ -580,7 +580,7 @@ if (!empty($pengiriman_data)) {
             });
         }
     </script>
-    <script src="assets/js/pos-table-pagination.js?v=20261226"></script>
+    <script src="assets/js/pos-table-pagination.js?v=20261230"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             if (window.POSTablePagination) {
