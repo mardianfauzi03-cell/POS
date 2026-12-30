@@ -25,19 +25,23 @@ if (!function_exists('transfer_ensure_store_category')) {
         if (!$sourceKategoriId || $sourceKategoriId <= 0) {
             return null;
         }
-        $sStmt = $conn->prepare("SELECT nama_kategori, deskripsi FROM kategori WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        $nameCol = transfer_has_column($conn, 'kategori', 'nama_kategori') ? 'nama_kategori' : 'nama';
+        $hasDesk = transfer_has_column($conn, 'kategori', 'deskripsi');
+        $selectCols = $hasDesk ? "`{$nameCol}` AS cat_name, deskripsi" : "`{$nameCol}` AS cat_name, '' AS deskripsi";
+
+        $sStmt = $conn->prepare("SELECT {$selectCols} FROM kategori WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
         if (!$sStmt) return null;
         $sStmt->bind_param("iii", $sourceKategoriId, $tenantId, $sourceStoreId);
         $sStmt->execute();
         $srcCat = $sStmt->get_result()->fetch_assoc();
         $sStmt->close();
-        if (!$srcCat || trim((string)$srcCat['nama_kategori']) === '') {
+        if (!$srcCat || trim((string)$srcCat['cat_name']) === '') {
             return null;
         }
-        $catName = trim((string)$srcCat['nama_kategori']);
+        $catName = trim((string)$srcCat['cat_name']);
         $catDesc = (string)($srcCat['deskripsi'] ?? '');
 
-        $tStmt = $conn->prepare("SELECT id FROM kategori WHERE tenant_id = ? AND store_id = ? AND LOWER(TRIM(nama_kategori)) = LOWER(?) LIMIT 1");
+        $tStmt = $conn->prepare("SELECT id FROM kategori WHERE tenant_id = ? AND store_id = ? AND LOWER(TRIM(`{$nameCol}`)) = LOWER(?) LIMIT 1");
         if ($tStmt) {
             $tStmt->bind_param("iis", $tenantId, $targetStoreId, $catName);
             $tStmt->execute();
@@ -48,9 +52,20 @@ if (!function_exists('transfer_ensure_store_category')) {
             }
         }
 
-        $insStmt = $conn->prepare("INSERT INTO kategori (tenant_id, store_id, nama_kategori, deskripsi) VALUES (?, ?, ?, ?)");
-        if (!$insStmt) return null;
-        $insStmt->bind_param("iiss", $tenantId, $targetStoreId, $catName, $catDesc);
+        $hasActive = transfer_has_column($conn, 'kategori', 'is_active');
+        if ($hasDesk && $hasActive) {
+            $insStmt = $conn->prepare("INSERT INTO kategori (tenant_id, store_id, `{$nameCol}`, deskripsi, is_active) VALUES (?, ?, ?, ?, 1)");
+            if (!$insStmt) return null;
+            $insStmt->bind_param("iiss", $tenantId, $targetStoreId, $catName, $catDesc);
+        } elseif ($hasDesk) {
+            $insStmt = $conn->prepare("INSERT INTO kategori (tenant_id, store_id, `{$nameCol}`, deskripsi) VALUES (?, ?, ?, ?)");
+            if (!$insStmt) return null;
+            $insStmt->bind_param("iiss", $tenantId, $targetStoreId, $catName, $catDesc);
+        } else {
+            $insStmt = $conn->prepare("INSERT INTO kategori (tenant_id, store_id, `{$nameCol}`) VALUES (?, ?, ?)");
+            if (!$insStmt) return null;
+            $insStmt->bind_param("iis", $tenantId, $targetStoreId, $catName);
+        }
         if ($insStmt->execute()) {
             $newId = (int)$conn->insert_id;
             $insStmt->close();
