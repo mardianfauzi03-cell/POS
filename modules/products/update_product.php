@@ -244,6 +244,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             exit;
         }
 
+        // Hook sinkronisasi harga otomatis antar toko (jika ada aturan aktif)
+        try {
+            $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
+            if (file_exists($psHelper)) {
+                require_once $psHelper;
+                if (function_exists('price_sync_on_source_price_changed')) {
+                    $uIdSync = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
+                    price_sync_on_source_price_changed($conn, $tenantId, $storeId, $id, ['modal', 'jual'], $uIdSync, (string)($_SESSION['username'] ?? ''));
+                }
+            }
+        } catch (Throwable $eSync) {}
+
         $_SESSION['alert'] = [
             'type' => 'success',
             'message' => '✅ Produk berhasil diupdate'

@@ -124,6 +124,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $stmt->bind_param("iiiii", $harga_jual, $produk_id, $satuan_id, $tenantId, $storeId);
         
         if ($stmt->execute()) {
+            try {
+                $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
+                if (file_exists($psHelper)) {
+                    require_once $psHelper;
+                    if (function_exists('price_sync_on_source_price_changed')) {
+                        $uIdSync = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
+                        price_sync_on_source_price_changed($conn, $tenantId, $storeId, $produk_id, ['multisatuan'], $uIdSync, (string)($_SESSION['username'] ?? ''));
+                    }
+                }
+            } catch (Throwable $eSync) {}
             echo json_encode(['success' => true, 'message' => 'Harga satuan berhasil diupdate']);
         } else {
             echo json_encode(['success' => false, 'message' => 'Error: ' . $stmt->error]);
@@ -174,6 +184,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $stmt->bind_param("iiiidd", $tenantId, $storeId, $produk_id, $satuan_id, $harga_jual, $konv_override);
             
             if ($stmt->execute()) {
+                try {
+                    $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
+                    if (file_exists($psHelper)) {
+                        require_once $psHelper;
+                        if (function_exists('price_sync_on_source_price_changed')) {
+                            $uIdSync = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
+                            price_sync_on_source_price_changed($conn, $tenantId, $storeId, $produk_id, ['multisatuan'], $uIdSync, (string)($_SESSION['username'] ?? ''));
+                        }
+                    }
+                } catch (Throwable $eSync) {}
                 $_SESSION['alert'] = ['type' => 'success', 'message' => 'Harga & konversi satuan berhasil ditambahkan/diupdate'];
             } else {
                 $_SESSION['alert'] = ['type' => 'danger', 'message' => 'Error: ' . $stmt->error];

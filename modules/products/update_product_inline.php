@@ -200,6 +200,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($user_id) {
             logProduct($conn, $user_id, 'Edit', $kode, $nama, $id);
         }
+        try {
+            $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
+            if (file_exists($psHelper)) {
+                require_once $psHelper;
+                if (function_exists('price_sync_on_source_price_changed')) {
+                    price_sync_on_source_price_changed($conn, $tenantId, $storeId, $id, ['modal', 'jual'], $user_id ? (int)$user_id : null, (string)($_SESSION['username'] ?? ''));
+                }
+            }
+        } catch (Throwable $eSync) {}
         $_SESSION['alert'] = [
             'type' => 'success',
             'message' => '✓ Produk berhasil diupdate'

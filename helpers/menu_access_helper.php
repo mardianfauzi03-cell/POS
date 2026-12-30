@@ -166,6 +166,10 @@ function getMenuAccessDefinitions() {
             'label' => 'Pengaturan - Atur Hak Akses Pengguna',
             'roles' => ['admin']
         ],
+        'settings_price_sync' => [
+            'label' => 'Pengaturan - Sinkronisasi Harga Antar Toko',
+            'roles' => ['admin']
+        ],
         'expenses' => [
             'label' => 'Pengeluaran',
             'roles' => ['admin']
@@ -422,7 +426,7 @@ function enforceMenuAccess($conn, $menuKey) {
     if ($menuKey === 'settings') {
         $hasAnySettings = canUserAccessMenu($allowedMap, 'settings', $role);
         if (!$hasAnySettings) {
-            foreach (['settings_view', 'settings_store_view', 'settings_store_edit', 'settings_printer_view', 'settings_printer_connect', 'settings_printer_config', 'settings_printer_test', 'settings_printer_disconnect', 'settings_printer_layout', 'settings_backup_view', 'settings_backup_export', 'settings_backup_restore', 'settings_user_management'] as $sk) {
+            foreach (['settings_view', 'settings_store_view', 'settings_store_edit', 'settings_printer_view', 'settings_printer_connect', 'settings_printer_config', 'settings_printer_test', 'settings_printer_disconnect', 'settings_printer_layout', 'settings_backup_view', 'settings_backup_export', 'settings_backup_restore', 'settings_user_management', 'settings_price_sync'] as $sk) {
                 if (!empty($allowedMap[$sk])) {
                     $hasAnySettings = true;
                     break;
@@ -559,7 +563,7 @@ if (!function_exists('canAccessAnyAppSettingsTab')) {
             'settings_printer_view', 'settings_printer_connect', 'settings_printer_config',
             'settings_printer_test', 'settings_printer_disconnect', 'settings_printer_layout',
             'settings_backup_view', 'settings_backup_export', 'settings_backup_restore',
-            'settings_user_management'
+            'settings_user_management', 'settings_price_sync'
         ] as $pk) {
             if (hasSettingsPermission($conn, $pk)) {
                 return true;

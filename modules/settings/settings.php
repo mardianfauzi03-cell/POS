@@ -610,6 +610,13 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                     </button>
                                 </li>
                                 <?php endif; ?>
+                                <?php if (hasSettingsPermission($conn, 'settings_price_sync') || hasSettingsPermission($conn, 'settings_store_edit')): ?>
+                                <li class="nav-item" role="presentation">
+                                    <a class="nav-link" href="price_sync.php">
+                                        <i class="fas fa-sync-alt"></i> Sinkronisasi Harga Antar Toko
+                                    </a>
+                                </li>
+                                <?php endif; ?>
                             </ul>
 
                             <!-- Tab Content -->
