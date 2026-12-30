@@ -227,7 +227,7 @@ try {
         $conn->begin_transaction();
         try {
             $ins = $conn->prepare("INSERT INTO price_sync_rules (tenant_id, rule_name, source_store_id, target_store_ids, product_scope, sync_modal, sync_jual, sync_grosir, sync_multisatuan, sync_promo, is_active, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)");
-            $ins->bind_param('isisssiiiiis', $tenantId, $ruleName, $srcStoreId, $targetsJson, $productScope, $sModal, $sJual, $sGrosir, $sMulti, $sPromo, $userId, $userName);
+            $ins->bind_param('isissiiiiiis', $tenantId, $ruleName, $srcStoreId, $targetsJson, $productScope, $sModal, $sJual, $sGrosir, $sMulti, $sPromo, $userId, $userName);
             $ins->execute();
             $ruleId = (int)$conn->insert_id;
             $ins->close();

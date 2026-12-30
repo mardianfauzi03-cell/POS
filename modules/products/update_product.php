@@ -254,7 +254,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     price_sync_on_source_price_changed($conn, $tenantId, $storeId, $id, ['modal', 'jual'], $uIdSync, (string)($_SESSION['username'] ?? ''));
                 }
             }
-        } catch (Throwable $eSync) {}
+        } catch (Throwable $eSync) {
+            error_log('price_sync_on_source_price_changed (update_product): ' . $eSync->getMessage());
+        }
 
         $_SESSION['alert'] = [
             'type' => 'success',
