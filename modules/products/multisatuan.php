@@ -225,13 +225,13 @@ try {
             <div class="card-header">
                 <h5>Kelola Harga Produk per Satuan</h5>
             </div>
-            <div class="card-body">
+            <div class="card-body" style="overflow: visible;">
                 <form method="post" action="process_produk_satuan.php" id="productUnitForm">
                     <div class="row g-2 mb-3">
                         <div class="col-md-3 position-relative">
                             <label class="form-label">Pilih Produk</label>
                             <input type="text" class="form-control" id="multisatuanProductSearch" placeholder="Ketik nama / kode / barcode produk..." autocomplete="off">
-                            <div id="multisatuanProductSuggestions" class="list-group position-absolute w-100 shadow-sm" style="display: none; z-index: 1050; max-height: 240px; overflow-y: auto; top: 100%; left: 0;"></div>
+                            <div id="multisatuanProductSuggestions" class="list-group position-absolute w-100 shadow" style="display: none; z-index: 1080; max-height: 260px; overflow-y: auto; top: 100%; left: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;"></div>
                             <input type="hidden" name="produk_id" id="produkSelect" required>
                         </div>
                         <div class="col-md-3">
@@ -681,7 +681,7 @@ try {
             'sort' => $msInitialSort
         ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     </script>
-    <script src="../../assets/js/modules/products/multisatuan.js?v=20261217"></script>
+    <script src="../../assets/js/modules/products/multisatuan.js?v=20261230"></script>
     <script src="../../assets/js/modules/products/multisatuan-excel.js?v=20261214b"></script>
 </body>
 </html>

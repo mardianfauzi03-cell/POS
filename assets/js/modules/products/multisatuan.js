@@ -304,22 +304,38 @@ document.addEventListener('DOMContentLoaded', function () {
             msProdSug.innerHTML = '<div class="list-group-item text-muted small py-2"><i class="fas fa-spinner fa-spin me-1"></i> Mencari produk...</div>';
             msProdSug.style.display = 'block';
             fetch('products_api.php?' + params.toString(), { cache: 'no-store' })
-                .then(r => r.json())
+                .then(r => {
+                    if (!r.ok) {
+                        throw new Error('HTTP ' + r.status);
+                    }
+                    return r.json();
+                })
                 .then(data => {
-                    if (!data || !data.success) return;
+                    if (!data || !data.success) {
+                        msProdSug.innerHTML = `<div class="list-group-item text-danger small py-2">${escHtml((data && data.message) || 'Gagal memuat daftar produk.')}</div>`;
+                        msProdSug.style.display = 'block';
+                        return;
+                    }
                     const items = Array.isArray(data.items) ? data.items : [];
                     if (items.length === 0) {
                         msProdSug.innerHTML = '<div class="list-group-item text-muted small py-2">Produk tidak ditemukan</div>';
+                        msProdSug.style.display = 'block';
                         return;
                     }
                     msProdSug.innerHTML = items.map(item => {
                         const label = item.nama + (item.kode ? ' (' + item.kode + ')' : '');
-                        return `<button type="button" class="list-group-item list-group-item-action py-2 px-3 small ms-prod-sug-item" data-id="${escHtml(item.id)}" data-label="${escHtml(label)}">${escHtml(label)}</button>`;
+                        const sub = [item.kode || '-', item.satuan_default || 'pcs', 'Stok: ' + (item.stok ?? 0)].join(' • ');
+                        return `<button type="button" class="list-group-item list-group-item-action py-2 px-3 small ms-prod-sug-item" data-id="${escHtml(item.id)}" data-label="${escHtml(label)}">
+                            <div class="fw-semibold text-dark">${escHtml(item.nama)}</div>
+                            <div class="text-muted" style="font-size:11px;">${escHtml(sub)}</div>
+                        </button>`;
                     }).join('');
+                    msProdSug.style.display = 'block';
                 })
                 .catch(err => {
                     console.warn('Gagal mencari produk:', err);
-                    msProdSug.style.display = 'none';
+                    msProdSug.innerHTML = '<div class="list-group-item text-danger small py-2">Gagal memuat daftar produk. Coba ketik ulang.</div>';
+                    msProdSug.style.display = 'block';
                 });
         };
 

@@ -860,7 +860,17 @@ function get_app_setting($key, $default = '') {
                                 <a href="pengiriman_antar_toko.php?tab=list&amp;direction=incoming" class="btn <?php echo $filter_direction === 'incoming' ? 'btn-primary' : 'btn-outline-primary'; ?>"><i class="fas fa-arrow-down me-1"></i>Pengiriman Masuk (Terima Barang)</a>
                             </div>
 
+                            <!-- Mobile Filter Toggle -->
+                            <?php $hasActiveAdvFilter = ($search_query !== '' || $filter_toko_asal !== '' || $filter_toko_tujuan !== '' || $filter_status !== '' || $filter_date_start !== '' || $filter_date_end !== ''); ?>
+                            <div class="d-md-none mb-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary w-100 d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#filterPengirimanCollapse" aria-expanded="<?php echo $hasActiveAdvFilter ? 'true' : 'false'; ?>">
+                                    <span><i class="fas fa-sliders-h me-1"></i>Filter Periode &amp; Toko <?php echo $hasActiveAdvFilter ? '<span class="badge bg-success ms-1">Aktif</span>' : ''; ?></span>
+                                    <i class="fas fa-chevron-down small"></i>
+                                </button>
+                            </div>
+
                             <!-- Filter & Search Bar -->
+                            <div class="collapse d-md-block <?php echo $hasActiveAdvFilter ? 'show' : ''; ?>" id="filterPengirimanCollapse">
                             <form method="GET" action="pengiriman_antar_toko.php" id="filterPengirimanForm" class="row g-2 mb-3 align-items-end">
                                 <input type="hidden" name="tab" value="list">
                                 <input type="hidden" name="direction" value="<?php echo htmlspecialchars($filter_direction); ?>">
@@ -911,13 +921,14 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                 </div>
                             </form>
+                            </div>
 
                             <!-- Mobile Card List Pengiriman (<768px) -->
                             <div class="mobile-only-view">
                                 <div class="mobile-crud-toolbar" data-mobile-crud-container data-active-filter="all">
-                                    <div class="mobile-crud-search-box">
-                                        <i class="fas fa-search"></i>
-                                        <input type="text" placeholder="Cari No. Pengiriman, Toko Asal / Tujuan..." data-crud-search>
+                                    <div class="mobile-crud-search-wrap">
+                                        <i class="fas fa-search search-icon"></i>
+                                        <input type="text" class="form-control" placeholder="Cari No. Pengiriman, Toko Asal / Tujuan..." data-crud-search>
                                         <button type="button" class="btn-clear-search" data-crud-clear style="display: none;" aria-label="Hapus pencarian">
                                             <i class="fas fa-times"></i>
                                         </button>

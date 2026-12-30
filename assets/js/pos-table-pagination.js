@@ -21,7 +21,8 @@
             '.pos-pg-btn:disabled{opacity:.45;cursor:not-allowed}',
             '.pos-pg-ellipsis{padding:0 6px;color:#64748b;font-weight:600}',
             '.pos-pagination-bar-mobile{display:none}',
-            '@media(max-width:1024px){.pos-pagination-bar-mobile{display:flex!important}.pos-pagination-bar{padding:10px 12px}.pos-pagination-btns{margin-left:0}}',
+            '@media(max-width:767.98px){.pos-pagination-bar-desktop{display:none!important}.pos-pagination-bar-mobile{display:flex!important}.pos-pagination-bar{padding:10px 12px}.pos-pagination-btns{margin-left:0}}',
+            '@media(min-width:768px){.pos-pagination-bar-mobile{display:none!important}}',
             '@media print{.pos-page-hidden{display:table-row!important}.mobile-crud-card.pos-page-hidden{display:block!important}.pos-pagination-bar{display:none!important}}'
         ].join('');
         document.head.appendChild(style);
@@ -75,7 +76,7 @@
         if (!anchor || !anchor.parentNode) return null;
 
         const bar = document.createElement('div');
-        bar.className = 'pos-pagination-bar no-print';
+        bar.className = 'pos-pagination-bar no-print' + (mobileList ? ' pos-pagination-bar-desktop' : '');
         anchor.parentNode.insertBefore(bar, anchor.nextSibling);
 
         let mobileBar = null;
@@ -98,10 +99,10 @@
             if (!targetBar) return;
             if (totalItems === 0) {
                 targetBar.innerHTML = '';
-                targetBar.style.display = 'none';
+                targetBar.classList.add('pos-page-hidden');
                 return;
             }
-            targetBar.style.display = 'flex';
+            targetBar.classList.remove('pos-page-hidden');
 
             const formattedTotal = new Intl.NumberFormat('id-ID').format(totalItems);
             const infoHtml = `<div class="pos-pagination-info">
