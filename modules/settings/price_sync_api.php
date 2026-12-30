@@ -10,6 +10,7 @@ if (!isset($_SESSION['loggedin'])) {
 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/store_helper.php';
 require_once __DIR__ . '/../../helpers/tenant_helper.php';
 require_once __DIR__ . '/../../helpers/csrf_helper.php';
 require_once __DIR__ . '/../../helpers/price_sync_helper.php';
@@ -29,7 +30,7 @@ $action = trim((string)($_POST['action'] ?? $_GET['action'] ?? ''));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-    if (!verifyCsrfToken($token)) {
+    if (!validateCsrfToken($token)) {
         http_response_code(403);
         echo json_encode(['success' => false, 'message' => 'CSRF token tidak valid. Silakan muat ulang halaman.']);
         exit;

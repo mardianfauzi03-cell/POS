@@ -7,6 +7,7 @@ if (!isset($_SESSION['loggedin'])) {
 
 require_once __DIR__ . '/../../config/db.php';
 require_once __DIR__ . '/../../helpers/menu_access_helper.php';
+require_once __DIR__ . '/../../helpers/store_helper.php';
 require_once __DIR__ . '/../../helpers/tenant_helper.php';
 require_once __DIR__ . '/../../helpers/csrf_helper.php';
 require_once __DIR__ . '/../../helpers/price_sync_helper.php';
@@ -21,7 +22,7 @@ $activeStoreId = (int)getCurrentStoreId();
 $tablesReady = price_sync_tables_ready($conn);
 $hasGrosirCol = price_sync_has_column($conn, 'produk', 'harga_grosir');
 $stores = price_sync_get_active_stores($conn, $tenantId);
-$csrfToken = generateCsrfToken();
+$csrfToken = getCsrfToken();
 ?>
 <!DOCTYPE html>
 <html lang="id">
