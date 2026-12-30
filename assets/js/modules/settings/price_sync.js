@@ -16,6 +16,22 @@
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
     const fmtRp = (v) => (v === null || v === undefined || v === '') ? '-' : ('Rp ' + Math.round(Number(v) || 0).toLocaleString('id-ID'));
 
+    function getCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return BOOT.csrfToken || window.CSRF_TOKEN || (meta ? meta.getAttribute('content') : '') || '';
+    }
+
+    function postApi(fd) {
+        const tok = getCsrfToken();
+        if (!fd.has('csrf_token')) fd.append('csrf_token', tok);
+        return fetch(API_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'X-CSRF-Token': tok },
+            body: fd
+        }).then((r) => r.json());
+    }
+
     function popup(msg, tone) {
         if (typeof showAlertDialog === 'function') return showAlertDialog(msg, { tone: tone || 'info' });
         alert(msg);
@@ -139,14 +155,12 @@
 
         const fd = new FormData();
         fd.append('action', 'preview_manual');
-        fd.append('csrf_token', BOOT.csrfToken);
         fd.append('source_store_id', srcStoreId);
         fd.append('target_store_ids', JSON.stringify(targets));
         fd.append('product_ids', JSON.stringify(productIds));
         fd.append('price_types', JSON.stringify(priceTypes));
 
-        fetch(API_URL, { method: 'POST', body: fd })
-            .then((r) => r.json())
+        postApi(fd)
             .then((res) => {
                 if (!res || !res.success) {
                     if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${esc((res && res.message) || 'Gagal pratinjau')}</td></tr>`;
@@ -201,14 +215,12 @@
 
             const fd = new FormData();
             fd.append('action', 'execute_manual');
-            fd.append('csrf_token', BOOT.csrfToken);
             fd.append('source_store_id', srcStoreId);
             fd.append('target_store_ids', JSON.stringify(targets));
             fd.append('product_ids', JSON.stringify(productIds));
             fd.append('price_types', JSON.stringify(priceTypes));
 
-            fetch(API_URL, { method: 'POST', body: fd })
-                .then((r) => r.json())
+            postApi(fd)
                 .then((res) => {
                     if (!res || !res.success) {
                         popup((res && res.message) || 'Gagal menjalankan sinkronisasi.', 'error');
@@ -291,7 +303,6 @@
 
         const fd = new FormData();
         fd.append('action', 'save_rule');
-        fd.append('csrf_token', BOOT.csrfToken);
         fd.append('rule_name', ruleName);
         fd.append('source_store_id', srcStoreId);
         fd.append('target_store_ids', JSON.stringify(targets));
@@ -299,8 +310,7 @@
         fd.append('product_scope', scope);
         fd.append('product_ids', JSON.stringify(productIds));
 
-        fetch(API_URL, { method: 'POST', body: fd })
-            .then((r) => r.json())
+        postApi(fd)
             .then((res) => {
                 if (!res || !res.success) return popup((res && res.message) || 'Gagal menyimpan aturan.', 'error');
                 document.getElementById('autoRuleName').value = '';
@@ -314,11 +324,9 @@
     window.togglePriceSyncRule = function (ruleId, nextState) {
         const fd = new FormData();
         fd.append('action', 'toggle_rule');
-        fd.append('csrf_token', BOOT.csrfToken);
         fd.append('rule_id', String(ruleId));
         fd.append('is_active', String(nextState));
-        fetch(API_URL, { method: 'POST', body: fd })
-            .then((r) => r.json())
+        postApi(fd)
             .then((res) => {
                 if (res && res.success) loadAutoRules();
                 else popup((res && res.message) || 'Gagal mengubah status aturan.', 'error');
@@ -333,10 +341,8 @@
             if (!ok) return;
             const fd = new FormData();
             fd.append('action', 'delete_rule');
-            fd.append('csrf_token', BOOT.csrfToken);
             fd.append('rule_id', String(ruleId));
-            fetch(API_URL, { method: 'POST', body: fd })
-                .then((r) => r.json())
+            postApi(fd)
                 .then((res) => {
                     if (res && res.success) loadAutoRules();
                     else popup((res && res.message) || 'Gagal menghapus aturan.', 'error');
@@ -379,11 +385,9 @@
     window.resolvePriceConflict = function (conflictId, resolution) {
         const fd = new FormData();
         fd.append('action', 'resolve_conflict');
-        fd.append('csrf_token', BOOT.csrfToken);
         fd.append('conflict_id', String(conflictId));
         fd.append('resolution', resolution);
-        fetch(API_URL, { method: 'POST', body: fd })
-            .then((r) => r.json())
+        postApi(fd)
             .then((res) => {
                 if (res && res.success) {
                     popup(res.message, 'success');
@@ -475,6 +479,17 @@
     };
 
     document.addEventListener('DOMContentLoaded', function () {
+        // Sinkronkan CSRF token terbaru dari session server (anti-cache)
+        fetch(API_URL + '?action=init_data', { cache: 'no-store', credentials: 'same-origin' })
+            .then((r) => r.json())
+            .then((d) => {
+                if (d && d.csrf_token) {
+                    BOOT.csrfToken = d.csrf_token;
+                    window.CSRF_TOKEN = d.csrf_token;
+                }
+            })
+            .catch(() => {});
+
         if (!BOOT.tablesReady) return;
 
         const manualOpts = {

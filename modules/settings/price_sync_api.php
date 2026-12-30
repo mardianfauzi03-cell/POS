@@ -1,6 +1,7 @@
 <?php
 session_start();
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 if (!isset($_SESSION['loggedin'])) {
     http_response_code(401);
@@ -49,6 +50,7 @@ try {
         $hasGrosir = price_sync_has_column($conn, 'produk', 'harga_grosir');
         echo json_encode([
             'success' => true,
+            'csrf_token' => getCsrfToken(),
             'tables_ready' => $ready,
             'has_grosir_col' => $hasGrosir,
             'active_store_id' => $activeStoreId,
