@@ -288,6 +288,7 @@ try {
             </div>
         </div>
 
+        <?php if (false): // Hidden per UI preference: Daftar Harga & Konversi Multisatuan Produk ?>
         <!-- Daftar Harga & Konversi Multisatuan Produk (Server-Side Pagination) -->
         <div class="card mt-4" id="multisatuanListCard">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -455,6 +456,7 @@ try {
                 </div>
             </div>
         </div>
+        <?php endif; ?>
     </div>
 
     </div> <!-- End main-content -->
