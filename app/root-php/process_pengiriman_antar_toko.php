@@ -13,6 +13,7 @@ require_once dirname(__DIR__, 2) . '/helpers/creator_identity_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/license_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/csrf_helper.php';
 require_once dirname(__DIR__, 2) . '/helpers/store_helper.php';
+require_once dirname(__DIR__, 2) . '/helpers/transfer_helper.php';
 
 // Check menu access untuk pengiriman_antar_toko
 enforceMenuAccess($conn, 'pengiriman_antar_toko');
@@ -174,7 +175,9 @@ try {
             $chk->close();
             if (!$deliv) throw new Exception('Pengiriman tidak ditemukan.');
             if ($deliv['status'] === 'Dibatalkan') throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' sudah dibatalkan sebelumnya.');
-            if ($deliv['status'] === 'Diterima') throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' sudah diterima oleh toko tujuan.');
+            if (in_array((string)$deliv['status'], ['Diterima', 'Diterima Sebagian'], true)) {
+                throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' sudah diterima oleh toko tujuan dan tidak dapat dibatalkan. Gunakan mekanisme retur/penyesuaian stok untuk koreksi.');
+            }
 
             $dStmt = $conn->prepare("SELECT * FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ? AND tenant_id = ?");
             $dStmt->bind_param('ii', $pengiriman_id, $tenantId);
@@ -226,49 +229,293 @@ try {
             echo json_encode(['success' => false, 'message' => $ce->getMessage()]);
         }
         exit;
-    } 
+    } elseif ($action === 'confirm_send') {
+        header('Content-Type: application/json; charset=utf-8');
+        $raw = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($raw)) $raw = $_POST;
+        $pengiriman_id = intval($raw['id'] ?? ($_GET['id'] ?? 0));
+        if ($pengiriman_id <= 0) {
+            http_response_code(400);
+            exit(json_encode(['success' => false, 'message' => 'ID pengiriman tidak valid.']));
+        }
+        $conn->begin_transaction();
+        try {
+            $tenantId = (int)requireValidTenantContext(true);
+            $storeId = (int)getCurrentStoreId();
+            $chk = prepare_or_throw($conn, "SELECT * FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND (store_id = ? OR source_store_id = ?) FOR UPDATE", 'Lock pengiriman');
+            $chk->bind_param('iiii', $pengiriman_id, $tenantId, $storeId, $storeId);
+            $chk->execute();
+            $deliv = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if (!$deliv) throw new Exception('Pengiriman tidak ditemukan pada toko aktif.');
+            if ($deliv['status'] !== 'Draft') throw new Exception('Hanya pengiriman berstatus Draft yang dapat dikonfirmasi kirim (status saat ini: ' . $deliv['status'] . ').');
+
+            $dStmt = prepare_or_throw($conn, "SELECT * FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ? AND tenant_id = ? ORDER BY id ASC", 'Ambil detail draft');
+            $dStmt->bind_param('ii', $pengiriman_id, $tenantId);
+            $dStmt->execute();
+            $dRows = $dStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $dStmt->close();
+            if (empty($dRows)) throw new Exception('Pengiriman tidak memiliki item barang.');
+
+            $needed = [];
+            foreach ($dRows as $dr) {
+                $pid = (int)$dr['produk_id'];
+                $qKonv = (float)($dr['jumlah_konversi'] ?? 0);
+                if ($qKonv <= 0) {
+                    $qKonv = (float)($dr['jumlah'] ?? 0) * max(0.001, (float)($dr['konversi_satuan'] ?? 1));
+                }
+                $needed[$pid] = ($needed[$pid] ?? 0.0) + $qKonv;
+            }
+            ksort($needed);
+
+            $locked = [];
+            foreach ($needed as $pid => $needQty) {
+                $pLk = prepare_or_throw($conn, "SELECT id, nama, stok, COALESCE(satuan_default,'pcs') AS sat FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE", 'Lock produk konfirmasi');
+                $pLk->bind_param('iii', $pid, $tenantId, $storeId);
+                $pLk->execute();
+                $pRow = $pLk->get_result()->fetch_assoc();
+                $pLk->close();
+                if (!$pRow) throw new Exception("Produk ID {$pid} tidak ditemukan di toko pengirim.");
+                if ((float)$pRow['stok'] + 0.0001 < $needQty) {
+                    throw new Exception("Stok \"{$pRow['nama']}\" tidak mencukupi (tersedia: {$pRow['stok']}, dibutuhkan: {$needQty}).");
+                }
+                $locked[$pid] = $pRow;
+            }
+
+            $hasLogTbl = table_exists($conn, 'log_pengurangan_stok');
+            $actorName = resolveCreatorDisplayName($_SESSION['username'] ?? '');
+            foreach ($dRows as $dr) {
+                $pid = (int)$dr['produk_id'];
+                $qKonv = (float)($dr['jumlah_konversi'] ?? 0);
+                if ($qKonv <= 0) {
+                    $qKonv = (float)($dr['jumlah'] ?? 0) * max(0.001, (float)($dr['konversi_satuan'] ?? 1));
+                }
+                $upS = prepare_or_throw($conn, "UPDATE produk SET stok = stok - ? WHERE id = ? AND tenant_id = ? AND store_id = ?", 'Kurangi stok pengirim');
+                $upS->bind_param('diii', $qKonv, $pid, $tenantId, $storeId);
+                $upS->execute();
+                $upS->close();
+                $locked[$pid]['stok'] = (float)$locked[$pid]['stok'] - $qKonv;
+                $mutOk = logStockMutation($conn, $pid, 'penyesuaian_stok', $deliv['nomor_pengiriman'], 0, $qKonv, (float)$locked[$pid]['stok'], (string)($dr['satuan'] ?? 'pcs'), "Pengiriman antar toko #{$deliv['nomor_pengiriman']} ({$deliv['toko_asal']} -> {$deliv['toko_tujuan']})", $user_id, $actorName);
+                if (!$mutOk) throw new Exception('Gagal mencatat mutasi stok pengiriman.');
+                if ($hasLogTbl) {
+                    $ketLog = "Pengiriman #{$deliv['nomor_pengiriman']} ke {$deliv['toko_tujuan']}";
+                    $insL = prepare_or_throw($conn, "INSERT INTO log_pengurangan_stok (tenant_id, store_id, produk_id, jumlah_dikurangi, alasan, referensi_id, referensi_tipe, keterangan) VALUES (?, ?, ?, ?, 'Pengiriman_Antar_Toko', ?, 'pengiriman_antar_toko', ?)", 'Log pengurangan');
+                    $insL->bind_param('iiidis', $tenantId, $storeId, $pid, $qKonv, $pengiriman_id, $ketLog);
+                    $insL->execute();
+                    $insL->close();
+                }
+            }
+
+            $hasConfCols = transfer_has_column($conn, 'pengiriman_antar_toko', 'confirmed_at');
+            if ($hasConfCols) {
+                $upH = prepare_or_throw($conn, "UPDATE pengiriman_antar_toko SET status = 'Dikirim', confirmed_by = ?, confirmed_by_name = ?, confirmed_at = NOW(), diupdate_pada = NOW() WHERE id = ? AND tenant_id = ? AND status = 'Draft'", 'Update status dikirim');
+                $upH->bind_param('isii', $user_id, $actorName, $pengiriman_id, $tenantId);
+            } else {
+                $upH = prepare_or_throw($conn, "UPDATE pengiriman_antar_toko SET status = 'Dikirim', diupdate_pada = NOW() WHERE id = ? AND tenant_id = ? AND status = 'Draft'", 'Update status dikirim');
+                $upH->bind_param('ii', $pengiriman_id, $tenantId);
+            }
+            $upH->execute();
+            if ($upH->affected_rows === 0) throw new Exception('Gagal memperbarui status pengiriman (kemungkinan sudah diproses).');
+            $upH->close();
+
+            logActivity($conn, $user_id, "Konfirmasi kirim pengiriman #{$deliv['nomor_pengiriman']} ({$deliv['toko_asal']} -> {$deliv['toko_tujuan']})", 'pengiriman_antar_toko', $pengiriman_id);
+            $conn->commit();
+            exit(json_encode(['success' => true, 'message' => "Pengiriman #{$deliv['nomor_pengiriman']} berhasil dikonfirmasi & stok pengirim telah dikurangi."]));
+        } catch (Throwable $e) {
+            if ($conn->in_transaction) $conn->rollback();
+            http_response_code(400);
+            exit(json_encode(['success' => false, 'message' => $e->getMessage()]));
+        }
+    } elseif ($action === 'get_receive_detail') {
+        header('Content-Type: application/json; charset=utf-8');
+        $pengiriman_id = intval($_GET['id'] ?? 0);
+        $tenantId = (int)requireValidTenantContext(true);
+        $storeId = (int)getCurrentStoreId();
+        $hStmt = prepare_or_throw($conn, "SELECT id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, status, keterangan, source_store_id, target_store_id FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND target_store_id = ? LIMIT 1", 'Ambil pengiriman masuk');
+        $hStmt->bind_param('iii', $pengiriman_id, $tenantId, $storeId);
+        $hStmt->execute();
+        $header = $hStmt->get_result()->fetch_assoc();
+        $hStmt->close();
+        if (!$header) {
+            http_response_code(404);
+            exit(json_encode(['success' => false, 'message' => 'Data pengiriman masuk tidak ditemukan untuk toko aktif ini.']));
+        }
+        $dStmt = prepare_or_throw($conn, "SELECT pd.id, pd.produk_id, COALESCE(pd.nama_produk, p.nama, '-') AS nama_produk, pd.jumlah, pd.satuan, COALESCE(pd.konversi_satuan, 1) AS konversi_satuan, COALESCE(pd.jumlah_konversi, pd.jumlah) AS jumlah_konversi, pd.harga_per_unit, pd.subtotal FROM pengiriman_antar_toko_detail pd LEFT JOIN produk p ON pd.produk_id = p.id WHERE pd.pengiriman_id = ? ORDER BY pd.id ASC", 'Ambil detail terima');
+        $dStmt->bind_param('i', $pengiriman_id);
+        $dStmt->execute();
+        $items = $dStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $dStmt->close();
+        exit(json_encode(['success' => true, 'pengiriman' => $header, 'items' => $items]));
+    } elseif ($action === 'receive') {
+        header('Content-Type: application/json; charset=utf-8');
+        $raw = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($raw)) $raw = $_POST;
+        $pengiriman_id = intval($raw['id'] ?? 0);
+        $receiveNotes = trim((string)($raw['receive_notes'] ?? ''));
+        $receivedItems = is_array($raw['items'] ?? null) ? $raw['items'] : [];
+        if ($pengiriman_id <= 0 || empty($receivedItems)) {
+            http_response_code(400);
+            exit(json_encode(['success' => false, 'message' => 'Data penerimaan barang tidak lengkap.']));
+        }
+
+        $conn->begin_transaction();
+        try {
+            $tenantId = (int)requireValidTenantContext(true);
+            $storeId = (int)getCurrentStoreId();
+
+            $chk = prepare_or_throw($conn, "SELECT * FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND target_store_id = ? FOR UPDATE", 'Lock pengiriman masuk');
+            $chk->bind_param('iii', $pengiriman_id, $tenantId, $storeId);
+            $chk->execute();
+            $deliv = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if (!$deliv) throw new Exception('Pengiriman tidak ditemukan atau toko Anda bukan toko tujuan pengiriman ini.');
+            if ($deliv['status'] !== 'Dikirim') {
+                throw new Exception('Pengiriman #' . $deliv['nomor_pengiriman'] . ' tidak dapat diterima (status saat ini: ' . $deliv['status'] . ').');
+            }
+
+            $srcStoreId = (int)($deliv['source_store_id'] ?: $deliv['store_id']);
+            $dStmt = prepare_or_throw($conn, "SELECT * FROM pengiriman_antar_toko_detail WHERE pengiriman_id = ? AND tenant_id = ? ORDER BY id ASC FOR UPDATE", 'Lock detail penerimaan');
+            $dStmt->bind_param('ii', $pengiriman_id, $tenantId);
+            $dStmt->execute();
+            $dRows = $dStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $dStmt->close();
+            if (empty($dRows)) throw new Exception('Detail item pengiriman kosong.');
+
+            $qtyByDetailId = [];
+            foreach ($receivedItems as $ri) {
+                $did = intval($ri['detail_id'] ?? 0);
+                $rQty = isset($ri['jumlah_diterima']) && is_numeric($ri['jumlah_diterima']) ? round((float)$ri['jumlah_diterima'], 3) : -1;
+                if ($did > 0) $qtyByDetailId[$did] = $rQty;
+            }
+
+            $hasRecvDetCols = transfer_has_column($conn, 'pengiriman_antar_toko_detail', 'jumlah_diterima')
+                && transfer_has_column($conn, 'pengiriman_antar_toko_detail', 'target_produk_id');
+            $actorName = resolveCreatorDisplayName($_SESSION['username'] ?? '');
+            $hasPartial = false;
+            $createdProductsCount = 0;
+
+            foreach ($dRows as $dr) {
+                $did = (int)$dr['id'];
+                $sentQty = round((float)$dr['jumlah'], 3);
+                $konv = (float)($dr['konversi_satuan'] ?? 1);
+                if ($konv <= 0) $konv = 1.0;
+
+                if (!array_key_exists($did, $qtyByDetailId)) {
+                    throw new Exception("Jumlah diterima untuk item \"{$dr['nama_produk']}\" wajib diisi.");
+                }
+                $recvQty = $qtyByDetailId[$did];
+                if ($recvQty < 0 || $recvQty > $sentQty + 0.0001) {
+                    throw new Exception("Jumlah diterima untuk \"{$dr['nama_produk']}\" harus antara 0 dan {$sentQty}.");
+                }
+                $selisihQty = round($sentQty - $recvQty, 3);
+                if ($selisihQty > 0.0005) {
+                    $hasPartial = true;
+                }
+                $recvKonv = round($recvQty * $konv, 3);
+
+                $targetPid = null;
+                if ($recvKonv > 0) {
+                    $resolved = transfer_resolve_or_create_target_product($conn, $tenantId, $srcStoreId, $storeId, $dr);
+                    $targetPid = (int)$resolved['produk_id'];
+                    if (!empty($resolved['created'])) $createdProductsCount++;
+
+                    $pLk = prepare_or_throw($conn, "SELECT stok FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE", 'Lock produk penerima');
+                    $pLk->bind_param('iii', $targetPid, $tenantId, $storeId);
+                    $pLk->execute();
+                    $pCur = $pLk->get_result()->fetch_assoc();
+                    $pLk->close();
+                    if (!$pCur) throw new Exception("Gagal mengunci produk penerima ID #{$targetPid}.");
+
+                    $newStok = round((float)$pCur['stok'] + $recvKonv, 3);
+                    $upP = prepare_or_throw($conn, "UPDATE produk SET stok = ? WHERE id = ? AND tenant_id = ? AND store_id = ?", 'Tambah stok penerima');
+                    $upP->bind_param('diii', $newStok, $targetPid, $tenantId, $storeId);
+                    $upP->execute();
+                    $upP->close();
+
+                    $mutNote = "Penerimaan Transfer #{$deliv['nomor_pengiriman']} dari {$deliv['toko_asal']}" . ($selisihQty > 0.0005 ? " (Selisih: {$selisihQty} {$dr['satuan']})" : "");
+                    $mutOk = logStockMutation($conn, $targetPid, 'penyesuaian_stok', $deliv['nomor_pengiriman'], $recvKonv, 0, $newStok, (string)($dr['satuan'] ?? 'pcs'), $mutNote, $user_id, $actorName);
+                    if (!$mutOk) throw new Exception("Gagal mencatat mutasi stok penerimaan untuk {$dr['nama_produk']}.");
+                }
+
+                if ($hasRecvDetCols) {
+                    $upD = prepare_or_throw($conn, "UPDATE pengiriman_antar_toko_detail SET target_produk_id = ?, jumlah_diterima = ?, jumlah_diterima_konversi = ?, selisih_qty = ? WHERE id = ? AND pengiriman_id = ?", 'Update detail penerimaan');
+                    $upD->bind_param('idddii', $targetPid, $recvQty, $recvKonv, $selisihQty, $did, $pengiriman_id);
+                    $upD->execute();
+                    $upD->close();
+                }
+            }
+
+            $finalStatus = $hasPartial ? 'Diterima Sebagian' : 'Diterima';
+            $hasRecvHdrCols = transfer_has_column($conn, 'pengiriman_antar_toko', 'received_at');
+            if ($hasRecvHdrCols) {
+                $upH = prepare_or_throw($conn, "UPDATE pengiriman_antar_toko SET status = ?, received_by = ?, received_by_name = ?, received_at = NOW(), receive_notes = ?, diupdate_pada = NOW() WHERE id = ? AND tenant_id = ? AND target_store_id = ? AND status = 'Dikirim'", 'Update status penerimaan');
+                $upH->bind_param('sissiii', $finalStatus, $user_id, $actorName, $receiveNotes, $pengiriman_id, $tenantId, $storeId);
+            } else {
+                $upH = prepare_or_throw($conn, "UPDATE pengiriman_antar_toko SET status = ?, diupdate_pada = NOW() WHERE id = ? AND tenant_id = ? AND target_store_id = ? AND status = 'Dikirim'", 'Update status penerimaan');
+                $upH->bind_param('siii', $finalStatus, $pengiriman_id, $tenantId, $storeId);
+            }
+            $upH->execute();
+            if ($upH->affected_rows === 0) throw new Exception('Pengiriman sudah diproses oleh request lain.');
+            $upH->close();
+
+            $extraMsg = $createdProductsCount > 0 ? " ({$createdProductsCount} produk baru otomatis dibuat di toko Anda)" : "";
+            logActivity($conn, $user_id, "TERIMA PENGIRIMAN #{$deliv['nomor_pengiriman']} ({$finalStatus}) dari {$deliv['toko_asal']}{$extraMsg}", 'pengiriman_antar_toko', $pengiriman_id);
+            $conn->commit();
+            exit(json_encode([
+                'success' => true,
+                'status' => $finalStatus,
+                'created_products' => $createdProductsCount,
+                'message' => "Pengiriman #{$deliv['nomor_pengiriman']} berhasil dikonfirmasi ({$finalStatus}).{$extraMsg}"
+            ]));
+        } catch (Throwable $e) {
+            if ($conn->in_transaction) $conn->rollback();
+            http_response_code(400);
+            exit(json_encode(['success' => false, 'message' => $e->getMessage()]));
+        }
+    }
     else if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        // Buat pengiriman baru
-        $toko_asal = trim((string)($_POST['toko_asal'] ?? ''));
-        $toko_tujuan = trim((string)($_POST['toko_tujuan'] ?? ''));
+        // Buat pengiriman baru (Draft atau langsung Dikirim)
+        $tenantIdPre = (int)requireValidTenantContext(false);
+        $storeIdPre = (int)getCurrentStoreId();
+        $targetStoreId = intval($_POST['target_store_id'] ?? 0);
+        $saveMode = strtolower(trim((string)($_POST['save_mode'] ?? 'send')));
+        if (!in_array($saveMode, ['draft', 'send'], true)) {
+            $saveMode = 'send';
+        }
         $tanggal_pengiriman = $_POST['tanggal_pengiriman'] ?? date('Y-m-d');
         $keterangan = $_POST['keterangan'] ?? '';
         $items_raw = $_POST['items_json'] ?? '[]';
         $user_id = get_current_user_id($conn);
-        
-        if (!$toko_asal || !$toko_tujuan) {
-            throw new Exception("Toko asal dan toko tujuan wajib diisi");
+
+        if ($targetStoreId <= 0) {
+            throw new Exception("Toko tujuan wajib dipilih.");
         }
-        
-        if (strcasecmp($toko_asal, $toko_tujuan) === 0) {
-            throw new Exception("Toko asal dan toko tujuan harus berbeda");
+        if ($targetStoreId === $storeIdPre) {
+            throw new Exception("Toko tujuan tidak boleh sama dengan toko asal.");
         }
 
-        // Validasi toko asal & tujuan terhadap tenant/store aktif
-        $tenantIdPre = requireValidTenantContext(false);
-        $storeIdPre = getCurrentStoreId();
+        // Validasi toko asal & toko tujuan langsung dari tabel stores milik tenant aktif
         $tenantStores = function_exists('getTenantStores') ? getTenantStores($conn, $tenantIdPre) : [];
-        if (!empty($tenantStores)) {
-            $activeStoreName = '';
-            $validStoreNames = [];
-            foreach ($tenantStores as $ts) {
-                if ((int)($ts['is_active'] ?? 1) === 1 && (int)($ts['is_archived'] ?? 0) === 0) {
-                    $sName = trim((string)($ts['store_name'] ?? ''));
-                    if ($sName !== '') $validStoreNames[] = mb_strtolower($sName);
-                    if ((int)$ts['id'] === (int)$storeIdPre) {
-                        $activeStoreName = $sName;
-                    }
-                }
+        $sourceStoreRow = null;
+        $targetStoreRow = null;
+        foreach ($tenantStores as $ts) {
+            if ((int)($ts['is_active'] ?? 1) !== 1 || (int)($ts['is_archived'] ?? 0) === 1) {
+                continue;
             }
-            if ($activeStoreName !== '' && mb_strtolower($toko_asal) !== mb_strtolower($activeStoreName)) {
-                throw new Exception("Toko asal harus sesuai dengan toko aktif Anda ({$activeStoreName}).");
-            }
-            if (function_exists('isOnlineEdition') && isOnlineEdition() && count($validStoreNames) > 1) {
-                if (!in_array(mb_strtolower($toko_tujuan), $validStoreNames, true)) {
-                    throw new Exception("Toko tujuan tidak ditemukan atau tidak aktif pada tenant Anda.");
-                }
+            if ((int)$ts['id'] === $storeIdPre) {
+                $sourceStoreRow = $ts;
+            } elseif ((int)$ts['id'] === $targetStoreId) {
+                $targetStoreRow = $ts;
             }
         }
+        if (!$sourceStoreRow) {
+            throw new Exception("Toko pengirim tidak valid atau nonaktif.");
+        }
+        if (!$targetStoreRow) {
+            throw new Exception("Toko tujuan tidak ditemukan, nonaktif, diarsipkan, atau bukan milik tenant Anda.");
+        }
+        $toko_asal = trim((string)$sourceStoreRow['store_name']);
+        $toko_tujuan = trim((string)$targetStoreRow['store_name']);
         
         if (is_array($items_raw)) {
             $items = $items_raw;
@@ -353,10 +600,10 @@ try {
             $tenantId = requireValidTenantContext(true);
             $storeId = getCurrentStoreId();
 
-            // Validasi stok secara atomik dengan row locking (FOR UPDATE)
+        // Validasi stok secara atomik dengan row locking (FOR UPDATE)
         $lockedProducts = [];
         foreach ($neededByProduct as $pid => $totalNeed) {
-            $stok_stmt = prepare_or_throw($conn, "SELECT id, nama, stok, harga_beli, harga_jual, COALESCE(satuan_default, 'pcs') AS satuan_default FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE", 'Lock stok produk');
+            $stok_stmt = prepare_or_throw($conn, "SELECT id, nama, kode, kode_bar, stok, harga_beli, harga_jual, COALESCE(satuan_default, 'pcs') AS satuan_default FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? FOR UPDATE", 'Lock stok produk');
             $stok_stmt->bind_param("iii", $pid, $tenantId, $storeId);
             $stok_stmt->execute();
             $produk_row = $stok_stmt->get_result()->fetch_assoc();
@@ -364,7 +611,7 @@ try {
             if (!$produk_row) {
                 throw new Exception("Produk dengan ID {$pid} tidak ditemukan.");
             }
-            if ((float)$produk_row['stok'] + 0.0001 < $totalNeed) {
+            if ($saveMode === 'send' && (float)$produk_row['stok'] + 0.0001 < $totalNeed) {
                 throw new Exception("Stok produk \"{$produk_row['nama']}\" tidak cukup untuk pengiriman (tersedia: {$produk_row['stok']}, dibutuhkan: {$totalNeed}).");
             }
             $lockedProducts[$pid] = $produk_row;
@@ -384,20 +631,31 @@ try {
             $next_seq = ((int)$m[1]) + 1;
         }
         $nomor_pengiriman = $pgr_prefix . str_pad($next_seq, 4, '0', STR_PAD_LEFT);
-        
-        // Insert pengiriman
+        $initialStatus = ($saveMode === 'draft') ? 'Draft' : 'Dikirim';
+        $actorName = resolveCreatorDisplayName($_SESSION['username'] ?? '');
+        $hasConfColsCreate = transfer_has_column($conn, 'pengiriman_antar_toko', 'confirmed_at');
+
+        // Insert pengiriman dengan source_store_id & target_store_id
         if ($has_price_shipping_cols) {
-            $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
-                                 (tenant_id, store_id, source_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, status) 
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
-            $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
-            $stmt->bind_param("iiissssdsdsi", $tenantId, $storeId, $storeId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id);
+            if ($hasConfColsCreate && $initialStatus === 'Dikirim') {
+                $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
+                                     (tenant_id, store_id, source_store_id, target_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, confirmed_by, confirmed_by_name, confirmed_at, status) 
+                                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 'Dikirim')";
+                $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
+                $stmt->bind_param("iiiissssdsdsiiss", $tenantId, $storeId, $storeId, $targetStoreId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id, $user_id, $actorName);
+            } else {
+                $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
+                                     (tenant_id, store_id, source_store_id, target_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, status) 
+                                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
+                $stmt->bind_param("iiiissssdsdsis", $tenantId, $storeId, $storeId, $targetStoreId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id, $initialStatus);
+            }
         } else {
             $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
-                                 (tenant_id, store_id, source_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan, dibuat_oleh, status) 
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dikirim')";
+                                 (tenant_id, store_id, source_store_id, target_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, keterangan, dibuat_oleh, status) 
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
-            $stmt->bind_param("iiissssdsi", $tenantId, $storeId, $storeId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $keterangan, $user_id);
+            $stmt->bind_param("iiiissssdsis", $tenantId, $storeId, $storeId, $targetStoreId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $keterangan, $user_id, $initialStatus);
         }
         if (!$stmt->execute()) {
             throw new Exception("Error menyimpan pengiriman: " . $stmt->error);
@@ -483,50 +741,63 @@ try {
             }
             $subtotal = round($jumlah * $harga_per_unit, 2);
             
-            // Insert detail pengiriman
-            $stmt = prepare_or_throw($conn, $insert_detail, 'Simpan detail pengiriman');
-            if ($supports_extended_detail) {
-                $stmt->bind_param("iiiisddsiddd", $tenantId, $storeId, $pengiriman_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_per_unit, $subtotal);
+            // Insert detail pengiriman (+ snapshot kode/barcode)
+            $hasSnapCols = transfer_has_column($conn, 'pengiriman_antar_toko_detail', 'kode_produk_snapshot');
+            $snapKode = (string)($lockedProducts[$produk_id]['kode'] ?? '');
+            $snapBar = (string)($lockedProducts[$produk_id]['kode_bar'] ?? '');
+            if ($supports_extended_detail && $hasSnapCols) {
+                $insert_detail_snap = "INSERT INTO pengiriman_antar_toko_detail
+                         (tenant_id, store_id, pengiriman_id, produk_id, nama_produk, kode_produk_snapshot, barcode_snapshot, jumlah, jumlah_konversi, satuan, satuan_id, konversi_satuan, harga_per_unit, subtotal)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                $stmt = prepare_or_throw($conn, $insert_detail_snap, 'Simpan detail pengiriman');
+                $stmt->bind_param("iiiisssddsiddd", $tenantId, $storeId, $pengiriman_id, $produk_id, $nama_produk, $snapKode, $snapBar, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_per_unit, $subtotal);
             } else {
-                $stmt->bind_param("iiiisdsdd", $tenantId, $storeId, $pengiriman_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_per_unit, $subtotal);
+                $stmt = prepare_or_throw($conn, $insert_detail, 'Simpan detail pengiriman');
+                if ($supports_extended_detail) {
+                    $stmt->bind_param("iiiisddsiddd", $tenantId, $storeId, $pengiriman_id, $produk_id, $nama_produk, $jumlah, $jumlah_konversi, $satuan, $satuan_id, $konversi_satuan, $harga_per_unit, $subtotal);
+                } else {
+                    $stmt->bind_param("iiiisdsdd", $tenantId, $storeId, $pengiriman_id, $produk_id, $nama_produk, $jumlah, $satuan, $harga_per_unit, $subtotal);
+                }
             }
             if (!$stmt->execute()) {
                 throw new Exception("Error menyimpan detail pengiriman: " . $stmt->error);
             }
-            
-            // Kurangi stok
-            $stmt = prepare_or_throw($conn, $update_stok, 'Update stok produk');
-            $stmt->bind_param("di", $jumlah_konversi, $produk_id);
-            if (!$stmt->execute()) {
-                throw new Exception("Error mengupdate stok: " . $stmt->error);
-            }
-            $lockedProducts[$produk_id]['stok'] = (float)$lockedProducts[$produk_id]['stok'] - $jumlah_konversi;
-            $stok_sesudah = (float)$lockedProducts[$produk_id]['stok'];
 
-            // Log mutasi stok resmi
-            $mutOk = logStockMutation(
-                $conn,
-                $produk_id,
-                'penyesuaian_stok',
-                $nomor_pengiriman,
-                0,
-                $jumlah_konversi,
-                $stok_sesudah,
-                $satuan,
-                "Pengiriman antar toko #{$nomor_pengiriman} ({$toko_asal} -> {$toko_tujuan})",
-                $user_id,
-                resolveCreatorDisplayName($_SESSION['username'] ?? '')
-            );
-            if (!$mutOk) {
-                throw new Exception("Gagal mencatat riwayat mutasi stok pengiriman.");
-            }
-            
-            // Log pengurangan stok
-            if ($has_stock_log_table) {
-                $keterangan_log = "Pengiriman #" . $nomor_pengiriman . " ke " . $toko_tujuan;
-                $stmt = prepare_or_throw($conn, $insert_log, 'Log pengurangan stok');
-                $stmt->bind_param("iiidis", $tenantId, $storeId, $produk_id, $jumlah_konversi, $pengiriman_id, $keterangan_log);
-                $stmt->execute();
+            if ($initialStatus === 'Dikirim') {
+                // Kurangi stok
+                $stmt = prepare_or_throw($conn, $update_stok, 'Update stok produk');
+                $stmt->bind_param("di", $jumlah_konversi, $produk_id);
+                if (!$stmt->execute()) {
+                    throw new Exception("Error mengupdate stok: " . $stmt->error);
+                }
+                $lockedProducts[$produk_id]['stok'] = (float)$lockedProducts[$produk_id]['stok'] - $jumlah_konversi;
+                $stok_sesudah = (float)$lockedProducts[$produk_id]['stok'];
+
+                // Log mutasi stok resmi
+                $mutOk = logStockMutation(
+                    $conn,
+                    $produk_id,
+                    'penyesuaian_stok',
+                    $nomor_pengiriman,
+                    0,
+                    $jumlah_konversi,
+                    $stok_sesudah,
+                    $satuan,
+                    "Pengiriman antar toko #{$nomor_pengiriman} ({$toko_asal} -> {$toko_tujuan})",
+                    $user_id,
+                    resolveCreatorDisplayName($_SESSION['username'] ?? '')
+                );
+                if (!$mutOk) {
+                    throw new Exception("Gagal mencatat riwayat mutasi stok pengiriman.");
+                }
+                
+                // Log pengurangan stok
+                if ($has_stock_log_table) {
+                    $keterangan_log = "Pengiriman #" . $nomor_pengiriman . " ke " . $toko_tujuan;
+                    $stmt = prepare_or_throw($conn, $insert_log, 'Log pengurangan stok');
+                    $stmt->bind_param("iiidis", $tenantId, $storeId, $produk_id, $jumlah_konversi, $pengiriman_id, $keterangan_log);
+                    $stmt->execute();
+                }
             }
         }
         
@@ -538,7 +809,9 @@ try {
         
         $_SESSION['alert'] = [
             'type' => 'success',
-            'message' => 'Pengiriman berhasil dibuat dengan nomor: ' . $nomor_pengiriman . ' dan stok telah dikurangi'
+            'message' => $initialStatus === 'Draft'
+                ? 'Draft pengiriman berhasil disimpan dengan nomor: ' . $nomor_pengiriman . ' (stok belum dikurangi)'
+                : 'Pengiriman berhasil dibuat dengan nomor: ' . $nomor_pengiriman . ' dan stok telah dikurangi'
         ];
         
         // If AJAX request, return JSON with pengiriman data

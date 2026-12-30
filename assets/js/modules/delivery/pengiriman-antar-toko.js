@@ -139,7 +139,8 @@ function saveDeliveryDraftStorage() {
         const payload = {
             cart: deliveryCart,
             toko_asal: ($('#toko_asal').val() || ''),
-            toko_tujuan: ($('#toko_tujuan').val() || ''),
+            target_store_id: ($('#target_store_id').val() || ''),
+            toko_tujuan: ($('#target_store_id option:selected').text() || $('#toko_tujuan').val() || ''),
             tanggal_pengiriman: ($('#tanggal_pengiriman').val() || ''),
             metode_harga: metode,
             ongkos_kirim: ongkos,
@@ -172,8 +173,8 @@ function loadDeliveryDraftStorage() {
                 if (okEl && window.POSRupiah) window.POSRupiah.setValue(okEl, okVal);
                 else $('#ongkos_kirim').val(okVal);
             }
-            if (typeof parsed.toko_asal === 'string' && parsed.toko_asal !== '') $('#toko_asal').val(parsed.toko_asal);
-            if (typeof parsed.toko_tujuan === 'string' && parsed.toko_tujuan !== '') $('#toko_tujuan').val(parsed.toko_tujuan);
+            if (parsed.target_store_id) $('#target_store_id').val(String(parsed.target_store_id));
+            else if (typeof parsed.toko_tujuan === 'string' && parsed.toko_tujuan !== '') $('#toko_tujuan').val(parsed.toko_tujuan);
             if (typeof parsed.tanggal_pengiriman === 'string' && parsed.tanggal_pengiriman !== '') $('#tanggal_pengiriman').val(parsed.tanggal_pengiriman);
             if (typeof parsed.keterangan === 'string' && parsed.keterangan !== '') $('#keterangan').val(parsed.keterangan);
             if (Array.isArray(parsed.cart) && parsed.cart.length > 0) {
@@ -445,7 +446,7 @@ $(document).ready(function () {
     loadDeliveryDraftStorage();
 
     // Simpan perubahan header ke draft jika keranjang berisi
-    $('#toko_asal, #toko_tujuan, #tanggal_pengiriman, #keterangan').on('input change', function () {
+    $('#target_store_id, #tanggal_pengiriman, #keterangan').on('input change', function () {
         if (Array.isArray(deliveryCart) && deliveryCart.length > 0) {
             saveDeliveryDraftStorage();
         }
@@ -671,27 +672,32 @@ function setupTokoAutocomplete() {
         };
     }
 
-    $('#toko_asal').autocomplete({
-        source: buildSource('#toko_tujuan'),
-        minLength: 0,
-        select: function (event, ui) {
-            $('#toko_asal').val(ui.item.value).trigger('change');
-            rememberTokoName(ui.item.value);
-            return false;
-        }
-    });
+    if ($('#toko_asal').length && !$('#toko_asal').prop('readonly') && $.fn.autocomplete) {
+        $('#toko_asal').autocomplete({
+            source: buildSource('#toko_tujuan'),
+            minLength: 0,
+            select: function (event, ui) {
+                $('#toko_asal').val(ui.item.value).trigger('change');
+                rememberTokoName(ui.item.value);
+                return false;
+            }
+        });
+    }
 
-    $('#toko_tujuan').autocomplete({
-        source: buildSource('#toko_asal'),
-        minLength: 0,
-        select: function (event, ui) {
-            $('#toko_tujuan').val(ui.item.value).trigger('change');
-            rememberTokoName(ui.item.value);
-            return false;
-        }
-    });
+    if ($('#toko_tujuan').length && $('#toko_tujuan').is('input') && $.fn.autocomplete) {
+        $('#toko_tujuan').autocomplete({
+            source: buildSource('#toko_asal'),
+            minLength: 0,
+            select: function (event, ui) {
+                $('#toko_tujuan').val(ui.item.value).trigger('change');
+                rememberTokoName(ui.item.value);
+                return false;
+            }
+        });
+    }
 
     $('#toko_asal, #toko_tujuan')
+        .filter('input:not([readonly])')
         .on('focus', function () {
             if ($(this).data('ui-autocomplete')) {
                 $(this).autocomplete('search', $(this).val());
@@ -1353,9 +1359,14 @@ $(function () {
         }
 
         const tokoAsal = ($('#toko_asal').val() || '').trim();
-        const tokoTujuan = ($('#toko_tujuan').val() || '').trim();
-        if (!tokoAsal || !tokoTujuan) {
-            alert('❌ Toko asal dan toko tujuan wajib diisi!');
+        const targetStoreEl = document.getElementById('target_store_id');
+        const targetStoreId = targetStoreEl ? String(targetStoreEl.value || '').trim() : '';
+        const tokoTujuan = targetStoreEl
+            ? (targetStoreEl.options[targetStoreEl.selectedIndex] ? targetStoreEl.options[targetStoreEl.selectedIndex].text.trim() : '')
+            : ($('#toko_tujuan').val() || '').trim();
+        if (!tokoAsal || (targetStoreEl ? !targetStoreId : !tokoTujuan)) {
+            alert('❌ Toko asal dan toko tujuan wajib dipilih!');
+            if (targetStoreEl) targetStoreEl.focus();
             return;
         }
         if (tokoAsal === tokoTujuan) {
@@ -1364,11 +1375,12 @@ $(function () {
         }
 
         isPengirimanSubmitting = true;
-        const $submitBtn = $('#simpan-pengiriman-btn');
+        const $submitBtn = $('#simpan-pengiriman-btn, #simpan-draft-pengiriman-btn, #mobileDeliverySubmitBtn');
         $submitBtn.prop('disabled', true);
 
         syncPengirimanItemsJson();
         const formData = new FormData(this);
+        formData.set('ongkos_kirim', String(Math.max(0, parseNumber($('#ongkos_kirim').val(), 0))));
 
         $.ajax({
             url: 'process_pengiriman_antar_toko.php',
@@ -1906,3 +1918,214 @@ function renderMobileDeliveryCatalog() {
 
     grid.innerHTML = html;
 }
+
+window.submitDeliveryWithMode = function (mode) {
+    const modeInput = document.getElementById('delivery_save_mode');
+    if (modeInput) {
+        modeInput.value = (mode === 'draft') ? 'draft' : 'send';
+    }
+    const formEl = document.getElementById('pengiriman-form');
+    if (formEl) {
+        $(formEl).trigger('submit');
+    }
+};
+
+function getDeliveryCsrfToken() {
+    const el = document.querySelector('#pengiriman-form input[name="csrf_token"]') || document.querySelector('input[name="csrf_token"]');
+    return el ? String(el.value || '') : '';
+}
+
+window.confirmDeliverySend = function (pengirimanId) {
+    const id = parseInt(pengirimanId, 10) || 0;
+    if (id <= 0) return;
+    if (!confirm('Konfirmasi pengiriman ini sekarang? Stok toko pengirim akan dikurangi dan pengiriman masuk ke daftar toko tujuan.')) {
+        return;
+    }
+    $.ajax({
+        url: 'process_pengiriman_antar_toko.php',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+            action: 'confirm_send',
+            id: id,
+            csrf_token: getDeliveryCsrfToken()
+        },
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        success: function (res) {
+            if (res && res.success) {
+                alert('✅ ' + (res.message || 'Pengiriman dikonfirmasi!'));
+                window.location.reload();
+            } else {
+                alert('❌ ' + ((res && res.message) || 'Gagal mengonfirmasi pengiriman.'));
+            }
+        },
+        error: function (xhr) {
+            let msg = 'Gagal mengonfirmasi pengiriman.';
+            try { msg = JSON.parse(xhr.responseText).message || msg; } catch (e) { }
+            alert('❌ ' + msg);
+        }
+    });
+};
+
+let currentReceiveDeliveryId = 0;
+let isSubmittingReceiveDelivery = false;
+
+window.openReceiveDeliveryModal = function (pengirimanId) {
+    const id = parseInt(pengirimanId, 10) || 0;
+    if (id <= 0) return;
+    currentReceiveDeliveryId = id;
+    const bodyEl = document.getElementById('receiveDeliveryBody');
+    const modalEl = document.getElementById('receiveDeliveryModal');
+    if (!bodyEl || !modalEl) return;
+
+    bodyEl.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Memuat detail pengiriman...</div>';
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+    $.ajax({
+        url: 'process_pengiriman_antar_toko.php',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+            action: 'get_receive_detail',
+            id: id,
+            csrf_token: getDeliveryCsrfToken()
+        },
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        success: function (res) {
+            if (!res || !res.success || !res.pengiriman) {
+                bodyEl.innerHTML = '<div class="alert alert-danger mb-0">' + ((res && res.message) || 'Gagal memuat detail pengiriman.') + '</div>';
+                return;
+            }
+            const p = res.pengiriman;
+            const items = Array.isArray(res.items) ? res.items : [];
+            const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+
+            let rowsHtml = items.map((it, idx) => {
+                const sentQty = parseNumber(it.jumlah, 0);
+                return `
+                    <tr>
+                        <td>${idx + 1}</td>
+                        <td>
+                            <div class="fw-semibold">${esc(it.nama_produk)}</div>
+                            <div class="small text-muted">${esc(it.kode_produk || '-')}</div>
+                        </td>
+                        <td class="text-center">${formatQty(sentQty)} ${esc(it.satuan || 'PCS')}</td>
+                        <td>
+                            <input type="number" step="any" min="0" max="${sentQty}" class="form-control form-control-sm receive-qty-input"
+                                data-detail-id="${esc(it.id)}" data-sent-qty="${sentQty}" value="${sentQty}">
+                        </td>
+                        <td class="text-center small receive-diff-cell" data-detail-id="${esc(it.id)}">0</td>
+                    </tr>
+                `;
+            }).join('');
+
+            bodyEl.innerHTML = `
+                <div class="alert alert-light border mb-3">
+                    <div class="row small g-2">
+                        <div class="col-md-4"><strong>No. Pengiriman:</strong> ${esc(p.no_pengiriman)}</div>
+                        <div class="col-md-4"><strong>Dari Toko:</strong> ${esc(p.toko_asal)}</div>
+                        <div class="col-md-4"><strong>Ke Toko:</strong> ${esc(p.toko_tujuan)}</div>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-3">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:40px;">No</th>
+                                <th>Produk</th>
+                                <th class="text-center" style="width:120px;">Dikirim</th>
+                                <th style="width:130px;">Diterima Aktual</th>
+                                <th class="text-center" style="width:90px;">Selisih</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+                <div>
+                    <label class="form-label fw-semibold small" for="receiveDeliveryNotes">Catatan Penerimaan (Opsional)</label>
+                    <textarea id="receiveDeliveryNotes" class="form-control form-control-sm" rows="2" placeholder="Catatan kondisi barang / selisih jika ada..."></textarea>
+                </div>
+            `;
+
+            $(bodyEl).find('.receive-qty-input').on('input change', function () {
+                const sent = parseNumber($(this).data('sent-qty'), 0);
+                let rec = parseNumber($(this).val(), 0);
+                if (rec < 0) rec = 0;
+                if (rec > sent) rec = sent;
+                const diff = Math.max(0, sent - rec);
+                const detailId = $(this).data('detail-id');
+                $(bodyEl).find(`.receive-diff-cell[data-detail-id="${detailId}"]`).html(
+                    diff > 0 ? `<span class="text-danger fw-bold">-${formatQty(diff)}</span>` : '<span class="text-success">0</span>'
+                );
+            });
+        },
+        error: function (xhr) {
+            let msg = 'Gagal memuat detail pengiriman.';
+            try { msg = JSON.parse(xhr.responseText).message || msg; } catch (e) { }
+            bodyEl.innerHTML = '<div class="alert alert-danger mb-0">' + msg + '</div>';
+        }
+    });
+};
+
+window.submitReceiveDelivery = function () {
+    if (isSubmittingReceiveDelivery || currentReceiveDeliveryId <= 0) return;
+    const bodyEl = document.getElementById('receiveDeliveryBody');
+    if (!bodyEl) return;
+
+    const receivedItems = [];
+    let hasError = false;
+    $(bodyEl).find('.receive-qty-input').each(function () {
+        const detailId = parseInt($(this).data('detail-id'), 10) || 0;
+        const sent = parseNumber($(this).data('sent-qty'), 0);
+        const rec = parseNumber($(this).val(), -1);
+        if (rec < 0 || rec > sent) {
+            hasError = true;
+            $(this).addClass('is-invalid');
+        } else {
+            $(this).removeClass('is-invalid');
+            receivedItems.push({ detail_id: detailId, jumlah_diterima: rec });
+        }
+    });
+
+    if (hasError || receivedItems.length === 0) {
+        alert('❌ Jumlah diterima harus bernilai antara 0 sampai jumlah dikirim.');
+        return;
+    }
+
+    isSubmittingReceiveDelivery = true;
+    const btn = document.getElementById('btnSubmitReceiveDelivery');
+    if (btn) btn.disabled = true;
+
+    $.ajax({
+        url: 'process_pengiriman_antar_toko.php',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+            action: 'receive',
+            id: currentReceiveDeliveryId,
+            received_items_json: JSON.stringify(receivedItems),
+            receive_notes: ($('#receiveDeliveryNotes').val() || '').trim(),
+            csrf_token: getDeliveryCsrfToken()
+        },
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        success: function (res) {
+            if (res && res.success) {
+                const modalEl = document.getElementById('receiveDeliveryModal');
+                if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                alert('✅ ' + (res.message || 'Penerimaan barang berhasil disimpan!'));
+                window.location.reload();
+            } else {
+                alert('❌ ' + ((res && res.message) || 'Gagal memproses penerimaan barang.'));
+            }
+        },
+        error: function (xhr) {
+            let msg = 'Gagal memproses penerimaan barang.';
+            try { msg = JSON.parse(xhr.responseText).message || msg; } catch (e) { }
+            alert('❌ ' + msg);
+        },
+        complete: function () {
+            isSubmittingReceiveDelivery = false;
+            if (btn) btn.disabled = false;
+        }
+    });
+};

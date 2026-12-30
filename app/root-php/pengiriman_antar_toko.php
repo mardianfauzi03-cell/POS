@@ -66,8 +66,16 @@ if ($cfg_toko !== '') {
 }
 
 $add_toko($nama_toko);
+$targetStores = [];
 foreach (getTenantStores($conn, $tenantId) as $_ts) {
-    $add_toko($_ts['store_name'] ?? '');
+    $isAct = (int)($_ts['is_active'] ?? 1) === 1;
+    $isArc = (int)($_ts['is_archived'] ?? 0) === 1;
+    if ($isAct && !$isArc) {
+        $add_toko($_ts['store_name'] ?? '');
+        if ((int)$_ts['id'] !== (int)$storeId) {
+            $targetStores[] = $_ts;
+        }
+    }
 }
 
 $res_hist = @$conn->query("
@@ -90,14 +98,25 @@ $search_query = isset($_GET['search']) ? trim($_GET['search']) : '';
 $filter_toko_asal = isset($_GET['toko_asal']) ? trim($_GET['toko_asal']) : '';
 $filter_toko_tujuan = isset($_GET['toko_tujuan']) ? trim($_GET['toko_tujuan']) : '';
 $filter_status = isset($_GET['status']) ? trim($_GET['status']) : '';
+$filter_direction = isset($_GET['direction']) ? trim($_GET['direction']) : '';
 $filter_date_start = isset($_GET['date_start']) ? trim($_GET['date_start']) : '';
 $filter_date_end = isset($_GET['date_end']) ? trim($_GET['date_end']) : '';
 
 // Get data pengiriman untuk ditampilkan
 $pengiriman_list = [];
-$pgr_where = ["p.tenant_id = ?", "(p.store_id = ? OR p.source_store_id = ? OR p.target_store_id = ?)"];
-$pgr_params = [$tenantId, $storeId, $storeId, $storeId];
-$pgr_types = 'iiii';
+if ($filter_direction === 'outgoing') {
+    $pgr_where = ["p.tenant_id = ?", "(p.source_store_id = ? OR (p.source_store_id IS NULL AND p.store_id = ?))"];
+    $pgr_params = [$tenantId, $storeId, $storeId];
+    $pgr_types = 'iii';
+} elseif ($filter_direction === 'incoming') {
+    $pgr_where = ["p.tenant_id = ?", "p.target_store_id = ?"];
+    $pgr_params = [$tenantId, $storeId];
+    $pgr_types = 'ii';
+} else {
+    $pgr_where = ["p.tenant_id = ?", "(p.store_id = ? OR p.source_store_id = ? OR p.target_store_id = ?)"];
+    $pgr_params = [$tenantId, $storeId, $storeId, $storeId];
+    $pgr_types = 'iiii';
+}
 
 if ($search_query !== '') {
     $pgr_where[] = "(p.nomor_pengiriman LIKE ? OR p.toko_asal LIKE ? OR p.toko_tujuan LIKE ? OR p.keterangan LIKE ?)";
@@ -502,6 +521,7 @@ function get_app_setting($key, $default = '') {
                                     </div>
                                 </div>
                                 <input type="hidden" name="items_json" id="pengiriman_items_json" value="[]">
+                                <input type="hidden" name="save_mode" id="delivery_save_mode" value="send">
 
                                 <!-- Mobile Cart Top Bar -->
                                 <div id="mobileDeliveryCartTopBar" class="d-md-none mb-2">
@@ -520,14 +540,22 @@ function get_app_setting($key, $default = '') {
                                     <div class="collapse show d-md-block" id="deliveryHeaderCollapse">
                                         <div class="row g-2 mb-3">
                                             <div class="col-6 col-md-4">
-                                                <label for="toko_asal" class="form-label mb-1"><strong>Toko Asal</strong> <span class="text-danger">*</span></label>
-                                                <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_asal" name="toko_asal" value="<?php echo htmlspecialchars($nama_toko, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Toko asal..." required>
-                                                <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                                <label for="toko_asal" class="form-label mb-1"><strong>Toko Asal (Pengirim)</strong> <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control form-control-sm bg-light fw-semibold" id="toko_asal" name="toko_asal" value="<?php echo htmlspecialchars($nama_toko, ENT_QUOTES, 'UTF-8'); ?>" readonly required>
                                             </div>
                                             <div class="col-6 col-md-4">
-                                                <label for="toko_tujuan" class="form-label mb-1"><strong>Toko Tujuan</strong> <span class="text-danger">*</span></label>
-                                                <input type="text" class="form-control form-control-sm toko-autocomplete" id="toko_tujuan" name="toko_tujuan" placeholder="Toko tujuan..." required>
-                                                <small class="text-muted d-none d-md-block mt-1">💡 Ketik nama toko atau pilih dari saran</small>
+                                                <label for="target_store_id" class="form-label mb-1"><strong>Toko Tujuan (Penerima)</strong> <span class="text-danger">*</span></label>
+                                                <select class="form-select form-select-sm" id="target_store_id" name="target_store_id" required>
+                                                    <option value="">-- Pilih Toko Tujuan --</option>
+                                                    <?php foreach ($targetStores as $ts): ?>
+                                                        <option value="<?php echo (int)$ts['id']; ?>" data-store-name="<?php echo htmlspecialchars($ts['store_name'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                            <?php echo htmlspecialchars($ts['store_name']); ?><?php echo ((int)($ts['is_pusat'] ?? 0) === 1) ? ' (Pusat)' : ''; ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                                <?php if (empty($targetStores)): ?>
+                                                    <small class="text-danger d-block mt-1">Belum ada toko/cabang tujuan lain yang aktif.</small>
+                                                <?php endif; ?>
                                             </div>
                                             <div class="col-12 col-md-4">
                                                 <label for="tanggal_pengiriman" class="form-label mb-1"><strong>Tanggal Pengiriman</strong> <span class="text-danger">*</span></label>
@@ -738,8 +766,11 @@ function get_app_setting($key, $default = '') {
 
                                 <div class="row d-none d-md-flex">
                                     <div class="col-md-12 d-flex flex-wrap gap-2">
-                                        <button type="submit" class="btn btn-success px-4" id="simpan-pengiriman-btn">
-                                            <i class="fas fa-save me-1"></i> Simpan Pengiriman (Stok akan dikurangi)
+                                        <button type="button" class="btn btn-outline-secondary px-3" id="simpan-draft-pengiriman-btn" onclick="submitDeliveryWithMode('draft')">
+                                            <i class="fas fa-file-alt me-1"></i> Simpan Draft (Tanpa Potong Stok)
+                                        </button>
+                                        <button type="submit" class="btn btn-success px-4" id="simpan-pengiriman-btn" onclick="document.getElementById('delivery_save_mode').value='send'">
+                                            <i class="fas fa-paper-plane me-1"></i> Kirim Sekarang (Stok Dikurangi)
                                         </button>
                                         <button type="button" class="btn btn-outline-success" id="preview-delivery-draft-btn" onclick="previewCurrentDeliveryDraft()">
                                             <i class="fas fa-eye me-1"></i> Preview
@@ -766,11 +797,12 @@ function get_app_setting($key, $default = '') {
                     <!-- Sticky Bottom Bar Mobile: Mode Keranjang -->
                     <div class="pos-txn-bottom-bar theme-green d-md-none" id="mobileDeliveryCartBottomBar">
                         <button type="button" class="btn btn-outline-danger btn-sm" onclick="discardDeliveryDraft()">
-                            <i class="fas fa-trash-alt me-1"></i>Reset
+                            <i class="fas fa-trash-alt"></i>
                         </button>
                         <button type="button" class="btn btn-secondary btn-sm" id="btnMobileDeliveryCloseCart">Tutup</button>
-                        <button type="button" class="btn btn-success btn-sm" id="mobileDeliverySubmitBtn" onclick="document.getElementById('simpan-pengiriman-btn')?.click()">
-                            <i class="fas fa-save me-1"></i>Simpan Pengiriman
+                        <button type="button" class="btn btn-outline-success btn-sm" onclick="submitDeliveryWithMode('draft')">Draft</button>
+                        <button type="button" class="btn btn-success btn-sm" id="mobileDeliverySubmitBtn" onclick="submitDeliveryWithMode('send')">
+                            <i class="fas fa-paper-plane me-1"></i>Kirim
                         </button>
                     </div>
                 </div>
@@ -821,9 +853,17 @@ function get_app_setting($key, $default = '') {
                 <div class="tab-pane fade" id="list-content" role="tabpanel" aria-labelledby="list-tab">
                     <div class="card shadow-sm border-0">
                         <div class="card-body">
+                            <!-- Filter Arah Transfer (Keluar / Masuk) -->
+                            <div class="btn-group btn-group-sm mb-3 flex-wrap" role="group" aria-label="Arah Transfer">
+                                <a href="pengiriman_antar_toko.php?tab=list" class="btn <?php echo $filter_direction === '' ? 'btn-success' : 'btn-outline-success'; ?>">Semua Transfer</a>
+                                <a href="pengiriman_antar_toko.php?tab=list&amp;direction=outgoing" class="btn <?php echo $filter_direction === 'outgoing' ? 'btn-success' : 'btn-outline-success'; ?>"><i class="fas fa-arrow-up me-1"></i>Pengiriman Keluar</a>
+                                <a href="pengiriman_antar_toko.php?tab=list&amp;direction=incoming" class="btn <?php echo $filter_direction === 'incoming' ? 'btn-primary' : 'btn-outline-primary'; ?>"><i class="fas fa-arrow-down me-1"></i>Pengiriman Masuk (Terima Barang)</a>
+                            </div>
+
                             <!-- Filter & Search Bar -->
                             <form method="GET" action="pengiriman_antar_toko.php" id="filterPengirimanForm" class="row g-2 mb-3 align-items-end">
                                 <input type="hidden" name="tab" value="list">
+                                <input type="hidden" name="direction" value="<?php echo htmlspecialchars($filter_direction); ?>">
                                 <div class="col-md-3 col-sm-6">
                                     <label class="form-label small fw-bold mb-1">Cari No Pengiriman / Toko</label>
                                     <div class="input-group input-group-sm">
@@ -846,8 +886,9 @@ function get_app_setting($key, $default = '') {
                                     <select class="form-select form-select-sm" name="status">
                                         <option value="">Semua</option>
                                         <option value="Draft" <?php echo $filter_status === 'Draft' ? 'selected' : ''; ?>>Draft</option>
-                                        <option value="Dikirim" <?php echo $filter_status === 'Dikirim' ? 'selected' : ''; ?>>Dikirim</option>
+                                        <option value="Dikirim" <?php echo $filter_status === 'Dikirim' ? 'selected' : ''; ?>>Dalam Perjalanan (Dikirim)</option>
                                         <option value="Diterima" <?php echo $filter_status === 'Diterima' ? 'selected' : ''; ?>>Diterima</option>
+                                        <option value="Diterima Sebagian" <?php echo $filter_status === 'Diterima Sebagian' ? 'selected' : ''; ?>>Diterima Sebagian</option>
                                         <option value="Dibatalkan" <?php echo $filter_status === 'Dibatalkan' ? 'selected' : ''; ?>>Dibatalkan</option>
                                     </select>
                                 </div>
@@ -886,12 +927,15 @@ function get_app_setting($key, $default = '') {
                                         <button type="button" class="mobile-crud-pill" data-filter-value="draft">Draft</button>
                                         <button type="button" class="mobile-crud-pill" data-filter-value="dikirim">Dikirim</button>
                                         <button type="button" class="mobile-crud-pill" data-filter-value="diterima">Diterima</button>
+                                        <button type="button" class="mobile-crud-pill" data-filter-value="diterima sebagian">Sebagian</button>
                                     </div>
                                     <div class="mobile-crud-list mt-2">
                                         <?php if (!empty($pengiriman_list)): ?>
                                             <?php foreach ($pengiriman_list as $pengiriman):
                                                 $stLower = strtolower((string)($pengiriman['status'] ?? 'draft'));
-                                                $stBadgeClass = $stLower === 'diterima' ? 'status-success' : ($stLower === 'dikirim' ? 'status-primary' : ($stLower === 'dibatalkan' ? 'status-danger' : 'status-warning'));
+                                                $stBadgeClass = $stLower === 'diterima' ? 'status-success' : ($stLower === 'diterima sebagian' ? 'status-warning' : ($stLower === 'dikirim' ? 'status-primary' : ($stLower === 'dibatalkan' ? 'status-danger' : 'status-warning')));
+                                                $isIncomingRow = ((int)($pengiriman['target_store_id'] ?? 0) === (int)$storeId);
+                                                $isOutgoingRow = ((int)($pengiriman['source_store_id'] ?? $pengiriman['store_id'] ?? 0) === (int)$storeId);
                                                 $qtyLabel = format_qty_no_trailing($pengiriman['total_jumlah']) . ' unit';
                                                 $hargaFormatted = 'Rp ' . number_format((float)($pengiriman['total_harga'] ?? 0), 0, ',', '.');
                                                 $ongkosFormatted = 'Rp ' . number_format((float)($pengiriman['ongkos_kirim'] ?? 0), 0, ',', '.');
@@ -909,6 +953,8 @@ function get_app_setting($key, $default = '') {
                                                  data-metode="<?php echo htmlspecialchars($metodeLbl, ENT_QUOTES, 'UTF-8'); ?>"
                                                  data-ongkir="<?php echo htmlspecialchars($ongkosFormatted, ENT_QUOTES, 'UTF-8'); ?>"
                                                  data-status="<?php echo htmlspecialchars($pengiriman['status'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-incoming="<?php echo $isIncomingRow ? '1' : '0'; ?>"
+                                                 data-outgoing="<?php echo $isOutgoingRow ? '1' : '0'; ?>"
                                                  data-status-class="<?php echo $stBadgeClass; ?>"
                                                  data-qty="<?php echo htmlspecialchars($qtyLabel, ENT_QUOTES, 'UTF-8'); ?>"
                                                  data-total="<?php echo htmlspecialchars($hargaFormatted, ENT_QUOTES, 'UTF-8'); ?>"
@@ -966,9 +1012,18 @@ function get_app_setting($key, $default = '') {
                                         <?php else: ?>
                                             <?php foreach ($pengiriman_list as $pengiriman):
                                                 $isJualRow = (trim((string)($pengiriman['metode_harga'] ?? 'harga_modal')) === 'harga_jual');
+                                                $isIncomingRow = ((int)($pengiriman['target_store_id'] ?? 0) === (int)$storeId);
+                                                $isOutgoingRow = ((int)($pengiriman['source_store_id'] ?? $pengiriman['store_id'] ?? 0) === (int)$storeId);
                                             ?>
                                                 <tr>
-                                                    <td><strong><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></strong></td>
+                                                    <td>
+                                                        <strong><?php echo htmlspecialchars($pengiriman['nomor_pengiriman']); ?></strong>
+                                                        <?php if ($isIncomingRow): ?>
+                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">Masuk</span>
+                                                        <?php else: ?>
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Keluar</span>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td><?php echo date('d/m/Y', strtotime($pengiriman['tanggal_pengiriman'])); ?></td>
                                                     <td><?php echo htmlspecialchars($pengiriman['toko_asal']); ?></td>
                                                     <td><?php echo htmlspecialchars($pengiriman['toko_tujuan']); ?></td>
@@ -987,13 +1042,21 @@ function get_app_setting($key, $default = '') {
                                                     <td><strong style="color: #059669;">Rp <?php echo number_format((float)($pengiriman['total_harga'] ?? 0), 0, ',', '.'); ?></strong></td>
                                                     <td class="text-center">
                                                         <div class="btn-group">
-                                                            <button type="button" class="btn btn-sm btn-info text-white print-pengiriman-btn" data-id="<?php echo $pengiriman['id']; ?>" title="Lihat Preview">
+                                                            <a href="view_pengiriman_antar_toko.php?id=<?php echo $pengiriman['id']; ?>" class="btn btn-sm btn-outline-primary" title="Detail & Audit">
+                                                                <i class="fas fa-file-alt"></i>
+                                                            </a>
+                                                            <button type="button" class="btn btn-sm btn-info text-white print-pengiriman-btn" data-id="<?php echo $pengiriman['id']; ?>" title="Lihat Preview / Cetak">
                                                                 <i class="fas fa-eye"></i>
                                                             </button>
-                                                            <button class="btn btn-sm btn-secondary print-pengiriman-btn" data-id="<?php echo $pengiriman['id']; ?>" title="Print">
-                                                                <i class="fas fa-print"></i>
-                                                            </button>
-                                                            <?php if ($pengiriman['status'] === 'Draft'): ?>
+                                                            <?php if ($isIncomingRow && $pengiriman['status'] === 'Dikirim'): ?>
+                                                                <button type="button" class="btn btn-sm btn-success fw-bold" onclick="openReceiveDeliveryModal(<?php echo (int)$pengiriman['id']; ?>)" title="Periksa & Terima Barang">
+                                                                    <i class="fas fa-box-open me-1"></i>Terima
+                                                                </button>
+                                                            <?php endif; ?>
+                                                            <?php if ($isOutgoingRow && $pengiriman['status'] === 'Draft'): ?>
+                                                                <button type="button" class="btn btn-sm btn-success" onclick="confirmDeliverySend(<?php echo (int)$pengiriman['id']; ?>)" title="Konfirmasi Kirim">
+                                                                    <i class="fas fa-paper-plane"></i>
+                                                                </button>
                                                                 <a href="edit_pengiriman_antar_toko.php?id=<?php echo $pengiriman['id']; ?>" class="btn btn-sm btn-warning" title="Edit">
                                                                     <i class="fas fa-edit"></i>
                                                                 </a>
@@ -1055,6 +1118,27 @@ function get_app_setting($key, $default = '') {
         </div>
     </div>
 
+    <!-- Modal Penerimaan Barang Transfer (Toko Penerima) -->
+    <div class="modal fade" id="receiveDeliveryModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white py-2 px-3">
+                    <h5 class="modal-title mb-0 fw-bold"><i class="fas fa-box-open me-2"></i>Konfirmasi Penerimaan Barang</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="receiveDeliveryBody">
+                    <div class="text-center py-4 text-muted">Memuat detail pengiriman...</div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-success fw-bold" id="btnSubmitReceiveDelivery" onclick="submitReceiveDelivery()" disabled>
+                        <i class="fas fa-check-circle me-1"></i> Konfirmasi Terima Barang
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <?php include 'templates/mobile_crud_detail_modal.php'; ?>
     <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="assets/vendor/jquery-ui/jquery-ui.min.js"></script>
@@ -1086,7 +1170,21 @@ function get_app_setting($key, $default = '') {
                     }
                 }
             ];
-            if ((d.status || '').toLowerCase() === 'draft') {
+            if (d.incoming === '1' && (d.status || '').toLowerCase() === 'dikirim') {
+                actions.unshift({
+                    label: 'Terima Barang',
+                    icon: 'fas fa-box-open',
+                    btnClass: 'btn-success fw-bold',
+                    onClick: function() { openReceiveDeliveryModal(d.id); }
+                });
+            }
+            if (d.outgoing === '1' && (d.status || '').toLowerCase() === 'draft') {
+                actions.push({
+                    label: 'Konfirmasi Kirim',
+                    icon: 'fas fa-paper-plane',
+                    btnClass: 'btn-success',
+                    onClick: function() { confirmDeliverySend(d.id); }
+                });
                 actions.push({
                     label: 'Edit',
                     icon: 'fas fa-edit',

@@ -134,6 +134,15 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
                         </div>
                     </div>
 
+                    <?php
+                    $isReceivedView = in_array($pengiriman['status'], ['Diterima', 'Diterima Sebagian'], true);
+                    foreach ($detail_items as $_diCheck) {
+                        if (isset($_diCheck['jumlah_diterima']) && $_diCheck['jumlah_diterima'] !== null) {
+                            $isReceivedView = true;
+                            break;
+                        }
+                    }
+                    ?>
                     <h5>Detail Barang</h5>
                     <div class="mobile-only-view mb-3">
                         <div class="mobile-crud-list">
@@ -152,7 +161,12 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
                                     </div>
                                     <div class="crud-subtitle">Kode: <?php echo htmlspecialchars($item['kode_produk']); ?></div>
                                     <div class="crud-meta-row">
-                                        <span class="crud-meta-pill">Qty: <?php echo formatQtyNoTrailingZero($item['jumlah'] ?? 0); ?> <?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></span>
+                                        <span class="crud-meta-pill">Dikirim: <?php echo formatQtyNoTrailingZero($item['jumlah'] ?? 0); ?> <?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></span>
+                                        <?php if ($isReceivedView && isset($item['jumlah_diterima']) && $item['jumlah_diterima'] !== null): ?>
+                                        <span class="crud-meta-pill">Diterima: <?php echo formatQtyNoTrailingZero($item['jumlah_diterima']); ?></span>
+                                        <?php $selisihVal = (float)($item['selisih_qty'] ?? 0); if ($selisihVal > 0): ?>
+                                        <span class="crud-meta-pill text-danger">Selisih: -<?php echo formatQtyNoTrailingZero($selisihVal); ?></span>
+                                        <?php endif; endif; ?>
                                         <span class="crud-meta-pill">@ Rp <?php echo number_format($item['harga_per_unit'], 0, ',', '.'); ?></span>
                                         <?php if ($hargaModalPerKg !== '-'): ?>
                                         <span class="crud-meta-pill">Modal/kg: <?php echo $hargaModalPerKg; ?></span>
@@ -183,6 +197,7 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
                                 <th>Kode Produk</th>
                                 <th>Nama Produk</th>
                                 <th>Jumlah</th>
+                                <?php if ($isReceivedView): ?><th>Diterima</th><th>Selisih</th><?php endif; ?>
                                 <th>Satuan</th>
                                 <?php if ($hasAnyModalKg): ?><th>Harga Modal/kg</th><?php endif; ?>
                                 <th>Harga/Unit</th>
@@ -206,6 +221,10 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
                                 <td data-label="Kode Produk"><?php echo htmlspecialchars($item['kode_produk']); ?></td>
                                 <td data-label="Nama Produk"><?php echo htmlspecialchars($item['nama_produk']); ?></td>
                                 <td data-label="Jumlah"><?php echo formatQtyNoTrailingZero($item['jumlah'] ?? 0); ?></td>
+                                <?php if ($isReceivedView): ?>
+                                <td data-label="Diterima"><?php echo isset($item['jumlah_diterima']) && $item['jumlah_diterima'] !== null ? formatQtyNoTrailingZero($item['jumlah_diterima']) : '-'; ?></td>
+                                <td data-label="Selisih"><?php $sel = (float)($item['selisih_qty'] ?? 0); echo $sel > 0 ? '<span class="text-danger fw-bold">-' . formatQtyNoTrailingZero($sel) . '</span>' : '0'; ?></td>
+                                <?php endif; ?>
                                 <td data-label="Satuan"><?php echo htmlspecialchars($item['satuan_display'] ?? $item['satuan']); ?></td>
                                 <?php if ($hasAnyModalKg): ?><td data-label="Harga Modal/kg"><?php echo $hargaModalPerKg; ?></td><?php endif; ?>
                                 <td data-label="Harga/Unit">Rp <?php echo number_format($item['harga_per_unit'], 0, ',', '.'); ?></td>
@@ -220,6 +239,20 @@ $nama_toko = !empty($storeSettings['nama_toko']) ? $storeSettings['nama_toko'] :
                     <?php if ($pengiriman['keterangan']): ?>
                     <div class="alert alert-info">
                         <strong>Keterangan:</strong> <?php echo htmlspecialchars($pengiriman['keterangan']); ?>
+                    </div>
+                    <?php endif; ?>
+
+                    <?php if (!empty($pengiriman['confirmed_by_name']) || !empty($pengiriman['received_by_name'])): ?>
+                    <div class="alert alert-secondary small">
+                        <?php if (!empty($pengiriman['confirmed_by_name'])): ?>
+                        <div><strong>Dikonfirmasi Kirim:</strong> <?php echo htmlspecialchars($pengiriman['confirmed_by_name']); ?><?php if (!empty($pengiriman['confirmed_at'])): ?> pada <?php echo htmlspecialchars(date('d/m/Y H:i', strtotime($pengiriman['confirmed_at']))); ?><?php endif; ?></div>
+                        <?php endif; ?>
+                        <?php if (!empty($pengiriman['received_by_name'])): ?>
+                        <div><strong>Diterima Oleh:</strong> <?php echo htmlspecialchars($pengiriman['received_by_name']); ?><?php if (!empty($pengiriman['received_at'])): ?> pada <?php echo htmlspecialchars(date('d/m/Y H:i', strtotime($pengiriman['received_at']))); ?><?php endif; ?></div>
+                        <?php endif; ?>
+                        <?php if (!empty($pengiriman['receive_notes'])): ?>
+                        <div><strong>Catatan Penerimaan:</strong> <?php echo nl2br(htmlspecialchars($pengiriman['receive_notes'])); ?></div>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
 
