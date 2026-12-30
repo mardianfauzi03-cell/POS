@@ -236,31 +236,36 @@ try {
                             <div id="multisatuanProductSuggestions" class="list-group position-absolute w-100 shadow" style="display: none; z-index: 1080; max-height: 260px; overflow-y: auto; top: 100%; left: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;"></div>
                             <input type="hidden" name="produk_id" id="produkSelect" required>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-3 position-relative">
                             <label class="form-label">Pilih Satuan</label>
-                            <select class="form-control" name="satuan_id" id="satuanSelect" required onchange="calculatePrice()">
-                                <option value="">-- Pilih Satuan --</option>
-                                <?php
-                                $hasActiveSatuan = false;
-                                $colSatuan = $conn->query("SHOW COLUMNS FROM satuan LIKE 'is_active'");
-                                if ($colSatuan && $colSatuan->num_rows > 0) {
-                                    $hasActiveSatuan = true;
+                            <input type="text" class="form-control" id="multisatuanUnitSearch" placeholder="Ketik nama satuan..." autocomplete="off">
+                            <div id="multisatuanUnitSuggestions" class="list-group position-absolute w-100 shadow" style="display: none; z-index: 1080; max-height: 240px; overflow-y: auto; top: 100%; left: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;"></div>
+                            <input type="hidden" name="satuan_id" id="satuanSelect" required>
+                            <?php
+                            $hasActiveSatuan = false;
+                            $colSatuan = $conn->query("SHOW COLUMNS FROM satuan LIKE 'is_active'");
+                            if ($colSatuan && $colSatuan->num_rows > 0) {
+                                $hasActiveSatuan = true;
+                            }
+                            $tenantId = isset($tenantId) ? (int)$tenantId : (int)getCurrentTenantId();
+                            $storeId = isset($storeId) ? (int)$storeId : (int)getCurrentStoreId();
+                            $whereSatuan = $hasActiveSatuan ? "WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1" : "WHERE tenant_id = {$tenantId} AND store_id = {$storeId}";
+                            $sql = "SELECT * FROM satuan $whereSatuan ORDER BY nama_satuan";
+                            $satuanOptionsJs = [];
+                            if ($result = $conn->query($sql)) {
+                                while ($row = $result->fetch_assoc()) {
+                                    $konversi_val = (float)($row['konversi'] ?? (isset($row['berat_kg']) ? $row['berat_kg'] : 1));
+                                    $konversi_info = ($konversi_val != 1) ? " (×" . (($konversi_val == floor($konversi_val)) ? (string)intval($konversi_val) : rtrim(rtrim(number_format($konversi_val, 3, '.', ''), '0'), '.')) . ")" : "";
+                                    $satuanOptionsJs[] = [
+                                        'id' => (int)$row['id'],
+                                        'nama_satuan' => (string)$row['nama_satuan'],
+                                        'konversi' => $konversi_val,
+                                        'label' => (string)$row['nama_satuan'] . $konversi_info
+                                    ];
                                 }
-                                $tenantId = isset($tenantId) ? (int)$tenantId : (int)getCurrentTenantId();
-                                $storeId = isset($storeId) ? (int)$storeId : (int)getCurrentStoreId();
-                                $whereSatuan = $hasActiveSatuan ? "WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1" : "WHERE tenant_id = {$tenantId} AND store_id = {$storeId}";
-                                $sql = "SELECT * FROM satuan $whereSatuan ORDER BY nama_satuan";
-                                if ($result = $conn->query($sql)) {
-                                    while ($row = $result->fetch_assoc()) {
-                                        $konversi_val = (float)($row['konversi'] ?? (isset($row['berat_kg']) ? $row['berat_kg'] : 1));
-                                        $konversi_info = ($konversi_val != 1) ? " (×" . (($konversi_val == floor($konversi_val)) ? (string)intval($konversi_val) : rtrim(rtrim(number_format($konversi_val, 3, '.', ''), '0'), '.')) . ")" : "";
-                                        
-                                        echo "<option value='" . $row['id'] . "' data-konversi='" . $konversi_val . "'>" . htmlspecialchars($row['nama_satuan']) . $konversi_info . "</option>";
-                                    }
-                                    $result->free();
-                                }
-                                ?>
-                            </select>
+                                $result->free();
+                            }
+                            ?>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label">Isi / Konversi</label>
@@ -674,6 +679,7 @@ try {
     <script src="../../assets/js/common.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/modules/mobile-crud-list.js?v=<?php echo time(); ?>"></script>
     <script>
+        window.POS_SATUAN_OPTIONS = <?php echo json_encode($satuanOptionsJs, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         window.POS_MULTISATUAN_STATE = <?php echo json_encode([
             'page' => (int)$msPagination['page'],
             'per_page' => (int)$msPagination['per_page'],
@@ -687,7 +693,7 @@ try {
             'sort' => $msInitialSort
         ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     </script>
-    <script src="../../assets/js/modules/products/multisatuan.js?v=20261230"></script>
+    <script src="../../assets/js/modules/products/multisatuan.js?v=20261230b"></script>
     <script src="../../assets/js/modules/products/multisatuan-excel.js?v=20261214b"></script>
 </body>
 </html>

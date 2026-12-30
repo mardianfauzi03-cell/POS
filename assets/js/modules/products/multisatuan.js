@@ -175,10 +175,18 @@ function calculatePrice() {
     const satuanSelect = document.getElementById('satuanSelect');
     if (!satuanSelect) return;
 
-    const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
-    const masterKonv = selectedOption ? parseFloat(selectedOption.getAttribute('data-konversi') || selectedOption.getAttribute('data-berat') || '0') : 0;
+    let masterKonv = 0;
+    let hasUnit = false;
+    if (satuanSelect.tagName === 'SELECT') {
+        const selectedOption = satuanSelect.options[satuanSelect.selectedIndex];
+        hasUnit = !!(selectedOption && selectedOption.value);
+        masterKonv = selectedOption ? parseFloat(selectedOption.getAttribute('data-konversi') || selectedOption.getAttribute('data-berat') || '0') : 0;
+    } else {
+        hasUnit = !!(satuanSelect.value);
+        masterKonv = parseFloat(satuanSelect.getAttribute('data-konversi') || '0');
+    }
     const overrideInput = document.getElementById('konversiOverrideInput');
-    if (overrideInput && selectedOption && selectedOption.value) {
+    if (overrideInput && hasUnit) {
         overrideInput.placeholder = masterKonv > 0 ? String(masterKonv) : '1';
     }
     const overrideVal = overrideInput && overrideInput.value !== '' ? parseFloat(overrideInput.value) : 0;
@@ -342,38 +350,129 @@ document.addEventListener('DOMContentLoaded', function () {
         msProdSearch.addEventListener('input', function () {
             const q = this.value.trim();
             msProdSelect.value = '';
+            delete msProdSearch.dataset.selectedLabel;
             clearTimeout(msSearchTimer);
             msSearchTimer = setTimeout(() => fetchMsProducts(q), 250);
         });
 
         msProdSearch.addEventListener('focus', function () {
-            if (!msProdSug.innerHTML.trim() || msProdSug.style.display === 'none') {
-                fetchMsProducts(this.value.trim());
+            // Bersihkan teks pencarian sebelumnya saat pengguna memilih produk lain
+            if (msProdSelect.value) {
+                this.value = '';
             }
+            fetchMsProducts(this.value.trim());
         });
 
         msProdSug.addEventListener('click', function (e) {
             const btn = e.target.closest('.ms-prod-sug-item');
             if (!btn) return;
+            const chosenLabel = btn.getAttribute('data-label') || '';
             msProdSelect.value = btn.getAttribute('data-id') || '';
-            msProdSearch.value = btn.getAttribute('data-label') || '';
+            msProdSearch.value = chosenLabel;
+            msProdSearch.dataset.selectedLabel = chosenLabel;
             msProdSug.style.display = 'none';
+            // Bersihkan pencarian satuan sebelumnya saat berganti produk
+            const unitSearchEl = document.getElementById('multisatuanUnitSearch');
+            const unitValEl = document.getElementById('satuanSelect');
+            const konvOvEl = document.getElementById('konversiOverrideInput');
+            if (unitSearchEl) {
+                unitSearchEl.value = '';
+                delete unitSearchEl.dataset.selectedLabel;
+            }
+            if (unitValEl) {
+                unitValEl.value = '';
+                unitValEl.removeAttribute('data-konversi');
+            }
+            if (konvOvEl) {
+                konvOvEl.value = '';
+                konvOvEl.placeholder = 'Otomatis';
+            }
             loadProductUnits();
         });
 
         document.addEventListener('click', function (e) {
             if (!msProdSearch.contains(e.target) && !msProdSug.contains(e.target)) {
                 msProdSug.style.display = 'none';
+                if (msProdSelect.value && !msProdSearch.value.trim() && msProdSearch.dataset.selectedLabel) {
+                    msProdSearch.value = msProdSearch.dataset.selectedLabel;
+                }
             }
         });
+
+        // Searchable unit selector (#multisatuanUnitSearch -> #satuanSelect hidden)
+        const msUnitSearch = document.getElementById('multisatuanUnitSearch');
+        const msUnitSelect = document.getElementById('satuanSelect');
+        const msUnitSug = document.getElementById('multisatuanUnitSuggestions');
+        const unitOptions = Array.isArray(window.POS_SATUAN_OPTIONS) ? window.POS_SATUAN_OPTIONS : [];
+        if (msUnitSearch && msUnitSelect && msUnitSug) {
+            const renderUnitSuggestions = (query) => {
+                const qLower = String(query || '').trim().toLowerCase();
+                const filtered = qLower
+                    ? unitOptions.filter(u => String(u.nama_satuan || '').toLowerCase().includes(qLower) || String(u.label || '').toLowerCase().includes(qLower))
+                    : unitOptions;
+                if (filtered.length === 0) {
+                    msUnitSug.innerHTML = '<div class="list-group-item text-muted small py-2">Satuan tidak ditemukan</div>';
+                    msUnitSug.style.display = 'block';
+                    return;
+                }
+                msUnitSug.innerHTML = filtered.map(u => {
+                    return `<button type="button" class="list-group-item list-group-item-action py-2 px-3 small ms-unit-sug-item" data-id="${escHtml(u.id)}" data-konversi="${escHtml(u.konversi)}" data-label="${escHtml(u.label)}">${escHtml(u.label)}</button>`;
+                }).join('');
+                msUnitSug.style.display = 'block';
+            };
+
+            msUnitSearch.addEventListener('input', function () {
+                msUnitSelect.value = '';
+                msUnitSelect.removeAttribute('data-konversi');
+                delete msUnitSearch.dataset.selectedLabel;
+                renderUnitSuggestions(this.value);
+            });
+
+            msUnitSearch.addEventListener('focus', function () {
+                // Bersihkan hasil pencarian/pilihan satuan sebelumnya saat mengetik ulang
+                if (msUnitSelect.value) {
+                    this.value = '';
+                }
+                renderUnitSuggestions(this.value);
+            });
+
+            msUnitSug.addEventListener('click', function (e) {
+                const btn = e.target.closest('.ms-unit-sug-item');
+                if (!btn) return;
+                const chosenLabel = btn.getAttribute('data-label') || '';
+                msUnitSelect.value = btn.getAttribute('data-id') || '';
+                msUnitSelect.setAttribute('data-konversi', btn.getAttribute('data-konversi') || '1');
+                msUnitSearch.value = chosenLabel;
+                msUnitSearch.dataset.selectedLabel = chosenLabel;
+                msUnitSug.style.display = 'none';
+                calculatePrice();
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!msUnitSearch.contains(e.target) && !msUnitSug.contains(e.target)) {
+                    msUnitSug.style.display = 'none';
+                    if (msUnitSelect.value && !msUnitSearch.value.trim() && msUnitSearch.dataset.selectedLabel) {
+                        msUnitSearch.value = msUnitSearch.dataset.selectedLabel;
+                    }
+                }
+            });
+        }
 
         const puForm = document.getElementById('productUnitForm');
         if (puForm) {
             puForm.addEventListener('submit', function (e) {
                 if (!msProdSelect.value) {
                     e.preventDefault();
-                    alert('Silakan pilih produk terlebih dahulu dari daftar saran.');
+                    if (typeof showAlertDialog === 'function') showAlertDialog('Silakan pilih produk terlebih dahulu dari daftar saran.', { tone: 'warning' });
+                    else alert('Silakan pilih produk terlebih dahulu dari daftar saran.');
                     msProdSearch.focus();
+                    return;
+                }
+                if (msUnitSelect && !msUnitSelect.value) {
+                    e.preventDefault();
+                    if (typeof showAlertDialog === 'function') showAlertDialog('Silakan pilih satuan terlebih dahulu dari daftar saran.', { tone: 'warning' });
+                    else alert('Silakan pilih satuan terlebih dahulu dari daftar saran.');
+                    if (msUnitSearch) msUnitSearch.focus();
                 }
             });
         }
