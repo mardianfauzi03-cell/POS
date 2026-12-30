@@ -9,6 +9,8 @@ require_once __DIR__ . '/../../helpers/menu_access_helper.php';
 enforceMenuAccess($conn, 'products');
 enforceTenantFeature($conn, 'multisatuan', false);
 require_once __DIR__ . '/multisatuan_api.php';
+$tenantId = (int)getCurrentTenantId();
+$storeId = (int)getCurrentStoreId();
 
 $msInitialData = queryPaginatedMultisatuan($conn, [
     'page' => max(1, intval($_GET['ms_page'] ?? $_GET['page'] ?? 1)),
@@ -244,6 +246,8 @@ try {
                                 if ($colSatuan && $colSatuan->num_rows > 0) {
                                     $hasActiveSatuan = true;
                                 }
+                                $tenantId = isset($tenantId) ? (int)$tenantId : (int)getCurrentTenantId();
+                                $storeId = isset($storeId) ? (int)$storeId : (int)getCurrentStoreId();
                                 $whereSatuan = $hasActiveSatuan ? "WHERE tenant_id = {$tenantId} AND store_id = {$storeId} AND is_active = 1" : "WHERE tenant_id = {$tenantId} AND store_id = {$storeId}";
                                 $sql = "SELECT * FROM satuan $whereSatuan ORDER BY nama_satuan";
                                 if ($result = $conn->query($sql)) {
