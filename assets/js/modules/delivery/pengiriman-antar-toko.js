@@ -2049,7 +2049,7 @@ window.openReceiveDeliveryModal = function (pengirimanId) {
             bodyEl.innerHTML = `
                 <div class="alert alert-light border mb-3">
                     <div class="row small g-2">
-                        <div class="col-md-4"><strong>No. Pengiriman:</strong> ${esc(p.no_pengiriman)}</div>
+                        <div class="col-md-4"><strong>No. Pengiriman:</strong> ${esc(p.nomor_pengiriman || p.no_pengiriman || '-')}</div>
                         <div class="col-md-4"><strong>Dari Toko:</strong> ${esc(p.toko_asal)}</div>
                         <div class="col-md-4"><strong>Ke Toko:</strong> ${esc(p.toko_tujuan)}</div>
                     </div>

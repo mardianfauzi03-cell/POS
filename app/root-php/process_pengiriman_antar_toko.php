@@ -328,7 +328,11 @@ try {
         }
     } elseif ($action === 'get_receive_detail') {
         header('Content-Type: application/json; charset=utf-8');
-        $pengiriman_id = intval($_GET['id'] ?? 0);
+        $pengiriman_id = intval($_POST['id'] ?? $_GET['id'] ?? 0);
+        if ($pengiriman_id <= 0) {
+            http_response_code(400);
+            exit(json_encode(['success' => false, 'message' => 'ID pengiriman tidak valid.']));
+        }
         $tenantId = (int)requireValidTenantContext(true);
         $storeId = (int)getCurrentStoreId();
         $hStmt = prepare_or_throw($conn, "SELECT id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, status, keterangan, source_store_id, target_store_id FROM pengiriman_antar_toko WHERE id = ? AND tenant_id = ? AND target_store_id = ? LIMIT 1", 'Ambil pengiriman masuk');
@@ -340,7 +344,10 @@ try {
             http_response_code(404);
             exit(json_encode(['success' => false, 'message' => 'Data pengiriman masuk tidak ditemukan untuk toko aktif ini.']));
         }
-        $dStmt = prepare_or_throw($conn, "SELECT pd.id, pd.produk_id, COALESCE(pd.nama_produk, p.nama, '-') AS nama_produk, pd.jumlah, pd.satuan, COALESCE(pd.konversi_satuan, 1) AS konversi_satuan, COALESCE(pd.jumlah_konversi, pd.jumlah) AS jumlah_konversi, pd.harga_per_unit, pd.subtotal FROM pengiriman_antar_toko_detail pd LEFT JOIN produk p ON pd.produk_id = p.id WHERE pd.pengiriman_id = ? ORDER BY pd.id ASC", 'Ambil detail terima');
+        $kodeExpr = transfer_has_column($conn, 'pengiriman_antar_toko_detail', 'kode_produk_snapshot')
+            ? "COALESCE(NULLIF(pd.kode_produk_snapshot, ''), p.kode, p.kode_bar, '')"
+            : "COALESCE(p.kode, p.kode_bar, '')";
+        $dStmt = prepare_or_throw($conn, "SELECT pd.id, pd.produk_id, {$kodeExpr} AS kode_produk, COALESCE(pd.nama_produk, p.nama, '-') AS nama_produk, pd.jumlah, pd.satuan, COALESCE(pd.konversi_satuan, 1) AS konversi_satuan, COALESCE(pd.jumlah_konversi, pd.jumlah) AS jumlah_konversi, pd.harga_per_unit, pd.subtotal FROM pengiriman_antar_toko_detail pd LEFT JOIN produk p ON pd.produk_id = p.id WHERE pd.pengiriman_id = ? ORDER BY pd.id ASC", 'Ambil detail terima');
         $dStmt->bind_param('i', $pengiriman_id);
         $dStmt->execute();
         $items = $dStmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -352,7 +359,15 @@ try {
         if (!is_array($raw)) $raw = $_POST;
         $pengiriman_id = intval($raw['id'] ?? 0);
         $receiveNotes = trim((string)($raw['receive_notes'] ?? ''));
-        $receivedItems = is_array($raw['items'] ?? null) ? $raw['items'] : [];
+        $receivedItems = [];
+        if (is_array($raw['items'] ?? null)) {
+            $receivedItems = $raw['items'];
+        } elseif (!empty($raw['received_items_json'])) {
+            $decodedItems = json_decode((string)$raw['received_items_json'], true);
+            if (is_array($decodedItems)) {
+                $receivedItems = $decodedItems;
+            }
+        }
         if ($pengiriman_id <= 0 || empty($receivedItems)) {
             http_response_code(400);
             exit(json_encode(['success' => false, 'message' => 'Data penerimaan barang tidak lengkap.']));
