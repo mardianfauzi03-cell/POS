@@ -21,7 +21,8 @@ verifyCsrfOrDie(false);
 
 if (($_POST['action'] ?? '') === 'delete') {
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
-    $tenantId = requireValidTenantContext(false);
+    $tenantId = (int)requireValidTenantContext(false);
+    $storeId = (int)getCurrentStoreId();
     $currentUserId = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
     if ($id <= 0 || $id === $currentUserId) {
         header("Location: users.php?error=self_delete");
@@ -29,8 +30,8 @@ if (($_POST['action'] ?? '') === 'delete') {
     }
 
     try {
-        $getStmt = $conn->prepare("SELECT nama_pengguna FROM pengguna WHERE id = ? AND tenant_id = ?");
-        $getStmt->bind_param("ii", $id, $tenantId);
+        $getStmt = $conn->prepare("SELECT nama_pengguna FROM pengguna WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        $getStmt->bind_param("iii", $id, $tenantId, $storeId);
         $getStmt->execute();
         $getResult = $getStmt->get_result();
         $user = $getResult->fetch_assoc();
@@ -42,17 +43,17 @@ if (($_POST['action'] ?? '') === 'delete') {
         }
 
         try {
-            $delAccess = $conn->prepare("DELETE FROM user_menu_access WHERE user_id = ? AND tenant_id = ?");
+            $delAccess = $conn->prepare("DELETE FROM user_menu_access WHERE user_id = ? AND tenant_id = ? AND (store_id = ? OR store_id IS NULL OR store_id = 0)");
             if ($delAccess) {
-                $delAccess->bind_param("ii", $id, $tenantId);
+                $delAccess->bind_param("iii", $id, $tenantId, $storeId);
                 $delAccess->execute();
                 $delAccess->close();
             }
         } catch (Throwable $ignored) {}
 
-        $sql = "DELETE FROM pengguna WHERE id = ? AND tenant_id = ?";
+        $sql = "DELETE FROM pengguna WHERE id = ? AND tenant_id = ? AND store_id = ?";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param("ii", $id, $tenantId);
+        $stmt->bind_param("iii", $id, $tenantId, $storeId);
 
         if ($stmt->execute()) {
             if ($stmt->affected_rows > 0) {
@@ -78,19 +79,11 @@ if (($_POST['action'] ?? '') === 'delete') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $tenantId = requireValidTenantContext(false);
-    $storeId = max(1, getCurrentStoreId());
-    $reqStoreId = isset($_POST['default_store_id']) ? (int)$_POST['default_store_id'] : 0;
-    if ($reqStoreId > 0) {
-        $chkSt = $conn->prepare("SELECT id FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1");
-        if ($chkSt) {
-            $chkSt->bind_param("ii", $reqStoreId, $tenantId);
-            $chkSt->execute();
-            if ($chkSt->get_result()->num_rows > 0) {
-                $storeId = $reqStoreId;
-            }
-            $chkSt->close();
-        }
+    $tenantId = (int)requireValidTenantContext(false);
+    $storeId = (int)getCurrentStoreId();
+    if ($storeId <= 0) {
+        header("Location: users.php?error=1");
+        exit;
     }
     $id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
     $username = trim((string)($_POST['username'] ?? ''));
@@ -122,27 +115,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($id > 0) {
-        // Update existing user (hanya milik tenant ini)
+        // Pastikan user target benar-benar milik tenant & toko aktif (tolak lintas cabang/pusat)
+        $chkTarget = $conn->prepare("SELECT id FROM pengguna WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+        if (!$chkTarget) {
+            header("Location: users.php?error=1");
+            exit;
+        }
+        $chkTarget->bind_param("iii", $id, $tenantId, $storeId);
+        $chkTarget->execute();
+        $targetExists = $chkTarget->get_result()->num_rows > 0;
+        $chkTarget->close();
+        if (!$targetExists) {
+            header("Location: users.php?error=1");
+            exit;
+        }
+
+        // Update existing user (tanpa mengubah tenant_id/store_id)
         if (!empty($_POST['password'])) {
             $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
             if ($hasLandingCol) {
-                $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ?, default_landing_page = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ?, default_landing_page = ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
                 $stmt = $conn->prepare($sql);
-                $stmt->bind_param("sssissiii", $username, $password, $role, $roleId, $defaultLandingPage, $storeId, $storeId, $id, $tenantId);
+                $stmt->bind_param("sssisiii", $username, $password, $role, $roleId, $defaultLandingPage, $id, $tenantId, $storeId);
             } else {
-                $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, kata_sandi = ?, peran = ?, role_id = ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
                 $stmt = $conn->prepare($sql);
-                $stmt->bind_param("sssiiiii", $username, $password, $role, $roleId, $storeId, $storeId, $id, $tenantId);
+                $stmt->bind_param("sssiiii", $username, $password, $role, $roleId, $id, $tenantId, $storeId);
             }
         } else {
             if ($hasLandingCol) {
-                $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ?, default_landing_page = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ?, default_landing_page = ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
                 $stmt = $conn->prepare($sql);
-                $stmt->bind_param("ssisiiii", $username, $role, $roleId, $defaultLandingPage, $storeId, $storeId, $id, $tenantId);
+                $stmt->bind_param("ssisiii", $username, $role, $roleId, $defaultLandingPage, $id, $tenantId, $storeId);
             } else {
-                $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ?, store_id = ?, default_store_id = ? WHERE id = ? AND tenant_id = ?";
+                $sql = "UPDATE pengguna SET nama_pengguna = ?, peran = ?, role_id = ? WHERE id = ? AND tenant_id = ? AND store_id = ?";
                 $stmt = $conn->prepare($sql);
-                $stmt->bind_param("ssiiiii", $username, $role, $roleId, $storeId, $storeId, $id, $tenantId);
+                $stmt->bind_param("ssiiii", $username, $role, $roleId, $id, $tenantId, $storeId);
             }
         }
     } else {

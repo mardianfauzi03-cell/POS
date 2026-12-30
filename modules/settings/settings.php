@@ -539,10 +539,11 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     $menuDefinitions = getMenuAccessDefinitions();
 
                     $userList = [];
-                    $tenantId = getCurrentTenantId();
-                    $usersStmt = $conn->prepare("SELECT id, nama_pengguna, peran FROM pengguna WHERE tenant_id = ? ORDER BY peran DESC, nama_pengguna ASC");
+                    $tenantId = (int)getCurrentTenantId();
+                    $storeId = (int)getCurrentStoreId();
+                    $usersStmt = $conn->prepare("SELECT id, nama_pengguna, peran FROM pengguna WHERE tenant_id = ? AND store_id = ? ORDER BY peran DESC, nama_pengguna ASC");
                     if ($usersStmt) {
-                        $usersStmt->bind_param('i', $tenantId);
+                        $usersStmt->bind_param('ii', $tenantId, $storeId);
                         $usersStmt->execute();
                         $usersQuery = $usersStmt->get_result();
                         while ($usersQuery && $u = $usersQuery->fetch_assoc()) {

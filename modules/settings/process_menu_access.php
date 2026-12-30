@@ -45,8 +45,9 @@ if ($userId <= 0) {
     exit;
 }
 
-$tenantId = requireValidTenantContext(false);
-$userStmt = $conn->prepare("SELECT id, nama_pengguna, peran FROM pengguna WHERE id = ? AND tenant_id = ? LIMIT 1");
+$tenantId = (int)requireValidTenantContext(false);
+$storeId = (int)getCurrentStoreId();
+$userStmt = $conn->prepare("SELECT id, nama_pengguna, peran FROM pengguna WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
 if (!$userStmt) {
     $_SESSION['alert'] = [
         'type' => 'danger',
@@ -56,7 +57,7 @@ if (!$userStmt) {
     exit;
 }
 
-$userStmt->bind_param('ii', $userId, $tenantId);
+$userStmt->bind_param('iii', $userId, $tenantId, $storeId);
 $userStmt->execute();
 $userResult = $userStmt->get_result();
 $targetUser = $userResult ? $userResult->fetch_assoc() : null;

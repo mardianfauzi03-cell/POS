@@ -84,10 +84,11 @@ enforceMenuAccess($conn, 'users');
 
             <?php
             $userRows = [];
-            $tenantId = getCurrentTenantId();
-            $stmtUsers = $conn->prepare("SELECT * FROM pengguna WHERE tenant_id = ? ORDER BY dibuat_pada DESC");
+            $tenantId = (int)getCurrentTenantId();
+            $storeId = (int)getCurrentStoreId();
+            $stmtUsers = $conn->prepare("SELECT * FROM pengguna WHERE tenant_id = ? AND store_id = ? ORDER BY dibuat_pada DESC");
             if ($stmtUsers) {
-                $stmtUsers->bind_param("i", $tenantId);
+                $stmtUsers->bind_param("ii", $tenantId, $storeId);
                 $stmtUsers->execute();
                 $result = $stmtUsers->get_result();
                 if ($result && $result->num_rows > 0) {

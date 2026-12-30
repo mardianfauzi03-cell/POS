@@ -253,13 +253,19 @@ function getUserAllowedMenuMap($conn, $userId, $role) {
         return array_fill_keys(array_keys($definitions), true);
     }
 
-    // Ambil custom menu access dari database (wajib scoped by tenant)
+    // Ambil custom menu access dari database (wajib scoped by tenant & store)
     if (!function_exists('getCurrentTenantId')) {
         @require_once __DIR__ . '/tenant_helper.php';
     }
     $tid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
+    $sid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
     $stmt = null;
-    if ($tid > 0) {
+    if ($tid > 0 && $sid > 0) {
+        $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? AND tenant_id = ? AND (store_id = ? OR store_id IS NULL OR store_id = 0) LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param('iii', $userId, $tid, $sid);
+        }
+    } elseif ($tid > 0) {
         $stmt = $conn->prepare("SELECT allowed_menu_keys FROM user_menu_access WHERE user_id = ? AND tenant_id = ? LIMIT 1");
         if ($stmt) {
             $stmt->bind_param('ii', $userId, $tid);
@@ -318,12 +324,12 @@ function saveUserAllowedMenuKeys($conn, $userId, $selectedKeys, $role) {
     }
     $uTid = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : 0;
     $uSid = function_exists('getCurrentStoreId') ? (int)getCurrentStoreId() : 0;
-    if ($uTid <= 0) {
+    if ($uTid <= 0 || $uSid <= 0) {
         return false;
     }
-    $uStmt = @$conn->prepare("SELECT tenant_id, COALESCE(NULLIF(default_store_id, 0), NULLIF(store_id, 0), ?) AS sid FROM pengguna WHERE id = ? AND tenant_id = ? LIMIT 1");
+    $uStmt = @$conn->prepare("SELECT tenant_id, store_id FROM pengguna WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
     if ($uStmt) {
-        $uStmt->bind_param('iii', $uSid, $userId, $uTid);
+        $uStmt->bind_param('iii', $userId, $uTid, $uSid);
         $uStmt->execute();
         $uRow = $uStmt->get_result()->fetch_assoc();
         $uStmt->close();
@@ -331,7 +337,7 @@ function saveUserAllowedMenuKeys($conn, $userId, $selectedKeys, $role) {
             return false;
         }
         $uTid = (int)$uRow['tenant_id'];
-        $uSid = (int)$uRow['sid'];
+        $uSid = (int)$uRow['store_id'];
     }
     if ($uTid <= 0 || $uSid <= 0) {
         return false;

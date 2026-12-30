@@ -83,7 +83,16 @@
 
     body.pos-sales-page #menuToggle,
     body.pos-sales-page .menu-toggle {
-        display: none !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+        position: relative !important;
+        z-index: 1025 !important;
+        pointer-events: auto !important;
     }
 
     body.pos-sales-page .main-content {
