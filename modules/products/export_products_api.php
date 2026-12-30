@@ -66,7 +66,7 @@ try {
                 p.stok,
                 COALESCE(p.is_active, 1) AS is_active
             FROM produk p
-            LEFT JOIN kategori k ON p.kategori_id = k.id
+            LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id
             $where
             ORDER BY $orderBy";
 

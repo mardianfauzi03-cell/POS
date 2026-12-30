@@ -341,6 +341,21 @@ try {
             $stmt->execute();
             $stmt->close();
 
+            if ($cakupan === 'produk' && $produk_id > 0) {
+                try {
+                    $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
+                    if (file_exists($psHelper)) {
+                        require_once $psHelper;
+                        if (function_exists('price_sync_on_source_price_changed')) {
+                            $uIdSync = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
+                            price_sync_on_source_price_changed($conn, $tenantId, $storeId, (int)$produk_id, ['promo'], $uIdSync, (string)($_SESSION['username'] ?? ''));
+                        }
+                    }
+                } catch (Throwable $eSync) {
+                    error_log('price_sync_on_source_price_changed (process_discount): ' . $eSync->getMessage());
+                }
+            }
+
             echo json_encode([
                 'status' => 'success',
                 'message' => 'Aturan promo diskon berhasil diperbarui.'

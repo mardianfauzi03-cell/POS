@@ -134,7 +134,7 @@ if ($best_sellers_result) {
 // 10. Barang dengan stok paling sedikit (low stock)
 $low_stock_query = "SELECT id, nama, kode, stok, COALESCE(satuan_default, 'pcs') as satuan 
                     FROM produk 
-                    WHERE tenant_id = $dashTid
+                    WHERE tenant_id = $dashTid AND store_id = $dashSid
                     ORDER BY stok ASC 
                     LIMIT 8";
 $low_stock_result = $conn->query($low_stock_query);

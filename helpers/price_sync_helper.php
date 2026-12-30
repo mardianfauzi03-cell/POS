@@ -764,7 +764,7 @@ if (!function_exists('price_sync_execute_sync')) {
                     $finalStatus = ($failedCnt > 0 && $successCnt === 0) ? 'failed' : (($failedCnt > 0 || $skippedCnt > 0 || $conflictCnt > 0) ? 'partial' : 'success');
                     $upB = $conn->prepare("UPDATE price_sync_batches SET total_items = ?, success_count = ?, unchanged_count = ?, skipped_count = ?, conflict_count = ?, failed_count = ?, status = ? WHERE id = ?");
                     if ($upB) {
-                        $upB->bind_param('iiiiiiisi', $totalItems, $successCnt, $unchangedCnt, $skippedCnt, $conflictCnt, $failedCnt, $finalStatus, $batchId);
+                        $upB->bind_param('iiiiiisi', $totalItems, $successCnt, $unchangedCnt, $skippedCnt, $conflictCnt, $failedCnt, $finalStatus, $batchId);
                         $upB->execute();
                         $upB->close();
                     }

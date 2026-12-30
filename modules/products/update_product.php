@@ -124,7 +124,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
 
     // Ambil data lama untuk fallback (misal form lama tidak kirim kode/barcode) & foto lama
-    $stmtCurrent = $conn->prepare("SELECT kode, kode_bar, foto FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
+    $stmtCurrent = $conn->prepare("SELECT kode, kode_bar, foto, harga_beli, harga_jual FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ?");
     $stmtCurrent->bind_param('iii', $id, $tenantId, $storeId);
     $stmtCurrent->execute();
     $current = $stmtCurrent->get_result()->fetch_assoc();
@@ -244,14 +244,19 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             exit;
         }
 
-        // Hook sinkronisasi harga otomatis antar toko (jika ada aturan aktif)
+        // Hook sinkronisasi harga otomatis antar toko (hanya jika harga benar-benar berubah)
         try {
-            $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
-            if (file_exists($psHelper)) {
-                require_once $psHelper;
-                if (function_exists('price_sync_on_source_price_changed')) {
-                    $uIdSync = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
-                    price_sync_on_source_price_changed($conn, $tenantId, $storeId, $id, ['modal', 'jual'], $uIdSync, (string)($_SESSION['username'] ?? ''));
+            $changedTypes = [];
+            if (abs((float)($current['harga_beli'] ?? 0) - (float)$cost_price) >= 0.01) $changedTypes[] = 'modal';
+            if (abs((float)($current['harga_jual'] ?? 0) - (float)$price) >= 0.01) $changedTypes[] = 'jual';
+            if (!empty($changedTypes)) {
+                $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
+                if (file_exists($psHelper)) {
+                    require_once $psHelper;
+                    if (function_exists('price_sync_on_source_price_changed')) {
+                        $uIdSync = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
+                        price_sync_on_source_price_changed($conn, $tenantId, $storeId, $id, $changedTypes, $uIdSync, (string)($_SESSION['username'] ?? ''));
+                    }
                 }
             }
         } catch (Throwable $eSync) {

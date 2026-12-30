@@ -44,6 +44,7 @@ $canBackupExport = hasSettingsPermission($conn, 'settings_backup_export');
 $canBackupRestore = hasSettingsPermission($conn, 'settings_backup_restore');
 $canBackupAny = hasSettingsPermission($conn, 'settings_backup_view') || $canBackupExport || $canBackupRestore;
 $canUserMgmt = hasSettingsPermission($conn, 'settings_user_management');
+$canPriceSync = hasSettingsPermission($conn, 'settings_price_sync') || hasSettingsPermission($conn, 'settings_store_edit');
 
 // Ensure point & feature settings schema exist and load values
 ensurePointSchema($conn);
@@ -199,6 +200,16 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </span>
                     <i class="fas fa-chevron-right text-muted"></i>
                 </button>
+                <?php endif; ?>
+                <?php if ($canPriceSync): ?>
+                <a href="price_sync.php" class="mobile-settings-cat-item text-decoration-none">
+                    <span class="mobile-settings-cat-icon bg-success-subtle text-success"><i class="fas fa-sync-alt"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Sinkronisasi Harga Antar Toko</strong>
+                        <small>Sinkron harga manual &amp; otomatis antar cabang</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </a>
                 <?php endif; ?>
             </div>
             <?php endif; ?>

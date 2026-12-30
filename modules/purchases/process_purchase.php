@@ -394,6 +394,26 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         
         // Commit transaction
         $conn->commit();
+        // Hook sinkronisasi harga otomatis antar toko setelah pembelian commit
+        try {
+            $psHelper = __DIR__ . '/../../helpers/price_sync_helper.php';
+            if (file_exists($psHelper) && !empty($items) && is_array($items)) {
+                require_once $psHelper;
+                if (function_exists('price_sync_on_source_price_changed')) {
+                    $uIdSync = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : (isset($_SESSION['id']) ? (int)$_SESSION['id'] : null);
+                    $seenSyncPids = [];
+                    foreach ($items as $_itSync) {
+                        $_pidSync = (int)($_itSync['product_id'] ?? 0);
+                        if ($_pidSync > 0 && !isset($seenSyncPids[$_pidSync])) {
+                            $seenSyncPids[$_pidSync] = true;
+                            price_sync_on_source_price_changed($conn, $tenantId, $storeId, $_pidSync, ['modal', 'jual', 'multisatuan'], $uIdSync, (string)($_SESSION['username'] ?? ''));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $eSync) {
+            error_log('price_sync_on_source_price_changed (process_purchase): ' . $eSync->getMessage());
+        }
                 // Log aktivitas pembelian
                 $user_id = $_SESSION['user_id'] ?? $_SESSION['id'] ?? null;
                 if ($user_id) {
