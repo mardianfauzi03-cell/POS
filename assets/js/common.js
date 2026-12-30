@@ -446,7 +446,74 @@ function showAlertDialog(message, options) {
         });
     }
 
-    alert(message);
+    return new Promise((resolve) => {
+        const overlayId = 'globalAlertModalOverlay';
+        const existing = document.getElementById(overlayId);
+        if (existing) existing.remove();
+
+        const palette = {
+            success: { bg: '#ecfdf5', color: '#16a34a', icon: 'fa-check-circle', btn: '#16a34a' },
+            warning: { bg: '#fffbeb', color: '#d97706', icon: 'fa-exclamation-triangle', btn: '#f59e0b' },
+            error: { bg: '#fef2f2', color: '#dc2626', icon: 'fa-times-circle', btn: '#dc2626' },
+            danger: { bg: '#fef2f2', color: '#dc2626', icon: 'fa-times-circle', btn: '#dc2626' },
+            info: { bg: '#eff6ff', color: '#2563eb', icon: 'fa-info-circle', btn: '#2563eb' }
+        };
+        const cfg = palette[tone] || palette.info;
+        const safeText = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+
+        const overlay = document.createElement('div');
+        overlay.id = overlayId;
+        overlay.setAttribute('role', 'alertdialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:1096;background:rgba(15,23,42,0.55);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+        overlay.innerHTML = `
+            <div style="width:100%;max-width:380px;background:#ffffff;border-radius:18px;box-shadow:0 24px 48px rgba(15,23,42,0.24);overflow:hidden;border:1px solid #e2e8f0;animation:posAlertPopIn .18s ease-out;">
+                <div style="padding:24px 22px 18px;text-align:center;">
+                    <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:${cfg.bg};color:${cfg.color};display:flex;align-items:center;justify-content:center;font-size:24px;">
+                        <i class="fas ${cfg.icon}"></i>
+                    </div>
+                    <div style="font-size:17px;font-weight:700;color:#0f172a;margin-bottom:6px;">${safeText(title)}</div>
+                    <div style="font-size:14px;line-height:1.5;color:#475569;word-break:break-word;">${safeText(msg).replace(/\n/g, '<br>')}</div>
+                </div>
+                <div style="padding:0 22px 20px;">
+                    <button type="button" id="btnCloseGlobalAlert" class="btn w-100 fw-bold text-white" style="background:${cfg.btn};border:none;border-radius:11px;height:42px;font-size:14px;">${safeText(confirmText)}</button>
+                </div>
+            </div>
+        `;
+
+        if (!document.getElementById('posAlertAnimStyle')) {
+            const st = document.createElement('style');
+            st.id = 'posAlertAnimStyle';
+            st.textContent = '@keyframes posAlertPopIn{from{opacity:0;transform:scale(.94) translateY(6px)}to{opacity:1;transform:scale(1) translateY(0)}}';
+            document.head.appendChild(st);
+        }
+
+        document.body.appendChild(overlay);
+        let closed = false;
+        const close = () => {
+            if (closed) return;
+            closed = true;
+            document.removeEventListener('keydown', onKey);
+            if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+            resolve(true);
+        };
+        const onKey = (ev) => {
+            if (ev.key === 'Escape' || ev.key === 'Enter') {
+                ev.preventDefault();
+                close();
+            }
+        };
+        document.addEventListener('keydown', onKey);
+        overlay.addEventListener('click', (ev) => {
+            if (ev.target === overlay) close();
+        });
+        const okBtn = document.getElementById('btnCloseGlobalAlert');
+        if (okBtn) {
+            okBtn.addEventListener('click', close);
+            setTimeout(() => okBtn.focus(), 30);
+        }
+    });
 }
 
 /**

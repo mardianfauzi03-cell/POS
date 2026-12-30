@@ -32,6 +32,22 @@ function formatQty(value) {
     return formatNumber(value);
 }
 
+function showDeliveryPopup(message, options) {
+    const raw = String(message || '').trim();
+    const cleaned = raw.replace(/^[✅❌⚠️]\s*/, '').replace(/^Error:\s*/i, '');
+    const opts = Object.assign({}, options || {});
+    if (!opts.tone) {
+        if (raw.startsWith('✅')) opts.tone = 'success';
+        else if (raw.startsWith('❌')) opts.tone = 'error';
+        else if (raw.startsWith('⚠️')) opts.tone = 'warning';
+    }
+    if (typeof showAlertDialog === 'function') {
+        return showAlertDialog(cleaned, opts);
+    }
+    alert(cleaned);
+    return Promise.resolve(true);
+}
+
 function showDeliveryStockAlert(stokSatuan, unitName, requestedQty, rawStok) {
     const plainMsg = `Stok tidak mencukupi! Tersedia ${formatNumber(stokSatuan)} ${unitName} (${formatNumber(rawStok)} satuan dasar), dimasukkan ${formatNumber(requestedQty)} ${unitName}.`;
     const overlayId = 'deliveryStockAlertOverlay';
@@ -597,7 +613,7 @@ $(document).ready(function () {
         const tokoTujuan = ($('#toko_tujuan').val() || '').trim();
 
         if (tokoAsal && tokoTujuan && tokoAsal.toLowerCase() === tokoTujuan.toLowerCase()) {
-            alert('Toko asal dan toko tujuan harus berbeda!');
+            showDeliveryPopup('Toko asal dan toko tujuan harus berbeda!', { tone: 'warning', title: 'Toko Tidak Valid' });
             $(this).val('').focus();
         }
     });
@@ -873,7 +889,7 @@ function loadUnitsForDeliveryProduct(produkId) {
 
             const unitList = Array.isArray(data.satuan_list) ? data.satuan_list : [];
             if (unitList.length === 0) {
-                alert('Data satuan produk tidak ditemukan atau gagal dimuat.');
+                showDeliveryPopup('Data satuan produk tidak ditemukan atau gagal dimuat.', { tone: 'error' });
                 return;
             }
 
@@ -1038,13 +1054,13 @@ function addEntryToCart() {
     const stokSatuan = konversi > 0 ? (rawStok / konversi) : rawStok;
 
     if (!produkId || !produkName || isNaN(produkId)) {
-        alert('Pilih produk terlebih dahulu dari pencarian!');
+        showDeliveryPopup('Pilih produk terlebih dahulu dari pencarian!', { tone: 'warning' });
         $('#entryDeliverySearchInput').focus();
         return;
     }
 
     if (qty <= 0) {
-        alert('Jumlah kirim harus lebih dari 0!');
+        showDeliveryPopup('Jumlah kirim harus lebih dari 0!', { tone: 'warning' });
         $('#entryDeliveryQty').focus();
         return;
     }
@@ -1070,7 +1086,7 @@ function addEntryToCart() {
     if (existingIndex >= 0) {
         const newTotalQty = deliveryCart[existingIndex].jumlah + qty;
         if ((newTotalQty * konversi) > rawStok) {
-            alert(`❌ Total jumlah kirim melebihi stok tersedia (${formatNumber(stokSatuan)} ${unitName})!`);
+            showDeliveryStockAlert(stokSatuan, unitName, newTotalQty, rawStok);
             return;
         }
         deliveryCart[existingIndex].jumlah = newTotalQty;
@@ -1280,7 +1296,9 @@ function stepDeliveryCartQty(idx, delta) {
         return;
     }
     if ((next * (deliveryCart[idx].konversi_satuan || 1)) > deliveryCart[idx].raw_stok) {
-        alert(`❌ Jumlah kirim melebihi stok tersedia (${formatNumber(deliveryCart[idx].stok_satuan)} ${deliveryCart[idx].satuan})!`);
+        const k = deliveryCart[idx].konversi_satuan || 1;
+        const availUnit = k > 0 ? (deliveryCart[idx].raw_stok / k) : deliveryCart[idx].raw_stok;
+        showDeliveryStockAlert(availUnit, deliveryCart[idx].satuan, next, deliveryCart[idx].raw_stok);
         return;
     }
     deliveryCart[idx].jumlah = next;
@@ -1353,7 +1371,7 @@ $(function () {
 
         const items = buildPengirimanItemsFromForm();
         if (!items || items.length === 0) {
-            alert('❌ Lengkapi data produk (tambahkan minimal 1 produk ke keranjang)!');
+            showDeliveryPopup('Lengkapi data produk (tambahkan minimal 1 produk ke keranjang)!', { tone: 'warning' });
             $('#entryDeliverySearchInput').focus();
             return;
         }
@@ -1365,12 +1383,12 @@ $(function () {
             ? (targetStoreEl.options[targetStoreEl.selectedIndex] ? targetStoreEl.options[targetStoreEl.selectedIndex].text.trim() : '')
             : ($('#toko_tujuan').val() || '').trim();
         if (!tokoAsal || (targetStoreEl ? !targetStoreId : !tokoTujuan)) {
-            alert('❌ Toko asal dan toko tujuan wajib dipilih!');
+            showDeliveryPopup('Toko asal dan toko tujuan wajib dipilih!', { tone: 'warning' });
             if (targetStoreEl) targetStoreEl.focus();
             return;
         }
         if (tokoAsal === tokoTujuan) {
-            alert('❌ Toko asal dan toko tujuan harus berbeda!');
+            showDeliveryPopup('Toko asal dan toko tujuan harus berbeda!', { tone: 'warning' });
             return;
         }
 
@@ -1425,9 +1443,9 @@ $(function () {
                         $('#mobileSelectedDeliveryBanner').hide();
                         $('#mobileSelectedDeliveryText').empty();
                     }
-                    alert('✅ ' + response.message);
+                    showDeliveryPopup(response.message, { tone: 'success', title: 'Pengiriman Tersimpan' });
                 } else {
-                    alert('❌ Error: ' + response.message);
+                    showDeliveryPopup(response.message || 'Gagal menyimpan pengiriman.', { tone: 'error' });
                 }
             },
             error: function (xhr) {
@@ -1436,7 +1454,7 @@ $(function () {
                     const response = JSON.parse(xhr.responseText);
                     errorMsg = response.message || errorMsg;
                 } catch (e) { }
-                alert('❌ ' + errorMsg);
+                showDeliveryPopup(errorMsg, { tone: 'error' });
             },
             complete: function () {
                 isPengirimanSubmitting = false;
@@ -1473,7 +1491,7 @@ $(function () {
     $(document).on('click', '#btnScanDeliveryProduct, #btnMobileScanDeliveryProduct', function (e) {
         e.preventDefault();
         if (typeof window.openCameraBarcodeScanner !== 'function') {
-            alert('Fitur kamera scanner belum tersedia di halaman ini.');
+            showDeliveryPopup('Fitur kamera scanner belum tersedia di halaman ini.', { tone: 'info' });
             return;
         }
         let lastDeliveryScanMatched = false;
@@ -1517,7 +1535,7 @@ $(function () {
                     }
                 } else {
                     lastDeliveryScanMatched = false;
-                    const warn = () => alert('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!');
+                    const warn = () => showDeliveryPopup('Produk dengan barcode "' + barcode + '" tidak ditemukan dalam daftar produk!', { tone: 'warning', title: 'Produk Tidak Ditemukan' });
                     if (meta && typeof meta.runAfterClose === 'function') meta.runAfterClose(warn);
                     else warn();
                 }
@@ -1938,32 +1956,41 @@ function getDeliveryCsrfToken() {
 window.confirmDeliverySend = function (pengirimanId) {
     const id = parseInt(pengirimanId, 10) || 0;
     if (id <= 0) return;
-    if (!confirm('Konfirmasi pengiriman ini sekarang? Stok toko pengirim akan dikurangi dan pengiriman masuk ke daftar toko tujuan.')) {
-        return;
-    }
-    $.ajax({
-        url: 'process_pengiriman_antar_toko.php',
-        type: 'POST',
-        dataType: 'json',
-        data: {
-            action: 'confirm_send',
-            id: id,
-            csrf_token: getDeliveryCsrfToken()
-        },
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        success: function (res) {
-            if (res && res.success) {
-                alert('✅ ' + (res.message || 'Pengiriman dikonfirmasi!'));
-                window.location.reload();
-            } else {
-                alert('❌ ' + ((res && res.message) || 'Gagal mengonfirmasi pengiriman.'));
+    const askConfirm = (typeof showConfirmDialog === 'function')
+        ? showConfirmDialog('Konfirmasi pengiriman ini sekarang? Stok toko pengirim akan dikurangi dan pengiriman masuk ke daftar toko tujuan.', {
+            title: 'Konfirmasi Pengiriman',
+            confirmText: 'Ya, Kirim Sekarang',
+            cancelText: 'Batal',
+            tone: 'primary'
+        })
+        : Promise.resolve(confirm('Konfirmasi pengiriman ini sekarang? Stok toko pengirim akan dikurangi dan pengiriman masuk ke daftar toko tujuan.'));
+
+    askConfirm.then(function (confirmed) {
+        if (!confirmed) return;
+        $.ajax({
+            url: 'process_pengiriman_antar_toko.php',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                action: 'confirm_send',
+                id: id,
+                csrf_token: getDeliveryCsrfToken()
+            },
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            success: function (res) {
+                if (res && res.success) {
+                    showDeliveryPopup(res.message || 'Pengiriman dikonfirmasi!', { tone: 'success', title: 'Pengiriman Dikonfirmasi' })
+                        .then(function () { window.location.reload(); });
+                } else {
+                    showDeliveryPopup((res && res.message) || 'Gagal mengonfirmasi pengiriman.', { tone: 'error' });
+                }
+            },
+            error: function (xhr) {
+                let msg = 'Gagal mengonfirmasi pengiriman.';
+                try { msg = JSON.parse(xhr.responseText).message || msg; } catch (e) { }
+                showDeliveryPopup(msg, { tone: 'error' });
             }
-        },
-        error: function (xhr) {
-            let msg = 'Gagal mengonfirmasi pengiriman.';
-            try { msg = JSON.parse(xhr.responseText).message || msg; } catch (e) { }
-            alert('❌ ' + msg);
-        }
+        });
     });
 };
 
@@ -2088,7 +2115,7 @@ window.submitReceiveDelivery = function () {
     });
 
     if (hasError || receivedItems.length === 0) {
-        alert('❌ Jumlah diterima harus bernilai antara 0 sampai jumlah dikirim.');
+        showDeliveryPopup('Jumlah diterima harus bernilai antara 0 sampai jumlah dikirim.', { tone: 'warning', title: 'Input Tidak Valid' });
         return;
     }
 
@@ -2112,16 +2139,16 @@ window.submitReceiveDelivery = function () {
             if (res && res.success) {
                 const modalEl = document.getElementById('receiveDeliveryModal');
                 if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-                alert('✅ ' + (res.message || 'Penerimaan barang berhasil disimpan!'));
-                window.location.reload();
+                showDeliveryPopup(res.message || 'Penerimaan barang berhasil disimpan!', { tone: 'success', title: 'Barang Diterima' })
+                    .then(function () { window.location.reload(); });
             } else {
-                alert('❌ ' + ((res && res.message) || 'Gagal memproses penerimaan barang.'));
+                showDeliveryPopup((res && res.message) || 'Gagal memproses penerimaan barang.', { tone: 'error' });
             }
         },
         error: function (xhr) {
             let msg = 'Gagal memproses penerimaan barang.';
             try { msg = JSON.parse(xhr.responseText).message || msg; } catch (e) { }
-            alert('❌ ' + msg);
+            showDeliveryPopup(msg, { tone: 'error' });
         },
         complete: function () {
             isSubmittingReceiveDelivery = false;

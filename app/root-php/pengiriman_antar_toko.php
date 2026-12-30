@@ -1284,7 +1284,8 @@ function get_app_setting($key, $default = '') {
         function openBrowserPrintDialog(htmlContent) {
             const popup = window.open('', '_blank', 'width=900,height=700');
             if (!popup) {
-                alert('Popup diblokir browser. Izinkan popup untuk melanjutkan cetak.');
+                if (typeof showAlertDialog === 'function') showAlertDialog('Popup diblokir browser. Izinkan popup untuk melanjutkan cetak.', { tone: 'warning' });
+                else alert('Popup diblokir browser. Izinkan popup untuk melanjutkan cetak.');
                 return;
             }
 
@@ -1327,7 +1328,8 @@ function get_app_setting($key, $default = '') {
             const pengirimanId = $(this).data('id');
 
             if (!pengirimanId) {
-                alert('Data pengiriman tidak ditemukan');
+                if (typeof showAlertDialog === 'function') showAlertDialog('Data pengiriman tidak ditemukan.', { tone: 'warning' });
+                else alert('Data pengiriman tidak ditemukan');
                 return;
             }
 
@@ -1341,11 +1343,14 @@ function get_app_setting($key, $default = '') {
                         currentPengirimanData = response;
                         showPrintModal(response.pengiriman, response.items);
                     } else {
-                        alert('❌ Error: ' + (response.message || 'Gagal memuat data pengiriman'));
+                        const msg = response.message || 'Gagal memuat data pengiriman';
+                        if (typeof showAlertDialog === 'function') showAlertDialog(msg, { tone: 'error' });
+                        else alert('❌ Error: ' + msg);
                     }
                 },
                 error: function() {
-                    alert('❌ Gagal memuat data pengiriman');
+                    if (typeof showAlertDialog === 'function') showAlertDialog('Gagal memuat data pengiriman.', { tone: 'error' });
+                    else alert('❌ Gagal memuat data pengiriman');
                 }
             });
         });
@@ -1511,7 +1516,8 @@ function get_app_setting($key, $default = '') {
             const printContent = previewEl ? previewEl.innerHTML : '';
 
             if (!printContent || printContent.trim() === '') {
-                alert('Konten pengiriman tidak ditemukan!');
+                if (typeof showAlertDialog === 'function') showAlertDialog('Konten pengiriman tidak ditemukan!', { tone: 'warning' });
+                else alert('Konten pengiriman tidak ditemukan!');
                 return;
             }
 
@@ -1543,14 +1549,19 @@ function get_app_setting($key, $default = '') {
         function previewCurrentDeliveryDraft() {
             const cart = Array.isArray(window.deliveryCart) ? window.deliveryCart : [];
             if (cart.length === 0) {
-                alert('Keranjang pengiriman masih kosong. Tambahkan minimal 1 produk untuk melihat preview.');
+                if (typeof showAlertDialog === 'function') showAlertDialog('Keranjang pengiriman masih kosong. Tambahkan minimal 1 produk untuk melihat preview.', { tone: 'warning' });
+                else alert('Keranjang pengiriman masih kosong. Tambahkan minimal 1 produk untuk melihat preview.');
                 return;
             }
+            const targetSel = document.getElementById('target_store_id');
+            const targetLabel = targetSel && targetSel.selectedIndex >= 0 && targetSel.value
+                ? targetSel.options[targetSel.selectedIndex].text.trim()
+                : (document.getElementById('toko_tujuan')?.value || '-');
             const delObj = {
                 nomor_pengiriman: 'DRAFT-PENGIRIMAN',
                 tanggal_pengiriman: document.getElementById('tanggal_pengiriman')?.value || new Date().toISOString().slice(0, 10),
                 toko_asal: document.getElementById('toko_asal')?.value || '-',
-                toko_tujuan: document.getElementById('toko_tujuan')?.value || '-',
+                toko_tujuan: targetLabel,
                 metode_harga: (typeof getSelectedDeliveryPriceMethod === 'function') ? getSelectedDeliveryPriceMethod() : 'harga_modal',
                 ongkos_kirim: (typeof getDeliveryOngkosKirim === 'function') ? getDeliveryOngkosKirim() : 0,
                 keterangan: document.getElementById('keterangan')?.value || '',
