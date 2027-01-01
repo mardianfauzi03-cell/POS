@@ -38,18 +38,27 @@ const STATIC_ASSETS = [
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME).then((cache) => {
-            return Promise.allSettled(
-                STATIC_ASSETS.map((url) =>
-                    fetch(url, { cache: 'no-cache' })
-                        .then((response) => {
-                            if (response && response.ok && response.status === 200) {
-                                return cache.put(url, response);
-                            }
-                            return null;
-                        })
-                        .catch(() => null)
-                )
+            const staticPromises = STATIC_ASSETS.map((url) =>
+                fetch(url, { cache: 'no-cache' })
+                    .then((response) => {
+                        if (response && response.ok && response.status === 200) {
+                            return cache.put(url, response);
+                        }
+                        return null;
+                    })
+                    .catch(() => null)
             );
+            const shellPromises = APP_SHELL_URLS.map((url) =>
+                fetch(url, { cache: 'no-cache', credentials: 'same-origin' })
+                    .then((response) => {
+                        if (response && response.ok && response.status === 200 && !response.redirected) {
+                            return cache.put(url, response);
+                        }
+                        return null;
+                    })
+                    .catch(() => null)
+            );
+            return Promise.allSettled(staticPromises.concat(shellPromises));
         })
     );
     // Jangan paksa skipWaiting() di install; tunggu pesan SKIP_WAITING dari aplikasi saat transaksi aman.
@@ -137,7 +146,7 @@ self.addEventListener('fetch', (event) => {
                             return response;
                         })
                         .catch(() => cached);
-                    return cached || networkFetch;
+                    return cached || networkFetch.then((res) => res || caches.match(event.request, { ignoreSearch: true }));
                 })
             );
         } else {
@@ -151,7 +160,7 @@ self.addEventListener('fetch', (event) => {
                         }
                         return response;
                     })
-                    .catch(() => caches.match(event.request))
+                    .catch(() => caches.match(event.request).then((c) => c || caches.match(event.request, { ignoreSearch: true })))
             );
         }
         return;
@@ -168,13 +177,17 @@ self.addEventListener('fetch', (event) => {
                     }
                     return response;
                 })
-                .catch(() => {
-                    return caches.match(event.request).then((cachedShell) => {
-                        if (cachedShell) return cachedShell;
-                        return caches.match(OFFLINE_URL).then((offlinePage) => {
-                            return offlinePage || new Response('Offline', { status: 503, statusText: 'Offline' });
-                        });
-                    });
+                .catch(async () => {
+                    let cachedShell = await caches.match(event.request);
+                    if (!cachedShell) {
+                        cachedShell = await caches.match(event.request, { ignoreSearch: true });
+                    }
+                    if (!cachedShell && (url.pathname === BASE_PATH + '/sales.php' || url.pathname === BASE_PATH + '/modules/sales/sales.php')) {
+                        cachedShell = (await caches.match(BASE_PATH + '/sales.php')) || (await caches.match(BASE_PATH + '/modules/sales/sales.php'));
+                    }
+                    if (cachedShell) return cachedShell;
+                    const offlinePage = await caches.match(OFFLINE_URL);
+                    return offlinePage || new Response('Offline', { status: 503, statusText: 'Offline' });
                 })
         );
         return;

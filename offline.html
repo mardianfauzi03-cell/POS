@@ -124,7 +124,7 @@
             <button type="button" class="btn btn-primary px-4" onclick="retryConnectionNow()">
                 <i class="fas fa-rotate-right"></i> Coba Lagi Sekarang
             </button>
-            <a href="./modules/sales/sales.php" class="btn btn-outline-secondary px-3">
+            <a id="btnOpenCashierOffline" href="/sales.php" class="btn btn-outline-secondary px-3">
                 <i class="fas fa-cash-register"></i> Buka Kasir
             </a>
         </div>
@@ -142,8 +142,20 @@
             if (idx !== -1) {
                 return path.slice(0, idx + 1);
             }
+            const modIdx = path.indexOf('/modules/');
+            if (modIdx !== -1) {
+                return path.slice(0, modIdx + 1);
+            }
             return '/';
         }
+
+        (function initOfflineLinks() {
+            const root = getAppRootPath();
+            const btn = document.getElementById('btnOpenCashierOffline');
+            if (btn) {
+                btn.setAttribute('href', root + 'sales.php');
+            }
+        })();
 
         function checkConnection() {
             const root = getAppRootPath();
@@ -152,7 +164,12 @@
                 cache: 'no-store'
             }).then(function (resp) {
                 if (resp.ok) {
-                    window.location.href = root + 'index.php';
+                    const path = window.location.pathname || '/';
+                    if (path.endsWith('/offline.html')) {
+                        window.location.href = root + 'index.php';
+                    } else {
+                        window.location.reload();
+                    }
                 } else {
                     setTimeout(checkConnection, 3000);
                 }
