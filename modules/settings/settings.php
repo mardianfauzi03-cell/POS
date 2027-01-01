@@ -115,6 +115,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
         <div id="mobileSettingsCategoryList" class="d-md-none mb-3">
             <div class="mobile-settings-group-label">Pengaturan Umum</div>
             <div class="mobile-settings-cat-list mb-3">
+                <?php if (false): // Hidden: edit password sudah tersedia di menu Pengguna ?>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('keamanan', null, null, 'Keamanan &amp; Password')">
                     <span class="mobile-settings-cat-icon bg-primary-subtle text-primary"><i class="fas fa-lock"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -123,6 +124,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     </span>
                     <i class="fas fa-chevron-right text-muted"></i>
                 </button>
+                <?php endif; ?>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('stok', null, null, 'Pengaturan Stok')">
                     <span class="mobile-settings-cat-icon bg-warning-subtle text-warning-emphasis"><i class="fas fa-boxes"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -229,7 +231,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                 <!-- Menu Pengaturan (Sidebar Kiri - Desktop/Tablet) -->
                 <div class="list-group settings-primary-nav">
                     <button type="button" class="list-group-item list-group-item-action active" data-bs-toggle="list" onclick="showTab('keamanan', this)">
-                        <i class="fas fa-lock me-1"></i> Keamanan
+                        <i class="fas fa-sync-alt me-1"></i> Aplikasi &amp; Sesi
                     </button>
                     <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" onclick="showTab('stok', this)">
                         <i class="fas fa-boxes me-1"></i> Pengaturan Stok
@@ -257,9 +259,10 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                 </div>
                 <!-- Konten Pengaturan -->
                 
-                <!-- Tab: Keamanan -->
+                <!-- Tab: Aplikasi & Sesi -->
                 <div id="keamanan" class="settings-tab active">
-                    <div class="card">
+                    <?php if (false): // Hidden: ubah password sudah tersedia di menu Pengguna ?>
+                    <div class="card mb-3">
                         <div class="card-header bg-primary text-white">
                             <h5 class="mb-0"><i class="fas fa-lock"></i> Pengaturan Keamanan</h5>
                         </div>
@@ -284,9 +287,10 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                             </form>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <!-- Pembaruan Aplikasi POS (Tanpa Hapus Cookies / Data Offline) -->
-                    <div class="card mt-3">
+                    <div class="card">
                         <div class="card-header bg-info text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <h5 class="mb-0"><i class="fas fa-cloud-download-alt me-1"></i> Pembaruan Aplikasi POS</h5>
                             <span class="badge bg-light text-dark" id="posAppUpdateBadge">Aplikasi sudah terbaru</span>
