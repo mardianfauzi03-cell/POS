@@ -1540,7 +1540,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                     <?php endif; ?>
                                     <form id="offlinePolicyForm" onsubmit="return saveOfflinePolicyForm(event);">
                                         <input type="hidden" name="action" value="save_policy">
-                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generateCsrfToken()); ?>">
+                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8'); ?>">
                                         <div class="row g-3">
                                             <div class="col-12">
                                                 <div class="form-check form-switch">
@@ -1942,6 +1942,8 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                 openMobileSettingCategory('stok', null, null, 'Pengaturan Stok');
             } else if (tab === 'keamanan') {
                 openMobileSettingCategory('keamanan', null, null, 'Keamanan & Password');
+            } else if (tab === 'offline') {
+                openMobileSettingCategory('aplikasi', 'offline-tab', null, 'Transaksi Offline');
             } else {
                 // Default mobile entry: show vertical category menu first so touching any section is 1-tap
                 if (window.innerWidth < 768) {

@@ -23,7 +23,7 @@ $csrfToken = getCsrfToken();
 
 $stores = [];
 if ($isAdminPusat) {
-    $stQ = $conn->prepare("SELECT id, nama_toko FROM stores WHERE tenant_id = ? AND (status IS NULL OR status = 'active') ORDER BY id ASC");
+    $stQ = $conn->prepare("SELECT id, store_name FROM stores WHERE tenant_id = ? AND is_active = 1 AND is_archived = 0 ORDER BY is_pusat DESC, id ASC");
     if ($stQ) {
         $stQ->bind_param('i', $tenantId);
         $stQ->execute();
@@ -112,7 +112,7 @@ if ($isAdminPusat) {
                             <select class="form-select form-select-sm" id="fltStoreId">
                                 <option value="0">Semua Toko</option>
                                 <?php foreach ($stores as $st): ?>
-                                    <option value="<?php echo (int)$st['id']; ?>"><?php echo htmlspecialchars($st['nama_toko'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                    <option value="<?php echo (int)$st['id']; ?>"><?php echo htmlspecialchars($st['store_name'], ENT_QUOTES, 'UTF-8'); ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -228,9 +228,9 @@ if ($isAdminPusat) {
                     return;
                 }
                 const sm = d.summary || {};
-                document.getElementById('statTotalCount').textContent = Number(sm.total_count || 0).toLocaleString('id-ID');
-                document.getElementById('statConflictCount').textContent = Number(sm.conflict_count || 0).toLocaleString('id-ID');
-                document.getElementById('statResolvedCount').textContent = Number(sm.resolved_count || 0).toLocaleString('id-ID');
+                document.getElementById('statTotalCount').textContent = Number(sm.total || 0).toLocaleString('id-ID');
+                document.getElementById('statConflictCount').textContent = Number(sm.conflict || 0).toLocaleString('id-ID');
+                document.getElementById('statResolvedCount').textContent = Number(sm.pending_review || 0).toLocaleString('id-ID');
                 document.getElementById('statTotalNominal').textContent = 'Rp ' + Number(sm.total_nominal || 0).toLocaleString('id-ID');
 
                 const rows = Array.isArray(d.rows) ? d.rows : [];
@@ -240,7 +240,7 @@ if ($isAdminPusat) {
                 }
 
                 tbody.innerHTML = rows.map(row => {
-                    const st = row.sync_status || (Number(row.needs_stock_opname) === 1 ? 'synced_stock_conflict' : 'synced');
+                    const st = row.effective_status || row.sync_status || (Number(row.needs_stock_opname) === 1 ? 'synced_stock_conflict' : 'synced');
                     const isResolved = Number(row.conflict_resolved) === 1;
                     let badge = '<span class="badge off-badge-synced">Tersinkron</span>';
                     if (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) {
@@ -261,9 +261,9 @@ if ($isAdminPusat) {
                     return '<tr>' +
                         '<td><div>' + escHtml(row.offline_created_at || '-') + '</div><small class="text-muted">Sync: ' + escHtml(row.synced_at || row.created_at || '-') + '</small></td>' +
                         '<td><code class="small">' + escHtml(row.client_tx_id) + '</code><div class="small text-muted">Penjualan #' + escHtml(row.penjualan_id || '-') + '</div></td>' +
-                        '<td><div>' + escHtml(row.nama_toko || '-') + '</div><small class="text-muted"><i class="fas fa-user me-1"></i>' + escHtml(row.kasir_username || '-') + '</small></td>' +
+                        '<td><div>' + escHtml(row.store_name || '-') + '</div><small class="text-muted"><i class="fas fa-user me-1"></i>' + escHtml(row.kasir_username || row.user_nama || '-') + '</small></td>' +
                         '<td><div>' + escHtml(row.device_name || '-') + '</div><small class="text-muted">' + escHtml(row.device_id || '-') + '</small></td>' +
-                        '<td class="text-end fw-semibold">Rp ' + Number(row.total_amount || 0).toLocaleString('id-ID') + '</td>' +
+                        '<td class="text-end fw-semibold">Rp ' + Number(row.total || 0).toLocaleString('id-ID') + '</td>' +
                         '<td>' + badge + '</td>' +
                         '<td class="text-end">' + actionBtn + '</td>' +
                     '</tr>';
