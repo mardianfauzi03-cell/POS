@@ -200,6 +200,36 @@ if ($isAdminPusat) {
         return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    function formatDateGroupKey(rawDate) {
+        if (!rawDate) return { key: 'unknown', label: 'Tanpa Tanggal' };
+        const str = String(rawDate).trim();
+        const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) {
+            return { key: m[1] + '-' + m[2] + '-' + m[3], label: m[3] + '/' + m[2] + '/' + m[1] };
+        }
+        const d = new Date(str);
+        if (!isNaN(d.getTime())) {
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yyyy = d.getFullYear();
+            return { key: yyyy + '-' + mm + '-' + dd, label: dd + '/' + mm + '/' + yyyy };
+        }
+        return { key: 'unknown', label: 'Tanpa Tanggal' };
+    }
+
+    function toggleDateGroup(groupId) {
+        const rows = document.querySelectorAll('tr[data-date-group="' + groupId + '"]');
+        const icon = document.getElementById('grpIcon_' + groupId);
+        let willShow = false;
+        rows.forEach((tr, idx) => {
+            if (idx === 0) willShow = (tr.style.display === 'none');
+            tr.style.display = willShow ? '' : 'none';
+        });
+        if (icon) {
+            icon.className = willShow ? 'fas fa-chevron-down text-primary me-2' : 'fas fa-chevron-right text-muted me-2';
+        }
+    }
+
     function resetFilters() {
         document.getElementById('offFilterForm').reset();
         loadMonitoringData();
@@ -239,35 +269,87 @@ if ($isAdminPusat) {
                     return;
                 }
 
-                tbody.innerHTML = rows.map(row => {
+                const groups = [];
+                const groupMap = {};
+                rows.forEach(row => {
+                    const dtInfo = formatDateGroupKey(row.offline_created_at || row.synced_at || row.created_at);
+                    if (!groupMap[dtInfo.key]) {
+                        groupMap[dtInfo.key] = {
+                            key: dtInfo.key,
+                            label: dtInfo.label,
+                            items: [],
+                            totalNominal: 0,
+                            conflictCount: 0
+                        };
+                        groups.push(groupMap[dtInfo.key]);
+                    }
+                    const g = groupMap[dtInfo.key];
+                    g.items.push(row);
+                    g.totalNominal += Number(row.total || 0);
                     const st = row.effective_status || row.sync_status || (Number(row.needs_stock_opname) === 1 ? 'synced_stock_conflict' : 'synced');
-                    const isResolved = Number(row.conflict_resolved) === 1;
-                    let badge = '<span class="badge off-badge-synced">Tersinkron</span>';
-                    if (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) {
-                        badge = isResolved
-                            ? '<span class="badge off-badge-resolved">Konflik Selesai</span>'
-                            : '<span class="badge off-badge-conflict">Konflik Stok</span>';
-                    } else if (st === 'pending_review') {
-                        badge = '<span class="badge bg-warning text-dark">Perlu Review</span>';
+                    if ((st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) && Number(row.conflict_resolved) !== 1) {
+                        g.conflictCount++;
                     }
+                });
 
-                    let actionBtn = '<span class="text-muted small">-</span>';
-                    if (IS_ADMIN_PUSAT && (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) && !isResolved) {
-                        actionBtn = '<button type="button" class="btn btn-xs btn-outline-primary py-1 px-2" style="font-size:12px;" onclick="openResolveModal(' + Number(row.id) + ', \'' + escHtml(row.client_tx_id) + '\')">Selesaikan</button>';
-                    } else if (isResolved && row.conflict_notes) {
-                        actionBtn = '<small class="text-muted" title="' + escHtml(row.conflict_notes) + '"><i class="fas fa-comment-dots"></i> Catatan</small>';
-                    }
+                let htmlParts = [];
+                groups.forEach((g, gIdx) => {
+                    const grpId = 'grp_' + gIdx;
+                    const isExpanded = (gIdx === 0);
+                    const conflictBadge = g.conflictCount > 0
+                        ? ' <span class="badge off-badge-conflict ms-1">' + g.conflictCount + ' Konflik</span>'
+                        : '';
 
-                    return '<tr>' +
-                        '<td><div>' + escHtml(row.offline_created_at || '-') + '</div><small class="text-muted">Sync: ' + escHtml(row.synced_at || row.created_at || '-') + '</small></td>' +
-                        '<td><code class="small">' + escHtml(row.client_tx_id) + '</code><div class="small text-muted">Penjualan #' + escHtml(row.penjualan_id || '-') + '</div></td>' +
-                        '<td><div>' + escHtml(row.store_name || '-') + '</div><small class="text-muted"><i class="fas fa-user me-1"></i>' + escHtml(row.kasir_username || row.user_nama || '-') + '</small></td>' +
-                        '<td><div>' + escHtml(row.device_name || '-') + '</div><small class="text-muted">' + escHtml(row.device_id || '-') + '</small></td>' +
-                        '<td class="text-end fw-semibold">Rp ' + Number(row.total || 0).toLocaleString('id-ID') + '</td>' +
-                        '<td>' + badge + '</td>' +
-                        '<td class="text-end">' + actionBtn + '</td>' +
-                    '</tr>';
-                }).join('');
+                    htmlParts.push(
+                        '<tr class="table-light" style="cursor:pointer; user-select:none;" onclick="toggleDateGroup(\'' + grpId + '\')">' +
+                            '<td colspan="7" class="py-2 px-3">' +
+                                '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2">' +
+                                    '<div class="fw-bold text-dark">' +
+                                        '<i id="grpIcon_' + grpId + '" class="' + (isExpanded ? 'fas fa-chevron-down text-primary' : 'fas fa-chevron-right text-muted') + ' me-2"></i>' +
+                                        '<i class="far fa-calendar-alt text-primary me-1"></i>' + escHtml(g.label) +
+                                        ' <span class="badge bg-secondary-subtle text-dark ms-1">' + g.items.length + ' transaksi</span>' +
+                                        conflictBadge +
+                                    '</div>' +
+                                    '<div class="fw-semibold text-primary">Rp ' + Number(g.totalNominal).toLocaleString('id-ID') + '</div>' +
+                                '</div>' +
+                            '</td>' +
+                        '</tr>'
+                    );
+
+                    g.items.forEach(row => {
+                        const st = row.effective_status || row.sync_status || (Number(row.needs_stock_opname) === 1 ? 'synced_stock_conflict' : 'synced');
+                        const isResolved = Number(row.conflict_resolved) === 1;
+                        let badge = '<span class="badge off-badge-synced">Tersinkron</span>';
+                        if (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) {
+                            badge = isResolved
+                                ? '<span class="badge off-badge-resolved">Konflik Selesai</span>'
+                                : '<span class="badge off-badge-conflict">Konflik Stok</span>';
+                        } else if (st === 'pending_review') {
+                            badge = '<span class="badge bg-warning text-dark">Perlu Review</span>';
+                        }
+
+                        let actionBtn = '<span class="text-muted small">-</span>';
+                        if (IS_ADMIN_PUSAT && (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) && !isResolved) {
+                            actionBtn = '<button type="button" class="btn btn-xs btn-outline-primary py-1 px-2" style="font-size:12px;" onclick="openResolveModal(' + Number(row.id) + ', \'' + escHtml(row.client_tx_id) + '\')">Selesaikan</button>';
+                        } else if (isResolved && row.conflict_notes) {
+                            actionBtn = '<small class="text-muted" title="' + escHtml(row.conflict_notes) + '"><i class="fas fa-comment-dots"></i> Catatan</small>';
+                        }
+
+                        htmlParts.push(
+                            '<tr data-date-group="' + grpId + '" style="' + (isExpanded ? '' : 'display:none;') + '">' +
+                                '<td><div>' + escHtml(row.offline_created_at || '-') + '</div><small class="text-muted">Sync: ' + escHtml(row.synced_at || row.created_at || '-') + '</small></td>' +
+                                '<td><code class="small">' + escHtml(row.client_tx_id) + '</code><div class="small text-muted">Penjualan #' + escHtml(row.penjualan_id || '-') + '</div></td>' +
+                                '<td><div>' + escHtml(row.store_name || '-') + '</div><small class="text-muted"><i class="fas fa-user me-1"></i>' + escHtml(row.kasir_username || row.user_nama || '-') + '</small></td>' +
+                                '<td><div>' + escHtml(row.device_name || '-') + '</div><small class="text-muted">' + escHtml(row.device_id || '-') + '</small></td>' +
+                                '<td class="text-end fw-semibold">Rp ' + Number(row.total || 0).toLocaleString('id-ID') + '</td>' +
+                                '<td>' + badge + '</td>' +
+                                '<td class="text-end">' + actionBtn + '</td>' +
+                            '</tr>'
+                        );
+                    });
+                });
+
+                tbody.innerHTML = htmlParts.join('');
             })
             .catch(() => {
                 tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">Kesalahan koneksi saat memuat data monitoring.</td></tr>';
