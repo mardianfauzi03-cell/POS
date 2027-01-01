@@ -11,13 +11,20 @@ require_once __DIR__ . '/../../helpers/license_helper.php';
 require_once __DIR__ . '/../../helpers/log_helper.php';
 
 enforceMenuAccess($conn, 'settings');
+$tenantId = requireValidTenantContext(false);
+if (!isAdminPusat($conn)) {
+    if (!empty($_SESSION['user_id'])) {
+        logActivity($conn, (int)$_SESSION['user_id'], 'Percobaan akses tidak sah ke process_stores.php (' . ($_POST['action'] ?? $_SERVER['REQUEST_METHOD']) . ')', 'stores', getCurrentStoreId());
+    }
+    http_response_code(403);
+    die('Akses ditolak (403): Hanya Admin Pusat yang diizinkan mengelola atau berpindah cabang.');
+}
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: stores.php');
     exit;
 }
 verifyCsrfOrDie(false);
 
-$tenantId = requireValidTenantContext(false);
 $action = trim((string)($_POST['action'] ?? ''));
 
 if ($action === 'switch_store') {

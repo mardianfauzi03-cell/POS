@@ -12,6 +12,10 @@ require_once __DIR__ . '/../../helpers/csrf_helper.php';
 enforceMenuAccess($conn, 'settings');
 
 $tenantId = requireValidTenantContext(false);
+if (!isAdminPusat($conn)) {
+    http_response_code(403);
+    die('Akses ditolak (403): Hanya Admin Pusat yang diizinkan mengakses Pengaturan Lisensi.');
+}
 $alert = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -90,7 +90,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                 <h2 class="mb-0 text-truncate">Pengaturan</h2>
             </div>
             <div class="top-info d-flex align-items-center gap-2 flex-wrap">
-                <?php if (strtolower((string)($_SESSION['role'] ?? '')) === 'admin'): ?>
+                <?php if (isAdminPusat($conn)): ?>
                     <a href="stores.php" class="btn btn-outline-primary btn-sm"><i class="fas fa-store me-1"></i> Cabang / Toko</a>
                     <a href="license.php" class="btn btn-outline-success btn-sm"><i class="fas fa-key me-1"></i> Lisensi</a>
                 <?php endif; ?>

@@ -11,6 +11,10 @@ require_once __DIR__ . '/../../helpers/license_helper.php';
 
 enforceMenuAccess($conn, 'settings');
 $tenantId = requireValidTenantContext(false);
+if (!isAdminPusat($conn)) {
+    http_response_code(403);
+    die('Akses ditolak (403): Hanya Admin Pusat yang diizinkan mengakses halaman Kelola Cabang / Toko.');
+}
 $activeStoreId = getCurrentStoreId();
 $stores = getTenantStores($conn, $tenantId);
 $licInfo = getCurrentLicenseStatus($conn, $tenantId);

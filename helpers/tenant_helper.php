@@ -88,10 +88,57 @@ if (!function_exists('getTenantStores')) {
     }
 }
 
+if (!function_exists('isAdminPusat')) {
+    /**
+     * Validasi otoritatif Admin Pusat di backend berdasarkan database (bukan role string semata).
+     * Mengembalikan true HANYA jika user login, berperan 'admin', dan toko default-nya (default_store_id / store_id)
+     * adalah toko pusat (is_pusat = 1, aktif, tidak diarsipkan) pada tenant aktif.
+     */
+    function isAdminPusat(mysqli $conn): bool {
+        if (empty($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
+            return false;
+        }
+        $role = strtolower(trim((string)($_SESSION['role'] ?? '')));
+        if ($role !== 'admin') {
+            return false;
+        }
+        $tenantId = getCurrentTenantId();
+        $userId = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
+        if ($tenantId <= 0 || $userId <= 0) {
+            return false;
+        }
+        $stmt = $conn->prepare("
+            SELECT u.id
+            FROM pengguna u
+            JOIN stores s ON COALESCE(NULLIF(u.default_store_id, 0), u.store_id) = s.id AND s.tenant_id = u.tenant_id
+            WHERE u.id = ? AND u.tenant_id = ? AND LOWER(TRIM(u.peran)) = 'admin'
+              AND s.is_pusat = 1 AND s.is_active = 1 AND COALESCE(s.is_archived, 0) = 0
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("ii", $userId, $tenantId);
+        $stmt->execute();
+        $ok = ($stmt->get_result()->num_rows > 0);
+        $stmt->close();
+        return $ok;
+    }
+}
+
 if (!function_exists('switchActiveStore')) {
     function switchActiveStore(mysqli $conn, int $storeId): bool {
+        if (empty($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
+            return false;
+        }
         $tid = getCurrentTenantId();
         if ($tid <= 0 || $storeId <= 0) return false;
+
+        // Hanya Admin Pusat yang diizinkan berpindah konteks toko aktif
+        if (!isAdminPusat($conn)) {
+            return false;
+        }
+
         $stmt = $conn->prepare("SELECT id, store_name FROM stores WHERE id = ? AND tenant_id = ? AND is_active = 1 AND COALESCE(is_archived, 0) = 0 LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param("ii", $storeId, $tid);
