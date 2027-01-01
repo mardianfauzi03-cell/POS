@@ -46,6 +46,9 @@ $canBackupAny = hasSettingsPermission($conn, 'settings_backup_view') || $canBack
 $canUserMgmt = hasSettingsPermission($conn, 'settings_user_management');
 require_once __DIR__ . '/../../helpers/price_sync_helper.php';
 $canPriceSync = isAdminPusat($conn);
+require_once __DIR__ . '/../../helpers/offline_policy_helper.php';
+$isAdminPusatOffline = isAdminPusat($conn);
+$offlinePolicyData = offline_get_policy($conn, (int)getCurrentTenantId());
 
 // Ensure point & feature settings schema exist and load values
 ensurePointSchema($conn);
@@ -214,6 +217,22 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     <i class="fas fa-chevron-right text-muted"></i>
                 </a>
                 <?php endif; ?>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('aplikasi', 'offline-tab', null, 'Transaksi Offline')">
+                    <span class="mobile-settings-cat-icon bg-warning-subtle text-warning-emphasis"><i class="fas fa-wifi"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Transaksi Offline</strong>
+                        <small><?php echo $isAdminPusatOffline ? 'Atur batas offline, TTL stok &amp; konflik' : 'Lihat status &amp; batas transaksi offline'; ?></small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
+                <a href="offline_monitoring.php" class="mobile-settings-cat-item text-decoration-none">
+                    <span class="mobile-settings-cat-icon bg-danger-subtle text-danger"><i class="fas fa-clipboard-list"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Monitoring Offline &amp; Konflik</strong>
+                        <small>Riwayat sinkronisasi &amp; penyelesaian konflik stok</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </a>
                 <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('keamanan', null, null, 'Pembaruan Aplikasi &amp; Sesi')">
                     <span class="mobile-settings-cat-icon bg-info-subtle text-info-emphasis"><i class="fas fa-cloud-download-alt"></i></span>
                     <span class="mobile-settings-cat-text">
@@ -698,6 +717,11 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                     </a>
                                 </li>
                                 <?php endif; ?>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link" id="offline-tab" data-bs-toggle="tab" data-bs-target="#offline-content" type="button" role="tab" aria-controls="offline-content" aria-selected="false">
+                                        <i class="fas fa-wifi"></i> Transaksi Offline
+                                    </button>
+                                </li>
                             </ul>
 
                             <!-- Tab Content -->
@@ -1496,6 +1520,119 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                             <?php endif; ?>
                                         <?php endif; ?>
                                     <?php endif; ?>
+                                </div>
+
+                                <!-- Tab: Transaksi Offline -->
+                                <div class="tab-pane fade" id="offline-content" role="tabpanel" aria-labelledby="offline-tab">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                        <div>
+                                            <h6 class="mb-1"><i class="fas fa-wifi text-warning"></i> Kebijakan Transaksi Offline (Kebijakan B + C)</h6>
+                                            <small class="text-muted">Atur batas transaksi saat internet terputus, masa berlaku snapshot stok lokal, dan kebijakan konflik stok.</small>
+                                        </div>
+                                        <a href="offline_monitoring.php" class="btn btn-outline-primary btn-sm">
+                                            <i class="fas fa-clipboard-list"></i> Monitoring &amp; Konflik Offline
+                                        </a>
+                                    </div>
+                                    <?php if (!$isAdminPusatOffline): ?>
+                                        <div class="alert alert-info py-2 small">
+                                            <i class="fas fa-lock"></i> Mode Baca Saja: Hanya <strong>Admin Pusat</strong> yang dapat mengubah kebijakan transaksi offline.
+                                        </div>
+                                    <?php endif; ?>
+                                    <form id="offlinePolicyForm" onsubmit="return saveOfflinePolicyForm(event);">
+                                        <input type="hidden" name="action" value="save_policy">
+                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generateCsrfToken()); ?>">
+                                        <div class="row g-3">
+                                            <div class="col-12">
+                                                <div class="form-check form-switch">
+                                                    <input class="form-check-input" type="checkbox" id="offPolicyEnabled" name="offline_enabled" value="1" <?php echo !empty($offlinePolicyData['offline_enabled']) ? 'checked' : ''; ?> <?php echo $isAdminPusatOffline ? '' : 'disabled'; ?>>
+                                                    <label class="form-check-label fw-semibold" for="offPolicyEnabled">Aktifkan Transaksi Offline di Kasir</label>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-semibold" for="offPolicyMaxTxAmount">Maksimal Nominal 1 Transaksi (Rp)</label>
+                                                <input type="number" min="0" step="1000" class="form-control" id="offPolicyMaxTxAmount" name="max_tx_amount" value="<?php echo (float)($offlinePolicyData['max_tx_amount'] ?? 2000000); ?>" <?php echo $isAdminPusatOffline ? '' : 'readonly'; ?>>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-semibold" for="offPolicyMaxTxCount">Maksimal Jumlah Transaksi / Perangkat</label>
+                                                <input type="number" min="1" step="1" class="form-control" id="offPolicyMaxTxCount" name="max_tx_count" value="<?php echo (int)($offlinePolicyData['max_tx_count'] ?? 50); ?>" <?php echo $isAdminPusatOffline ? '' : 'readonly'; ?>>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-semibold" for="offPolicyMaxTotalAmount">Maksimal Akumulasi Nominal / Perangkat (Rp)</label>
+                                                <input type="number" min="0" step="1000" class="form-control" id="offPolicyMaxTotalAmount" name="max_total_amount" value="<?php echo (float)($offlinePolicyData['max_total_amount'] ?? 10000000); ?>" <?php echo $isAdminPusatOffline ? '' : 'readonly'; ?>>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label class="form-label small fw-semibold" for="offPolicySnapTtl">Masa Berlaku Snapshot Stok (Jam)</label>
+                                                <input type="number" min="1" step="1" class="form-control" id="offPolicySnapTtl" name="snapshot_ttl_hours" value="<?php echo (int)($offlinePolicyData['snapshot_ttl_hours'] ?? 24); ?>" <?php echo $isAdminPusatOffline ? '' : 'readonly'; ?>>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label class="form-label small fw-semibold" for="offPolicyMaxHours">Batas Waktu Kerja Offline (Jam)</label>
+                                                <input type="number" min="1" step="1" class="form-control" id="offPolicyMaxHours" name="max_offline_hours" value="<?php echo (int)($offlinePolicyData['max_offline_hours'] ?? 24); ?>" <?php echo $isAdminPusatOffline ? '' : 'readonly'; ?>>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label class="form-label small fw-semibold" for="offPolicyWarnPct">Peringatan Kuota Hampir Habis (%)</label>
+                                                <input type="number" min="10" max="100" step="1" class="form-control" id="offPolicyWarnPct" name="warn_threshold_percent" value="<?php echo (int)($offlinePolicyData['warn_threshold_percent'] ?? 80); ?>" <?php echo $isAdminPusatOffline ? '' : 'readonly'; ?>>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label class="form-label small fw-semibold" for="offPolicyConflict">Kebijakan Konflik Stok Server</label>
+                                                <select class="form-select" id="offPolicyConflict" name="stock_conflict_policy" <?php echo $isAdminPusatOffline ? '' : 'disabled'; ?>>
+                                                    <option value="allow_minus_and_flag" <?php echo (($offlinePolicyData['stock_conflict_policy'] ?? '') === 'allow_minus_and_flag') ? 'selected' : ''; ?>>Terima &amp; Tandai Stok Opname</option>
+                                                    <option value="pending_review" <?php echo (($offlinePolicyData['stock_conflict_policy'] ?? '') === 'pending_review') ? 'selected' : ''; ?>>Simpan &amp; Tunggu Review Admin</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <?php if ($isAdminPusatOffline): ?>
+                                        <div class="mt-3">
+                                            <button type="submit" class="btn btn-primary" id="btnSaveOfflinePolicy">
+                                                <i class="fas fa-save"></i> Simpan Kebijakan Offline
+                                            </button>
+                                        </div>
+                                        <?php endif; ?>
+                                    </form>
+                                    <script>
+                                    function saveOfflinePolicyForm(e) {
+                                        e.preventDefault();
+                                        const form = document.getElementById('offlinePolicyForm');
+                                        const btn = document.getElementById('btnSaveOfflinePolicy');
+                                        if (!form) return false;
+                                        const fd = new FormData(form);
+                                        if (!document.getElementById('offPolicyEnabled').checked) {
+                                            fd.set('offline_enabled', '0');
+                                        }
+                                        if (btn) btn.disabled = true;
+                                        fetch('../../api/offline-sync.php', {
+                                            method: 'POST',
+                                            body: fd,
+                                            credentials: 'same-origin'
+                                        })
+                                        .then(r => r.json())
+                                        .then(d => {
+                                            if (d && d.success) {
+                                                if (window.POSOfflineQueue && typeof window.POSOfflineQueue.savePolicy === 'function' && d.policy) {
+                                                    window.POSOfflineQueue.savePolicy(d.policy);
+                                                }
+                                                if (typeof showAlertDialog === 'function') {
+                                                    showAlertDialog({ title: 'Berhasil', message: 'Kebijakan transaksi offline berhasil disimpan.', tone: 'success' });
+                                                } else {
+                                                    alert('Kebijakan transaksi offline berhasil disimpan.');
+                                                }
+                                            } else {
+                                                const msg = (d && d.message) ? d.message : 'Gagal menyimpan kebijakan.';
+                                                if (typeof showAlertDialog === 'function') {
+                                                    showAlertDialog({ title: 'Gagal', message: msg, tone: 'danger' });
+                                                } else {
+                                                    alert(msg);
+                                                }
+                                            }
+                                        })
+                                        .catch(() => {
+                                            alert('Terjadi kesalahan koneksi saat menyimpan kebijakan.');
+                                        })
+                                        .finally(() => {
+                                            if (btn) btn.disabled = false;
+                                        });
+                                        return false;
+                                    }
+                                    </script>
                                 </div>
                             </div>
                         </div>

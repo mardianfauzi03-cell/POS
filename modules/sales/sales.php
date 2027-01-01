@@ -2663,6 +2663,19 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         window.PEMBULATAN_PEMBAGI = <?php echo json_encode($settings['mode_pembulatan'] ?? 'none'); ?>;
         window.__storeName = <?php echo json_encode($settings['nama_toko'] ?? 'POS'); ?>;
         window.POS_ALLOW_NEGATIVE_STOCK = <?php echo ((int)($global_tax_settings['allow_negative_stock'] ?? ($settings['allow_negative_stock'] ?? 0)) === 1) ? 'true' : 'false'; ?>;
+        window.POS_APP_VERSION = <?php echo json_encode(defined('APP_VERSION') ? APP_VERSION : ''); ?>;
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof navigator !== 'undefined' && navigator.onLine && window.POSOfflineQueue && typeof window.POSOfflineQueue.savePolicy === 'function') {
+                fetch('../../api/offline-sync.php?action=get_policy', { credentials: 'same-origin' })
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(d) {
+                        if (d && d.success && d.policy) {
+                            window.POSOfflineQueue.savePolicy(d.policy);
+                        }
+                    })
+                    .catch(function() {});
+            }
+        });
         window.POS_TAX_CONFIG = <?php echo json_encode([
             'sales_tax_active' => ((int)($global_tax_settings['pajak_penjualan_aktif'] ?? 0) === 1),
             'sales_tax_rate' => (float)($global_tax_settings['pajak_penjualan_persen'] ?? 11.0),
@@ -4821,6 +4834,13 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
             
             // Validate stock with konversi
+            if (typeof navigator !== 'undefined' && !navigator.onLine && window.POSOfflineQueue && barang && barang.id) {
+                const offlineChk = window.POSOfflineQueue.validateItemStock(barang.id, (pendingCartItem.qty || 1) * konversi, satuan.nama_satuan || 'satuan');
+                if (!offlineChk.ok) {
+                    alert(offlineChk.message);
+                    return;
+                }
+            }
             const effective_stok = Math.floor(pendingCartItem.stok / konversi);
             if (pendingCartItem.qty > effective_stok) {
                 alert("Stok tidak mencukupi dalam satuan " + satuan.nama_satuan + "!\n\nStok tersedia: " + effective_stok + " " + satuan.nama_satuan);
@@ -4868,8 +4888,15 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 
                 if (existingItem !== null) {
                     // Item sudah ada, increment qty
-                    const effective_stok = Math.floor(pendingCartItem.stok / konversi);
                     const newQty = cart[existingItem].qty + 1;
+                    if (typeof navigator !== 'undefined' && !navigator.onLine && window.POSOfflineQueue && barang && barang.id) {
+                        const offlineChk = window.POSOfflineQueue.validateItemStock(barang.id, newQty * konversi, satuan.nama_satuan || 'satuan');
+                        if (!offlineChk.ok) {
+                            alert(offlineChk.message);
+                            return;
+                        }
+                    }
+                    const effective_stok = Math.floor(pendingCartItem.stok / konversi);
                     
                     if (newQty > effective_stok) {
                         alert("Stok tidak mencukupi dalam satuan " + satuan.nama_satuan + "!\n\nStok tersedia: " + effective_stok + " " + satuan.nama_satuan);
@@ -6073,13 +6100,50 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
             async function handleOfflineQueueFallback() {
                 if (!window.POSOfflineQueue || !paymentFormEl) return false;
+                const cartItemsForOffline = Array.isArray(cart) ? cart.map(function(it) {
+                    const bMatch = Array.isArray(dataBarang) ? dataBarang.find(function(b) { return b.kode === it.kode; }) : null;
+                    const pid = Number(it.produk_id || it.id || (bMatch ? bMatch.id : 0));
+                    const konv = Number(it.konversi || 1);
+                    const q = Number(it.qty || 1);
+                    return {
+                        produk_id: pid,
+                        kode: it.kode || '',
+                        nama: it.nama || '',
+                        qty: q,
+                        konversi: konv,
+                        qty_base: q * konv,
+                        satuan: it.satuan || ''
+                    };
+                }) : [];
+
+                let quotaWarning = false;
+                if (typeof window.POSOfflineQueue.validateOfflineCheckout === 'function') {
+                    const chk = window.POSOfflineQueue.validateOfflineCheckout(cartItemsForOffline, submittedTotalRaw);
+                    if (!chk.ok) {
+                        alert(chk.message, { tone: 'danger', title: 'Batas / Stok Offline' });
+                        return false;
+                    }
+                    quotaWarning = !!(chk.quota && chk.quota.nearLimit);
+                }
+
                 const queued = await window.POSOfflineQueue.enqueueFromForm(paymentFormEl, {
                     total: submittedTotalRaw,
                     customerName: submittedCustName,
                     method: submittedMethod,
-                    itemCount: submittedItemCount
+                    itemCount: submittedItemCount,
+                    cartItems: cartItemsForOffline
                 });
                 if (!queued) return false;
+
+                if (Array.isArray(dataBarang)) {
+                    cartItemsForOffline.forEach(function(ci) {
+                        if (ci.produk_id > 0) {
+                            const b = dataBarang.find(function(x) { return Number(x.id) === ci.produk_id; });
+                            if (b) b.stok = Math.max(0, Number(b.stok || 0) - ci.qty_base);
+                        }
+                    });
+                }
+
                 if (typeof closeMobilePaymentScreen === 'function') {
                     closeMobilePaymentScreen();
                 }
@@ -6099,7 +6163,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 });
                 resetPaymentInputsToDefault();
                 renderCart();
-                const offlineNotice = 'DISIMPAN SECARA LOKAL (BELUM MASUK SERVER) — ID: ' + queued.clientTxId + '. Akan otomatis disinkronkan saat koneksi online kembali.';
+                let offlineNotice = 'DISIMPAN SECARA LOKAL (BELUM MASUK SERVER) — ID: ' + queued.clientTxId + '. Akan otomatis disinkronkan saat koneksi online kembali.';
+                if (quotaWarning) {
+                    offlineNotice += ' (Perhatian: Kuota transaksi offline hampir mencapai batas!)';
+                }
                 if (typeof showPosToast === 'function') {
                     showPosToast(offlineNotice, 'warning');
                 } else {

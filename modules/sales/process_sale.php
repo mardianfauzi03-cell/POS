@@ -201,6 +201,22 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $effectiveAllowNegativeStock = ($allowNegativeStock || $isOfflineSync === 1);
         $needsStockOpname = 0;
         $negativeStockItems = [];
+        $offlineDeviceId = substr(trim((string)($_POST['device_id'] ?? '')), 0, 80);
+        $offlineDeviceName = substr(trim((string)($_POST['device_name'] ?? '')), 0, 120);
+        $offlineSnapVer = substr(trim((string)($_POST['snapshot_version'] ?? '')), 0, 60);
+        $offlineAppVer = substr(trim((string)($_POST['app_version'] ?? '')), 0, 40);
+        $offlineKasirUsername = (string)($_SESSION['username'] ?? '');
+        $offlineSyncStatus = 'synced';
+        if ($isOfflineSync === 1) {
+            $opHelper = dirname(__DIR__, 2) . '/helpers/offline_policy_helper.php';
+            if (file_exists($opHelper)) {
+                require_once $opHelper;
+                $offPol = offline_get_policy($conn, $tenantId);
+                if (empty($offPol['offline_enabled'])) {
+                    $offlineSyncStatus = 'pending_review';
+                }
+            }
+        }
 
         $inTransaction = false;
         $receiptLockAcquired = false;
@@ -781,9 +797,26 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Record atomic idempotency row for offline sync inside the SAME transaction
             $negNoteStr = !empty($negativeStockItems) ? implode('; ', $negativeStockItems) : '';
             if ($client_tx_id !== '') {
-                $idemStmt = $conn->prepare("INSERT INTO penjualan_offline_sync (tenant_id, store_id, client_tx_id, nomor_struk, total, needs_stock_opname, negative_stock_note, kasir_id, offline_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                if ($needsStockOpname === 1) {
+                    $offlineSyncStatus = 'synced_stock_conflict';
+                }
+                $hasExtSyncCols = false;
+                $chkExt = @$conn->query("SHOW COLUMNS FROM penjualan_offline_sync LIKE 'device_id'");
+                if ($chkExt && $chkExt->num_rows > 0) $hasExtSyncCols = true;
+
+                if ($hasExtSyncCols) {
+                    $itemsSnapJson = json_encode($parsed_cart, JSON_UNESCAPED_UNICODE);
+                    $idemStmt = $conn->prepare("INSERT INTO penjualan_offline_sync (tenant_id, store_id, client_tx_id, nomor_struk, total, needs_stock_opname, negative_stock_note, items_json, kasir_id, kasir_username, device_id, device_name, snapshot_version, app_version, sync_status, offline_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    if ($idemStmt) {
+                        $idemStmt->bind_param('iissdississsssss', $tenantId, $storeId, $client_tx_id, $receipt_number, $total_rounded, $needsStockOpname, $negNoteStr, $itemsSnapJson, $kasir_id, $offlineKasirUsername, $offlineDeviceId, $offlineDeviceName, $offlineSnapVer, $offlineAppVer, $offlineSyncStatus, $offlineCreatedAt);
+                    }
+                } else {
+                    $idemStmt = $conn->prepare("INSERT INTO penjualan_offline_sync (tenant_id, store_id, client_tx_id, nomor_struk, total, needs_stock_opname, negative_stock_note, kasir_id, offline_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    if ($idemStmt) {
+                        $idemStmt->bind_param('iissdisis', $tenantId, $storeId, $client_tx_id, $receipt_number, $total_rounded, $needsStockOpname, $negNoteStr, $kasir_id, $offlineCreatedAt);
+                    }
+                }
                 if ($idemStmt) {
-                    $idemStmt->bind_param('iissdisis', $tenantId, $storeId, $client_tx_id, $receipt_number, $total_rounded, $needsStockOpname, $negNoteStr, $kasir_id, $offlineCreatedAt);
                     if (!$idemStmt->execute()) {
                         $errNo = $idemStmt->errno ?: $conn->errno;
                         $errMsg = $idemStmt->error ?: $conn->error;

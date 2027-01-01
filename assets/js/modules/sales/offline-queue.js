@@ -20,12 +20,282 @@
     const FALLBACK_LS_QUEUE = 'pos_offline_tx_queue_idb_mirror_v1';
     const FALLBACK_LS_HISTORY = 'pos_offline_sync_history_v1';
     const SNAPSHOT_LS_PREFIX = 'pos_offline_snap_';
+    const DEVICE_ID_KEY = 'pos_device_id_v1';
+    const POLICY_LS_KEY = 'pos_offline_policy_v1';
+    const DEFAULT_OFFLINE_POLICY = {
+        offline_enabled: 1,
+        max_tx_amount: 2000000,
+        max_tx_count: 50,
+        max_total_amount: 10000000,
+        snapshot_ttl_hours: 24,
+        max_offline_hours: 24,
+        stock_conflict_policy: 'allow_minus_and_flag',
+        warn_threshold_percent: 80
+    };
 
     let dbPromise = null;
     let memQueue = readLocalFallback(FALLBACK_LS_QUEUE);
     let memHistory = readLocalFallback(FALLBACK_LS_HISTORY);
     let isSyncing = false;
     let activeTab = 'queue';
+    let __enqueueMutex = Promise.resolve();
+
+    function getDeviceId() {
+        try {
+            let id = localStorage.getItem(DEVICE_ID_KEY);
+            if (!id) {
+                id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+                localStorage.setItem(DEVICE_ID_KEY, id);
+            }
+            return id;
+        } catch (e) {
+            return 'dev_mem_' + Math.random().toString(36).slice(2, 10);
+        }
+    }
+
+    function getDeviceName() {
+        try {
+            const plat = (navigator.platform || 'Web').trim();
+            const ua = navigator.userAgent || '';
+            const m = ua.match(/(Edg|Chrome|Firefox|Safari|Android|iPhone|iPad)/i);
+            const br = m ? m[1] : 'Browser';
+            return (plat + ' / ' + br).slice(0, 100);
+        } catch (e) {
+            return 'Browser';
+        }
+    }
+
+    function savePolicy(policy) {
+        const merged = Object.assign({}, DEFAULT_OFFLINE_POLICY, policy || {});
+        const rec = {
+            key: 'offline_policy',
+            savedAt: new Date().toISOString(),
+            policy: merged
+        };
+        try {
+            localStorage.setItem(POLICY_LS_KEY, JSON.stringify(rec));
+        } catch (e) {}
+        idbPut(STORE_SNAPSHOTS, rec).catch(() => {});
+        return rec;
+    }
+
+    function getPolicyRecord() {
+        try {
+            const raw = localStorage.getItem(POLICY_LS_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.policy) {
+                    return {
+                        policy: Object.assign({}, DEFAULT_OFFLINE_POLICY, parsed.policy),
+                        savedAt: parsed.savedAt || null,
+                        isFallback: false
+                    };
+                }
+            }
+        } catch (e) {}
+        return {
+            policy: Object.assign({}, DEFAULT_OFFLINE_POLICY),
+            savedAt: null,
+            isFallback: true
+        };
+    }
+
+    function isPolicyExpired() {
+        const rec = getPolicyRecord();
+        if (!rec.savedAt) return false;
+        const maxHours = Number(rec.policy.max_offline_hours || 24);
+        if (maxHours <= 0) return false;
+        const ageHours = (Date.now() - new Date(rec.savedAt).getTime()) / 3600000;
+        return ageHours > maxHours;
+    }
+
+    function getSnapshotMeta(key) {
+        try {
+            const raw = localStorage.getItem(SNAPSHOT_LS_PREFIX + key);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                return {
+                    updatedAt: parsed.updatedAt || null,
+                    snapshotVersion: parsed.snapshotVersion || ''
+                };
+            }
+        } catch (e) {}
+        return { updatedAt: null, snapshotVersion: '' };
+    }
+
+    function isSnapshotExpired(key, ttlHours) {
+        const meta = getSnapshotMeta(key);
+        if (!meta.updatedAt) return true;
+        const ttl = Number(ttlHours || getPolicyRecord().policy.snapshot_ttl_hours || 24);
+        if (ttl <= 0) return false;
+        const ageHours = (Date.now() - new Date(meta.updatedAt).getTime()) / 3600000;
+        return ageHours > ttl;
+    }
+
+    function extractProductArray(snapVal) {
+        if (Array.isArray(snapVal)) return snapVal;
+        if (snapVal && Array.isArray(snapVal.products)) return snapVal.products;
+        if (snapVal && Array.isArray(snapVal.data)) return snapVal.data;
+        return null;
+    }
+
+    function getProductSnapshot(productId) {
+        const snap = POSOfflineSnapshots.loadSync('catalog_products');
+        const list = extractProductArray(snap);
+        if (!list) return null;
+        const pid = Number(productId);
+        return list.find(p => Number(p.id) === pid) || null;
+    }
+
+    function getEffectiveProductStock(productId) {
+        const prod = getProductSnapshot(productId);
+        if (!prod) return null;
+        return Math.max(0, Number(prod.stok || 0));
+    }
+
+    function validateItemStock(productId, requestedBaseQty, unitLabel) {
+        const prod = getProductSnapshot(productId);
+        if (!prod) {
+            return {
+                ok: false,
+                available: 0,
+                message: 'Data produk tidak tersedia pada snapshot offline. Hubungkan internet untuk memperbarui katalog.'
+            };
+        }
+        const available = Math.max(0, Number(prod.stok || 0));
+        const reqQty = Number(requestedBaseQty || 0);
+        if (reqQty > available) {
+            const label = unitLabel || prod.satuan || 'satuan';
+            return {
+                ok: false,
+                available,
+                message: 'Stok offline tidak mencukupi. Stok terakhir tersedia ' + available + ' ' + label + '. Hubungkan internet untuk memperbarui stok.'
+            };
+        }
+        return { ok: true, available };
+    }
+
+    function deductSnapshotStock(cartItems) {
+        if (!Array.isArray(cartItems) || !cartItems.length) return;
+        try {
+            const raw = localStorage.getItem(SNAPSHOT_LS_PREFIX + 'catalog_products');
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.value) return;
+            const list = extractProductArray(parsed.value);
+            if (!list) return;
+
+            const deductMap = {};
+            cartItems.forEach(it => {
+                const pid = Number(it.produk_id || it.id || 0);
+                const qtyBase = Number(it.qty_base !== undefined ? it.qty_base : ((Number(it.qty || 0)) * (Number(it.konversi || 1))));
+                if (pid > 0 && qtyBase > 0) {
+                    deductMap[pid] = (deductMap[pid] || 0) + qtyBase;
+                }
+            });
+
+            let changed = false;
+            list.forEach(p => {
+                const pid = Number(p.id);
+                if (deductMap[pid]) {
+                    p.stok = Math.max(0, Number(p.stok || 0) - deductMap[pid]);
+                    changed = true;
+                }
+            });
+
+            if (changed) {
+                localStorage.setItem(SNAPSHOT_LS_PREFIX + 'catalog_products', JSON.stringify(parsed));
+                idbPut(STORE_SNAPSHOTS, parsed).catch(() => {});
+            }
+        } catch (e) {}
+    }
+
+    function getQuotaStatus() {
+        const rec = getPolicyRecord();
+        const p = rec.policy;
+        const pendingCount = memQueue.length;
+        const pendingTotal = memQueue.reduce((sum, q) => sum + (Number(q.total) || 0), 0);
+        const maxCount = Number(p.max_tx_count || 0);
+        const maxTxAmount = Number(p.max_tx_amount || 0);
+        const maxTotalAmount = Number(p.max_total_amount || 0);
+        const warnPct = Number(p.warn_threshold_percent || 80);
+        const countPct = maxCount > 0 ? Math.round((pendingCount / maxCount) * 100) : 0;
+        const amountPct = maxTotalAmount > 0 ? Math.round((pendingTotal / maxTotalAmount) * 100) : 0;
+        const snapMeta = getSnapshotMeta('catalog_products');
+        return {
+            enabled: Number(p.offline_enabled) === 1,
+            pendingCount,
+            pendingTotal,
+            maxCount,
+            maxTxAmount,
+            maxTotalAmount,
+            warnPercent: warnPct,
+            countPct,
+            amountPct,
+            nearLimit: (countPct >= warnPct) || (amountPct >= warnPct),
+            policyExpired: isPolicyExpired(),
+            snapshotExpired: isSnapshotExpired('catalog_products', p.snapshot_ttl_hours),
+            snapshotUpdatedAt: snapMeta.updatedAt,
+            snapshotVersion: snapMeta.snapshotVersion,
+            deviceId: getDeviceId()
+        };
+    }
+
+    function validateOfflineCheckout(cartItems, totalNominal) {
+        const rec = getPolicyRecord();
+        const p = rec.policy;
+        if (Number(p.offline_enabled) !== 1) {
+            return { ok: false, message: 'Transaksi offline dinonaktifkan oleh Admin Pusat.' };
+        }
+        if (isPolicyExpired()) {
+            return { ok: false, message: 'Masa berlaku kebijakan offline telah habis. Hubungkan internet untuk memperbarui pengaturan.' };
+        }
+        if (isSnapshotExpired('catalog_products', p.snapshot_ttl_hours)) {
+            return { ok: false, message: 'Snapshot stok lokal sudah kedaluwarsa. Hubungkan internet untuk memperbarui stok.' };
+        }
+        const total = Number(totalNominal || 0);
+        if (Number(p.max_tx_amount) > 0 && total > Number(p.max_tx_amount)) {
+            return {
+                ok: false,
+                message: 'Nominal transaksi melebihi batas transaksi offline (maks Rp' + Number(p.max_tx_amount).toLocaleString('id-ID') + ').'
+            };
+        }
+        if (Number(p.max_tx_count) > 0 && (memQueue.length + 1) > Number(p.max_tx_count)) {
+            return {
+                ok: false,
+                message: 'Jumlah antrean transaksi offline sudah mencapai batas maksimal (' + p.max_tx_count + ' transaksi). Sinkronkan transaksi terlebih dahulu.'
+            };
+        }
+        const pendingTotal = memQueue.reduce((sum, q) => sum + (Number(q.total) || 0), 0);
+        if (Number(p.max_total_amount) > 0 && (pendingTotal + total) > Number(p.max_total_amount)) {
+            return {
+                ok: false,
+                message: 'Akumulasi nominal transaksi offline melebihi batas maksimal (maks Rp' + Number(p.max_total_amount).toLocaleString('id-ID') + ').'
+            };
+        }
+        if (Array.isArray(cartItems)) {
+            const aggReq = {};
+            for (let i = 0; i < cartItems.length; i++) {
+                const it = cartItems[i];
+                const pid = Number(it.produk_id || it.id || 0);
+                if (!pid) continue;
+                const qtyBase = Number(it.qty_base !== undefined ? it.qty_base : ((Number(it.qty || 0)) * (Number(it.konversi || 1))));
+                if (!aggReq[pid]) {
+                    aggReq[pid] = { qty: 0, label: it.satuan || '' };
+                }
+                aggReq[pid].qty += qtyBase;
+            }
+            const pids = Object.keys(aggReq);
+            for (let j = 0; j < pids.length; j++) {
+                const pid = Number(pids[j]);
+                const chk = validateItemStock(pid, aggReq[pid].qty, aggReq[pid].label);
+                if (!chk.ok) {
+                    return chk;
+                }
+            }
+        }
+        return { ok: true, quota: getQuotaStatus() };
+    }
 
     function readLocalFallback(key) {
         try {
@@ -256,48 +526,68 @@
         renderQueueStatus();
     }
 
-    async function enqueueFromForm(formEl, meta) {
-        if (!formEl) return null;
-        const entries = serializeFormEntries(formEl);
-        let clientTxId = '';
-        for (let i = 0; i < entries.length; i++) {
-            if (entries[i][0] === 'client_tx_id' && entries[i][1]) {
-                clientTxId = entries[i][1];
-                break;
+    function enqueueFromForm(formEl, meta) {
+        const task = __enqueueMutex.then(async () => {
+            if (!formEl) return null;
+            const entries = serializeFormEntries(formEl);
+            let clientTxId = '';
+            for (let i = 0; i < entries.length; i++) {
+                if (entries[i][0] === 'client_tx_id' && entries[i][1]) {
+                    clientTxId = entries[i][1];
+                    break;
+                }
             }
-        }
-        if (!clientTxId) {
-            clientTxId = generateClientTxId();
-            entries.push(['client_tx_id', clientTxId]);
-        }
+            if (!clientTxId) {
+                clientTxId = generateClientTxId();
+                entries.push(['client_tx_id', clientTxId]);
+            }
 
-        const existing = memQueue.find((q) => q.clientTxId === clientTxId);
-        if (existing) {
-            return existing;
-        }
+            const existing = memQueue.find((q) => q.clientTxId === clientTxId);
+            if (existing) {
+                return existing;
+            }
 
-        const createdIso = new Date().toISOString();
-        setEntryValue(entries, 'is_offline_sync', '1');
-        setEntryValue(entries, 'offline_created_at', createdIso);
+            const createdIso = new Date().toISOString();
+            const deviceId = getDeviceId();
+            const deviceName = getDeviceName();
+            const snapMeta = getSnapshotMeta('catalog_products');
+            const appVer = String(window.APP_VERSION || window.POS_APP_VERSION || '');
 
-        const item = {
-            clientTxId,
-            createdAt: createdIso,
-            userId: Number(window.POS_CURRENT_USER_ID || 0),
-            username: String(window.POS_CURRENT_USERNAME || ''),
-            total: Number(meta && meta.total) || 0,
-            customerName: (meta && meta.customerName) || 'Umum',
-            method: (meta && meta.method) || 'cash',
-            itemCount: Number(meta && meta.itemCount) || 0,
-            status: 'pending',
-            attempts: 0,
-            lastAttemptAt: null,
-            lastError: '',
-            entries
-        };
+            setEntryValue(entries, 'is_offline_sync', '1');
+            setEntryValue(entries, 'offline_created_at', createdIso);
+            setEntryValue(entries, 'device_id', deviceId);
+            setEntryValue(entries, 'device_name', deviceName);
+            setEntryValue(entries, 'snapshot_version', snapMeta.snapshotVersion || '');
+            setEntryValue(entries, 'app_version', appVer);
 
-        await persistQueueItem(item);
-        return item;
+            const item = {
+                clientTxId,
+                createdAt: createdIso,
+                userId: Number(window.POS_CURRENT_USER_ID || 0),
+                username: String(window.POS_CURRENT_USERNAME || ''),
+                deviceId,
+                deviceName,
+                snapshotVersion: snapMeta.snapshotVersion || '',
+                appVersion: appVer,
+                total: Number(meta && meta.total) || 0,
+                customerName: (meta && meta.customerName) || 'Umum',
+                method: (meta && meta.method) || 'cash',
+                itemCount: Number(meta && meta.itemCount) || 0,
+                status: 'pending',
+                attempts: 0,
+                lastAttemptAt: null,
+                lastError: '',
+                entries
+            };
+
+            await persistQueueItem(item);
+            if (meta && Array.isArray(meta.cartItems) && meta.cartItems.length) {
+                deductSnapshotStock(meta.cartItems);
+            }
+            return item;
+        });
+        __enqueueMutex = task.catch(() => {});
+        return task;
     }
 
     async function syncSingleItem(item) {
@@ -622,7 +912,12 @@
     // Snapshot Store (Products / Customers / Discounts for offline cashier usability)
     const POSOfflineSnapshots = {
         save: async function (key, value) {
-            const payload = { key, updatedAt: new Date().toISOString(), value };
+            const payload = {
+                key,
+                updatedAt: new Date().toISOString(),
+                snapshotVersion: 'snap_' + Date.now().toString(36),
+                value
+            };
             try {
                 localStorage.setItem(SNAPSHOT_LS_PREFIX + key, JSON.stringify(payload));
             } catch (e) {}
@@ -649,7 +944,9 @@
                 }
             } catch (e) {}
             return null;
-        }
+        },
+        getMeta: getSnapshotMeta,
+        isExpired: isSnapshotExpired
     };
 
     window.addEventListener('online', () => {
@@ -667,6 +964,16 @@
         generateClientTxId,
         enqueueFromForm,
         syncAll,
+        getDeviceId,
+        getDeviceName,
+        savePolicy,
+        getPolicyRecord,
+        isPolicyExpired,
+        getEffectiveProductStock,
+        validateItemStock,
+        deductSnapshotStock,
+        getQuotaStatus,
+        validateOfflineCheckout,
         getPendingCount: () => memQueue.length,
         getHistoryCount: () => memHistory.length,
         openModal: (tab) => {
