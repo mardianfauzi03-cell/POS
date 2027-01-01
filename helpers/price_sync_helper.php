@@ -42,6 +42,122 @@ if (!function_exists('price_sync_tables_ready')) {
     }
 }
 
+if (!function_exists('price_sync_has_table')) {
+    function price_sync_has_table(mysqli $conn, string $table): bool {
+        static $cache = [];
+        if (isset($cache[$table])) {
+            return $cache[$table];
+        }
+        $safe = $conn->real_escape_string($table);
+        $res = @$conn->query("SHOW TABLES LIKE '{$safe}'");
+        $cache[$table] = ($res && $res->num_rows > 0);
+        return $cache[$table];
+    }
+}
+
+if (!function_exists('isAdminPusat')) {
+    /**
+     * Validasi ketat di server: HANYA Admin Pusat (peran='admin' & default_store_id adalah toko is_pusat=1 pada tenant aktif).
+     * Admin Cabang tidak boleh mengakses sinkronisasi harga lintas toko.
+     */
+    function isAdminPusat(mysqli $conn): bool {
+        if (empty($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
+            return false;
+        }
+        $role = strtolower(trim((string)($_SESSION['role'] ?? '')));
+        if ($role !== 'admin') {
+            return false;
+        }
+        if (!function_exists('getCurrentTenantId')) {
+            @require_once __DIR__ . '/tenant_helper.php';
+        }
+        $tenantId = function_exists('getCurrentTenantId') ? (int)getCurrentTenantId() : (int)($_SESSION['tenant_id'] ?? 0);
+        $userId = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
+        if ($tenantId <= 0 || $userId <= 0) {
+            return false;
+        }
+        $stmt = $conn->prepare("
+            SELECT u.id
+            FROM pengguna u
+            JOIN stores s ON u.default_store_id = s.id AND s.tenant_id = u.tenant_id
+            WHERE u.id = ? AND u.tenant_id = ? AND LOWER(TRIM(u.peran)) = 'admin'
+              AND s.is_pusat = 1 AND s.is_active = 1 AND COALESCE(s.is_archived, 0) = 0
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param('ii', $userId, $tenantId);
+        $stmt->execute();
+        $ok = ($stmt->get_result()->num_rows > 0);
+        $stmt->close();
+        return $ok;
+    }
+}
+
+if (!function_exists('price_sync_get_store_categories')) {
+    function price_sync_get_store_categories(mysqli $conn, int $tenantId, int $storeId): array {
+        if ($tenantId <= 0 || $storeId <= 0) return [];
+        $nameCol = price_sync_has_column($conn, 'kategori', 'nama_kategori') ? 'nama_kategori' : 'nama';
+        $hasActive = price_sync_has_column($conn, 'kategori', 'is_active');
+        $hasProdActive = price_sync_has_column($conn, 'produk', 'is_active');
+        $catWhere = $hasActive ? "k.tenant_id = ? AND k.store_id = ? AND k.is_active = 1" : "k.tenant_id = ? AND k.store_id = ?";
+        $prodJoinCond = $hasProdActive
+            ? "p.kategori_id = k.id AND p.tenant_id = k.tenant_id AND p.store_id = k.store_id AND p.is_active = 1"
+            : "p.kategori_id = k.id AND p.tenant_id = k.tenant_id AND p.store_id = k.store_id";
+        $sql = "
+            SELECT k.id, k.`{$nameCol}` AS nama, COUNT(p.id) AS product_count
+            FROM kategori k
+            LEFT JOIN produk p ON {$prodJoinCond}
+            WHERE {$catWhere}
+            GROUP BY k.id, k.`{$nameCol}`
+            ORDER BY k.`{$nameCol}` ASC
+        ";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param('ii', $tenantId, $storeId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+}
+
+if (!function_exists('price_sync_resolve_product_ids_by_scope')) {
+    function price_sync_resolve_product_ids_by_scope(mysqli $conn, int $tenantId, int $sourceStoreId, string $scope, array $categoryIds = [], array $selectedProductIds = []): array {
+        if ($tenantId <= 0 || $sourceStoreId <= 0) return [];
+        $hasActive = price_sync_has_column($conn, 'produk', 'is_active');
+        $actSql = $hasActive ? " AND is_active = 1" : "";
+
+        if ($scope === 'all') {
+            $stmt = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ?{$actSql} ORDER BY nama ASC, id ASC");
+            if (!$stmt) return [];
+            $stmt->bind_param('ii', $tenantId, $sourceStoreId);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            return array_map(static fn($r) => (int)$r['id'], $rows);
+        }
+
+        if ($scope === 'category') {
+            $cleanCats = array_values(array_unique(array_filter(array_map('intval', $categoryIds), static fn($v) => $v > 0)));
+            if (empty($cleanCats)) return [];
+            $ph = implode(',', array_fill(0, count($cleanCats), '?'));
+            $types = 'ii' . str_repeat('i', count($cleanCats));
+            $vals = array_merge([$tenantId, $sourceStoreId], $cleanCats);
+            $stmt = $conn->prepare("SELECT id FROM produk WHERE tenant_id = ? AND store_id = ?{$actSql} AND kategori_id IN ({$ph}) ORDER BY nama ASC, id ASC");
+            if (!$stmt) return [];
+            $stmt->bind_param($types, ...$vals);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            return array_map(static fn($r) => (int)$r['id'], $rows);
+        }
+
+        return array_values(array_unique(array_filter(array_map('intval', $selectedProductIds), static fn($v) => $v > 0)));
+    }
+}
+
 if (!function_exists('price_sync_get_active_stores')) {
     function price_sync_get_active_stores(mysqli $conn, int $tenantId): array {
         if ($tenantId <= 0) return [];
@@ -215,19 +331,22 @@ if (!function_exists('price_sync_preview_batch')) {
         if (empty($validTargets)) return [];
 
         $hasGrosirCol = price_sync_has_column($conn, 'produk', 'harga_grosir');
+        $catNameCol = price_sync_has_column($conn, 'kategori', 'nama_kategori') ? 'nama_kategori' : 'nama';
+        $catByPid = [];
         $rowsOut = [];
 
         foreach ($productIds as $pid) {
             $pid = (int)$pid;
             if ($pid <= 0) continue;
 
-            $sp = $conn->prepare("SELECT * FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+            $sp = $conn->prepare("SELECT p.*, COALESCE(k.`{$catNameCol}`, 'Tanpa Kategori') AS kategori_nama FROM produk p LEFT JOIN kategori k ON p.kategori_id = k.id AND k.tenant_id = p.tenant_id AND k.store_id = p.store_id WHERE p.id = ? AND p.tenant_id = ? AND p.store_id = ? LIMIT 1");
             if (!$sp) continue;
             $sp->bind_param('iii', $pid, $tenantId, $sourceStoreId);
             $sp->execute();
             $srcProd = $sp->get_result()->fetch_assoc();
             $sp->close();
             if (!$srcProd) continue;
+            $catByPid[$pid] = (string)($srcProd['kategori_nama'] ?? 'Tanpa Kategori');
 
             $srcUnits = in_array('multisatuan', $priceTypes, true) ? price_sync_get_product_units($conn, $tenantId, $sourceStoreId, $pid) : [];
             $srcPromo = in_array('promo', $priceTypes, true) ? price_sync_get_product_promo($conn, $tenantId, $sourceStoreId, $pid) : null;
@@ -432,6 +551,10 @@ if (!function_exists('price_sync_preview_batch')) {
             }
         }
 
+        foreach ($rowsOut as &$ro) {
+            $ro['kategori_nama'] = $catByPid[(int)$ro['source_produk_id']] ?? 'Tanpa Kategori';
+        }
+        unset($ro);
         return $rowsOut;
     }
 }
@@ -493,6 +616,8 @@ if (!function_exists('price_sync_execute_sync')) {
 
         $method = (($opts['method'] ?? 'manual') === 'auto') ? 'auto' : 'manual';
         $ruleId = isset($opts['rule_id']) && (int)$opts['rule_id'] > 0 ? (int)$opts['rule_id'] : null;
+        $categorySummary = isset($opts['category_summary']) ? trim((string)$opts['category_summary']) : null;
+        if ($categorySummary === '') $categorySummary = null;
         $userId = isset($opts['user_id']) && (int)$opts['user_id'] > 0 ? (int)$opts['user_id'] : null;
         $userName = trim((string)($opts['user_name'] ?? ($_SESSION['username'] ?? 'system')));
         $detectConflicts = !empty($opts['detect_conflicts']);
@@ -520,6 +645,7 @@ if (!function_exists('price_sync_execute_sync')) {
         $hasGrosirCol = price_sync_has_column($conn, 'produk', 'harga_grosir');
         $hasModalTaxCols = price_sync_has_column($conn, 'produk', 'harga_modal_sebelum_pajak')
             && price_sync_has_column($conn, 'produk', 'harga_modal_setelah_pajak');
+        $hasBatchCatSummary = price_sync_has_column($conn, 'price_sync_batches', 'category_summary');
 
         $prevRunning = !empty($GLOBALS['POS_PRICE_SYNC_RUNNING']);
         $GLOBALS['POS_PRICE_SYNC_RUNNING'] = true;
@@ -530,9 +656,15 @@ if (!function_exists('price_sync_execute_sync')) {
                 $syncNo = 'PGS-' . date('YmdHis') . '-' . $tStoreId . '-' . random_int(100, 999);
                 $conn->begin_transaction();
                 try {
-                    $bStmt = $conn->prepare("INSERT INTO price_sync_batches (sync_no, tenant_id, rule_id, method, source_store_id, target_store_id, executed_by, executed_by_name, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'success')");
-                    if (!$bStmt) throw new Exception('Gagal membuat batch sinkronisasi.');
-                    $bStmt->bind_param('siisiiis', $syncNo, $tenantId, $ruleId, $method, $sourceStoreId, $tStoreId, $userId, $userName);
+                    if ($hasBatchCatSummary) {
+                        $bStmt = $conn->prepare("INSERT INTO price_sync_batches (sync_no, tenant_id, rule_id, category_summary, method, source_store_id, target_store_id, executed_by, executed_by_name, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'success')");
+                        if (!$bStmt) throw new Exception('Gagal membuat batch sinkronisasi.');
+                        $bStmt->bind_param('siissiiis', $syncNo, $tenantId, $ruleId, $categorySummary, $method, $sourceStoreId, $tStoreId, $userId, $userName);
+                    } else {
+                        $bStmt = $conn->prepare("INSERT INTO price_sync_batches (sync_no, tenant_id, rule_id, method, source_store_id, target_store_id, executed_by, executed_by_name, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'success')");
+                        if (!$bStmt) throw new Exception('Gagal membuat batch sinkronisasi.');
+                        $bStmt->bind_param('siisiiis', $syncNo, $tenantId, $ruleId, $method, $sourceStoreId, $tStoreId, $userId, $userName);
+                    }
                     $bStmt->execute();
                     $batchId = (int)$conn->insert_id;
                     $bStmt->close();
@@ -834,6 +966,7 @@ if (!function_exists('price_sync_on_source_price_changed')) {
             if ((int)$rule['sync_promo'] === 1 && in_array('promo', $changedTypes, true)) $ruleTypes[] = 'promo';
             if (empty($ruleTypes)) continue;
 
+            $ruleCatSummary = null;
             if ($rule['product_scope'] === 'selected') {
                 $chkItem = $conn->prepare("SELECT id FROM price_sync_rule_items WHERE rule_id = ? AND tenant_id = ? AND source_produk_id = ? LIMIT 1");
                 if (!$chkItem) continue;
@@ -842,6 +975,27 @@ if (!function_exists('price_sync_on_source_price_changed')) {
                 $matched = $chkItem->get_result()->num_rows > 0;
                 $chkItem->close();
                 if (!$matched) continue;
+            } elseif ($rule['product_scope'] === 'category') {
+                if (!price_sync_has_table($conn, 'price_sync_rule_categories')) continue;
+                $pCatStmt = $conn->prepare("SELECT kategori_id FROM produk WHERE id = ? AND tenant_id = ? AND store_id = ? LIMIT 1");
+                if (!$pCatStmt) continue;
+                $pCatStmt->bind_param('iii', $produkId, $tenantId, $sourceStoreId);
+                $pCatStmt->execute();
+                $pCatRow = $pCatStmt->get_result()->fetch_assoc();
+                $pCatStmt->close();
+                $prodKatId = $pCatRow && $pCatRow['kategori_id'] !== null ? (int)$pCatRow['kategori_id'] : 0;
+                if ($prodKatId <= 0) continue;
+
+                $chkCat = $conn->prepare("SELECT kategori_nama_snapshot FROM price_sync_rule_categories WHERE rule_id = ? AND tenant_id = ? AND source_kategori_id = ? LIMIT 1");
+                if (!$chkCat) continue;
+                $chkCat->bind_param('iii', $ruleId, $tenantId, $prodKatId);
+                $chkCat->execute();
+                $catMatchRow = $chkCat->get_result()->fetch_assoc();
+                $chkCat->close();
+                if (!$catMatchRow) continue;
+                $ruleCatSummary = $catMatchRow['kategori_nama_snapshot'] ?: ('Kategori #' . $prodKatId);
+            } else {
+                $ruleCatSummary = 'Semua Produk';
             }
 
             $targets = json_decode((string)$rule['target_store_ids'], true);
@@ -850,6 +1004,7 @@ if (!function_exists('price_sync_on_source_price_changed')) {
             price_sync_execute_sync($conn, $tenantId, $sourceStoreId, $targets, [$produkId], $ruleTypes, [
                 'method' => 'auto',
                 'rule_id' => $ruleId,
+                'category_summary' => $ruleCatSummary,
                 'user_id' => $userId,
                 'user_name' => $userName !== '' ? $userName : 'auto-sync',
                 'detect_conflicts' => true

@@ -16,9 +16,9 @@ require_once __DIR__ . '/../../helpers/tenant_helper.php';
 require_once __DIR__ . '/../../helpers/csrf_helper.php';
 require_once __DIR__ . '/../../helpers/price_sync_helper.php';
 
-if (!hasSettingsPermission($conn, 'settings_price_sync') && !hasSettingsPermission($conn, 'settings_store_edit')) {
+if (!isAdminPusat($conn)) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Anda tidak memiliki izin mengelola Sinkronisasi Harga Antar Toko.']);
+    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Hanya Admin Pusat yang dapat mengelola Sinkronisasi Harga Antar Toko.']);
     exit;
 }
 
@@ -115,45 +115,107 @@ try {
         exit;
     }
 
+    if ($action === 'list_categories') {
+        $srcStoreId = (int)($_GET['source_store_id'] ?? $activeStoreId);
+        if (!isset($storeIdSet[$srcStoreId])) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Toko sumber tidak valid untuk tenant ini.']);
+            exit;
+        }
+        $categories = price_sync_get_store_categories($conn, $tenantId, $srcStoreId);
+        echo json_encode(['success' => true, 'categories' => $categories]);
+        exit;
+    }
+
     if ($action === 'preview_manual') {
         $srcStoreId = (int)($_POST['source_store_id'] ?? 0);
         $targetIds = json_decode((string)($_POST['target_store_ids'] ?? '[]'), true);
-        $productIds = json_decode((string)($_POST['product_ids'] ?? '[]'), true);
+        $scope = trim((string)($_POST['product_scope'] ?? 'selected'));
+        if (!in_array($scope, ['selected', 'category', 'all'], true)) $scope = 'selected';
+        $categoryIds = json_decode((string)($_POST['category_ids'] ?? '[]'), true);
+        $productIdsRaw = json_decode((string)($_POST['product_ids'] ?? '[]'), true);
         $priceTypes = json_decode((string)($_POST['price_types'] ?? '[]'), true);
 
         if (!isset($storeIdSet[$srcStoreId])) {
             throw new Exception('Toko sumber tidak valid.');
         }
+        $resolvedIds = price_sync_resolve_product_ids_by_scope(
+            $conn,
+            $tenantId,
+            $srcStoreId,
+            $scope,
+            is_array($categoryIds) ? $categoryIds : [],
+            is_array($productIdsRaw) ? $productIdsRaw : []
+        );
+        if (empty($resolvedIds)) {
+            throw new Exception('Tidak ada produk yang cocok dengan cakupan yang dipilih.');
+        }
+        $totalProducts = count($resolvedIds);
+        $previewIds = array_slice($resolvedIds, 0, 150);
         $rows = price_sync_preview_batch(
             $conn,
             $tenantId,
             $srcStoreId,
             is_array($targetIds) ? $targetIds : [],
-            is_array($productIds) ? $productIds : [],
+            $previewIds,
             is_array($priceTypes) ? $priceTypes : []
         );
-        echo json_encode(['success' => true, 'rows' => $rows]);
+        echo json_encode([
+            'success' => true,
+            'rows' => $rows,
+            'total_products' => $totalProducts,
+            'preview_truncated' => $totalProducts > count($previewIds)
+        ]);
         exit;
     }
 
     if ($action === 'execute_manual') {
         $srcStoreId = (int)($_POST['source_store_id'] ?? 0);
         $targetIds = json_decode((string)($_POST['target_store_ids'] ?? '[]'), true);
-        $productIds = json_decode((string)($_POST['product_ids'] ?? '[]'), true);
+        $scope = trim((string)($_POST['product_scope'] ?? 'selected'));
+        if (!in_array($scope, ['selected', 'category', 'all'], true)) $scope = 'selected';
+        $categoryIds = json_decode((string)($_POST['category_ids'] ?? '[]'), true);
+        $productIdsRaw = json_decode((string)($_POST['product_ids'] ?? '[]'), true);
         $priceTypes = json_decode((string)($_POST['price_types'] ?? '[]'), true);
 
         if (!isset($storeIdSet[$srcStoreId])) {
             throw new Exception('Toko sumber tidak valid.');
         }
+        $resolvedIds = price_sync_resolve_product_ids_by_scope(
+            $conn,
+            $tenantId,
+            $srcStoreId,
+            $scope,
+            is_array($categoryIds) ? $categoryIds : [],
+            is_array($productIdsRaw) ? $productIdsRaw : []
+        );
+        if (empty($resolvedIds)) {
+            throw new Exception('Tidak ada produk yang cocok dengan cakupan yang dipilih.');
+        }
+
+        $catSummary = $scope === 'all' ? 'Semua Produk' : ($scope === 'selected' ? count($resolvedIds) . ' Produk Terpilih' : null);
+        if ($scope === 'category' && is_array($categoryIds)) {
+            $storeCats = price_sync_get_store_categories($conn, $tenantId, $srcStoreId);
+            $catNameMap = [];
+            foreach ($storeCats as $sc) $catNameMap[(int)$sc['id']] = (string)$sc['nama'];
+            $names = [];
+            foreach ($categoryIds as $cid) {
+                $cid = (int)$cid;
+                if (isset($catNameMap[$cid])) $names[] = $catNameMap[$cid];
+            }
+            $catSummary = !empty($names) ? mb_substr(implode(', ', $names), 0, 240) : 'Kategori Terpilih';
+        }
+
         $res = price_sync_execute_sync(
             $conn,
             $tenantId,
             $srcStoreId,
             is_array($targetIds) ? $targetIds : [],
-            is_array($productIds) ? $productIds : [],
+            $resolvedIds,
             is_array($priceTypes) ? $priceTypes : [],
             [
                 'method' => 'manual',
+                'category_summary' => $catSummary,
                 'user_id' => $userId,
                 'user_name' => $userName,
                 'detect_conflicts' => false
@@ -169,6 +231,7 @@ try {
         $stmt->execute();
         $rules = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+        $hasRuleCatTbl = price_sync_has_table($conn, 'price_sync_rule_categories');
 
         foreach ($rules as &$r) {
             $r['source_store_name'] = $storeIdSet[(int)$r['source_store_id']]['store_name'] ?? ('Toko #' . $r['source_store_id']);
@@ -186,6 +249,20 @@ try {
             $cntStmt->execute();
             $r['product_count'] = (int)($cntStmt->get_result()->fetch_assoc()['cnt'] ?? 0);
             $cntStmt->close();
+
+            $r['category_names'] = [];
+            if ($hasRuleCatTbl && $r['product_scope'] === 'category') {
+                $cStmt = $conn->prepare("SELECT kategori_nama_snapshot FROM price_sync_rule_categories WHERE rule_id = ? AND tenant_id = ? ORDER BY id ASC");
+                if ($cStmt) {
+                    $cStmt->bind_param('ii', $r['id'], $tenantId);
+                    $cStmt->execute();
+                    $cRows = $cStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                    $cStmt->close();
+                    foreach ($cRows as $cr) {
+                        $r['category_names'][] = (string)($cr['kategori_nama_snapshot'] ?? '');
+                    }
+                }
+            }
         }
         echo json_encode(['success' => true, 'rules' => $rules]);
         exit;
@@ -195,7 +272,9 @@ try {
         $ruleName = trim((string)($_POST['rule_name'] ?? ''));
         $srcStoreId = (int)($_POST['source_store_id'] ?? 0);
         $targetIdsRaw = json_decode((string)($_POST['target_store_ids'] ?? '[]'), true);
-        $productScope = ($_POST['product_scope'] ?? 'selected') === 'all' ? 'all' : 'selected';
+        $productScope = trim((string)($_POST['product_scope'] ?? 'selected'));
+        if (!in_array($productScope, ['selected', 'category', 'all'], true)) $productScope = 'selected';
+        $categoryIdsRaw = json_decode((string)($_POST['category_ids'] ?? '[]'), true);
         $productIdsRaw = json_decode((string)($_POST['product_ids'] ?? '[]'), true);
         $priceTypes = price_sync_normalize_types(json_decode((string)($_POST['price_types'] ?? '[]'), true) ?: []);
 
@@ -215,6 +294,14 @@ try {
         if (empty($validTargets)) throw new Exception('Pilih minimal satu toko tujuan yang valid.');
         if ($productScope === 'selected' && (!is_array($productIdsRaw) || empty($productIdsRaw))) {
             throw new Exception('Pilih minimal satu produk untuk cakupan produk terpilih.');
+        }
+        if ($productScope === 'category') {
+            if (!price_sync_has_table($conn, 'price_sync_rule_categories')) {
+                throw new Exception('Tabel price_sync_rule_categories belum tersedia. Jalankan database/migration_price_sync_category.sql terlebih dahulu.');
+            }
+            if (!is_array($categoryIdsRaw) || empty($categoryIdsRaw)) {
+                throw new Exception('Pilih minimal satu kategori untuk cakupan kategori.');
+            }
         }
 
         $sModal = in_array('modal', $priceTypes, true) ? 1 : 0;
@@ -241,6 +328,16 @@ try {
                     $insIt->execute();
                 }
                 $insIt->close();
+            } elseif ($productScope === 'category' && is_array($categoryIdsRaw)) {
+                $catNameCol = price_sync_has_column($conn, 'kategori', 'nama_kategori') ? 'nama_kategori' : 'nama';
+                $insCat = $conn->prepare("INSERT IGNORE INTO price_sync_rule_categories (tenant_id, rule_id, source_kategori_id, kategori_nama_snapshot) SELECT tenant_id, ?, id, `{$catNameCol}` FROM kategori WHERE id = ? AND tenant_id = ? AND store_id = ?");
+                foreach ($categoryIdsRaw as $cid) {
+                    $cid = (int)$cid;
+                    if ($cid <= 0) continue;
+                    $insCat->bind_param('iiii', $ruleId, $cid, $tenantId, $srcStoreId);
+                    $insCat->execute();
+                }
+                $insCat->close();
             }
 
             $conn->commit();

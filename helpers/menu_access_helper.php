@@ -449,6 +449,16 @@ if (!function_exists('hasSettingsPermission')) {
         if (!isset($_SESSION['loggedin'])) {
             return false;
         }
+        if ($permKey === 'settings_price_sync') {
+            $psHelper = __DIR__ . '/price_sync_helper.php';
+            if (file_exists($psHelper)) {
+                require_once $psHelper;
+                if (function_exists('isAdminPusat')) {
+                    return isAdminPusat($conn);
+                }
+            }
+            return false;
+        }
         if (file_exists(__DIR__ . '/feature_gate_helper.php')) {
             require_once __DIR__ . '/feature_gate_helper.php';
             if (function_exists('hasTenantFeature') && !hasTenantFeature($conn, 'settings')) {

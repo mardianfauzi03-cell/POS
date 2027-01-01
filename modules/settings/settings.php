@@ -44,7 +44,8 @@ $canBackupExport = hasSettingsPermission($conn, 'settings_backup_export');
 $canBackupRestore = hasSettingsPermission($conn, 'settings_backup_restore');
 $canBackupAny = hasSettingsPermission($conn, 'settings_backup_view') || $canBackupExport || $canBackupRestore;
 $canUserMgmt = hasSettingsPermission($conn, 'settings_user_management');
-$canPriceSync = hasSettingsPermission($conn, 'settings_price_sync') || hasSettingsPermission($conn, 'settings_store_edit');
+require_once __DIR__ . '/../../helpers/price_sync_helper.php';
+$canPriceSync = isAdminPusat($conn);
 
 // Ensure point & feature settings schema exist and load values
 ensurePointSchema($conn);
@@ -621,7 +622,7 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                     </button>
                                 </li>
                                 <?php endif; ?>
-                                <?php if (hasSettingsPermission($conn, 'settings_price_sync') || hasSettingsPermission($conn, 'settings_store_edit')): ?>
+                                <?php if ($canPriceSync): ?>
                                 <li class="nav-item" role="presentation">
                                     <a class="nav-link" href="price_sync.php">
                                         <i class="fas fa-sync-alt"></i> Sinkronisasi Harga Antar Toko

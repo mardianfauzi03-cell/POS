@@ -14,14 +14,15 @@ require_once __DIR__ . '/../../helpers/tenant_helper.php';
 require_once __DIR__ . '/../../helpers/csrf_helper.php';
 require_once __DIR__ . '/../../helpers/price_sync_helper.php';
 
-if (!hasSettingsPermission($conn, 'settings_price_sync') && !hasSettingsPermission($conn, 'settings_store_edit')) {
+if (!isAdminPusat($conn)) {
     http_response_code(403);
-    die('Anda tidak memiliki izin mengakses halaman Sinkronisasi Harga Antar Toko.');
+    die('Akses ditolak: Hanya Admin Pusat yang dapat mengakses halaman Sinkronisasi Harga Antar Toko.');
 }
 
 $tenantId = (int)requireValidTenantContext(false);
 $activeStoreId = (int)getCurrentStoreId();
 $tablesReady = price_sync_tables_ready($conn);
+$categoryTableReady = price_sync_has_table($conn, 'price_sync_rule_categories');
 $hasGrosirCol = price_sync_has_column($conn, 'produk', 'harga_grosir');
 $stores = price_sync_get_active_stores($conn, $tenantId);
 $csrfToken = getCsrfToken();
@@ -61,10 +62,14 @@ $csrfToken = getCsrfToken();
         </nav>
 
         <div class="container-fluid px-2 px-md-3 pb-5">
-            <?php if (!$tablesReady): ?>
+            <?php if (!$tablesReady || !$categoryTableReady): ?>
             <div class="alert alert-warning border-warning mb-3">
                 <strong><i class="fas fa-database me-1"></i>Migrasi Database Diperlukan:</strong>
-                Tabel sinkronisasi harga belum tersedia di database. Jalankan file <code>database/migration_price_sync.sql</code> terlebih dahulu untuk mengaktifkan fitur ini.
+                <?php if (!$tablesReady): ?>
+                Tabel sinkronisasi harga belum tersedia. Jalankan <code>database/migration_price_sync.sql</code> terlebih dahulu.
+                <?php else: ?>
+                Tabel kategori sinkronisasi harga belum tersedia. Jalankan <code>database/migration_price_sync_category.sql</code> terlebih dahulu.
+                <?php endif; ?>
             </div>
             <?php endif; ?>
 
@@ -133,20 +138,41 @@ $csrfToken = getCsrfToken();
 
                             <div class="ps-card p-3">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6 class="fw-bold mb-0"><i class="fas fa-boxes me-1 text-primary"></i>2. Pilih Produk (<span id="manualSelectedCount">0</span>)</h6>
-                                    <button type="button" class="btn btn-link btn-sm p-0 text-danger" id="btnClearManualProducts">Bersihkan Pilihan</button>
+                                    <h6 class="fw-bold mb-0"><i class="fas fa-boxes me-1 text-primary"></i>2. Cakupan &amp; Produk</h6>
                                 </div>
-                                <div class="input-group input-group-sm mb-2">
-                                    <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
-                                    <input type="text" class="form-control" id="manualProdSearch" placeholder="Cari nama, kode, atau barcode produk...">
+                                <div class="mb-2">
+                                    <select class="form-select form-select-sm" id="manualProductScope">
+                                        <option value="category">Berdasarkan Kategori (Satu / Beberapa)</option>
+                                        <option value="selected">Produk Terpilih</option>
+                                        <option value="all">Semua Produk di Toko Sumber</option>
+                                    </select>
                                 </div>
-                                <div class="ps-prod-list" id="manualProdList">
-                                    <div class="text-center text-muted small py-3">Memuat produk...</div>
+                                <div id="manualCategoryBox" class="mb-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="small text-muted">Kategori terpilih: <strong id="manualCatCount">0</strong></span>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-primary" id="btnSelectAllManualCats">Pilih Semua</button>
+                                    </div>
+                                    <div class="ps-prod-list" id="manualCategoryList" style="max-height: 220px;">
+                                        <div class="text-center text-muted small py-3">Memuat kategori...</div>
+                                    </div>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnManualPrevPage" disabled>&lsaquo; Prev</button>
-                                    <span class="small text-muted" id="manualProdPageInfo">Hal 1</span>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnManualNextPage" disabled>Next &rsaquo;</button>
+                                <div id="manualSelectedProductsBox" style="display:none;">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="small text-muted">Produk terpilih: <strong id="manualSelectedCount">0</strong></span>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-danger" id="btnClearManualProducts">Bersihkan Pilihan</button>
+                                    </div>
+                                    <div class="input-group input-group-sm mb-2">
+                                        <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
+                                        <input type="text" class="form-control" id="manualProdSearch" placeholder="Cari nama, kode, atau barcode produk...">
+                                    </div>
+                                    <div class="ps-prod-list" id="manualProdList">
+                                        <div class="text-center text-muted small py-3">Memuat produk...</div>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mt-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnManualPrevPage" disabled>&lsaquo; Prev</button>
+                                        <span class="small text-muted" id="manualProdPageInfo">Hal 1</span>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnManualNextPage" disabled>Next &rsaquo;</button>
+                                    </div>
                                 </div>
                                 <button type="button" class="btn btn-primary w-100 mt-3 fw-bold" id="btnPreviewManualSync" <?php echo !$tablesReady ? 'disabled' : ''; ?>>
                                     <i class="fas fa-eye me-1"></i>Pratinjau Perubahan Harga
@@ -168,6 +194,7 @@ $csrfToken = getCsrfToken();
                                             <tr>
                                                 <th>Toko Tujuan</th>
                                                 <th>Produk</th>
+                                                <th>Kategori</th>
                                                 <th>Jenis Harga</th>
                                                 <th class="text-end">Harga Lama</th>
                                                 <th class="text-end">Harga Baru</th>
@@ -176,8 +203,8 @@ $csrfToken = getCsrfToken();
                                         </thead>
                                         <tbody id="manualPreviewTbody">
                                             <tr>
-                                                <td colspan="6" class="text-center text-muted py-5">
-                                                    Pilih toko tujuan, produk, dan jenis harga lalu klik <strong>Pratinjau Perubahan Harga</strong>.
+                                                <td colspan="7" class="text-center text-muted py-5">
+                                                    Pilih toko tujuan, cakupan produk/kategori, dan jenis harga lalu klik <strong>Pratinjau Perubahan Harga</strong>.
                                                 </td>
                                             </tr>
                                         </tbody>
@@ -224,11 +251,16 @@ $csrfToken = getCsrfToken();
                                 <div class="mb-2">
                                     <label class="form-label small fw-bold">Cakupan Produk</label>
                                     <select class="form-select form-select-sm" id="autoProductScope">
+                                        <option value="category">Berdasarkan Kategori (Otomatis)</option>
                                         <option value="selected">Produk Terpilih Saja</option>
                                         <option value="all">Semua Produk dari Toko Sumber</option>
                                     </select>
                                 </div>
-                                <div id="autoSelectedProductsBox">
+                                <div id="autoCategoryBox" class="mb-2">
+                                    <div class="small text-muted mb-1">Kategori terpilih: <strong id="autoCatCount">0</strong></div>
+                                    <div class="ps-prod-list mb-2" id="autoCategoryList" style="max-height: 180px;"></div>
+                                </div>
+                                <div id="autoSelectedProductsBox" style="display:none;">
                                     <div class="input-group input-group-sm mb-2">
                                         <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
                                         <input type="text" class="form-control" id="autoProdSearch" placeholder="Cari produk untuk aturan...">
@@ -313,6 +345,7 @@ $csrfToken = getCsrfToken();
                                         <th>No. Sync</th>
                                         <th>Waktu</th>
                                         <th>Sumber &rarr; Tujuan</th>
+                                        <th>Kategori</th>
                                         <th>Metode</th>
                                         <th>Petugas</th>
                                         <th>Ringkasan</th>
@@ -321,7 +354,7 @@ $csrfToken = getCsrfToken();
                                     </tr>
                                 </thead>
                                 <tbody id="historyBatchesTbody">
-                                    <tr><td colspan="8" class="text-center text-muted py-4">Memuat riwayat...</td></tr>
+                                    <tr><td colspan="9" class="text-center text-muted py-4">Memuat riwayat...</td></tr>
                                 </tbody>
                             </table>
                         </div>
