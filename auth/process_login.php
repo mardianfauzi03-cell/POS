@@ -210,6 +210,8 @@ if ($result && $result->num_rows > 0) {
         getCsrfToken();
 
         $_SESSION['loggedin'] = true;
+        $_SESSION['login_started_at'] = time();
+        $_SESSION['last_activity_at'] = time();
         $_SESSION['username'] = $user['nama_pengguna'];
         $_SESSION['role'] = $user['peran'];
         $_SESSION['role_id'] = isset($user['role_id']) ? (int)$user['role_id'] : null;

@@ -83,10 +83,13 @@ if (!$conn || $connectErr !== '') {
 // Pastikan charset menggunakan utf8mb4
 $conn->set_charset($charset);
 
-// Muat konfigurasi edisi & helper isolasi tenant & normalisasi angka
+// Muat konfigurasi versi, edisi, session lifecycle, & helper isolasi tenant
+require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/edition.php';
 require_once dirname(__DIR__) . '/helpers/number_helper.php';
+require_once dirname(__DIR__) . '/helpers/session_helper.php';
 require_once dirname(__DIR__) . '/helpers/tenant_helper.php';
+pos_enforce_session_timeout($conn);
 if (function_exists('enforceAuthenticatedTenantSession')) {
     enforceAuthenticatedTenantSession($conn);
 }

@@ -212,6 +212,14 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     <i class="fas fa-chevron-right text-muted"></i>
                 </a>
                 <?php endif; ?>
+                <button type="button" class="mobile-settings-cat-item" onclick="openMobileSettingCategory('keamanan', null, null, 'Pembaruan Aplikasi &amp; Sesi')">
+                    <span class="mobile-settings-cat-icon bg-info-subtle text-info-emphasis"><i class="fas fa-cloud-download-alt"></i></span>
+                    <span class="mobile-settings-cat-text">
+                        <strong>Pembaruan Aplikasi &amp; Sesi</strong>
+                        <small>Cek versi terbaru &amp; perbarui tanpa hapus cookies</small>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted"></i>
+                </button>
             </div>
             <?php endif; ?>
         </div>
@@ -276,6 +284,63 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                             </form>
                         </div>
                     </div>
+
+                    <!-- Pembaruan Aplikasi POS (Tanpa Hapus Cookies / Data Offline) -->
+                    <div class="card mt-3">
+                        <div class="card-header bg-info text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <h5 class="mb-0"><i class="fas fa-cloud-download-alt me-1"></i> Pembaruan Aplikasi POS</h5>
+                            <span class="badge bg-light text-dark" id="posAppUpdateBadge">Aplikasi sudah terbaru</span>
+                        </div>
+                        <div class="card-body">
+                            <?php $verInfo = function_exists('getPosAppVersionInfo') ? getPosAppVersionInfo() : ['app_version' => '2.5.0', 'build_id' => '-', 'release_date' => '-']; ?>
+                            <div class="row g-2 small mb-3">
+                                <div class="col-6 col-md-3"><strong>Versi Terpasang:</strong><br><span id="posInstalledVer"><?php echo htmlspecialchars($verInfo['app_version']); ?></span></div>
+                                <div class="col-6 col-md-3"><strong>Build ID:</strong><br><span id="posInstalledBuild"><?php echo htmlspecialchars($verInfo['build_id']); ?></span></div>
+                                <div class="col-6 col-md-3"><strong>Versi Server:</strong><br><span id="posServerVer"><?php echo htmlspecialchars($verInfo['app_version']); ?></span></div>
+                                <div class="col-6 col-md-3"><strong>Tanggal Rilis:</strong><br><span id="posReleaseDate"><?php echo htmlspecialchars($verInfo['release_date']); ?></span></div>
+                            </div>
+                            <div id="posAppUpdateMsg" class="small text-muted mb-3">
+                                Pembaruan hanya menyegarkan file aplikasi &amp; cache aset. Cookies, sesi login, pengaturan printer, dan antrean transaksi offline tetap aman.
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="btnPosCheckUpdate">
+                                    <i class="fas fa-sync me-1"></i> Periksa Pembaruan
+                                </button>
+                                <button type="button" class="btn btn-success btn-sm fw-bold" id="btnPosApplyUpdate">
+                                    <i class="fas fa-download me-1"></i> Perbarui Aplikasi Sekarang
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php if (isAdminPusat($conn)): ?>
+                    <?php $sessCfg = function_exists('pos_get_session_config') ? pos_get_session_config() : ['idle_timeout_minutes' => 480, 'absolute_timeout_hours' => 24]; ?>
+                    <!-- Konfigurasi Session Timeout & Diagnostik PHP (Khusus Admin Pusat) -->
+                    <div class="card mt-3">
+                        <div class="card-header bg-dark text-white">
+                            <h5 class="mb-0"><i class="fas fa-user-clock me-1"></i> Batas Waktu Sesi Login &amp; Diagnostik PHP</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="sessIdleMinutes">Idle Timeout (Menit Tanpa Aktivitas)</label>
+                                    <input type="number" class="form-control form-control-sm" id="sessIdleMinutes" min="15" max="1440" value="<?php echo (int)$sessCfg['idle_timeout_minutes']; ?>">
+                                    <div class="form-text">Rekomendasi: 480 menit (8 jam). Peringatan muncul 2 menit sebelum logout.</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="sessAbsHours">Batas Maksimum Sesi Absolut (Jam)</label>
+                                    <input type="number" class="form-control form-control-sm" id="sessAbsHours" min="0" max="168" value="<?php echo (int)$sessCfg['absolute_timeout_hours']; ?>">
+                                    <div class="form-text">0 = nonaktif. Tidak diperpanjang oleh aktivitas pengguna.</div>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <button type="button" class="btn btn-primary btn-sm" id="btnSaveSessionConfig"><i class="fas fa-save me-1"></i> Simpan Batas Sesi</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnLoadSessionDiag"><i class="fas fa-stethoscope me-1"></i> Cek Diagnostik PHP Session</button>
+                            </div>
+                            <pre id="sessionDiagOutput" class="bg-light border rounded p-2 small mb-0" style="display:none;max-height:220px;overflow:auto;"></pre>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Tab: Pengaturan Stok -->
@@ -1860,6 +1925,86 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                     }
                 });
         }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var btnCheck = document.getElementById('btnPosCheckUpdate');
+            var btnApply = document.getElementById('btnPosApplyUpdate');
+            var badge = document.getElementById('posAppUpdateBadge');
+            var msgEl = document.getElementById('posAppUpdateMsg');
+            var srvVerEl = document.getElementById('posServerVer');
+            var relEl = document.getElementById('posReleaseDate');
+
+            function renderUpdState(res) {
+                if (!res) return;
+                if (res.server) {
+                    if (srvVerEl) srvVerEl.textContent = res.server.app_version + ' (' + res.server.build_id + ')';
+                    if (relEl) relEl.textContent = res.server.release_date || '-';
+                }
+                if (badge) {
+                    if (!res.success) {
+                        badge.className = 'badge bg-danger text-white';
+                        badge.textContent = 'Gagal memeriksa';
+                    } else if (res.has_update) {
+                        badge.className = 'badge bg-warning text-dark';
+                        badge.textContent = 'Pembaruan tersedia';
+                        if (msgEl) msgEl.textContent = 'Versi baru tersedia di server. Klik "Perbarui Aplikasi Sekarang" untuk menerapkan.';
+                    } else {
+                        badge.className = 'badge bg-success text-white';
+                        badge.textContent = 'Aplikasi sudah terbaru';
+                        if (msgEl) msgEl.textContent = 'Aplikasi sudah menggunakan versi terbaru.';
+                    }
+                }
+            }
+
+            if (btnCheck) {
+                btnCheck.addEventListener('click', function() {
+                    if (!window.POSAppUpdater) return;
+                    btnCheck.disabled = true;
+                    if (badge) { badge.className = 'badge bg-secondary text-white'; badge.textContent = 'Memeriksa...'; }
+                    window.POSAppUpdater.checkForUpdate({ autoPrompt: false }).then(renderUpdState).finally(function() { btnCheck.disabled = false; });
+                });
+            }
+            if (btnApply) {
+                btnApply.addEventListener('click', function() {
+                    if (!window.POSAppUpdater) return;
+                    btnApply.disabled = true;
+                    if (badge) { badge.className = 'badge bg-info text-dark'; badge.textContent = 'Memperbarui...'; }
+                    window.POSAppUpdater.applyUpdateNow();
+                });
+            }
+
+            var btnSaveSess = document.getElementById('btnSaveSessionConfig');
+            var btnDiag = document.getElementById('btnLoadSessionDiag');
+            var diagOut = document.getElementById('sessionDiagOutput');
+            if (btnSaveSess) {
+                btnSaveSess.addEventListener('click', function() {
+                    var fd = new FormData();
+                    fd.append('action', 'save_settings');
+                    fd.append('csrf_token', window.CSRF_TOKEN || '');
+                    fd.append('idle_timeout_minutes', document.getElementById('sessIdleMinutes')?.value || '480');
+                    fd.append('absolute_timeout_hours', document.getElementById('sessAbsHours')?.value || '24');
+                    fetch((window.POS_BASE_URL || '') + '/api/session.php', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        body: fd
+                    }).then(function(r) { return r.json(); }).then(function(res) {
+                        var msg = (res && res.message) ? res.message : 'Gagal menyimpan pengaturan sesi.';
+                        if (typeof showAlertDialog === 'function') showAlertDialog(msg, { tone: (res && res.success) ? 'success' : 'error' });
+                        else alert(msg);
+                    });
+                });
+            }
+            if (btnDiag && diagOut) {
+                btnDiag.addEventListener('click', function() {
+                    fetch((window.POS_BASE_URL || '') + '/api/session.php?action=diagnostics', { cache: 'no-store', credentials: 'same-origin' })
+                        .then(function(r) { return r.json(); })
+                        .then(function(res) {
+                            diagOut.style.display = 'block';
+                            diagOut.textContent = JSON.stringify(res, null, 2);
+                        });
+                });
+            }
+        });
     </script>
 </body>
 </html>

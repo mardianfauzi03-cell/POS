@@ -1,10 +1,13 @@
 /**
  * Root Service Worker - Kasir POS
- * Provides PWA app shell + static asset caching and offline cashier navigation
- * without caching sensitive API mutations.
+ * - Versi cache mengikuti parameter ?v= dari config/version.php
+ * - Tidak pernah meng-cache POST, /auth/, /api/, atau halaman PHP dinamis
+ * - Tidak memaksa skipWaiting() tanpa izin halaman agar transaksi aktif tetap aman
  */
 
-const CACHE_NAME = 'kasir-pos-v37';
+const SW_URL = new URL(self.location.href);
+const SW_VERSION = SW_URL.searchParams.get('v') || '2.5.0-2027010101';
+const CACHE_NAME = 'kasir-pos-' + SW_VERSION;
 const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, '') || '';
 const OFFLINE_URL = BASE_PATH + '/offline.html';
 
@@ -16,31 +19,18 @@ const APP_SHELL_URLS = [
 ];
 
 const STATIC_ASSETS = [
-    BASE_PATH + '/',
     BASE_PATH + '/offline.html',
     BASE_PATH + '/manifest.json',
-    BASE_PATH + '/assets/css/common.css',
-    BASE_PATH + '/assets/css/mobile-nav.css',
-    BASE_PATH + '/assets/css/barcode-scanner.css',
-    BASE_PATH + '/assets/css/modules/mobile-crud-list.css',
-    BASE_PATH + '/assets/css/modules/mobile-pos-txn.css',
-    BASE_PATH + '/assets/css/modules/sales-mobile.css',
-    BASE_PATH + '/assets/css/modules/products/price-labels.css',
-    BASE_PATH + '/assets/js/common.js',
-    BASE_PATH + '/assets/js/mobile-ux.js',
-    BASE_PATH + '/assets/js/modules/mobile-crud-list.js',
-    BASE_PATH + '/assets/js/modules/sales/offline-queue.js',
-    BASE_PATH + '/assets/js/barcode-scanner.js',
-    BASE_PATH + '/assets/js/barcode-svg-generator.js',
-    BASE_PATH + '/assets/js/print-service-client.js',
-    BASE_PATH + '/assets/js/android-bluetooth-client.js',
+    BASE_PATH + '/assets/css/common.css?v=' + encodeURIComponent(SW_VERSION),
+    BASE_PATH + '/assets/css/mobile-nav.css?v=' + encodeURIComponent(SW_VERSION),
+    BASE_PATH + '/assets/js/common.js?v=' + encodeURIComponent(SW_VERSION),
+    BASE_PATH + '/assets/js/mobile-ux.js?v=' + encodeURIComponent(SW_VERSION),
+    BASE_PATH + '/assets/js/session-and-updater.js?v=' + encodeURIComponent(SW_VERSION),
+    BASE_PATH + '/assets/js/modules/sales/offline-queue.js?v=20261214',
     BASE_PATH + '/assets/vendor/bootstrap/css/bootstrap.min.css',
     BASE_PATH + '/assets/vendor/bootstrap/js/bootstrap.bundle.min.js',
     BASE_PATH + '/assets/vendor/fontawesome/css/all.min.css',
     BASE_PATH + '/assets/vendor/jquery/jquery-3.6.0.min.js',
-    BASE_PATH + '/assets/vendor/jquery-ui/jquery-ui.min.js',
-    BASE_PATH + '/assets/vendor/jquery-ui/jquery-ui.css',
-    BASE_PATH + '/assets/vendor/html5-qrcode/html5-qrcode.min.js',
     BASE_PATH + '/assets/icons/icon-192.png',
     BASE_PATH + '/assets/icons/icon-512.png'
 ];
@@ -52,7 +42,7 @@ self.addEventListener('install', (event) => {
                 STATIC_ASSETS.map((url) =>
                     fetch(url, { cache: 'no-cache' })
                         .then((response) => {
-                            if (response && response.ok) {
+                            if (response && response.ok && response.status === 200) {
                                 return cache.put(url, response);
                             }
                             return null;
@@ -62,7 +52,7 @@ self.addEventListener('install', (event) => {
             );
         })
     );
-    self.skipWaiting();
+    // Jangan paksa skipWaiting() di install; tunggu pesan SKIP_WAITING dari aplikasi saat transaksi aman.
 });
 
 self.addEventListener('activate', (event) => {
@@ -70,16 +60,27 @@ self.addEventListener('activate', (event) => {
         caches.keys().then((cacheNames) => {
             return Promise.all(
                 cacheNames.map((name) => {
-                    if (name !== CACHE_NAME) {
+                    if (name !== CACHE_NAME && name.startsWith('kasir-pos-')) {
                         return caches.delete(name);
                     }
                     return Promise.resolve();
                 })
             );
-        })
+        }).then(() => self.clients.claim())
+          .then(() => self.clients.matchAll({ type: 'window' }))
+          .then((clients) => {
+              clients.forEach((client) => {
+                  client.postMessage({ type: 'SW_ACTIVATED', version: SW_VERSION });
+              });
+          })
     );
-    self.clients.claim();
 });
+
+function isCacheableAppShell(url) {
+    const cleanPath = url.pathname;
+    if (url.search && url.search.length > 1) return false;
+    return APP_SHELL_URLS.some((u) => cleanPath === u);
+}
 
 function shouldBypassRequest(request) {
     if (request.method !== 'GET') return true;
@@ -101,8 +102,6 @@ function shouldBypassRequest(request) {
     ) {
         return true;
     }
-    // Jangan mencegat halaman PHP dinamis selain app shell (index.php, sales.php)
-    // agar redirect, parameter query (?id=...), dan session berjalan normal tanpa error SW di Firefox.
     if (path.endsWith('.php') && !isCacheableAppShell(url)) {
         return true;
     }
@@ -111,12 +110,6 @@ function shouldBypassRequest(request) {
 
 function isStaticAsset(url) {
     return /\.(css|js|png|jpg|jpeg|webp|svg|woff2?|ttf|eot|ico)$/i.test(url.pathname);
-}
-
-function isCacheableAppShell(url) {
-    const cleanPath = url.pathname;
-    if (url.search && url.search.length > 1) return false;
-    return APP_SHELL_URLS.some((u) => cleanPath === u);
 }
 
 self.addEventListener('fetch', (event) => {
@@ -129,10 +122,28 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    // Aset statis: hormati query string versi (?v=...), JANGAN gunakan ignoreSearch:true
     if (isStaticAsset(url)) {
-        event.respondWith(
-            caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-                const networkFetch = fetch(event.request)
+        const hasVersionParam = url.searchParams.has('v') || url.pathname.indexOf('/vendor/') !== -1;
+        if (hasVersionParam) {
+            event.respondWith(
+                caches.match(event.request).then((cached) => {
+                    const networkFetch = fetch(event.request)
+                        .then((response) => {
+                            if (response && response.ok && response.status === 200) {
+                                const copy = response.clone();
+                                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+                            }
+                            return response;
+                        })
+                        .catch(() => cached);
+                    return cached || networkFetch;
+                })
+            );
+        } else {
+            // Aset tanpa ?v=: network-first agar perubahan langsung terlihat
+            event.respondWith(
+                fetch(event.request)
                     .then((response) => {
                         if (response && response.ok && response.status === 200) {
                             const copy = response.clone();
@@ -140,14 +151,13 @@ self.addEventListener('fetch', (event) => {
                         }
                         return response;
                     })
-                    .catch(() => cached);
-                return cached || networkFetch;
-            })
-        );
+                    .catch(() => caches.match(event.request))
+            );
+        }
         return;
     }
 
-    // Network-first for clean app shell routes (sales.php / index.php): updates shell cache online, opens usable shell offline!
+    // App shell (index.php / sales.php): network-first dengan fallback cache saat offline
     if (isCacheableAppShell(url)) {
         event.respondWith(
             fetch(event.request)
@@ -159,7 +169,7 @@ self.addEventListener('fetch', (event) => {
                     return response;
                 })
                 .catch(() => {
-                    return caches.match(event.request, { ignoreSearch: true }).then((cachedShell) => {
+                    return caches.match(event.request).then((cachedShell) => {
                         if (cachedShell) return cachedShell;
                         return caches.match(OFFLINE_URL).then((offlinePage) => {
                             return offlinePage || new Response('Offline', { status: 503, statusText: 'Offline' });
@@ -170,17 +180,16 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Other dynamic HTML/PHP documents: network-first with offline.html fallback
+    // Dokumen lain: network-first dengan fallback offline.html
     event.respondWith(
         fetch(event.request)
-            .then((response) => response)
             .catch(() => {
                 if (event.request.mode === 'navigate' || event.request.destination === 'document') {
                     return caches.match(OFFLINE_URL).then((offlinePage) => {
                         return offlinePage || new Response('Offline', { status: 503, statusText: 'Offline' });
                     });
                 }
-                return caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+                return caches.match(event.request).then((cached) => {
                     return cached || new Response('Offline', { status: 503, statusText: 'Offline' });
                 });
             })
@@ -188,7 +197,16 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'SKIP_WAITING') {
+    if (!event.data) return;
+    if (event.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
+    } else if (event.data.type === 'CLEAR_ASSET_CACHES') {
+        event.waitUntil(
+            caches.keys().then((names) =>
+                Promise.all(
+                    names.map((n) => (n.startsWith('kasir-pos-') && n !== CACHE_NAME) ? caches.delete(n) : Promise.resolve())
+                )
+            )
+        );
     }
 });

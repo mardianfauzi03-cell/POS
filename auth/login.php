@@ -33,6 +33,12 @@ if (!empty($_SESSION['loggedin']) && $_SESSION['loggedin'] === true && !empty($_
 }
 
 // Pisahkan Identitas Aplikasi/Platform vs Nama Toko:
+if (isset($_GET['expired']) && $_GET['expired'] == '1' && empty($_SESSION['error'])) {
+    $r = (string)($_GET['reason'] ?? '');
+    $_SESSION['error'] = ($r === 'absolute_timeout')
+        ? 'Batas maksimum waktu sesi login telah tercapai. Silakan login kembali.'
+        : 'Sesi login Anda telah berakhir karena tidak ada aktivitas. Silakan login kembali.';
+}
 // - Online Edition (sebelum login): tampilkan Nama Aplikasi/Platform dari config/branding.php (.env APP_NAME)
 // - Offline Edition / jika sesi toko sudah ada: tampilkan Nama Toko aktif, fallback ke Nama Aplikasi/Platform
 $appBrandName = getAppBrandName();

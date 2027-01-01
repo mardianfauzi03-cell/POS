@@ -133,7 +133,7 @@ $is_retur_active = (
 // Dapatkan base path & URL dinamis sesuai folder aplikasi
 $base_path = getAppBasePath();
 $base_url = getAppBaseUrl();
-$asset_ver = '20261214c';
+$asset_ver = function_exists('getPosAssetVersion') ? getPosAssetVersion() : '2.5.0-2027010101';
 ?>
 <link rel="stylesheet" href="<?php echo htmlspecialchars($base_url . '/assets/css/mobile-nav.css?v=' . $asset_ver); ?>">
 <script>
@@ -486,5 +486,10 @@ if (isset($conn) && $conn instanceof mysqli) {
     } catch (Throwable $ignored) {}
 }
 ?>
-<script src="<?php echo htmlspecialchars($base_url . '/assets/js/modules/sales/offline-queue.js?v=20261214'); ?>"></script>
+<script>
+window.POS_BASE_URL = window.POS_BASE_URL || <?php echo json_encode($base_url); ?>;
+window.POS_APP_VERSION_INFO = <?php echo json_encode(function_exists('getPosAppVersionInfo') ? getPosAppVersionInfo() : ['app_version' => '2.5.0', 'build_id' => '2027010101', 'release_date' => '2027-01-01', 'asset_version' => $asset_ver]); ?>;
+</script>
+<script src="<?php echo htmlspecialchars($base_url . '/assets/js/modules/sales/offline-queue.js?v=' . $asset_ver); ?>"></script>
 <script src="<?php echo htmlspecialchars($base_url . '/assets/js/mobile-ux.js?v=' . $asset_ver); ?>"></script>
+<script src="<?php echo htmlspecialchars($base_url . '/assets/js/session-and-updater.js?v=' . $asset_ver); ?>"></script>
