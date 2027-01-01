@@ -178,6 +178,54 @@ const PrintServiceClient = {
                 };
             }
 
+            // Skenario Windows QZ Tray (Chrome / Firefox Windows -> QZ Tray -> Bluetooth / USB / LAN / Driver Windows)
+            if (data && data.dispatch_to_qz_tray && window.WindowsQZAgent) {
+                const qzAgent = window.WindowsQZAgent;
+                const prefs = qzAgent.getPreferences();
+                const useDriverHtml = (prefs.print_method === 'windows_driver' && options.htmlContent);
+                let qzRes;
+                try {
+                    const targetPrinter = await qzAgent.resolvePrinterForJob(jobType, data.printer_name || options.printerName || '');
+                    qzRes = useDriverHtml
+                        ? await qzAgent.printHtmlDriver(targetPrinter, options.htmlContent, { paperWidth: data.paper_width, copies: data.copies })
+                        : await qzAgent.printEscPosBase64(targetPrinter, data.escpos_base64, { copies: data.copies });
+                } catch (qzErr) {
+                    qzRes = { success: false, error: (qzErr && qzErr.message) ? qzErr.message : 'Gagal mencetak melalui QZ Tray.' };
+                }
+
+                await fetch(baseUrl + '/api/print-jobs.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'mark_client_result',
+                        job_uid: data.job_uid,
+                        success: !!qzRes.success,
+                        uncertain: !!qzRes.uncertain,
+                        printer_name: qzRes.printer_name || '',
+                        error: qzRes.error || ''
+                    })
+                }).catch(() => {});
+
+                if (qzRes.success) {
+                    return {
+                        success: true,
+                        status: 'success',
+                        mode: 'windows_qz',
+                        job_uid: data.job_uid,
+                        printer_name: qzRes.printer_name || '',
+                        message: qzRes.message || 'Berhasil dicetak via QZ Tray.'
+                    };
+                }
+                return {
+                    success: false,
+                    status: qzRes.uncertain ? 'uncertain' : 'failed',
+                    uncertain: !!qzRes.uncertain,
+                    mode: 'windows_qz',
+                    job_uid: data.job_uid,
+                    error: qzRes.error || 'Gagal mencetak melalui QZ Tray.'
+                };
+            }
+
             // Skenario Android Universal Bluetooth Printer (HTTPS queue -> companion app -> Bluetooth ESC/POS)
             if (data && data.queued_for_device && data.job_uid) {
                 if (options.waitForCompletion !== false) {
@@ -197,6 +245,30 @@ const PrintServiceClient = {
             }
 
             // Skenario A: Android Print Bridge lokal di perangkat Android
+            // Retry via Windows QZ Tray
+            if (data && data.dispatch_to_qz_tray && window.WindowsQZAgent) {
+                const qzAgent = window.WindowsQZAgent;
+                let qzRes;
+                try {
+                    const targetPrinter = await qzAgent.resolvePrinterForJob('reprint', data.printer_name || '');
+                    qzRes = await qzAgent.printEscPosBase64(targetPrinter, data.escpos_base64, { copies: data.copies });
+                } catch (qzErr) {
+                    qzRes = { success: false, error: (qzErr && qzErr.message) ? qzErr.message : 'Gagal retry via QZ Tray.' };
+                }
+                await fetch(baseUrl + '/api/print-jobs.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'mark_client_result',
+                        job_uid: data.job_uid,
+                        success: !!qzRes.success,
+                        uncertain: !!qzRes.uncertain,
+                        printer_name: qzRes.printer_name || '',
+                        error: qzRes.error || ''
+                    })
+                }).catch(() => {});
+                return qzRes;
+            }
             if (data && data.dispatch_to_client_bridge && data.escpos_base64) {
                 const bridgeUrl = data.bridge_url || 'http://127.0.0.1:9191/print';
                 try {
@@ -284,6 +356,30 @@ const PrintServiceClient = {
             }
             if (data && data.queued_for_device && data.job_uid && btHelper && typeof btHelper.waitForJobCompletion === 'function') {
                 return await btHelper.waitForJobCompletion(data.job_uid);
+            }
+            // Retry via Windows QZ Tray
+            if (data && data.dispatch_to_qz_tray && window.WindowsQZAgent) {
+                const qzAgent = window.WindowsQZAgent;
+                let qzRes;
+                try {
+                    const targetPrinter = await qzAgent.resolvePrinterForJob('reprint', data.printer_name || '');
+                    qzRes = await qzAgent.printEscPosBase64(targetPrinter, data.escpos_base64, { copies: data.copies });
+                } catch (qzErr) {
+                    qzRes = { success: false, error: (qzErr && qzErr.message) ? qzErr.message : 'Gagal retry via QZ Tray.' };
+                }
+                await fetch(baseUrl + '/api/print-jobs.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'mark_client_result',
+                        job_uid: data.job_uid,
+                        success: !!qzRes.success,
+                        uncertain: !!qzRes.uncertain,
+                        printer_name: qzRes.printer_name || '',
+                        error: qzRes.error || ''
+                    })
+                }).catch(() => {});
+                return qzRes;
             }
             if (data && data.dispatch_to_client_bridge && data.escpos_base64) {
                 const bridgeUrl = data.bridge_url || 'http://127.0.0.1:9191/print';
@@ -420,14 +516,46 @@ const PrintServiceClient = {
                 }
             }
 
+            // Pada Windows desktop dengan mode otomatis + QZ Tray diaktifkan, gunakan jalur QZ Tray lokal
+            const qzAgent = window.WindowsQZAgent || null;
+            const useWindowsQz = !!(
+                clientDevice === 'desktop' &&
+                qzAgent &&
+                qzAgent.isWindowsDesktop() &&
+                qzAgent.isEnabled() &&
+                (!options.targetMode || options.targetMode === 'windows_qz') &&
+                (!liveStatus || (liveStatus.print_mode !== 'browser' && liveStatus.android_print_strategy === 'server_bridge'))
+            );
+
+            let effectiveTargetMode = options.targetMode;
+            let effectivePrinterName = options.printerName;
+            let effectivePaperWidth = options.paperWidth;
+            if (useWindowsQz) {
+                try {
+                    await qzAgent.ensureConnected({ timeoutMs: 3500 });
+                    effectiveTargetMode = 'windows_qz';
+                    effectivePrinterName = await qzAgent.resolvePrinterForJob(docType, options.printerName);
+                    if (!effectivePaperWidth) {
+                        effectivePaperWidth = qzAgent.getPreferences().paper_width || undefined;
+                    }
+                } catch (qzConnErr) {
+                    const msg = (qzConnErr && qzConnErr.message)
+                        ? qzConnErr.message
+                        : 'QZ Tray tidak aktif di Windows. Jalankan QZ Tray dari Start Menu atau System Tray untuk cetak otomatis.';
+                    if (onError) onError(msg, { success: false, status: 'failed', mode: 'windows_qz', error: msg });
+                    return { success: false, status: 'failed', mode: 'windows_qz', error: msg };
+                }
+            }
+
             let res = await this.printReceiptJob(docRef, {
                 jobType: docType,
                 docRef: docRef,
                 docData: docData,
-                targetMode: options.targetMode,
+                htmlContent: options.htmlContent,
+                targetMode: effectiveTargetMode,
                 deviceUid: options.deviceUid,
-                printerName: options.printerName,
-                paperWidth: options.paperWidth,
+                printerName: effectivePrinterName,
+                paperWidth: effectivePaperWidth,
                 copies: options.copies,
                 timeoutMs: options.timeoutMs || 20000,
                 confirmReprintUncertain: !!options.confirmReprintUncertain

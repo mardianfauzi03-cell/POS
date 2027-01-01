@@ -787,6 +787,77 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                                                 </div>
                                                                 </div>
 
+                                                                <!-- Windows Print Agent / QZ Tray (Chrome & Firefox Windows) -->
+                                                                <link rel="stylesheet" href="../../assets/css/modules/settings/printer-settings.css?v=<?php echo time(); ?>">
+                                                                <div class="win-qz-panel mb-3" id="windowsQzAgentPanel">
+                                                                    <div class="win-qz-status-row">
+                                                                        <div>
+                                                                            <h6 class="fw-bold mb-1"><i class="fas fa-laptop text-primary me-1"></i> Windows Print Agent / QZ Tray (Chrome &amp; Firefox)</h6>
+                                                                            <div class="small text-muted">Cetak otomatis tanpa dialog browser ke printer Bluetooth, USB, LAN, &amp; Driver Windows.</div>
+                                                                        </div>
+                                                                        <div class="d-flex flex-wrap gap-2">
+                                                                            <span id="winQzStatusBadge" class="win-qz-badge is-checking"><i class="fas fa-spinner fa-spin"></i><span>Memeriksa...</span></span>
+                                                                            <span id="winQzPrinterBadge" class="win-qz-badge is-checking"><i class="fas fa-spinner fa-spin"></i><span>Memuat printer...</span></span>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div id="winQzMessage" class="mb-3"></div>
+                                                                    <div class="row g-2 mb-3">
+                                                                        <div class="col-12">
+                                                                            <div class="form-check">
+                                                                                <input class="form-check-input" type="checkbox" id="qzAgentEnabled" checked>
+                                                                                <label class="form-check-label small fw-bold" for="qzAgentEnabled">
+                                                                                    Aktifkan QZ Tray sebagai jalur cetak otomatis pada laptop/PC Windows ini
+                                                                                </label>
+                                                                            </div>
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label small fw-bold" for="qzSalesPrinter">Printer Struk Penjualan</label>
+                                                                            <select class="form-select form-select-sm" id="qzSalesPrinter"></select>
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label small fw-bold" for="qzPurchasePrinter">Printer Struk Pembelian</label>
+                                                                            <select class="form-select form-select-sm" id="qzPurchasePrinter"></select>
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label small fw-bold" for="qzReportPrinter">Printer Laporan / Dokumen</label>
+                                                                            <select class="form-select form-select-sm" id="qzReportPrinter"></select>
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label small fw-bold" for="qzFallbackPrinter">Printer Alternatif (Opsional)</label>
+                                                                            <select class="form-select form-select-sm" id="qzFallbackPrinter"></select>
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label small fw-bold" for="qzPrintMethod">Metode Cetak Windows</label>
+                                                                            <select class="form-select form-select-sm" id="qzPrintMethod">
+                                                                                <option value="escpos_raw">ESC/POS RAW (Bluetooth / USB / LAN Thermal)</option>
+                                                                                <option value="windows_driver">Driver Windows (Printer Non-ESC/POS)</option>
+                                                                            </select>
+                                                                        </div>
+                                                                        <div class="col-md-6">
+                                                                            <label class="form-label small fw-bold" for="qzPaperWidth">Ukuran Kertas Terminal</label>
+                                                                            <select class="form-select form-select-sm" id="qzPaperWidth">
+                                                                                <option value="58">58 mm (Thermal Standar)</option>
+                                                                                <option value="65">65 mm (Medium)</option>
+                                                                                <option value="80">80 mm (Lebar)</option>
+                                                                            </select>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="d-flex flex-wrap gap-2 mb-3">
+                                                                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnQzRefreshPrinters"><i class="fas fa-sync me-1"></i>Refresh Printer</button>
+                                                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnQzReconnect"><i class="fas fa-plug me-1"></i>Hubungkan Ulang</button>
+                                                                        <button type="button" class="btn btn-sm btn-primary" id="btnQzSaveTerminalPrefs"><i class="fas fa-save me-1"></i>Simpan Pengaturan Terminal</button>
+                                                                        <button type="button" class="btn btn-sm btn-success" id="btnQzTestPrint"><i class="fas fa-print me-1"></i>Tes Cetak QZ Tray</button>
+                                                                    </div>
+                                                                    <div class="mb-2">
+                                                                        <div class="small fw-bold text-muted mb-1">Daftar Printer Windows Terdeteksi:</div>
+                                                                        <ul class="list-group" id="winQzPrintersList" style="max-height:140px;overflow-y:auto;"></ul>
+                                                                    </div>
+                                                                    <div class="small text-muted">
+                                                                        <strong>Auto-Start Windows:</strong> Klik kanan ikon <strong>QZ Tray</strong> di System Tray (pojok kanan bawah Windows) lalu centang <em>Automatically Start</em> agar otomatis aktif saat laptop dinyalakan.
+                                                                        Lihat panduan lengkap di <code>docs/printer/PANDUAN_WINDOWS_QZ_TRAY.md</code>.
+                                                                    </div>
+                                                                </div>
+
                                                                 <hr class="my-3">
                                                                 <h6 class="fw-bold text-dark mb-3"><i class="fas fa-mobile-screen-button text-success me-1"></i> Pengaturan Cetak Otomatis Desktop &amp; Mobile Android</h6>
 
@@ -1475,6 +1546,8 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
         window.CSRF_TOKEN = <?php echo json_encode($csrfTokenValue ?? ''); ?>;
         window.POS_CURRENT_TENANT_ID = <?php echo (int)getCurrentTenantId(); ?>;
         window.POS_CURRENT_STORE_ID = <?php echo (int)getCurrentStoreId(); ?>;
+        window.POS_TENANT_ID = window.POS_CURRENT_TENANT_ID;
+        window.POS_STORE_ID = window.POS_CURRENT_STORE_ID;
         window.POS_CURRENT_STORE_NAME = <?php echo json_encode((string)($settings['nama_toko'] ?? ($_SESSION['active_store_name'] ?? ''))); ?>;
     </script>
     
@@ -1483,8 +1556,12 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
     
     <!-- Printer Layout Preview JS - Live preview untuk setting ukran kertas & margin -->
     <script src="../../assets/js/printer-layout-preview.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <script src="../../assets/vendor/qz-tray/qz-tray-config.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/settings/windows-printer-agent.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/android-bluetooth-client.js?v=<?php echo time(); ?>"></script>
     <script src="../../assets/js/print-service-client.js?v=<?php echo time(); ?>"></script>
+    <script src="../../assets/js/modules/settings/printer-manager.js?v=<?php echo time(); ?>"></script>
     <script>
         function escapeSettingsHtml(str) {
             return String(str == null ? '' : str)

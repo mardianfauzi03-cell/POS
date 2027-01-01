@@ -1507,7 +1507,10 @@ function build_purchase_unit_breakdown($conn, $nomor_pembelian, $has_satuan_digu
     
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/android-bluetooth-client.js?v=20261214"></script>
-    <script src="../../assets/js/print-service-client.js?v=20261214"></script>
+    <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <script src="../../assets/vendor/qz-tray/qz-tray-config.js?v=20270101"></script>
+    <script src="../../assets/js/modules/settings/windows-printer-agent.js?v=20270101"></script>
+    <script src="../../assets/js/print-service-client.js?v=20270101"></script>
     <script src="../../assets/js/cancel-transaction-modal.js?v=20261214"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {

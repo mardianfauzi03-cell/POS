@@ -2653,6 +2653,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
     <!-- Common JS -->
     <script src="../../assets/js/common.js"></script>
     <script src="../../assets/js/android-bluetooth-client.js?v=<?php echo filemtime(__DIR__ . '/../../assets/js/android-bluetooth-client.js'); ?>"></script>
+    <script src="../../assets/vendor/qz-tray/qz-tray.js"></script>
+    <script src="../../assets/vendor/qz-tray/qz-tray-config.js?v=20270101"></script>
+    <script src="../../assets/js/modules/settings/windows-printer-agent.js?v=20270101"></script>
     <script src="../../assets/js/print-service-client.js?v=<?php echo filemtime(__DIR__ . '/../../assets/js/print-service-client.js'); ?>"></script>
     <script src="../../assets/js/keyboard-shortcuts.js"></script>
     <script>

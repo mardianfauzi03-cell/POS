@@ -610,6 +610,21 @@ if ($action === 'enqueue_and_print') {
         ]);
     }
 
+    // If Windows QZ Tray mode requested from Windows desktop browser, return Base64 ESC/POS payload to client
+    if ($targetMode === 'windows_qz') {
+        pj_send([
+            'success' => true,
+            'dispatch_to_qz_tray' => true,
+            'job_uid' => $jobUid,
+            'status' => 'processing',
+            'target_mode' => 'windows_qz',
+            'printer_name' => $printerName,
+            'escpos_base64' => $escposB64,
+            'paper_width' => $paperWidth,
+            'copies' => $copies
+        ]);
+    }
+
     // If android_bridge mode requested from Android client, return Base64 payload to client to forward to Android Bridge app
     if ($targetMode === 'android_bridge') {
         pj_send([
@@ -666,20 +681,22 @@ if ($action === 'enqueue_and_print') {
 if ($action === 'mark_client_result') {
     $jobUid = trim((string)($rawInput['job_uid'] ?? ''));
     $ok = !empty($rawInput['success']);
+    $isUncertain = !$ok && !empty($rawInput['uncertain']);
     $err = trim((string)($rawInput['error'] ?? ''));
+    $clientPrinter = trim((string)($rawInput['printer_name'] ?? ''));
     if ($jobUid === '') {
         pj_send(['success' => false, 'error' => 'job_uid missing'], 400);
     }
-    $newStatus = $ok ? 'success' : 'failed';
-    $up = $conn->prepare("UPDATE print_jobs SET status = ?, error_message = ?, completed_at = IF(?='success', NOW(), completed_at) WHERE job_uid = ? AND tenant_id = ? AND store_id = ?");
-    $up->bind_param('ssssii', $newStatus, $err, $newStatus, $jobUid, $tenantId, $storeId);
+    $newStatus = $ok ? 'success' : ($isUncertain ? 'uncertain' : 'failed');
+    $up = $conn->prepare("UPDATE print_jobs SET status = ?, error_message = ?, uncertain_reason = IF(?='uncertain', ?, uncertain_reason), printer_name = COALESCE(NULLIF(?, ''), printer_name), completed_at = IF(?='success', NOW(), completed_at) WHERE job_uid = ? AND tenant_id = ? AND store_id = ?");
+    $up->bind_param('sssssssii', $newStatus, $err, $newStatus, $err, $clientPrinter, $newStatus, $jobUid, $tenantId, $storeId);
     $up->execute();
     $aff = $up->affected_rows;
     $up->close();
     if ($aff <= 0) {
         pj_send(['success' => false, 'error' => 'Print job tidak ditemukan untuk toko aktif'], 404);
     }
-    logToPrintLogs($conn, $tenantId, $storeId, $username, 'Android Bridge', 'small', $ok, $err);
+    logToPrintLogs($conn, $tenantId, $storeId, $username, $clientPrinter !== '' ? $clientPrinter : 'Client Print Agent', 'small', $ok, $err);
     pj_send(['success' => true, 'job_uid' => $jobUid, 'status' => $newStatus]);
 }
 
@@ -745,6 +762,24 @@ if ($action === 'retry_job') {
             'target_mode' => 'android_bluetooth',
             'device_uid' => $btDev['device_uid'],
             'message' => 'Job dimasukkan kembali ke antrean printer Android (' . $pName . ').'
+        ]);
+    }
+
+    if ($job['target_mode'] === 'windows_qz') {
+        $up = $conn->prepare("UPDATE print_jobs SET status = 'processing', retry_count = retry_count + 1, error_message = NULL, uncertain_reason = NULL WHERE job_uid = ? AND tenant_id = ? AND store_id = ?");
+        $up->bind_param('sii', $jobUid, $tenantId, $storeId);
+        $up->execute();
+        $up->close();
+        pj_send([
+            'success' => true,
+            'dispatch_to_qz_tray' => true,
+            'job_uid' => $jobUid,
+            'status' => 'processing',
+            'target_mode' => 'windows_qz',
+            'printer_name' => $job['printer_name'],
+            'escpos_base64' => $job['payload_escpos'],
+            'paper_width' => (int)$job['paper_width'],
+            'copies' => (int)$job['copies']
         ]);
     }
 
