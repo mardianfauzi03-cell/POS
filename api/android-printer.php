@@ -129,48 +129,105 @@ if ($action === 'exchange_pairing') {
 
         $pendingTid = (int)($pending['tenant_id'] ?? 0);
         $pendingSid = (int)($pending['store_id'] ?? 0);
-
-        // Revoke previous paired rows claiming the same physical app device_uid within the same tenant/store
-        if ($clientDeviceUid !== '' && $pendingTid > 0 && $pendingSid > 0) {
-            $oldRev = $conn->prepare("UPDATE android_printer_devices SET pairing_status = 'revoked', revoked_at = NOW(), token_hash = NULL, connection_status = 'unpaired' WHERE tenant_id = ? AND store_id = ? AND device_uid = ? AND id <> ? AND pairing_status = 'paired'");
-            if ($oldRev) {
-                $oldRev->bind_param('iisi', $pendingTid, $pendingSid, $clientDeviceUid, $pending['id']);
-                $oldRev->execute();
-                $oldRev->close();
-            }
-        }
-
         $finalDeviceUid = $clientDeviceUid !== '' ? $clientDeviceUid : (string)$pending['device_uid'];
+
         // Generate cryptographically secure 256-bit raw device token (never stored in plaintext)
         $rawDeviceToken = 'posbt_' . bin2hex(random_bytes(28));
         $tokenHash = androidPrinterHashSecret($rawDeviceToken);
         $tokenPrefix = substr($rawDeviceToken, 0, 10);
 
-        $up = $conn->prepare("UPDATE android_printer_devices SET
-            device_uid = ?,
-            device_name = ?,
-            device_model = ?,
-            app_version = ?,
-            token_hash = ?,
-            token_prefix = ?,
-            pairing_code_hash = NULL,
-            pairing_expires_at = NULL,
-            pairing_status = 'paired',
-            connection_status = 'disconnected',
-            paired_at = NOW(),
-            last_seen_at = NOW(),
-            revoked_at = NULL
-            WHERE id = ?");
-        $up->bind_param('ssssssi', $finalDeviceUid, $deviceName, $deviceModel, $appVersion, $tokenHash, $tokenPrefix, $pending['id']);
-        $up->execute();
-        $up->close();
+        $targetDeviceId = (int)$pending['id'];
+        $existingSameStore = null;
+        if ($clientDeviceUid !== '' && $pendingTid > 0 && $pendingSid > 0) {
+            $exStmt = $conn->prepare("SELECT id FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND device_uid = ? AND id <> ? ORDER BY id DESC LIMIT 1 FOR UPDATE");
+            if ($exStmt) {
+                $exStmt->bind_param('iisi', $pendingTid, $pendingSid, $clientDeviceUid, $pending['id']);
+                $exStmt->execute();
+                $existingSameStore = $exStmt->get_result()->fetch_assoc();
+                $exStmt->close();
+            }
+        }
+
+        if ($existingSameStore && !empty($existingSameStore['id'])) {
+            // Re-activate existing record in the same tenant & store, preserving print_jobs.device_id
+            $targetDeviceId = (int)$existingSameStore['id'];
+            $pUserId = isset($pending['user_id']) ? (int)$pending['user_id'] : null;
+            $pUsername = (string)($pending['username'] ?? '');
+            $pTerminalKey = (string)($pending['terminal_key'] ?? '');
+            $pPaperWidth = (int)($pending['paper_width'] ?? 58);
+            $pAutoCut = (int)($pending['auto_cut'] ?? 0);
+
+            $upEx = $conn->prepare("UPDATE android_printer_devices SET
+                device_name = ?,
+                device_model = ?,
+                app_version = ?,
+                user_id = COALESCE(?, user_id),
+                username = COALESCE(NULLIF(?, ''), username),
+                terminal_key = COALESCE(NULLIF(?, ''), terminal_key),
+                paper_width = ?,
+                auto_cut = ?,
+                token_hash = ?,
+                token_prefix = ?,
+                pairing_code_hash = NULL,
+                pairing_expires_at = NULL,
+                pairing_status = 'paired',
+                connection_status = 'disconnected',
+                paired_at = NOW(),
+                last_seen_at = NOW(),
+                revoked_at = NULL
+                WHERE id = ? AND tenant_id = ? AND store_id = ?");
+            $upEx->bind_param(
+                'sssissiissiii',
+                $deviceName,
+                $deviceModel,
+                $appVersion,
+                $pUserId,
+                $pUsername,
+                $pTerminalKey,
+                $pPaperWidth,
+                $pAutoCut,
+                $tokenHash,
+                $tokenPrefix,
+                $targetDeviceId,
+                $pendingTid,
+                $pendingSid
+            );
+            $upEx->execute();
+            $upEx->close();
+
+            $delPend = $conn->prepare("DELETE FROM android_printer_devices WHERE id = ?");
+            if ($delPend) {
+                $delPend->bind_param('i', $pending['id']);
+                $delPend->execute();
+                $delPend->close();
+            }
+        } else {
+            $up = $conn->prepare("UPDATE android_printer_devices SET
+                device_uid = ?,
+                device_name = ?,
+                device_model = ?,
+                app_version = ?,
+                token_hash = ?,
+                token_prefix = ?,
+                pairing_code_hash = NULL,
+                pairing_expires_at = NULL,
+                pairing_status = 'paired',
+                connection_status = 'disconnected',
+                paired_at = NOW(),
+                last_seen_at = NOW(),
+                revoked_at = NULL
+                WHERE id = ?");
+            $up->bind_param('ssssssi', $finalDeviceUid, $deviceName, $deviceModel, $appVersion, $tokenHash, $tokenPrefix, $pending['id']);
+            $up->execute();
+            $up->close();
+        }
 
         $conn->commit();
 
         androidPrinterAuditLog(
             $conn,
             'pairing_success',
-            (int)$pending['id'],
+            $targetDeviceId,
             $finalDeviceUid,
             isset($pending['user_id']) ? (int)$pending['user_id'] : null,
             null,
@@ -183,6 +240,8 @@ if ($action === 'exchange_pairing') {
         ap_send([
             'success' => true,
             'message' => 'Pairing berhasil! Perangkat Android kini terhubung ke POS.',
+            'tenant_id' => $pendingTid,
+            'store_id' => $pendingSid,
             'device_uid' => $finalDeviceUid,
             'device_token' => $rawDeviceToken,
             'store_name' => (string)($storeSettings['nama_toko'] ?? 'Kasir POS'),
@@ -192,7 +251,18 @@ if ($action === 'exchange_pairing') {
         ]);
     } catch (Throwable $e) {
         $conn->rollback();
-        ap_send(['success' => false, 'error' => 'Gagal memproses pairing: ' . $e->getMessage()], 500);
+        androidPrinterAuditLog(
+            $conn,
+            'pairing_failed',
+            isset($pending['id']) ? (int)$pending['id'] : null,
+            $clientDeviceUid ?: null,
+            null,
+            null,
+            'Pairing exception: ' . substr($e->getMessage(), 0, 200),
+            isset($pending['tenant_id']) ? (int)$pending['tenant_id'] : null,
+            isset($pending['store_id']) ? (int)$pending['store_id'] : null
+        );
+        ap_send(['success' => false, 'error' => 'Gagal memproses pairing. Silakan buat kode baru atau hubungi administrator.'], 500);
     }
 }
 
@@ -253,6 +323,8 @@ if (in_array($action, $sessionOnlyActions, true)) {
             'app' => 'POS_BT_PRINTER',
             'server_url' => $serverUrl,
             'pairing_code' => $pairingCode,
+            'tenant_id' => $sessionTenantId,
+            'store_id' => $sessionStoreId,
             'store' => (string)($settings['nama_toko'] ?? 'POS'),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
@@ -370,7 +442,7 @@ if (in_array($action, $sessionOnlyActions, true)) {
         if ($deviceUid === '') {
             ap_send(['success' => false, 'error' => 'device_uid wajib diisi'], 400);
         }
-        $sel = $conn->prepare("SELECT id FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND device_uid = ? LIMIT 1");
+        $sel = $conn->prepare("SELECT id FROM android_printer_devices WHERE tenant_id = ? AND store_id = ? AND device_uid = ? ORDER BY (pairing_status = 'paired') DESC, id DESC LIMIT 1");
         $sel->bind_param('iis', $sessionTenantId, $sessionStoreId, $deviceUid);
         $sel->execute();
         $row = $sel->get_result()->fetch_assoc();

@@ -492,7 +492,8 @@
         if (!activeDev) {
             infoEl.innerHTML = '<div class="alert alert-warning border mb-0 py-2 px-3 small">' +
                 '<i class="fas fa-bluetooth-b text-primary me-1"></i> ' +
-                (data && data.resolve_error ? escapeHtml(data.resolve_error) : 'Printer Android belum ditemukan atau belum dipasangkan pada toko aktif. Silakan periksa koneksi Bluetooth dan aplikasi pendamping, lalu klik <strong>Hubungkan Android</strong>.') +
+                'HP ini belum terhubung dengan POS toko ini. Silakan tambahkan koneksi POS melalui aplikasi pendamping.' +
+                (data && data.resolve_error ? '<div class="text-muted mt-1" style="font-size:11px;">' + escapeHtml(data.resolve_error) + '</div>' : '') +
                 '</div>';
             return;
         }
