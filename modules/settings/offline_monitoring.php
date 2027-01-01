@@ -142,8 +142,42 @@ if ($isAdminPusat) {
                 </div>
             </div>
 
-            <!-- Table -->
-            <div class="card border-0 shadow-sm">
+            <!-- View 1: Daftar Tanggal (tgl/bln/thn) -->
+            <div class="card border-0 shadow-sm" id="dateListView">
+                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold small"><i class="far fa-calendar-alt text-primary me-1"></i>Pilih Tanggal (Tgl/Bln/Thn) untuk Melihat Rincian</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Tanggal (Tgl/Bln/Thn)</th>
+                                    <th class="text-center">Jumlah Transaksi</th>
+                                    <th class="text-center">Status</th>
+                                    <th class="text-end">Total Nominal</th>
+                                    <th class="text-end">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="offDateListBody">
+                                <tr><td colspan="5" class="text-center py-4 text-muted">Memuat daftar tanggal...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View 2: Detail Transaksi pada Tanggal Terpilih -->
+            <div class="card border-0 shadow-sm d-none" id="dateDetailView">
+                <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="backToDateList()">
+                            <i class="fas fa-arrow-left me-1"></i>Kembali ke Tanggal
+                        </button>
+                        <span class="fw-bold text-primary" id="selectedDateTitle">Tanggal: -</span>
+                    </div>
+                    <span class="small text-muted" id="selectedDateMeta"></span>
+                </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
@@ -159,7 +193,7 @@ if ($isAdminPusat) {
                                 </tr>
                             </thead>
                             <tbody id="offMonitoringBody">
-                                <tr><td colspan="7" class="text-center py-4 text-muted">Memuat data...</td></tr>
+                                <tr><td colspan="7" class="text-center py-4 text-muted">Pilih tanggal terlebih dahulu.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -200,6 +234,9 @@ if ($isAdminPusat) {
         return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    let groupedDates = [];
+    let activeDateKey = null;
+
     function formatDateGroupKey(rawDate) {
         if (!rawDate) return { key: 'unknown', label: 'Tanpa Tanggal' };
         const str = String(rawDate).trim();
@@ -217,21 +254,58 @@ if ($isAdminPusat) {
         return { key: 'unknown', label: 'Tanpa Tanggal' };
     }
 
-    function toggleDateGroup(groupId) {
-        const rows = document.querySelectorAll('tr[data-date-group="' + groupId + '"]');
-        const icon = document.getElementById('grpIcon_' + groupId);
-        let willShow = false;
-        rows.forEach((tr, idx) => {
-            if (idx === 0) willShow = (tr.style.display === 'none');
-            tr.style.display = willShow ? '' : 'none';
-        });
-        if (icon) {
-            icon.className = willShow ? 'fas fa-chevron-down text-primary me-2' : 'fas fa-chevron-right text-muted me-2';
-        }
+    function openDateDetail(dateKey) {
+        activeDateKey = dateKey;
+        const g = groupedDates.find(x => x.key === dateKey);
+        if (!g) return;
+
+        document.getElementById('dateListView').classList.add('d-none');
+        document.getElementById('dateDetailView').classList.remove('d-none');
+        document.getElementById('selectedDateTitle').textContent = 'Tanggal: ' + g.label;
+        document.getElementById('selectedDateMeta').textContent = g.items.length + ' transaksi — Total Rp ' + Number(g.totalNominal).toLocaleString('id-ID');
+
+        const tbody = document.getElementById('offMonitoringBody');
+        tbody.innerHTML = g.items.map(row => {
+            const st = row.effective_status || row.sync_status || (Number(row.needs_stock_opname) === 1 ? 'synced_stock_conflict' : 'synced');
+            const isResolved = Number(row.conflict_resolved) === 1;
+            let badge = '<span class="badge off-badge-synced">Tersinkron</span>';
+            if (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) {
+                badge = isResolved
+                    ? '<span class="badge off-badge-resolved">Konflik Selesai</span>'
+                    : '<span class="badge off-badge-conflict">Konflik Stok</span>';
+            } else if (st === 'pending_review') {
+                badge = '<span class="badge bg-warning text-dark">Perlu Review</span>';
+            }
+
+            let actionBtn = '<span class="text-muted small">-</span>';
+            if (IS_ADMIN_PUSAT && (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) && !isResolved) {
+                actionBtn = '<button type="button" class="btn btn-xs btn-outline-primary py-1 px-2" style="font-size:12px;" onclick="openResolveModal(' + Number(row.id) + ', \'' + escHtml(row.client_tx_id) + '\')">Selesaikan</button>';
+            } else if (isResolved && row.conflict_notes) {
+                actionBtn = '<small class="text-muted" title="' + escHtml(row.conflict_notes) + '"><i class="fas fa-comment-dots"></i> Catatan</small>';
+            }
+
+            return '<tr>' +
+                '<td><div>' + escHtml(row.offline_created_at || '-') + '</div><small class="text-muted">Sync: ' + escHtml(row.synced_at || row.created_at || '-') + '</small></td>' +
+                '<td><code class="small">' + escHtml(row.client_tx_id) + '</code><div class="small text-muted">Penjualan #' + escHtml(row.penjualan_id || '-') + '</div></td>' +
+                '<td><div>' + escHtml(row.store_name || '-') + '</div><small class="text-muted"><i class="fas fa-user me-1"></i>' + escHtml(row.kasir_username || row.user_nama || '-') + '</small></td>' +
+                '<td><div>' + escHtml(row.device_name || '-') + '</div><small class="text-muted">' + escHtml(row.device_id || '-') + '</small></td>' +
+                '<td class="text-end fw-semibold">Rp ' + Number(row.total || 0).toLocaleString('id-ID') + '</td>' +
+                '<td>' + badge + '</td>' +
+                '<td class="text-end">' + actionBtn + '</td>' +
+            '</tr>';
+        }).join('');
+    }
+
+    function backToDateList() {
+        activeDateKey = null;
+        document.getElementById('dateDetailView').classList.add('d-none');
+        document.getElementById('dateListView').classList.remove('d-none');
     }
 
     function resetFilters() {
+        activeDateKey = null;
         document.getElementById('offFilterForm').reset();
+        backToDateList();
         loadMonitoringData();
     }
 
@@ -247,14 +321,14 @@ if ($isAdminPusat) {
         const storeSel = document.getElementById('fltStoreId');
         if (storeSel) params.set('store_id', storeSel.value || '0');
 
-        const tbody = document.getElementById('offMonitoringBody');
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Memuat data...</td></tr>';
+        const dateBody = document.getElementById('offDateListBody');
+        dateBody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Memuat daftar tanggal...</td></tr>';
 
         fetch('../../api/offline-sync.php?' + params.toString(), { credentials: 'same-origin' })
             .then(r => r.json())
             .then(d => {
                 if (!d || !d.success) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">' + escHtml((d && d.message) || 'Gagal memuat data.') + '</td></tr>';
+                    dateBody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-danger">' + escHtml((d && d.message) || 'Gagal memuat data.') + '</td></tr>';
                     return;
                 }
                 const sm = d.summary || {};
@@ -264,12 +338,13 @@ if ($isAdminPusat) {
                 document.getElementById('statTotalNominal').textContent = 'Rp ' + Number(sm.total_nominal || 0).toLocaleString('id-ID');
 
                 const rows = Array.isArray(d.rows) ? d.rows : [];
+                groupedDates = [];
                 if (!rows.length) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Belum ada transaksi offline sesuai filter.</td></tr>';
+                    backToDateList();
+                    dateBody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Belum ada transaksi offline sesuai filter.</td></tr>';
                     return;
                 }
 
-                const groups = [];
                 const groupMap = {};
                 rows.forEach(row => {
                     const dtInfo = formatDateGroupKey(row.offline_created_at || row.synced_at || row.created_at);
@@ -281,7 +356,7 @@ if ($isAdminPusat) {
                             totalNominal: 0,
                             conflictCount: 0
                         };
-                        groups.push(groupMap[dtInfo.key]);
+                        groupedDates.push(groupMap[dtInfo.key]);
                     }
                     const g = groupMap[dtInfo.key];
                     g.items.push(row);
@@ -292,67 +367,27 @@ if ($isAdminPusat) {
                     }
                 });
 
-                let htmlParts = [];
-                groups.forEach((g, gIdx) => {
-                    const grpId = 'grp_' + gIdx;
-                    const isExpanded = (gIdx === 0);
-                    const conflictBadge = g.conflictCount > 0
-                        ? ' <span class="badge off-badge-conflict ms-1">' + g.conflictCount + ' Konflik</span>'
-                        : '';
+                dateBody.innerHTML = groupedDates.map(g => {
+                    const statusBadge = g.conflictCount > 0
+                        ? '<span class="badge off-badge-conflict">' + g.conflictCount + ' Konflik</span>'
+                        : '<span class="badge off-badge-synced">Normal</span>';
+                    return '<tr style="cursor:pointer;" onclick="openDateDetail(\'' + escHtml(g.key) + '\')">' +
+                        '<td class="fw-bold text-primary"><i class="far fa-calendar-alt me-2"></i>' + escHtml(g.label) + '</td>' +
+                        '<td class="text-center"><span class="badge bg-secondary-subtle text-dark">' + g.items.length + ' transaksi</span></td>' +
+                        '<td class="text-center">' + statusBadge + '</td>' +
+                        '<td class="text-end fw-semibold">Rp ' + Number(g.totalNominal).toLocaleString('id-ID') + '</td>' +
+                        '<td class="text-end"><button type="button" class="btn btn-xs btn-outline-primary py-1 px-2" style="font-size:12px;">Lihat <i class="fas fa-chevron-right ms-1"></i></button></td>' +
+                    '</tr>';
+                }).join('');
 
-                    htmlParts.push(
-                        '<tr class="table-light" style="cursor:pointer; user-select:none;" onclick="toggleDateGroup(\'' + grpId + '\')">' +
-                            '<td colspan="7" class="py-2 px-3">' +
-                                '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2">' +
-                                    '<div class="fw-bold text-dark">' +
-                                        '<i id="grpIcon_' + grpId + '" class="' + (isExpanded ? 'fas fa-chevron-down text-primary' : 'fas fa-chevron-right text-muted') + ' me-2"></i>' +
-                                        '<i class="far fa-calendar-alt text-primary me-1"></i>' + escHtml(g.label) +
-                                        ' <span class="badge bg-secondary-subtle text-dark ms-1">' + g.items.length + ' transaksi</span>' +
-                                        conflictBadge +
-                                    '</div>' +
-                                    '<div class="fw-semibold text-primary">Rp ' + Number(g.totalNominal).toLocaleString('id-ID') + '</div>' +
-                                '</div>' +
-                            '</td>' +
-                        '</tr>'
-                    );
-
-                    g.items.forEach(row => {
-                        const st = row.effective_status || row.sync_status || (Number(row.needs_stock_opname) === 1 ? 'synced_stock_conflict' : 'synced');
-                        const isResolved = Number(row.conflict_resolved) === 1;
-                        let badge = '<span class="badge off-badge-synced">Tersinkron</span>';
-                        if (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) {
-                            badge = isResolved
-                                ? '<span class="badge off-badge-resolved">Konflik Selesai</span>'
-                                : '<span class="badge off-badge-conflict">Konflik Stok</span>';
-                        } else if (st === 'pending_review') {
-                            badge = '<span class="badge bg-warning text-dark">Perlu Review</span>';
-                        }
-
-                        let actionBtn = '<span class="text-muted small">-</span>';
-                        if (IS_ADMIN_PUSAT && (st === 'synced_stock_conflict' || Number(row.needs_stock_opname) === 1) && !isResolved) {
-                            actionBtn = '<button type="button" class="btn btn-xs btn-outline-primary py-1 px-2" style="font-size:12px;" onclick="openResolveModal(' + Number(row.id) + ', \'' + escHtml(row.client_tx_id) + '\')">Selesaikan</button>';
-                        } else if (isResolved && row.conflict_notes) {
-                            actionBtn = '<small class="text-muted" title="' + escHtml(row.conflict_notes) + '"><i class="fas fa-comment-dots"></i> Catatan</small>';
-                        }
-
-                        htmlParts.push(
-                            '<tr data-date-group="' + grpId + '" style="' + (isExpanded ? '' : 'display:none;') + '">' +
-                                '<td><div>' + escHtml(row.offline_created_at || '-') + '</div><small class="text-muted">Sync: ' + escHtml(row.synced_at || row.created_at || '-') + '</small></td>' +
-                                '<td><code class="small">' + escHtml(row.client_tx_id) + '</code><div class="small text-muted">Penjualan #' + escHtml(row.penjualan_id || '-') + '</div></td>' +
-                                '<td><div>' + escHtml(row.store_name || '-') + '</div><small class="text-muted"><i class="fas fa-user me-1"></i>' + escHtml(row.kasir_username || row.user_nama || '-') + '</small></td>' +
-                                '<td><div>' + escHtml(row.device_name || '-') + '</div><small class="text-muted">' + escHtml(row.device_id || '-') + '</small></td>' +
-                                '<td class="text-end fw-semibold">Rp ' + Number(row.total || 0).toLocaleString('id-ID') + '</td>' +
-                                '<td>' + badge + '</td>' +
-                                '<td class="text-end">' + actionBtn + '</td>' +
-                            '</tr>'
-                        );
-                    });
-                });
-
-                tbody.innerHTML = htmlParts.join('');
+                if (activeDateKey && groupMap[activeDateKey]) {
+                    openDateDetail(activeDateKey);
+                } else {
+                    backToDateList();
+                }
             })
             .catch(() => {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">Kesalahan koneksi saat memuat data monitoring.</td></tr>';
+                dateBody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-danger">Kesalahan koneksi saat memuat data monitoring.</td></tr>';
             });
     }
 
