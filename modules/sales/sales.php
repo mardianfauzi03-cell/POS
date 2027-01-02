@@ -2664,6 +2664,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         window.__storeName = <?php echo json_encode($settings['nama_toko'] ?? 'POS'); ?>;
         window.POS_ALLOW_NEGATIVE_STOCK = <?php echo ((int)($global_tax_settings['allow_negative_stock'] ?? ($settings['allow_negative_stock'] ?? 0)) === 1) ? 'true' : 'false'; ?>;
         window.POS_SALES_SCAN_MODE = <?php echo json_encode((($settings['sales_scan_mode'] ?? 'select_unit') === 'auto_add') ? 'auto_add' : 'select_unit'); ?>;
+        window.POS_SALES_CAMERA_SCAN_MODE = <?php echo json_encode((($settings['sales_camera_mode'] ?? 'single') === 'continuous') ? 'continuous' : 'single'); ?>;
         window.POS_APP_VERSION = <?php echo json_encode(defined('APP_VERSION') ? APP_VERSION : ''); ?>;
         document.addEventListener('DOMContentLoaded', function() {
             if (typeof navigator !== 'undefined' && navigator.onLine && window.POSOfflineQueue && typeof window.POSOfflineQueue.savePolicy === 'function') {
@@ -4516,6 +4517,204 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 });
             }
             return clone;
+        }
+
+        let __cameraScanQueue = Promise.resolve();
+
+        function enqueueCameraScanTask(barcode, meta) {
+            __cameraScanQueue = __cameraScanQueue
+                .then(function() {
+                    return processBarcodeDirect(barcode, meta);
+                })
+                .catch(function(err) {
+                    console.warn('Camera scan queue error:', err);
+                });
+            return __cameraScanQueue;
+        }
+
+        function waitForSatuanModalClose() {
+            return new Promise(function(resolve) {
+                const modalEl = document.getElementById('satuanSelectionModal');
+                if (!modalEl) {
+                    resolve();
+                    return;
+                }
+                modalEl.addEventListener('hidden.bs.modal', function onHidden() {
+                    resolve();
+                }, { once: true });
+            });
+        }
+
+        async function processBarcodeDirect(rawBarcode, meta) {
+            const cleanCode = String(rawBarcode || '').trim();
+            if (!cleanCode) return;
+
+            const isContinuous = !!(meta && meta.mode === 'continuous');
+            const setScannerFb = function(type, msg, showRepeat) {
+                if (window.BarcodeScannerModule && typeof window.BarcodeScannerModule.setFeedback === 'function') {
+                    window.BarcodeScannerModule.setFeedback(type, msg, !!showRepeat);
+                }
+            };
+
+            let barang = null;
+            let matchedSatuanFromScan = null;
+            const localMatch = findLocalProductByBarcodeOrCode(cleanCode);
+            if (localMatch) {
+                barang = localMatch.barang;
+                matchedSatuanFromScan = localMatch.matchedSatuan;
+            }
+            if (!barang) {
+                barang = await ensureProductDetailLoaded({ barcode: cleanCode });
+                if (barang) {
+                    matchedSatuanFromScan = findMatchedSatuanByBarcode(barang, cleanCode);
+                }
+            }
+            if (!barang) {
+                try {
+                    const sRes = await fetch('get_products.php?mode=search&limit=1&q=' + encodeURIComponent(cleanCode), { cache: 'no-store' });
+                    const sData = await sRes.json();
+                    if (sData && sData.success && Array.isArray(sData.items) && sData.items.length > 0) {
+                        barang = upsertSalesProductItem(sData.items[0]);
+                    }
+                } catch (e) {}
+            }
+            if (barang && barang.kode) {
+                barang = await ensureProductDetailLoaded({ id: barang.id, kode: barang.kode });
+                if (!matchedSatuanFromScan) {
+                    matchedSatuanFromScan = findMatchedSatuanByBarcode(barang, cleanCode);
+                }
+            }
+
+            if (!barang) {
+                if (isContinuous) {
+                    setScannerFb('error', '<i class="fas fa-times-circle me-1"></i> Barcode tidak terdaftar: <strong>' + escapeHtml(cleanCode) + '</strong>', false);
+                } else {
+                    alert('Produk dengan barcode "' + cleanCode + '" tidak ditemukan.');
+                }
+                return;
+            }
+
+            const isBundle = parseInt(barang.is_bundle || 0, 10) === 1;
+            const stokTersedia = parseInt(barang.stok ?? 0);
+            const proposedQty = 1;
+            const scanModeSetting = (window.POS_SALES_SCAN_MODE === 'auto_add') ? 'auto_add' : 'select_unit';
+            const satuanList = (!isBundle && Array.isArray(barang.satuan_list)) ? barang.satuan_list : [];
+
+            if (scanModeSetting !== 'auto_add' && satuanList.length > 1) {
+                if (isContinuous && window.BarcodeScannerModule && typeof window.BarcodeScannerModule.pause === 'function') {
+                    window.BarcodeScannerModule.pause();
+                    setScannerFb('info', '<i class="fas fa-hand-pointer me-1"></i> Pilih satuan untuk <strong>' + escapeHtml(barang.nama) + '</strong>...', false);
+                }
+                pendingCartItem = {
+                    kode: barang.kode,
+                    nama: barang.nama,
+                    qty: proposedQty,
+                    stok: stokTersedia,
+                    isUpdate: false,
+                    satuanList: satuanList,
+                    diskon: 0,
+                    harga_beli: parseInt(barang.harga_beli ?? 0)
+                };
+                const waitPromise = waitForSatuanModalClose();
+                showSatuanSelectionModal(satuanList);
+                await waitPromise;
+                if (isContinuous && window.BarcodeScannerModule && typeof window.BarcodeScannerModule.resume === 'function') {
+                    window.BarcodeScannerModule.resume();
+                }
+                return;
+            }
+
+            const defaultSatuan = matchedSatuanFromScan || barang.default_satuan || barang.smallest_satuan || (satuanList[0] || {});
+            const konversi = isBundle ? 1 : (parseFloat(defaultSatuan.konversi || 1) || 1);
+            const satuanName = isBundle ? (barang.satuan_default || 'paket') : (defaultSatuan.nama_satuan || '');
+            const harga_satuan = isBundle ? parseInt(barang.harga_jual || 0) : parseInt(defaultSatuan.satuan_harga || barang.harga_jual);
+            const harga_beli = parseInt(barang.harga_beli || 0);
+
+            if (typeof navigator !== 'undefined' && !navigator.onLine && window.POSOfflineQueue && barang.id) {
+                const existingSame = cart.find(function(c) { return c.kode === barang.kode && c.satuan === satuanName; });
+                const nextQty = (existingSame ? parseFloat(existingSame.qty || 0) : 0) + proposedQty;
+                const offlineChk = window.POSOfflineQueue.validateItemStock(barang.id, nextQty * konversi, satuanName || 'satuan');
+                if (!offlineChk.ok) {
+                    if (isContinuous) {
+                        setScannerFb('error', '<i class="fas fa-exclamation-triangle me-1"></i> ' + escapeHtml(offlineChk.message), false);
+                    } else {
+                        alert(offlineChk.message);
+                    }
+                    return;
+                }
+            }
+
+            const stockCheck = checkProposedPhysicalStock(
+                buildCartCandidateWithAdd(barang, proposedQty, satuanName, defaultSatuan.satuan_id || null, defaultSatuan.ps_id || null, konversi, harga_satuan, harga_beli)
+            );
+            if (!stockCheck.ok) {
+                if (isContinuous) {
+                    setScannerFb('error', '<i class="fas fa-exclamation-triangle me-1"></i> ' + escapeHtml(stockCheck.message), false);
+                } else {
+                    alert(stockCheck.message);
+                }
+                return;
+            }
+
+            if (!isBundle) {
+                const min_harga_satuan = harga_beli * konversi;
+                if (harga_satuan < min_harga_satuan) {
+                    const priceMsg = 'Harga jual (' + barang.nama + ') lebih kecil dari harga modal!';
+                    if (isContinuous) {
+                        setScannerFb('error', '<i class="fas fa-exclamation-triangle me-1"></i> ' + escapeHtml(priceMsg), false);
+                    } else {
+                        alert('⚠️ ' + priceMsg);
+                    }
+                    return;
+                }
+            }
+
+            let existingIdx = -1;
+            for (let i = 0; i < cart.length; i++) {
+                if (cart[i].kode === barang.kode && cart[i].satuan === satuanName) {
+                    existingIdx = i;
+                    break;
+                }
+            }
+
+            let finalCartQty = proposedQty;
+            if (existingIdx !== -1) {
+                cart[existingIdx].qty = cart[existingIdx].qty + proposedQty;
+                finalCartQty = cart[existingIdx].qty;
+            } else {
+                const autoDiscount = isBundle ? null : getAutoDiscountForProduct(barang.kode, barang.kategori_id, barang.id, satuanName, defaultSatuan.ps_id);
+                cart.push({
+                    kode: barang.kode,
+                    nama: barang.nama,
+                    is_bundle: isBundle ? 1 : 0,
+                    bundle_components: isBundle ? (barang.bundle_components || []) : [],
+                    bundle_normal_price: isBundle ? parseFloat(barang.bundle_normal_price || 0) : 0,
+                    harga: harga_satuan,
+                    qty: proposedQty,
+                    diskon: 0,
+                    diskon_type: autoDiscount ? autoDiscount.jenis_metode : 'rp',
+                    diskon_value: autoDiscount ? autoDiscount.nilai_diskon : 0,
+                    nama_promo: autoDiscount ? autoDiscount.nama_promo : '',
+                    is_auto_promo: !!autoDiscount,
+                    satuan: satuanName,
+                    satuan_id: defaultSatuan.satuan_id || null,
+                    ps_id: defaultSatuan.ps_id || null,
+                    stok: stokTersedia,
+                    konversi: konversi,
+                    harga_beli: harga_beli,
+                    tax_policy: barang.tax_policy || null
+                });
+            }
+
+            recalculateAllCartPrices(false);
+            if (typeof renderMobileProductList === 'function') renderMobileProductList();
+            if (isContinuous) {
+                setScannerFb(
+                    'success',
+                    '<i class="fas fa-check-circle me-1"></i> Masuk: <strong>' + escapeHtml(barang.nama) + '</strong> (' + escapeHtml(satuanName || 'pcs') + ') &bull; Qty: <strong>' + finalCartQty + '</strong>',
+                    true
+                );
+            }
         }
 
         function findMatchedSatuanByBarcode(barang, rawTerm) {
@@ -8653,34 +8852,13 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                     window.openCameraBarcodeScanner({
                         title: 'Scan Barcode Produk (Penjualan)',
                         allowModeSwitch: true,
+                        mode: (window.POS_SALES_CAMERA_SCAN_MODE === 'continuous') ? 'continuous' : 'single',
+                        storageKey: 'pos_cam_mode_t' + (window.POS_CURRENT_TENANT_ID || 0) + '_s' + (window.POS_CURRENT_STORE_ID || 0),
                         restoreFocusTo: function() {
                             return !isMobileDevice() ? document.getElementById('product_search') : null;
                         },
                         onScan: function(barcode, _res, meta) {
-                            var runScanAdd = function() {
-                                var sInput = document.getElementById('product_search');
-                                if (sInput) sInput.value = barcode;
-                                if (typeof lastSelectedItem !== 'undefined') lastSelectedItem = null;
-                                tambahBarang();
-                            };
-                            if (window.POS_SALES_SCAN_MODE === 'auto_add') {
-                                if (meta && typeof meta.runAfterClose === 'function') {
-                                    meta.runAfterClose(runScanAdd);
-                                } else {
-                                    runScanAdd();
-                                }
-                                return;
-                            }
-                            var localMatch = (typeof findLocalProductByBarcodeOrCode === 'function') ? findLocalProductByBarcodeOrCode(barcode) : null;
-                            if (localMatch && localMatch.barang) {
-                                handleMobileProductTap(localMatch.barang.kode);
-                            } else {
-                                if (meta && typeof meta.runAfterClose === 'function') {
-                                    meta.runAfterClose(runScanAdd);
-                                } else {
-                                    runScanAdd();
-                                }
-                            }
+                            enqueueCameraScanTask(barcode, meta);
                         }
                     });
                 }
