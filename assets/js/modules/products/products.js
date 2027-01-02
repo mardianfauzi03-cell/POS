@@ -1140,13 +1140,82 @@ function openMobileActionSheet(element) {
     const dtStok = document.getElementById('sheetDetailStok');
     const dtStatus = document.getElementById('sheetDetailStatus');
 
+    function formatMultiUnitStockDisplay(rawStok, baseSatuan, satuanList) {
+        const sVal = Number(rawStok) || 0;
+        const baseStr = Number(sVal).toLocaleString('id-ID') + ' ' + baseSatuan;
+        if (Array.isArray(satuanList) && satuanList.length > 0) {
+            const largeUnits = satuanList
+                .filter(u => Number(u.konversi || 1) > 1 && u.nama_satuan)
+                .sort((a, b) => Number(b.konversi) - Number(a.konversi));
+            if (largeUnits.length > 0 && sVal > 0) {
+                let rem = sVal;
+                const parts = [];
+                for (let i = 0; i < largeUnits.length; i++) {
+                    const conv = Number(largeUnits[i].konversi);
+                    if (conv > 1 && rem >= conv) {
+                        const cnt = Math.floor(rem / conv);
+                        rem = Math.round((rem - cnt * conv) * 100) / 100;
+                        parts.push(cnt.toLocaleString('id-ID') + ' ' + largeUnits[i].nama_satuan);
+                    }
+                }
+                if (parts.length > 0) {
+                    if (rem > 0.0001) {
+                        parts.push(Number(rem).toLocaleString('id-ID') + ' ' + baseSatuan);
+                    }
+                    return parts.join(' ');
+                }
+            }
+        }
+        const bLow = String(baseSatuan || '').toLowerCase();
+        if ((bLow === 'gram' || bLow === 'gr' || bLow === 'g') && sVal >= 1000) {
+            const kg = Math.floor(sVal / 1000);
+            const rem = Math.round((sVal - kg * 1000) * 100) / 100;
+            return kg.toLocaleString('id-ID') + 'kg' + (rem > 0.0001 ? (' ' + rem.toLocaleString('id-ID') + baseSatuan) : '');
+        }
+        return baseStr;
+    }
+
+    const baseStokDisplay = formatMultiUnitStockDisplay(stok, satuan, null);
+    if (subEl) {
+        const codeDisplay = barcode ? barcode : kode;
+        subEl.textContent = 'Kode: ' + codeDisplay + ' | Stok: ' + baseStokDisplay;
+    }
     if (dtKode) dtKode.textContent = kode || '-';
     if (dtBarcode) dtBarcode.textContent = barcode ? barcode : '-';
     if (dtKategori) dtKategori.textContent = kategori;
     if (dtSatuan) dtSatuan.textContent = satuan;
     if (dtHargaBeli) dtHargaBeli.textContent = 'Rp ' + Number(hrgBeli).toLocaleString('id-ID');
     if (dtHargaJual) dtHargaJual.textContent = 'Rp ' + Number(hrgJual).toLocaleString('id-ID');
-    if (dtStok) dtStok.textContent = Number(stok).toLocaleString('id-ID') + ' ' + satuan;
+    if (dtStok) dtStok.textContent = baseStokDisplay;
+
+    window.__prodUnitDetailCache = window.__prodUnitDetailCache || {};
+    const applyMultiUnitStock = function(sList) {
+        if (currentSheetProductId !== id) return;
+        const formatted = formatMultiUnitStockDisplay(stok, satuan, sList);
+        if (dtStok) {
+            dtStok.textContent = formatted;
+        }
+        if (subEl) {
+            const codeDisplay = barcode ? barcode : kode;
+            subEl.textContent = 'Kode: ' + codeDisplay + ' | Stok: ' + formatted;
+        }
+    };
+    if (window.__prodUnitDetailCache[id]) {
+        applyMultiUnitStock(window.__prodUnitDetailCache[id]);
+    } else if (id > 0) {
+        fetch('../../api/get_produk_detail.php?id=' + encodeURIComponent(id), { credentials: 'same-origin' })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => {
+                const sList = (d && d.success)
+                    ? (Array.isArray(d.satuan_list) ? d.satuan_list : (d.data && Array.isArray(d.data.satuan_list) ? d.data.satuan_list : null))
+                    : null;
+                if (sList) {
+                    window.__prodUnitDetailCache[id] = sList;
+                    applyMultiUnitStock(sList);
+                }
+            })
+            .catch(() => {});
+    }
     if (dtStatus) {
         dtStatus.textContent = isActive === 1 ? 'Aktif' : 'Nonaktif';
         dtStatus.className = isActive === 1 ? 'badge bg-success' : 'badge bg-secondary';

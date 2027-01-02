@@ -351,10 +351,30 @@ if ($res) {
 
             <!-- Mobile Simple List (Stock Report Style) -->
             <?php
+            if (!function_exists('format_sbp_sold_qty')) {
+                function format_sbp_sold_qty($qty, $satuan) {
+                    $q = (float)$qty;
+                    $sat = trim((string)$satuan);
+                    $satLower = strtolower($sat);
+                    if (in_array($satLower, ['gram', 'gr', 'g'], true) && $q >= 1000) {
+                        $kg = (int)floor($q / 1000);
+                        $rem = round($q - ($kg * 1000), 2);
+                        $kgStr = number_format($kg, 0, ',', '.') . 'kg';
+                        if ($rem > 0.0001) {
+                            $remStr = (fmod($rem, 1.0) == 0.0) ? number_format($rem, 0, ',', '.') : number_format($rem, 2, ',', '.');
+                            return $kgStr . ' ' . $remStr . $sat;
+                        }
+                        return $kgStr;
+                    }
+                    $qtyStr = (fmod($q, 1.0) == 0.0) ? number_format($q, 0, ',', '.') : number_format($q, 2, ',', '.');
+                    return $qtyStr . ' ' . $sat;
+                }
+            }
+
             $mobile_sbp_items = [];
             $kat_counts = [];
             foreach ($items as $item) {
-                $qty_str = (fmod((float)$item['total_qty'], 1.0) == 0.0) ? number_format($item['total_qty'], 0, ',', '.') : number_format($item['total_qty'], 2, ',', '.');
+                $qty_formatted_full = format_sbp_sold_qty($item['total_qty'], $item['satuan_dasar']);
                 $kat_raw = !empty($item['kategori_nama']) ? (string)$item['kategori_nama'] : 'Tanpa Kategori';
                 $kat_slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($kat_raw));
                 $kat_counts[$kat_slug] = [
@@ -367,7 +387,7 @@ if ($res) {
                     'avatarTone' => $is_profit ? '' : 'danger',
                     'title' => (string)$item['nama_produk'],
                     'badge' => 'Laba ' . format_rupiah_id($item['laba_bersih']),
-                    'rightTop' => $qty_str . ' ' . $item['satuan_dasar'],
+                    'rightTop' => $qty_formatted_full,
                     'rightBottom' => format_rupiah_id($item['penjualan_bersih']),
                     'search' => $item['nama_produk'] . ' ' . $item['kode_produk'] . ' ' . $kat_raw . ' ' . $item['satuan_dasar'],
                     'filter' => $kat_slug,
@@ -379,7 +399,7 @@ if ($res) {
                         'statusClass' => 'status-primary',
                         'subtitle' => 'Kode: ' . $item['kode_produk'],
                         'highlights' => [
-                            ['label' => 'Terjual', 'value' => $qty_str . ' ' . $item['satuan_dasar'], 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
+                            ['label' => 'Terjual', 'value' => $qty_formatted_full, 'bgClass' => 'bg-stock', 'valClass' => 'text-success'],
                             ['label' => 'Penjualan Bersih', 'value' => format_rupiah_id($item['penjualan_bersih']), 'bgClass' => 'bg-price', 'valClass' => 'text-primary'],
                             ['label' => 'HPP / Modal', 'value' => format_rupiah_id($item['total_modal']), 'bgClass' => 'bg-cost', 'valClass' => 'text-secondary'],
                             ['label' => 'Estimasi Laba', 'value' => format_rupiah_id($item['laba_bersih']), 'bgClass' => $is_profit ? 'bg-margin' : 'bg-danger-soft', 'valClass' => $is_profit ? 'text-success' : 'text-danger']
@@ -451,7 +471,7 @@ if ($res) {
                                             <td class="fw-bold" data-label="Nama Produk"><?php echo htmlspecialchars($item['nama_produk']); ?></td>
                                             <td data-label="Kategori"><small class="text-muted"><?php echo htmlspecialchars($item['kategori_nama']); ?></small></td>
                                             <td class="text-center fw-bold text-primary" data-label="Terjual">
-                                                <?php echo (fmod((float)$item['total_qty'], 1.0) == 0.0) ? number_format($item['total_qty'], 0, ',', '.') : number_format($item['total_qty'], 2, ',', '.'); ?>
+                                                <?php echo htmlspecialchars(format_sbp_sold_qty($item['total_qty'], $item['satuan_dasar'])); ?>
                                             </td>
                                             <td class="text-center" data-label="Satuan"><small class="text-secondary"><?php echo htmlspecialchars($item['satuan_dasar']); ?></small></td>
                                             <td class="text-end" data-label="Omzet"><?php echo format_rupiah_id($item['total_omzet']); ?></td>
@@ -695,10 +715,10 @@ if ($res) {
                 let html = '';
                 matches.slice(0, 40).forEach(function(p) {
                     const formattedStok = (p.stok % 1 === 0) ? p.stok.toLocaleString('id-ID') : p.stok.toFixed(2);
-                    html += '<a href="#" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 sbp-product-option" data-name="' + escapeHtml(p.nama) + '">' +
+                    html += '<a href="#" class="list-group-item list-group-item-action d-flex justify-content-between align-items-start py-2 px-3 sbp-product-option" data-name="' + escapeHtml(p.nama) + '">' +
                         '<div style="min-width: 0; flex: 1;" class="me-2">' +
-                            '<div class="fw-semibold text-dark text-truncate">' + escapeHtml(p.nama) + '</div>' +
-                            '<div class="small text-muted"><span class="badge bg-light text-secondary border me-1">' + escapeHtml(p.kode || '-') + '</span>' + (p.kode_bar ? '<i class="fas fa-barcode ms-1"></i> ' + escapeHtml(p.kode_bar) : '') + '</div>' +
+                            '<div class="fw-semibold text-dark" style="white-space: normal; word-break: break-word; line-height: 1.3;">' + escapeHtml(p.nama) + '</div>' +
+                            '<div class="small text-muted mt-1"><span class="badge bg-light text-secondary border me-1">' + escapeHtml(p.kode || '-') + '</span>' + (p.kode_bar ? '<i class="fas fa-barcode ms-1"></i> ' + escapeHtml(p.kode_bar) : '') + '</div>' +
                         '</div>' +
                         '<div class="text-end flex-shrink-0">' +
                             '<span class="badge bg-light text-dark border">Stok: ' + formattedStok + ' ' + escapeHtml(p.satuan) + '</span>' +
