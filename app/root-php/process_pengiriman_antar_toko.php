@@ -657,7 +657,7 @@ try {
                                      (tenant_id, store_id, source_store_id, target_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, confirmed_by, confirmed_by_name, confirmed_at, status) 
                                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 'Dikirim')";
                 $stmt = prepare_or_throw($conn, $insert_pengiriman, 'Simpan header pengiriman');
-                $stmt->bind_param("iiiissssdsdsiiss", $tenantId, $storeId, $storeId, $targetStoreId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id, $user_id, $actorName);
+                $stmt->bind_param("iiiissssdsdsiis", $tenantId, $storeId, $storeId, $targetStoreId, $nomor_pengiriman, $toko_asal, $toko_tujuan, $tanggal_pengiriman, $total_jumlah, $metode_harga, $ongkos_kirim, $keterangan, $user_id, $user_id, $actorName);
             } else {
                 $insert_pengiriman = "INSERT INTO pengiriman_antar_toko 
                                      (tenant_id, store_id, source_store_id, target_store_id, nomor_pengiriman, toko_asal, toko_tujuan, tanggal_pengiriman, total_jumlah, metode_harga, ongkos_kirim, keterangan, dibuat_oleh, status) 
@@ -875,7 +875,7 @@ try {
         exit;
     }
 
-} catch (Exception $e) {
+} catch (Throwable $e) {
     if ($conn->in_transaction) {
         $conn->rollback();
     }
