@@ -8117,10 +8117,10 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             : '<div class="fw-bold text-dark" style="font-size: 12.5px;">Rp ' + hargaFormatted + tierBadge + '</div>') +
                     '</td>' +
                     '<td class="text-center">' +
-                        '<div class="pos-cart-stepper" style="height: 24px;">' +
-                            '<button type="button" class="pos-stepper-btn" style="width: 22px; height: 22px; font-size: 10px;" onclick="stepMobileCartQty(' + index + ', -1)" title="Kurangi"><i class="fas fa-minus"></i></button>' +
-                            '<input type="number" inputmode="numeric" pattern="[0-9]*" class="pos-stepper-input" id="desktop-qty-' + index + '" value="' + item.qty + '" min="1" max="' + (effective_stok || 9999) + '" style="width: 34px; height: 22px; font-size: 11.5px;" onfocus="this.select()" onchange="updateCartQtyDirect(' + index + ', this.value)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
-                            '<button type="button" class="pos-stepper-btn" style="width: 22px; height: 22px; font-size: 10px;" onclick="stepMobileCartQty(' + index + ', 1)" title="Tambah"><i class="fas fa-plus"></i></button>' +
+                        '<div class="pos-cart-stepper" style="height: 26px;">' +
+                            '<button type="button" class="pos-stepper-btn" style="width: 24px; height: 24px; font-size: 10px;" onclick="stepMobileCartQty(' + index + ', -1)" title="Kurangi"><i class="fas fa-minus"></i></button>' +
+                            '<input type="number" inputmode="numeric" pattern="[0-9]*" class="pos-stepper-input" id="desktop-qty-' + index + '" value="' + item.qty + '" min="1" max="' + (effective_stok || 9999) + '" style="min-width: 58px; width: 64px; height: 24px; font-size: 12px; padding: 0 4px; text-align: center;" onfocus="this.select()" onchange="updateCartQtyDirect(' + index + ', this.value)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
+                            '<button type="button" class="pos-stepper-btn" style="width: 24px; height: 24px; font-size: 10px;" onclick="stepMobileCartQty(' + index + ', 1)" title="Tambah"><i class="fas fa-plus"></i></button>' +
                         '</div>' +
                         '<div class="text-muted mt-0.5" style="font-size: 9.5px;">Stok: ' + effective_stok + ' ' + satuanDisplay + '</div>' +
                     '</td>' +
@@ -8187,7 +8187,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 const mobPriceHtml = (window.CAN_EDIT_SALES_PRICE && !isBundleMobile)
                     ? '<div class="d-inline-flex align-items-center gap-1 mt-1">' +
                         '<span class="text-muted" style="font-size:11px;">Rp</span>' +
-                        '<input type="text" inputmode="numeric" data-rupiah="1" id="mobile-harga-' + index + '" class="form-control form-control-sm text-end fw-bold" value="' + (parseFloat(item.harga) || 0) + '" style="width: 92px; height: 28px; font-size: 12px; padding: 2px 6px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)">' +
+                        '<input type="text" inputmode="numeric" data-rupiah="1" id="mobile-harga-' + index + '" class="form-control form-control-sm text-end fw-bold" value="' + (parseFloat(item.harga) || 0) + '" style="width: 78px; height: 28px; font-size: 12px; padding: 2px 5px;" onfocus="this.select()" onchange="updateHargaJualSementara(' + index + ', this)">' +
                       '</div>'
                     : (mobileStrikethrough + 'Rp ' + (parseFloat(item.harga) || 0).toLocaleString('id-ID'));
 
@@ -8202,13 +8202,13 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                         '</div>' +
                         '<strong class="text-primary">Rp ' + itemSubtotal.toLocaleString('id-ID') + '</strong>' +
                     '</div>' +
-                    '<div class="d-flex align-items-center gap-1">' +
+                    '<div class="d-flex align-items-center gap-1 flex-shrink-0">' +
                         '<div class="mobile-cart-stepper">' +
-                            '<button type="button" class="mobile-stepper-btn" onclick="stepMobileCartQty(' + index + ', -1)" aria-label="Kurangi">' +
+                            '<button type="button" class="mobile-stepper-btn" style="width: 26px; min-width: 26px;" onclick="stepMobileCartQty(' + index + ', -1)" aria-label="Kurangi">' +
                                 '<i class="fas fa-minus"></i>' +
                             '</button>' +
-                            '<input type="number" inputmode="numeric" pattern="[0-9]*" class="mobile-stepper-input" id="mobile-qty-' + index + '" value="' + item.qty + '" min="1" max="' + (effective_stok || 9999) + '" onfocus="this.select()" onchange="updateCartQtyDirect(' + index + ', this.value)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
-                            '<button type="button" class="mobile-stepper-btn" onclick="stepMobileCartQty(' + index + ', 1)" aria-label="Tambah">' +
+                            '<input type="number" inputmode="numeric" pattern="[0-9]*" class="mobile-stepper-input" id="mobile-qty-' + index + '" value="' + item.qty + '" min="1" max="' + (effective_stok || 9999) + '" style="min-width: 58px; width: 64px; padding: 0 4px; text-align: center;" onfocus="this.select()" onchange="updateCartQtyDirect(' + index + ', this.value)" onkeypress="if(event.key===\'Enter\'){this.blur();}">' +
+                            '<button type="button" class="mobile-stepper-btn" style="width: 26px; min-width: 26px;" onclick="stepMobileCartQty(' + index + ', 1)" aria-label="Tambah">' +
                                 '<i class="fas fa-plus"></i>' +
                             '</button>' +
                         '</div>' +
