@@ -114,13 +114,36 @@ foreach ($chart_map as $tglKey => $val) {
 }
 
 // 9. Barang terlaris (best sellers - 30 hari)
-$best_sellers_query = "SELECT p.id, p.nama, p.kode, SUM(td.jumlah) as total_terjual 
+if (!function_exists('formatDashboardSoldQty')) {
+    function formatDashboardSoldQty($qty, $satuan) {
+        $q = (float)$qty;
+        $sat = trim((string)$satuan);
+        if ($sat === '') $sat = 'pcs';
+        $satLower = strtolower($sat);
+        if (in_array($satLower, ['gram', 'gr', 'g'], true) && $q >= 1000) {
+            $kg = (int)floor($q / 1000);
+            $rem = round($q - ($kg * 1000), 2);
+            $kgStr = number_format($kg, 0, ',', '.') . 'kg';
+            if ($rem > 0.0001) {
+                $remStr = (fmod($rem, 1.0) == 0.0) ? number_format($rem, 0, ',', '.') : number_format($rem, 2, ',', '.');
+                return $kgStr . ' ' . $remStr . $sat;
+            }
+            return $kgStr;
+        }
+        $qtyStr = function_exists('formatReportQty')
+            ? formatReportQty($q)
+            : ((fmod($q, 1.0) == 0.0) ? number_format($q, 0, ',', '.') : number_format($q, 2, ',', '.'));
+        return $qtyStr . ' ' . $sat;
+    }
+}
+
+$best_sellers_query = "SELECT p.id, p.nama, p.kode, COALESCE(NULLIF(p.satuan_default, ''), 'pcs') AS satuan_dasar, SUM(td.jumlah) as total_terjual 
                        FROM transaksi_detail td 
                        JOIN produk p ON td.produk_id = p.id AND p.tenant_id = td.tenant_id
                        WHERE td.tenant_id = $dashTid AND td.store_id = $dashSid
                          AND DATE(td.tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
                          AND NOT EXISTS (SELECT 1 FROM penjualan pj_c WHERE pj_c.nomor_struk = td.nomor_struk AND pj_c.tenant_id = td.tenant_id AND pj_c.store_id = td.store_id AND pj_c.status = 'cancelled')
-                       GROUP BY p.id, p.nama, p.kode 
+                       GROUP BY p.id, p.nama, p.kode, p.satuan_default 
                        ORDER BY total_terjual DESC 
                        LIMIT 8";
 $best_sellers_result = $conn->query($best_sellers_query);
@@ -483,7 +506,7 @@ if ($low_stock_result) {
                                                 <div class="dash-mobile-name"><?php echo htmlspecialchars($row['nama']); ?></div>
                                                 <div class="dash-mobile-code"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></div>
                                             </div>
-                                            <span class="dash-mobile-pill pill-success"><?php echo formatReportQty($row['total_terjual']); ?> item</span>
+                                            <span class="dash-mobile-pill pill-success"><?php echo htmlspecialchars(formatDashboardSoldQty($row['total_terjual'], $row['satuan_dasar'] ?? 'pcs')); ?></span>
                                         </div>
                                     <?php endforeach; ?>
                                 <?php else: ?>
@@ -509,7 +532,7 @@ if ($low_stock_result) {
                                                     <td data-label="Kode"><span class="badge bg-light text-secondary border"><?php echo htmlspecialchars($row['kode'] ?: '-'); ?></span></td>
                                                     <td class="text-end" data-label="Terjual">
                                                         <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold fs-7">
-                                                            <?php echo number_format($row['total_terjual'], 0, ',', '.'); ?> item
+                                                            <?php echo htmlspecialchars(formatDashboardSoldQty($row['total_terjual'], $row['satuan_dasar'] ?? 'pcs')); ?>
                                                         </span>
                                                     </td>
                                                 </tr>
