@@ -2663,6 +2663,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
         window.PEMBULATAN_PEMBAGI = <?php echo json_encode($settings['mode_pembulatan'] ?? 'none'); ?>;
         window.__storeName = <?php echo json_encode($settings['nama_toko'] ?? 'POS'); ?>;
         window.POS_ALLOW_NEGATIVE_STOCK = <?php echo ((int)($global_tax_settings['allow_negative_stock'] ?? ($settings['allow_negative_stock'] ?? 0)) === 1) ? 'true' : 'false'; ?>;
+        window.POS_SALES_SCAN_MODE = <?php echo json_encode((($settings['sales_scan_mode'] ?? 'select_unit') === 'auto_add') ? 'auto_add' : 'select_unit'); ?>;
         window.POS_APP_VERSION = <?php echo json_encode(defined('APP_VERSION') ? APP_VERSION : ''); ?>;
         document.addEventListener('DOMContentLoaded', function() {
             if (typeof navigator !== 'undefined' && navigator.onLine && window.POSOfflineQueue && typeof window.POSOfflineQueue.savePolicy === 'function') {
@@ -4517,10 +4518,51 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             return clone;
         }
 
+        function findMatchedSatuanByBarcode(barang, rawTerm) {
+            if (!barang || !rawTerm) return null;
+            const term = String(rawTerm).trim().toLowerCase();
+            if (!term) return null;
+            const list = Array.isArray(barang.satuan_list) ? barang.satuan_list : [];
+            for (let i = 0; i < list.length; i++) {
+                const sBar = String(list[i].barcode || '').trim().toLowerCase();
+                if (sBar && sBar === term) {
+                    return list[i];
+                }
+            }
+            if (barang.matched_ps_id) {
+                const byPs = list.find(function(s) { return Number(s.ps_id) === Number(barang.matched_ps_id); });
+                if (byPs) return byPs;
+            }
+            return null;
+        }
+
+        function findLocalProductByBarcodeOrCode(rawTerm) {
+            const term = String(rawTerm || '').trim().toLowerCase();
+            if (!term || !Array.isArray(dataBarang)) return null;
+            for (let i = 0; i < dataBarang.length; i++) {
+                const b = dataBarang[i];
+                const list = Array.isArray(b.satuan_list) ? b.satuan_list : [];
+                for (let j = 0; j < list.length; j++) {
+                    const sBar = String(list[j].barcode || '').trim().toLowerCase();
+                    if (sBar && sBar === term) {
+                        return { barang: b, matchedSatuan: list[j] };
+                    }
+                }
+            }
+            const direct = dataBarang.find(function(b) {
+                const bKode = String(b.kode || '').trim().toLowerCase();
+                const bBarcode = String(b.kode_bar || '').trim().toLowerCase();
+                return bKode === term || bBarcode === term;
+            });
+            return direct ? { barang: direct, matchedSatuan: null } : null;
+        }
+
         async function tambahBarang() {
             const inputEl = document.getElementById("product_search");
             let inputVal = (inputEl.value || '').trim();
             let barang = null;
+            let matchedSatuanFromScan = null;
+            let isBarcodeScanInput = false;
 
             // Jika kasir mengetik manual dan berbeda dari lastSelectedItem, reset lastSelectedItem
             if (inputVal && lastSelectedItem && lastSelectedItem.name !== inputVal && lastSelectedItem.code !== inputVal) {
@@ -4529,15 +4571,24 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
 
             if (lastSelectedItem && lastSelectedItem.code) {
                 barang = await ensureProductDetailLoaded({ kode: lastSelectedItem.code });
+                if (lastSelectedItem.matchedSatuan) {
+                    matchedSatuanFromScan = lastSelectedItem.matchedSatuan;
+                    isBarcodeScanInput = true;
+                }
             } else if (inputVal) {
                 var term = inputVal.toLowerCase();
-                barang = dataBarang.find(function(b) {
-                    var bKode = (b.kode || '').toLowerCase();
-                    var bBarcode = (b.kode_bar || '').toLowerCase();
-                    return bKode === term || bBarcode === term;
-                });
+                const localMatch = findLocalProductByBarcodeOrCode(inputVal);
+                if (localMatch) {
+                    barang = localMatch.barang;
+                    matchedSatuanFromScan = localMatch.matchedSatuan;
+                    isBarcodeScanInput = true;
+                }
                 if (!barang) {
                     barang = await ensureProductDetailLoaded({ barcode: inputVal });
+                    if (barang) {
+                        isBarcodeScanInput = true;
+                        matchedSatuanFromScan = findMatchedSatuanByBarcode(barang, inputVal);
+                    }
                 }
                 if (!barang) {
                     barang = dataBarang.find(function(b) {
@@ -4557,6 +4608,9 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 }
                 if (barang && barang.kode) {
                     barang = await ensureProductDetailLoaded({ id: barang.id, kode: barang.kode });
+                    if (!matchedSatuanFromScan && isBarcodeScanInput) {
+                        matchedSatuanFromScan = findMatchedSatuanByBarcode(barang, inputVal);
+                    }
                 }
             }
 
@@ -4569,10 +4623,12 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             const isBundle = parseInt(barang.is_bundle || 0, 10) === 1;
             const stokTersedia = parseInt(barang.stok ?? 0);
             const proposedQty = 1;
+            const scanMode = (window.POS_SALES_SCAN_MODE === 'auto_add') ? 'auto_add' : 'select_unit';
 
             // Check if product has multiple satuan/price options (non-bundle only)
             const satuanList = (!isBundle && Array.isArray(barang.satuan_list)) ? barang.satuan_list : [];
-            if (satuanList.length > 1) {
+            const shouldAutoAdd = (scanMode === 'auto_add' && isBarcodeScanInput && satuanList.length > 0);
+            if (!shouldAutoAdd && satuanList.length > 1) {
                 pendingCartItem = {
                     kode: barang.kode,
                     nama: barang.nama,
@@ -4589,8 +4645,8 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 return;
             }
 
-            // Single satuan or Bundle package
-            const defaultSatuan = barang.default_satuan || (satuanList[0] || {});
+            // Single satuan, Bundle package, OR Auto-Add Barcode Scan (Method 1)
+            const defaultSatuan = matchedSatuanFromScan || barang.default_satuan || barang.smallest_satuan || (satuanList[0] || {});
             const konversi = isBundle ? 1 : (parseFloat(defaultSatuan.konversi || 1) || 1);
             const satuanName = isBundle ? (barang.satuan_default || 'paket') : (defaultSatuan.nama_satuan || '');
             const harga_satuan = isBundle ? parseInt(barang.harga_jual || 0) : parseInt(defaultSatuan.satuan_harga || barang.harga_jual);
@@ -4851,6 +4907,50 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 // Update existing item by index (ketika mengedit satuan item yang sudah ada di cart)
                 if (cart[pendingCartItem.cartIndex]) {
                     const editItem = cart[pendingCartItem.cartIndex];
+                    const oldQty = parseFloat(editItem.qty) || 1;
+                    const oldKonversi = parseFloat(editItem.konversi || 1) || 1;
+                    const baseQty = oldQty * oldKonversi;
+                    const newQtyRaw = baseQty / konversi;
+                    const newQtyRounded = Math.round(newQtyRaw);
+
+                    if (Math.abs(newQtyRaw - newQtyRounded) > 1e-6 || newQtyRounded < 1) {
+                        alert(
+                            'Tidak dapat mengubah satuan ke ' + (satuan.nama_satuan || 'satuan baru') +
+                            ' (@' + konversi + ') karena hasil konversi (' + Number(newQtyRaw.toFixed(4)) +
+                            ') dari ' + oldQty + ' ' + (editItem.satuan || '') +
+                            ' tidak bulat. Ubah jumlah terlebih dahulu.'
+                        );
+                        return;
+                    }
+
+                    if (typeof navigator !== 'undefined' && !navigator.onLine && window.POSOfflineQueue && barang && barang.id) {
+                        const offlineChk = window.POSOfflineQueue.validateItemStock(barang.id, newQtyRounded * konversi, satuan.nama_satuan || 'satuan');
+                        if (!offlineChk.ok) {
+                            alert(offlineChk.message);
+                            return;
+                        }
+                    }
+
+                    if (typeof checkProposedPhysicalStock === 'function' && barang) {
+                        const candidateCart = cart.map(function(it, idx) {
+                            if (idx !== pendingCartItem.cartIndex) return Object.assign({}, it);
+                            return Object.assign({}, it, {
+                                qty: newQtyRounded,
+                                konversi: konversi,
+                                satuan: satuan.nama_satuan || '',
+                                satuan_id: satuan.satuan_id || null,
+                                ps_id: satuan.ps_id,
+                                harga: harga_satuan
+                            });
+                        });
+                        const stockChk = checkProposedPhysicalStock(candidateCart);
+                        if (!stockChk.ok) {
+                            alert(stockChk.message);
+                            return;
+                        }
+                    }
+
+                    editItem.qty = newQtyRounded;
                     editItem.harga = harga_satuan;
                     editItem.satuan = satuan.nama_satuan || '';
                     editItem.satuan_id = satuan.satuan_id || null;
@@ -5235,11 +5335,14 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
             }
         }
 
-        function editItemSatuan(index) {
+        async function editItemSatuan(index) {
             if (!cart[index]) return;
             
             const item = cart[index];
-            const barang = dataBarang.find(function(b) { return b.kode === item.kode; });
+            let barang = dataBarang.find(function(b) { return b.kode === item.kode; });
+            if ((!barang || !barang.satuan_list || barang.satuan_list.length <= 1) && typeof ensureProductDetailLoaded === 'function') {
+                barang = await ensureProductDetailLoaded({ kode: item.kode });
+            }
             
             if (!barang || !barang.satuan_list || barang.satuan_list.length <= 1) {
                 alert('Produk tidak memiliki pilihan satuan lain');
@@ -5250,7 +5353,7 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                 kode: item.kode,
                 nama: item.nama,
                 qty: item.qty,
-                stok: item.stok,
+                stok: parseInt(barang.stok ?? item.stok ?? 0),
                 isUpdate: true,
                 cartIndex: index,
                 satuanList: barang.satuan_list,
@@ -8554,23 +8657,28 @@ $sales_print_css_url = $base_url . '/assets/css/print/sales-print.css';
                             return !isMobileDevice() ? document.getElementById('product_search') : null;
                         },
                         onScan: function(barcode, _res, meta) {
-                            var cleanBarcode = (barcode || '').trim().toLowerCase();
-                            var found = dataBarang.find(function(b) {
-                                return ((b.kode_bar || '').toLowerCase() === cleanBarcode) ||
-                                       ((b.kode || '').toLowerCase() === cleanBarcode);
-                            });
-                            if (found) {
-                                handleMobileProductTap(found.kode);
-                            } else {
-                                var runWarn = function() {
-                                    var sInput = document.getElementById('product_search');
-                                    if (sInput) sInput.value = barcode;
-                                    tambahBarang();
-                                };
+                            var runScanAdd = function() {
+                                var sInput = document.getElementById('product_search');
+                                if (sInput) sInput.value = barcode;
+                                if (typeof lastSelectedItem !== 'undefined') lastSelectedItem = null;
+                                tambahBarang();
+                            };
+                            if (window.POS_SALES_SCAN_MODE === 'auto_add') {
                                 if (meta && typeof meta.runAfterClose === 'function') {
-                                    meta.runAfterClose(runWarn);
+                                    meta.runAfterClose(runScanAdd);
                                 } else {
-                                    runWarn();
+                                    runScanAdd();
+                                }
+                                return;
+                            }
+                            var localMatch = (typeof findLocalProductByBarcodeOrCode === 'function') ? findLocalProductByBarcodeOrCode(barcode) : null;
+                            if (localMatch && localMatch.barang) {
+                                handleMobileProductTap(localMatch.barang.kode);
+                            } else {
+                                if (meta && typeof meta.runAfterClose === 'function') {
+                                    meta.runAfterClose(runScanAdd);
+                                } else {
+                                    runScanAdd();
                                 }
                             }
                         }

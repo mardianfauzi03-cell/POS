@@ -477,6 +477,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Pengaturan Printer
     $print_penjualan_size = trim($_POST['print_penjualan_size'] ?? '58');
     $print_pembeli_size = trim($_POST['print_pembeli_size'] ?? '58');
+    $sales_scan_mode = (isset($_POST['sales_scan_mode']) && $_POST['sales_scan_mode'] === 'auto_add') ? 'auto_add' : 'select_unit';
     $print_retur_size = trim($_POST['print_retur_size'] ?? '58');
     $print_hutang_size = trim($_POST['print_hutang_size'] ?? 'A4');
     $print_pulang_size = trim($_POST['print_pulang_size'] ?? 'A4');
@@ -736,6 +737,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $conn->query("ALTER TABLE pengaturan ADD COLUMN logo_toko VARCHAR(255) NULL DEFAULT NULL AFTER nama_toko");
     }
 
+    // Pastikan kolom sales_scan_mode ada
+    $scan_mode_col_check = $conn->query("SHOW COLUMNS FROM pengaturan LIKE 'sales_scan_mode'");
+    if ($scan_mode_col_check && $scan_mode_col_check->num_rows == 0) {
+        $conn->query("ALTER TABLE pengaturan ADD COLUMN sales_scan_mode VARCHAR(20) NOT NULL DEFAULT 'select_unit'");
+    }
+
     $query = "UPDATE pengaturan SET
         nama_toko = ?,
         logo_toko = ?,
@@ -744,6 +751,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         footer_struk = ?,
         ukuran_kertas_struk = ?,
         mode_pembulatan = ?,
+        sales_scan_mode = ?,
         print_penjualan_size = ?,
         print_pembeli_size = ?,
         print_retur_size = ?,
@@ -777,7 +785,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    if (!$stmt->bind_param('ssssssssssssssssssssssssssissiii', $nama_toko, $logo_toko, $alamat_toko, $no_tlp_toko, $footer_struk, $ukuran_kertas_struk, $mode_pembulatan, $print_penjualan_size, $print_pembeli_size, $print_retur_size, $print_hutang_size, $print_pulang_size, $print_laporan_size, $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_penjualan, $nama_printer_laporan, $activeSettingsId, $tenantId, $storeId)) {
+    if (!$stmt->bind_param('sssssssssssssssssssssssssssissiii', $nama_toko, $logo_toko, $alamat_toko, $no_tlp_toko, $footer_struk, $ukuran_kertas_struk, $mode_pembulatan, $sales_scan_mode, $print_penjualan_size, $print_pembeli_size, $print_retur_size, $print_hutang_size, $print_pulang_size, $print_laporan_size, $printer_struk_type, $printer_pembelian_type, $printer_laporan_type, $printer_retur_type, $printer_hutang_type, $printer_pulang_type, $printer_stok_type, $printer_pembelian_report_type, $printer_slip_keuangan_type, $printer_piutang_type, $printer_pengiriman_type, $nama_printer_kecil, $nama_printer_besar, $auto_cut_thermal, $nama_printer_penjualan, $nama_printer_laporan, $activeSettingsId, $tenantId, $storeId)) {
         $_SESSION['alert'] = [
             'type' => 'danger',
             'message' => 'Error bind_param: ' . $stmt->error

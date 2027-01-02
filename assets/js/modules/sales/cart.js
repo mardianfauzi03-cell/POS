@@ -131,7 +131,9 @@ window.addProductToCart = function addProductToCart(product) {
             qty: 1,
             stok: parseInt(product.stok || product.stock || 0) || 0,
             satuan: selectedSatuanName,
-            konversi: selectedSatuan && selectedSatuan.konversi ? selectedSatuan.konversi : 0,
+            satuan_id: selectedSatuan && selectedSatuan.satuan_id ? selectedSatuan.satuan_id : null,
+            ps_id: selectedSatuan && selectedSatuan.ps_id ? selectedSatuan.ps_id : null,
+            konversi: selectedSatuan && selectedSatuan.konversi ? selectedSatuan.konversi : 1,
             diskon: 0
         };
         window.cart.push(newItem);
@@ -151,6 +153,29 @@ window.addProductToCart = function addProductToCart(product) {
         }
     }
 }
+
+window.convertCartItemSatuan = function convertCartItemSatuan(index, newSatuan) {
+    const item = window.cart[index];
+    if (!item || !newSatuan) return false;
+    const oldQty = parseFloat(item.qty) || 1;
+    const oldKonv = parseFloat(item.konversi || 1) || 1;
+    const newKonv = parseFloat(newSatuan.konversi || 1) || 1;
+    const rawQty = (oldQty * oldKonv) / newKonv;
+    const roundedQty = Math.round(rawQty);
+    if (Math.abs(rawQty - roundedQty) > 1e-6 || roundedQty < 1) {
+        alert('Hasil konversi satuan (' + Number(rawQty.toFixed(4)) + ') tidak bulat. Ubah jumlah terlebih dahulu.');
+        return false;
+    }
+    item.qty = roundedQty;
+    item.konversi = newKonv;
+    item.satuan = newSatuan.nama_satuan || '';
+    item.satuan_id = newSatuan.satuan_id || null;
+    item.ps_id = newSatuan.ps_id || null;
+    item.harga = window.parseRupiahNumber ? window.parseRupiahNumber(newSatuan.satuan_harga || newSatuan.harga || item.harga) : (parseInt(newSatuan.satuan_harga || newSatuan.harga || item.harga, 10) || 0);
+    if (typeof renderCart === 'function') renderCart();
+    if (typeof saveCartToStorage === 'function') saveCartToStorage();
+    return true;
+};
 
 /**
  * Remove product from cart

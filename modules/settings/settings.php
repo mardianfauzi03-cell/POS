@@ -799,6 +799,25 @@ $store_name = !empty($activeStoreSettings['nama_toko'])
                                         </select>
                                         <div class="form-text">Otomatis bulatkan total transaksi ke nilai terdekat. Contoh: 1.250 → 1.000 (untuk mode 1.000)</div>
                                     </div>
+
+                                    <?php $currentSalesScanMode = (($settings['sales_scan_mode'] ?? 'select_unit') === 'auto_add') ? 'auto_add' : 'select_unit'; ?>
+                                    <div class="mb-3 p-3 border rounded bg-light">
+                                        <label class="form-label fw-bold mb-2"><i class="fas fa-barcode me-1 text-primary"></i> Metode Scan Barcode (Transaksi Penjualan)</label>
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input" type="radio" name="sales_scan_mode" id="sales_scan_mode_auto" value="auto_add" <?php echo $currentSalesScanMode === 'auto_add' ? 'checked' : ''; ?>>
+                                            <label class="form-check-label fw-semibold" for="sales_scan_mode_auto">
+                                                1. Otomatis Masuk Keranjang
+                                            </label>
+                                            <div class="form-text mt-0">Barcode langsung dikenali sesuai satuan (Pcs, Dus, Pak, dll) dan masuk ke keranjang tanpa modal pilihan satuan. Kasir tetap bisa mengubah satuan langsung dari keranjang.</div>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="radio" name="sales_scan_mode" id="sales_scan_mode_select" value="select_unit" <?php echo $currentSalesScanMode === 'select_unit' ? 'checked' : ''; ?>>
+                                            <label class="form-check-label fw-semibold" for="sales_scan_mode_select">
+                                                2. Tampilkan Pilihan Satuan (Default)
+                                            </label>
+                                            <div class="form-text mt-0">Jika produk memiliki beberapa satuan, sistem menampilkan jendela pilihan satuan terlebih dahulu sebelum masuk ke keranjang.</div>
+                                        </div>
+                                    </div>
                                     
                                     <hr>
                                     <div class="d-flex gap-2">

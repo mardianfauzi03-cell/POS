@@ -32,7 +32,8 @@ if (!function_exists('getStoreSettings')) {
             'alamat_toko' => '',
             'no_tlp_toko' => '',
             'footer_struk' => 'Terima Kasih Atas Kunjungannya',
-            'logo_toko' => null
+            'logo_toko' => null,
+            'sales_scan_mode' => 'select_unit'
         ];
 
         if ($tid <= 0 || $sid <= 0) {

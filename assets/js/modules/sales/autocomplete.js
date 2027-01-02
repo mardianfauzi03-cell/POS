@@ -77,13 +77,17 @@ function initAutocomplete() {
                 const item = dataBarang[i];
                 const nama = String(item.nama || '').toLowerCase();
                 const kode = String(item.kode || '').toLowerCase();
-                
-                if (nama.includes(term) || kode.includes(term)) {
-                    const hargaJual = parseInt(item.harga_jual || 0);
+                const kodeBar = String(item.kode_bar || '').toLowerCase();
+                const satuanList = Array.isArray(item.satuan_list) ? item.satuan_list : [];
+                const matchedSatuan = satuanList.find(s => String(s.barcode || '').toLowerCase().includes(term));
+
+                if (nama.includes(term) || kode.includes(term) || kodeBar.includes(term) || matchedSatuan) {
+                    const hargaJual = parseInt(matchedSatuan ? (matchedSatuan.satuan_harga || item.harga_jual || 0) : (item.harga_jual || 0));
                     const stok = parseInt(item.stok || 0);
-                    
+                    const unitHint = matchedSatuan ? ` [${matchedSatuan.nama_satuan}]` : '';
+
                     results.push({
-                        label: `${item.nama} (${item.kode}) - Rp ${hargaJual.toLocaleString('id-ID')} | Stok: ${stok}`,
+                        label: `${item.nama}${unitHint} (${item.kode}) - Rp ${hargaJual.toLocaleString('id-ID')} | Stok: ${stok}`,
                         value: item.nama,
                         kode: item.kode,
                         code: item.kode,
@@ -94,10 +98,11 @@ function initAutocomplete() {
                         stock: stok,
                         stok: stok,
                         id: item.id,
-                        satuan_list: item.satuan_list || [],
-                        smallest_satuan: item.smallest_satuan || null
+                        satuan_list: satuanList,
+                        smallest_satuan: item.smallest_satuan || null,
+                        matched_satuan: matchedSatuan || null
                     });
-                    
+
                     if (results.length >= 15) break;
                 }
             }
@@ -163,31 +168,58 @@ window.tambahBarang = function tambahBarang() {
     
     let inputVal = (inputEl.value || '').trim();
     let barang = null;
-    
+    let matchedSatuan = null;
+
     if (lastSelectedItem && lastSelectedItem.id) {
         barang = dataBarang.find(b => b.id === lastSelectedItem.id);
+        matchedSatuan = lastSelectedItem.matched_satuan || null;
     } else if (inputVal) {
-        barang = dataBarang.find(b => 
-            b.kode === inputVal || 
-            (b.kode || '').toLowerCase() === inputVal.toLowerCase() ||
-            (b.nama || '').toLowerCase().includes(inputVal.toLowerCase())
-        );
+        const lowerVal = inputVal.toLowerCase();
+        for (let i = 0; i < dataBarang.length; i++) {
+            const b = dataBarang[i];
+            const sList = Array.isArray(b.satuan_list) ? b.satuan_list : [];
+            const sMatch = sList.find(s => String(s.barcode || '').trim().toLowerCase() === lowerVal);
+            if (sMatch) {
+                barang = b;
+                matchedSatuan = sMatch;
+                break;
+            }
+        }
+        if (!barang) {
+            barang = dataBarang.find(b =>
+                b.kode === inputVal ||
+                (b.kode || '').toLowerCase() === lowerVal ||
+                (b.kode_bar || '').toLowerCase() === lowerVal ||
+                (b.nama || '').toLowerCase().includes(lowerVal)
+            );
+        }
     }
-    
+
     if (!barang) {
         alert('Produk tidak ditemukan. Silakan pilih dari daftar!');
         inputEl.focus();
         return;
     }
-    
+
+    if (matchedSatuan && window.POS_SALES_SCAN_MODE === 'auto_add') {
+        window.selectedSatuan = {
+            ps_id: matchedSatuan.ps_id || null,
+            satuan_id: matchedSatuan.satuan_id || null,
+            nama_satuan: matchedSatuan.nama_satuan || '',
+            konversi: parseFloat(matchedSatuan.konversi || 1) || 1,
+            harga: parseInt(matchedSatuan.satuan_harga || barang.harga_jual || 0)
+        };
+    }
+
     console.log('Adding to cart:', barang.nama);
-    
+
     if (typeof window.addProductToCart === 'function') {
         window.addProductToCart(barang);
     } else {
         console.error('addProductToCart function not found');
     }
-    
+
+    lastSelectedItem = null;
     inputEl.value = '';
     inputEl.focus();
 };
